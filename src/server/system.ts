@@ -21,6 +21,7 @@ import {
   type CleanupResult,
 } from './system/compaction.js';
 import { listAddresses, tailscaleDnsName, tailscaleServeUrl, type Interfaces } from './system/addresses.js';
+import { LAST_REPAIR_KEY, type Repaired } from './repair.js';
 
 const MB = 1024 ** 2;
 const GB = 1024 ** 3;
@@ -40,6 +41,8 @@ const ADVERTS_KEPT = 200;
 const COMPACT_WATCHDOG_USEC = 15 * 60 * 1_000_000;
 /** After an update upgraded the database, compacting waits this long (the installer is checking the hub answers). */
 const COMPACT_AFTER_UPGRADE_MS = 5 * 60_000;
+/** How long Hub status says the database was repaired. */
+const REPAIRED_WARNING_MS = 14 * 86_400_000;
 
 /** An advert as heard, for the diagnostics bundle. Only RAPT and KegLand data is kept; other makers' is just measured. */
 export interface AdvertSample {
@@ -64,6 +67,8 @@ interface ClockLike {
 interface MaintenanceLike {
   /** A backup is being made right now. */
   readonly running: boolean;
+  /** A backup found the database damaged. */
+  readonly damage?: { at: number } | null;
   status(): BackupTargetStatus[];
 }
 
@@ -357,11 +362,39 @@ export class SystemService {
     for (const b of this.deps.maintenance?.status() ?? []) {
       // "Backups are off" isn't a failure.
       if (b.ok !== false || !b.error || /^Backups are off\b/i.test(b.error)) continue;
+      // Said below, with what to do.
+      if (b.target === 'local' && this.deps.maintenance?.damage) continue;
       const where = b.target === 'usb' ? 'USB stick' : b.target === 's3' ? 'cloud (S3)' : 'nightly';
       out.push({
         id: `backup-failed-${b.target}`,
         level: 'warn',
         message: `The last ${where} backup failed: ${b.error.replace(/^Backup failed:\s*/i, '')}. Check the backup settings.`,
+      });
+    }
+    if (this.deps.maintenance?.damage) {
+      out.push({
+        id: 'db-damaged',
+        level: 'error',
+        message:
+          "The database is damaged, so the last backup wasn't kept (the earlier ones are untouched). Restart the hub under " +
+          'Settings → Restart and diagnostics and it repairs the database as it starts, keeping a copy of the damaged one.',
+      });
+    }
+    const repaired = this.lastRepair();
+    if (repaired && this.now() - repaired.at < REPAIRED_WARNING_MS) {
+      const kept = repaired.kept ? ` The damaged database is kept as ${repaired.kept} under Settings → Backups.` : '';
+      out.push({
+        id: `db-repaired-${repaired.at}`,
+        level: 'warn',
+        message:
+          repaired.how === 'backup'
+            ? `The database was damaged and couldn't be rebuilt, so the hub went back to the backup ${repaired.backup ?? ''}. ` +
+              `Readings from after that backup aren't in it.${kept}`
+            : 'The database was damaged, so the hub rebuilt it from everything it could still read and carried on.' +
+              (repaired.unplaced > 0
+                ? ` ${repaired.unplaced} rows couldn't be put back where they belong: they're kept in its lost_and_found table.`
+                : '') +
+              kept,
       });
     }
     if (this.loopStats().slow) {
@@ -374,6 +407,17 @@ export class SystemService {
       });
     }
     return out;
+  }
+
+  /** How the database was last repaired, if it was. */
+  private lastRepair(): Repaired | null {
+    try {
+      const raw = this.store.getMeta(LAST_REPAIR_KEY);
+      const r = raw ? (JSON.parse(raw) as Partial<Repaired>) : null;
+      return r && typeof r.at === 'number' ? { backup: null, kept: null, unplaced: 0, how: 'rescued', error: '', ...r, at: r.at } : null;
+    } catch {
+      return null;
+    }
   }
 
   // ---------- Housekeeping: emergency cleanup, and compaction after an upgrade and weekly ----------

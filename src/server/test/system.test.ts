@@ -201,6 +201,32 @@ describe('warnings', () => {
       expect.objectContaining({ id: 'db-large', level: 'info', message: expect.stringContaining('rawRetentionDays') }),
     ]);
   });
+
+  it('says to restart when a backup found the database damaged, instead of checking the backup settings', () => {
+    const backups: BackupTargetStatus[] = [
+      { target: 'local', at: 1, ok: false, error: "The database is damaged, so this backup wasn't kept", file: null },
+    ];
+    const { system } = setup({ maintenance: { running: false, damage: { at: 1 }, status: () => backups } });
+    expect(system.warnings()).toEqual([
+      expect.objectContaining({ id: 'db-damaged', level: 'error', message: expect.stringContaining('Restart the hub') }),
+    ]);
+  });
+
+  it('says for a while how the database was repaired', () => {
+    let now = 1_800_000_000_000;
+    const { system, store } = setup({ now: () => now });
+    const repaired = { at: now, how: 'rescued', backup: null, kept: 'pre-restore-2027-01-15T08-00-00.db', unplaced: 12, error: 'x' };
+    store.setMeta('lastRepair', JSON.stringify(repaired));
+    expect(system.warnings()).toEqual([
+      expect.objectContaining({ id: `db-repaired-${now}`, level: 'warn', message: expect.stringContaining('12 rows') }),
+    ]);
+    expect(system.warnings()[0]!.message).toContain('pre-restore-2027-01-15T08-00-00.db');
+
+    store.setMeta('lastRepair', JSON.stringify({ ...repaired, how: 'backup', backup: 'rapthooker-2027-01-14.db', unplaced: 0 }));
+    expect(system.warnings()[0]!.message).toContain('went back to the backup rapthooker-2027-01-14.db');
+    now += 15 * DAY;
+    expect(system.warnings()).toEqual([]);
+  });
 });
 
 function fillAndDelete(store: Store, rows = 3000) {

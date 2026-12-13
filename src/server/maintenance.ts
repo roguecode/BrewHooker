@@ -17,7 +17,9 @@ import {
 import { USB_DIR, usbErrorText, usbMounted, type UsbCheck } from './backup/usb.js';
 import { S3Client, normalizePrefix, pruneS3Backups, pruneS3Csv } from './backup/s3.js';
 import { writeWeeklyCsv } from './backup/csv.js';
+import { checkDatabase, type DbCheck } from './backup/check.js';
 import { restartForRestore } from './restore.js';
+import { markForRepair } from './repair.js';
 
 /** Backups kept on the USB stick and in S3. */
 export const OFFSITE_KEEP = 30;
@@ -44,6 +46,8 @@ export interface MaintenanceOptions {
   usbCheck?: UsbCheck;
   /** Restarts the hub to finish a restore; returns false when it can't (development). */
   restart?: () => boolean;
+  /** Checks a database file (SQLite's quick check). */
+  checkDatabase?: (file: string) => Promise<DbCheck>;
   now?: () => Date;
 }
 
@@ -61,6 +65,9 @@ const NEVER: TargetState = { at: null, ok: null, error: null, file: null, note: 
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
+/** A backup that came out damaged. */
+class DamagedBackup extends Error {}
+
 /**
  * Once a day at the configured local time: raw-data retention, an online database backup to <dataDir>/backups (or
  * backup.dir), copied to a USB stick and S3 when they're switched on, and on Sundays a CSV export of recent brews.
@@ -72,6 +79,8 @@ export class Maintenance {
   private jobs = 0;
   lastBackup: { at: number; file: string } | null = null;
   backupError: string | null = null;
+  /** Set when a backup found the database itself damaged: the hub repairs it when it next starts. */
+  damage: { at: number; detail: string } | null = null;
   /** Where the daily backups are kept. */
   readonly dir: string;
   readonly dataDir: string;
@@ -81,6 +90,7 @@ export class Maintenance {
   private readonly targets: Record<Offsite, TargetState>;
   private csvState: BackupOverview['csv'];
   private readonly usbCheck: UsbCheck;
+  private readonly check: (file: string) => Promise<DbCheck>;
   private readonly now: () => Date;
 
   constructor(
@@ -93,6 +103,7 @@ export class Maintenance {
     this.dir = opts.backupDir || join(this.dataDir, 'backups');
     this.usbDir = opts.usbDir ?? USB_DIR;
     this.usbCheck = opts.usbCheck ?? usbMounted;
+    this.check = opts.checkDatabase ?? checkDatabase;
     this.restart = opts.restart ?? (() => restartForRestore(log));
     this.lastBackup = this.meta('lastBackup', null);
     const saved = this.meta<Partial<Record<Offsite, TargetState>>>('backupTargets', {});
@@ -276,22 +287,56 @@ export class Maintenance {
     await this.toS3(file);
   }
 
-  /** Today's backup on the hub (replacing one made earlier today), keeping the newest `keep`. */
+  /**
+   * Today's backup on the hub (replacing one made earlier today), keeping the newest `keep`. A backup that comes out
+   * damaged is neither kept nor copied anywhere, and the earlier ones are left alone.
+   */
   async backup(today = localDate(this.now())): Promise<string | null> {
     try {
       mkdirSync(this.dir, { recursive: true });
       const file = join(this.dir, `rapthooker-${today}.db`);
-      await snapshot(this.store, file);
+      await snapshot(this.store, file, (copy) => this.verify(copy));
       await pruneFiles(this.dir, BACKUP_RE, this.opts.keep);
       this.lastBackup = { at: this.now().getTime(), file };
       this.backupError = null;
+      this.damage = null;
       this.store.setMeta('lastBackup', JSON.stringify(this.lastBackup));
       this.log.info({ file, bytes: statSync(file).size }, 'backup complete');
       return file;
     } catch (err) {
-      this.backupError = `Backup failed: ${message(err)}`;
-      this.log.error({ err: message(err) }, 'backup failed');
+      if (err instanceof DamagedBackup) await this.damagedBackup(err.message);
+      else {
+        this.backupError = `Backup failed: ${message(err)}`;
+        this.log.error({ err: message(err) }, 'backup failed');
+      }
       return null;
+    }
+  }
+
+  private async verify(copy: string): Promise<void> {
+    const c = await this.check(copy);
+    if (!c.ok && c.damaged) throw new DamagedBackup(c.detail);
+    if (!c.ok) this.log.warn({ problem: c.detail }, "couldn't check the backup; keeping it");
+  }
+
+  /** A backup came out damaged: so is the database, most likely. If it is, the next start repairs it. */
+  private async damagedBackup(detail: string): Promise<void> {
+    const live = await this.check(this.store.path);
+    if (live.ok || !live.damaged) {
+      this.backupError = "The backup came out damaged, so it wasn't kept (the earlier ones are untouched). The SD card may be failing";
+      this.log.error({ problem: detail }, 'the backup came out damaged, though the database checks out: it was not kept');
+      return;
+    }
+    this.damage = { at: this.now().getTime(), detail: live.detail };
+    this.backupError = "The database is damaged, so this backup wasn't kept (the earlier ones are untouched). Restart the hub to repair it";
+    this.log.error(
+      { problem: live.detail },
+      'THE DATABASE IS DAMAGED: the backup was not kept, and the hub repairs it when it next starts',
+    );
+    try {
+      markForRepair(this.dataDir, { by: 'backup', error: live.detail });
+    } catch (err) {
+      this.log.error({ err: message(err) }, "couldn't note that the database needs repairing");
     }
   }
 

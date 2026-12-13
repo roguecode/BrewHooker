@@ -34,6 +34,9 @@ jobs:
       - run: npm run lint
       - run: npm run i18n:check
       - run: npm run typecheck
+      # src/server/test/repair.test.ts rebuilds a damaged database with it.
+      - name: sqlite3
+        run: command -v sqlite3 || (sudo apt-get update && sudo apt-get install -y sqlite3)
       - run: npm test
       - run: npm run build
       - name: Package (as a release would be)

@@ -5,6 +5,20 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The hub repairs a damaged database (from a power cut or a failing SD card) when it starts, instead of failing to
+  start. It rebuilds it from what it can still read, or goes back to the newest good backup, and keeps the damaged one.
+  See [docs/backups.md](docs/backups.md#a-damaged-database).
+- API: while the hub repairs its database, `GET /api/status` answers with `version`, `repairing`, `failed` and
+  `message` only
+
+### Changed
+
+- Nightly backups are checked before they're kept, so a damaged one never replaces good ones. Hub status says if the
+  database itself is damaged.
+- Setup installs `sqlite3`, which the repair uses (so does the Docker image)
+
 ## [0.12.1] - 2026-12-11
 
 ### Added
