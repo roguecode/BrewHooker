@@ -53,6 +53,23 @@ export class AlertError extends Error {
   }
 }
 
+function toAlertEvent(r: Record<string, unknown>): AlertEvent {
+  const kind = r.kind === 'resolved' ? 'resolved' : 'fired';
+  return {
+    id: Number(r.id),
+    ruleId: String(r.rule_id),
+    ruleName: String(r.rule_name),
+    pillId: String(r.pill_id),
+    at: Number(r.at),
+    kind,
+    message: String(r.message),
+    value: (r.value as number | null) ?? null,
+    ackedAt: kind === 'fired' && r.acked_at != null ? Number(r.acked_at) : null,
+    brewId: r.brew_id != null ? String(r.brew_id) : null,
+    hidden: Number(r.hidden ?? 0) !== 0,
+  };
+}
+
 export interface AlertDeps {
   pills: {
     get(id: string): Pill | null;
@@ -349,21 +366,21 @@ export class AlertService extends EventEmitter {
 
   /** The latest events, newest first (just one pill's with `pillId`; with `unacked`, only alerts waiting to be acknowledged). */
   events(limit: number, pillId?: string, unacked = false): AlertEvent[] {
-    return this.store.listAlertEvents(limit, pillId, unacked).map((r) => {
-      const kind = r.kind === 'resolved' ? 'resolved' : 'fired';
-      return {
-        id: Number(r.id),
-        ruleId: String(r.rule_id),
-        ruleName: String(r.rule_name),
-        pillId: String(r.pill_id),
-        at: Number(r.at),
-        kind,
-        message: String(r.message),
-        value: (r.value as number | null) ?? null,
-        ackedAt: kind === 'fired' && r.acked_at != null ? Number(r.acked_at) : null,
-        brewId: r.brew_id != null ? String(r.brew_id) : null,
-      };
-    });
+    return this.store.listAlertEvents(limit, pillId, unacked).map(toAlertEvent);
+  }
+
+  /** Takes an alert that went off or cleared off the charts, or puts it back; others hear it as 'hidden'. */
+  setHidden(id: number, hidden: boolean): AlertEvent {
+    if (!this.store.setAlertEventHidden(id, hidden)) throw new AlertError('Unknown alert', 404);
+    this.emit('hidden', [id], hidden);
+    return toAlertEvent(this.store.getAlertEvent(id)!);
+  }
+
+  /** Takes the alert that made a note on a brew's timeline off the charts, if it's still kept (when the note is deleted). */
+  hideAlertOfNote(pillId: string, note: { alertId?: string | null; at: number }): void {
+    if (!note.alertId) return;
+    const id = this.store.alertEventOfNote(note.alertId, pillId, note.at);
+    if (id !== null) this.setHidden(id, true);
   }
 
   /** Acknowledges alerts that went off (these, or all); the ids of those that weren't yet, which go out as 'acked'. */
@@ -727,7 +744,7 @@ export class AlertService extends EventEmitter {
   ): void {
     const at = this.now();
     const id = this.store.addAlertEvent({ ...e, at });
-    const event: AlertEvent = { ...e, id, at, ackedAt: null };
+    const event: AlertEvent = { ...e, id, at, ackedAt: null, hidden: false };
     this.log.info({ rule: e.ruleName, pill: e.pillId, kind: e.kind }, 'alert');
     this.emit('event', event);
     if (!opts.notify) return;

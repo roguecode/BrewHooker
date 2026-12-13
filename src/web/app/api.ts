@@ -132,6 +132,8 @@ export const api = {
     ),
   /** Acknowledges alerts that went off (these, or all); answers with those that weren't yet. */
   ackAlerts: (ids: number[] | 'all') => post<{ acked: number[] }>('/api/alerts/events/ack', { ids }),
+  /** Takes an alert off the charts, or puts it back. */
+  setAlertHidden: (id: number, hidden: boolean) => request<AlertEvent>('PUT', `/api/alerts/events/${id}`, { hidden }),
 
   pushKey: () => get<{ publicKey: string }>('/api/push/key'),
   pushSubscribe: (sub: PushSubscriptionJSON) => post<void>('/api/push/subscribe', sub),

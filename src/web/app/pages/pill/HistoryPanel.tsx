@@ -119,9 +119,9 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
 
   const [showAlerts, setShowAlerts] = useShowAlerts();
   const alertEvents = useAlertEvents(open ? pill.id : null);
-  const alertsHere = alertEvents.some((e) => e.at >= bounds.from && e.at <= bounds.to);
+  const alertsHere = alertEvents.some((e) => !e.hidden && e.at >= bounds.from && e.at <= bounds.to);
   const annotations = useMemo(
-    () => (showAlerts && alertEvents.length ? [...brewAnnotations(brew), ...alertAnnotations(alertEvents)] : brewAnnotations(brew)),
+    () => [...brewAnnotations(brew, alertEvents), ...(showAlerts ? alertAnnotations(alertEvents) : [])],
     [brew, showAlerts, alertEvents],
   );
   const [smoothing, setSmoothing] = useChartSmoothing();

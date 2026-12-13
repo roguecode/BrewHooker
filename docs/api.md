@@ -146,11 +146,14 @@ rule at the start of a brew, by pill id, the gravity it waits for before it can 
 
 An alert that goes off waits to be [acknowledged](./alerts.md#alerts-to-acknowledge) (`ackedAt` is `null`), until the
 owner acknowledges it, its brew ends or is deleted, or its device is removed. The live updates send `alert-acks`
-(`{ "ids": [...], "at": <ms> }`) for those acknowledged, whichever way.
+(`{ "ids": [...], "at": <ms> }`) for those acknowledged, whichever way. An event with `hidden: true` is left off the
+charts; deleting the note an alert made on a brew's timeline does that too, and the live updates send `alert-hidden`
+(`{ "ids": [...], "hidden": true }`).
 
 | Endpoint                      | What                                                                                                                |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `POST /api/alerts/events/ack` | `{ "ids": [12, 13] }` or `{ "ids": "all" }` acknowledges them; answers `{ "acked": [...] }`, those that weren't yet |
+| `PUT /api/alerts/events/:id`  | `{ "hidden": true }` takes it off the charts (`false` puts it back); answers with the event                         |
 
 A pill's charts can leave out ranges of its history (a knock while adding hops, say) and draw a curve through them
 instead; so do the pictures for screens (`/api/image.png` and the like). Only the charts change: the readings, brew stats,

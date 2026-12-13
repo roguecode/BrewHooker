@@ -1929,7 +1929,7 @@
   "Remove exclusion": "Uitsluiting opheffen",
   "Point at it on the chart, or tap it, to put the readings back.": "Wijs het aan in de grafiek of tik erop om de metingen terug te zetten.",
   "The readings from {from} to {to} are back on the chart.": "De metingen van {from} tot {to} staan weer in de grafiek.",
-  "This will exclude from {start} to {end} from the graph and replace it with extrapolated data in the view. This doesn't delete the data, and you can remove this exclusion at any time.": "Hiermee wordt het bereik van {start} tot {end} uit de grafiek uitgesloten en in de weergave vervangen door ge?xtrapoleerde gegevens. De gegevens worden niet verwijderd en je kunt deze uitsluiting altijd weer opheffen.",
+  "This will exclude from {start} to {end} from the graph and replace it with extrapolated data in the view. This doesn't delete the data, and you can remove this exclusion at any time.": "Hiermee wordt het bereik van {start} tot {end} uit de grafiek uitgesloten en in de weergave vervangen door geëxtrapoleerde gegevens. De gegevens worden niet verwijderd en je kunt deze uitsluiting altijd weer opheffen.",
   "Turn on to leave the excluded ranges out.": "Zet aan om de uitgesloten bereiken weg te laten.",
   "Less smoothing": "Minder vloeiend",
   "More smoothing": "Vloeiender",

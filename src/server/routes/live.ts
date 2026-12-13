@@ -77,6 +77,7 @@ export function liveRoutes({ app, s, isOwner, broadcast }: RouteContext, sockets
   );
   alerts.on('event', (event) => broadcast({ type: 'alert', event }));
   alerts.on('acked', (ids: number[], at: number) => broadcast({ type: 'alert-acks', ids, at }));
+  alerts.on('hidden', (ids: number[], hidden: boolean) => broadcast({ type: 'alert-hidden', ids, hidden }));
   s.scanner.on('status', (ble) => broadcast({ type: 'ble', ble, clockSynced: s.clock.trusted }));
   s.clock.on('trusted', () => broadcast({ type: 'ble', ble: s.scanner.status, clockSynced: true }));
   s.settings.on('hub', (hub) => broadcast({ type: 'hub', hub }));

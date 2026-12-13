@@ -3,7 +3,7 @@ import { PRESETS, unsupportedBatch } from './presets.js';
 import { renderRequest, renderTemplate } from './template.js';
 import { buildContext, sampleReading, VARIABLES } from './variables.js';
 import { abv, attenuation, platoToSg, sgToPlato } from './units.js';
-import { raptIdFromAddress } from './format.js';
+import { alertOfNote, raptIdFromAddress } from './format.js';
 
 const ctx = buildContext({
   pill: {
@@ -202,5 +202,20 @@ describe('units', () => {
   it('derives the RAPT id from the Bluetooth address', () => {
     expect(raptIdFromAddress('aa:bb:cc:dd:ee:66')).toBe('AA:BB:CC:DD:EE:64');
     expect(raptIdFromAddress('AA:BB:CC:DD:EE:01')).toBe('AA:BB:CC:DD:EE:FF');
+  });
+});
+
+describe("an alert's note on a brew's timeline", () => {
+  const fired = (id: number, ruleId: string, at: number, kind: 'fired' | 'resolved' = 'fired') => ({ id, ruleId, at, kind });
+
+  it('belongs to the closest alert its rule went off at, made with it', () => {
+    const events = [fired(1, 'r1', 1000), fired(2, 'r2', 1000), fired(3, 'r1', 1000, 'resolved'), fired(4, 'r1', 7000)];
+    expect(alertOfNote({ alertId: 'r1', at: 1002 }, events)?.id).toBe(1);
+    expect(alertOfNote({ alertId: 'r1', at: 6000 }, events)?.id).toBe(4);
+    expect(alertOfNote({ alertId: 'r2', at: 1000 + 10_000 }, events)?.id).toBe(2);
+    expect(alertOfNote({ alertId: 'r2', at: 1000 + 10_001 }, events)).toBeUndefined();
+    // One you added, or an alert no longer kept.
+    expect(alertOfNote({ alertId: null, at: 1000 }, events)).toBeUndefined();
+    expect(alertOfNote({ alertId: 'r3', at: 1000 }, events)).toBeUndefined();
   });
 });

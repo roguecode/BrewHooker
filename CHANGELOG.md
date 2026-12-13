@@ -11,6 +11,19 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
   share in a GitHub issue so it can be added. It also says how to find a RAPT device's thingName, which newer ones need
 - API: `/api/bluetooth/recording`
 
+## [0.12.1] - 2026-12-11
+
+### Added
+
+- API: alerts can be left off the charts (`hidden` on alert events, `PUT /api/alerts/events/:id`)
+
+### Fixed
+
+- Hiding or deleting an alert's note on the timeline now takes the alert off the chart
+  ([#46](https://github.com/roguecode/RaptHooker/issues/46))
+- The Docker image now builds from a fresh copy of the repo
+- Accents no longer show as "?" in some translations
+
 ## [0.12.0] - 2026-11-23
 
 ### Added

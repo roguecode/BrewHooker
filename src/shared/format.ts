@@ -1,4 +1,4 @@
-import type { AlertKind } from './types.js';
+import type { AlertEvent, AlertKind } from './types.js';
 
 /** Colours a pill can be given; the first unused one is picked when a pill is added. */
 export const PILL_COLORS = ['#a78bfa', '#60a5fa', '#22d3ee', '#f472b6', '#34d399', '#fbbf24', '#fb7185', '#818cf8'];
@@ -51,6 +51,24 @@ export interface AlertKindInfo {
  * and don't clear, so there's no "back to normal".
  */
 export const ONCE_PER_BREW: ReadonlySet<AlertKind> = new Set<AlertKind>(['fermentation_started', 'attenuation_reached', 'brew_day']);
+
+/** How far apart an alert that went off and the note it made on a brew's timeline can be: they're made together. */
+export const ALERT_NOTE_MS = 10_000;
+
+/** The alert that made a note on a brew's timeline, from its device's alert events: the rule's closest in time that went off. */
+export function alertOfNote<E extends Pick<AlertEvent, 'ruleId' | 'at' | 'kind'>>(
+  note: { alertId?: string | null; at: number },
+  events: readonly E[],
+): E | undefined {
+  if (!note.alertId) return undefined;
+  let best: E | undefined;
+  for (const e of events) {
+    if (e.kind !== 'fired' || e.ruleId !== note.alertId) continue;
+    const off = Math.abs(e.at - note.at);
+    if (off <= ALERT_NOTE_MS && (!best || off < Math.abs(best.at - note.at))) best = e;
+  }
+  return best;
+}
 
 export const ALERT_KINDS: AlertKindInfo[] = [
   { kind: 'temp_above', label: 'Temperature above', measure: 'temperature', defaultThreshold: 24, describe: 'The beer gets too warm' },

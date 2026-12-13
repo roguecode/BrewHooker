@@ -325,11 +325,14 @@ export class BrewService extends EventEmitter {
     return toEvent(event);
   }
 
-  deleteEvent(brewId: string, eventId: string): void {
+  /** Deletes an event: what it was, and the pill of its brew. */
+  deleteEvent(brewId: string, eventId: string): { event: BrewEvent; pillId: string } {
     const existing = this.store.getBrewEvent(eventId);
-    if (!existing || existing.brew_id !== brewId) throw new BrewError('Unknown event', 404);
+    const row = this.store.getBrewRow(brewId);
+    if (!existing || !row || existing.brew_id !== brewId) throw new BrewError('Unknown event', 404);
     this.store.deleteBrewEvent(eventId);
     this.eventsChanged(brewId);
+    return { event: toEvent(existing), pillId: row.pill_id };
   }
 
   private checkEvent(row: BrewRow, input: BrewEventInput, existing?: BrewEventRow): Omit<BrewEventRow, 'id' | 'brew_id' | 'alert_id'> {

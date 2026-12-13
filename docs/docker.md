@@ -30,7 +30,8 @@ On a host without Bluetooth, set `"bluetooth": { "enabled": false }` in the conf
 Hub): the hub stops trying, and doesn't need the D-Bus socket. [Relays](relay.md) and iSpindels still work.
 
 The config is [deploy/docker/rapthooker.config.json](../deploy/docker/rapthooker.config.json); mount your own over
-`/app/rapthooker.config.json` to change it, or set `RAPTHOOKER_PORT`.
+`/app/rapthooker.config.json` to change it, or set `RAPTHOOKER_PORT`. Start from that file, not the Pi example: the
+Pi's paths don't exist in the container.
 
 ## Notes
 

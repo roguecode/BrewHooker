@@ -117,7 +117,8 @@ every device shows the same.
 A brew can have alerts of its own, watching it alone from the moment it starts: when fermentation gets going, a gravity
 or attenuation to dry hop at, a day to take a sample. Add them under **Alerts for this brew** on the brew's page; they
 stop when the brew ends and are deleted with it. Alerts that went off during the brew are marked on its chart (the
-**Alerts** chip under the chart hides them). See [Alerts](./alerts.md#alerts-for-one-brew).
+**Alerts** chip under the chart hides them, and the eye next to an alert's note on the timeline hides just that one).
+See [Alerts](./alerts.md#alerts-for-one-brew).
 
 ## Profiles
 

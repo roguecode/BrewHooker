@@ -8,6 +8,7 @@ docker-data/
 *.db-shm
 rapthooker.config.json
 !deploy/**/rapthooker.config.example.json
+!deploy/docker/rapthooker.config.json
 .env
 *.log
 coverage/

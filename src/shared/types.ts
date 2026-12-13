@@ -612,6 +612,8 @@ export interface AlertEvent {
   ackedAt: number | null;
   /** The brew it went off in, or null (none was running, or an older version recorded it). */
   brewId: string | null;
+  /** Left off the charts: by the eye next to its note on a brew's timeline, or by deleting the note. */
+  hidden?: boolean;
 }
 
 export interface Session {
@@ -980,6 +982,8 @@ export type LiveMessage =
   | { type: 'alert'; event: AlertEvent }
   /** Alerts that were acknowledged (by someone, or by themselves when their brew ended). */
   | { type: 'alert-acks'; ids: number[]; at: number }
+  /** Alerts taken off the charts, or put back. */
+  | { type: 'alert-hidden'; ids: number[]; hidden: boolean }
   | { type: 'hub'; hub: HubSettings }
   | { type: 'update'; update: UpdateInfo }
   | { type: 'screen'; screen: ScreenDevice }

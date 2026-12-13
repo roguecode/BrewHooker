@@ -95,6 +95,12 @@ describe('pill page', () => {
     await view.push({ type: 'alert', event: event(3, 'fired', 1) });
     expect(labels()).toEqual(['Alert: Too warm', 'OK: Too warm', 'Alert: Too warm']);
 
+    // One taken off the charts (here or in another browser) goes, and comes back when it's put back.
+    await view.push({ type: 'alert-hidden', ids: [1], hidden: true });
+    expect(labels()).toEqual(['OK: Too warm', 'Alert: Too warm']);
+    await view.push({ type: 'alert-hidden', ids: [1], hidden: false });
+    expect(labels()).toEqual(['Alert: Too warm', 'OK: Too warm', 'Alert: Too warm']);
+
     expect(pressed('Alerts')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Alerts' }));
     expect(labels()).toEqual([]);

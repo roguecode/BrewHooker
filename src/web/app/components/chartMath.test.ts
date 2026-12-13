@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { History } from '@rapthooker/shared';
+import type { AlertEvent, History } from '@rapthooker/shared';
 import {
   axisIncrs,
   checkCustomRange,
@@ -24,7 +24,7 @@ import {
   windowFromSelection,
   zoomWindow,
 } from './chartMath';
-import { brewAnnotations } from './annotations';
+import { alertAnnotations, brewAnnotations } from './annotations';
 
 const MIN = 60_000;
 const H = 60 * MIN;
@@ -422,6 +422,54 @@ describe('brewAnnotations', () => {
       ['Cold crash', 6000, undefined],
       ['Brew ended', 9000, undefined],
     ]);
+  });
+
+  it("leaves an alert's note to its alert, and alerts taken off the charts out", () => {
+    const alert = (id: number, ruleId: string, at: number, hidden = false): AlertEvent => ({
+      id,
+      ruleId,
+      ruleName: ruleId,
+      pillId: 'p',
+      at,
+      kind: 'fired',
+      message: '',
+      value: null,
+      ackedAt: null,
+      brewId: 'x',
+      hidden,
+    });
+    const brew = {
+      startedAt: 1000,
+      endedAt: null,
+      events: [
+        {
+          id: 'a',
+          brewId: 'x',
+          at: 2001,
+          endAt: null,
+          kind: 'note' as const,
+          text: 'Started',
+          hidden: false,
+          remind: false,
+          alertId: 'r1',
+        },
+        {
+          id: 'b',
+          brewId: 'x',
+          at: 3001,
+          endAt: null,
+          kind: 'note' as const,
+          text: 'Too warm',
+          hidden: false,
+          remind: false,
+          alertId: 'r2',
+        },
+      ],
+    };
+    const alerts = [alert(1, 'r1', 2000), alert(2, 'r3', 4000, true)];
+    // r2's alert is no longer kept: its note stands on its own.
+    expect(brewAnnotations(brew, alerts).map((x) => x.label)).toEqual(['Brew started', 'Note: Too warm']);
+    expect(alertAnnotations(alerts).map((x) => x.label)).toEqual(['Alert: r1']);
   });
 });
 

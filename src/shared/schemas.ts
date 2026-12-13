@@ -288,6 +288,8 @@ export const alertAckSchema = z.object({
   ids: z.union([z.literal('all'), z.array(z.number().int().positive()).min(1).max(500)]),
 });
 
+export const alertEventChangeSchema = z.object({ hidden: z.boolean() });
+
 // Brew profiles
 
 const DAY_MS = 86_400_000;

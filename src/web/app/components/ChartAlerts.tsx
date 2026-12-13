@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { AlertEvent } from '@rapthooker/shared';
 import { api } from '../api';
 import { useLiveMessages } from '../live';
@@ -8,6 +8,16 @@ import { Icon } from './Icon';
 
 const SHOW_KEY = 'rapthooker.chart.alerts';
 const NONE: AlertEvent[] = [];
+
+type HiddenListener = (ids: number[], hidden: boolean) => void;
+/** The charts and timelines on this page, told straight away (other browsers hear it from the hub). */
+const hiddenListeners = new Set<HiddenListener>();
+
+/** Takes an alert off the charts, or puts it back. */
+export async function setAlertHidden(id: number, hidden: boolean): Promise<void> {
+  await api.setAlertHidden(id, hidden);
+  for (const fn of hiddenListeners) fn([id], hidden);
+}
 
 /** On unless turned off. */
 const parseShown = (raw: string | null): boolean => raw === null || parseFlag(raw);
@@ -39,8 +49,19 @@ export function useAlertEvents(pillId: string | null): AlertEvent[] {
       stale = true;
     };
   }, [pillId, connected]);
+  const applyHidden = useCallback<HiddenListener>(
+    (ids, hidden) => setLoaded((l) => l && { ...l, events: l.events.map((e) => (ids.includes(e.id) ? { ...e, hidden } : e)) }),
+    [],
+  );
+  useEffect(() => {
+    hiddenListeners.add(applyHidden);
+    return () => {
+      hiddenListeners.delete(applyHidden);
+    };
+  }, [applyHidden]);
   useLiveMessages((m) => {
     if (m.type === 'hello') setConnected((n) => n + 1);
+    else if (m.type === 'alert-hidden') applyHidden(m.ids, m.hidden);
     else if (m.type === 'alert' && m.event.pillId === pillId)
       setLoaded((l) =>
         l && l.pillId === m.event.pillId ? { ...l, events: [m.event, ...l.events.filter((e) => e.id !== m.event.id)] } : l,

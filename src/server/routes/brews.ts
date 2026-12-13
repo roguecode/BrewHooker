@@ -99,7 +99,9 @@ export function brewRoutes({ app, s, owner }: RouteContext): void {
 
   app.delete('/api/brews/:id/events/:eventId', owner, async (req, reply) => {
     const { id, eventId } = req.params as { id: string; eventId: string };
-    brews.deleteEvent(id, eventId);
+    const { event, pillId } = brews.deleteEvent(id, eventId);
+    // An alert's note takes the alert off the charts with it.
+    alerts.hideAlertOfNote(pillId, event);
     return reply.code(204).send();
   });
 

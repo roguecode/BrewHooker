@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync, wri
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { ALERT_NOTE_MS } from '@rapthooker/shared';
 import { ClockGuard } from '../clock.js';
 import {
   COMPACT_AFTER_UPGRADE_KEY,
@@ -251,6 +252,51 @@ function schema10Database(file: string): void {
   addAlertEvent010(db, 'ba1', 'Dry hop', T0 + DAY, 'fired', 'Add the dry hops — Hazy IPA #4 is 50% attenuated', 50);
   addAlertEvent010(db, 'rule1', 'Battery low', T0 + DAY, 'resolved', 'Back to normal: Battery at 20%', 20);
   addAlertEvent010(db, 'reminder:ev10', 'Hazy IPA #4: Dry hop', T0 + 2 * DAY, 'fired', 'Time for the dry hop: Citra', null);
+  db.close();
+}
+
+/** What 0.11.0 and 0.12.0 run to record an alert going off or clearing, with the brew it went off in. */
+function addAlertEvent011(
+  db: DatabaseSync,
+  ruleId: string,
+  ruleName: string,
+  at: number,
+  kind: string,
+  message: string,
+  value: number | null,
+  brewId: string | null,
+): number {
+  const res = db
+    .prepare('INSERT INTO alert_events (rule_id, rule_name, pill_id, at, kind, message, value, brew_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(ruleId, ruleName, PILL, at, kind, message, value, brewId);
+  db.prepare('DELETE FROM alert_events WHERE id <= (SELECT id FROM alert_events ORDER BY id DESC LIMIT 1 OFFSET 500)').run();
+  return Number(res.lastInsertRowid);
+}
+
+/** What 0.11.0 and 0.12.0 run to acknowledge alerts that went off. */
+const ACK_011 = "UPDATE alert_events SET acked_at = ? WHERE kind = 'fired' AND acked_at IS NULL AND id IN (?) RETURNING id";
+
+/**
+ * A database as RaptHooker 0.11.0 and 0.12.0 (schema 11) left it: schema 10's, upgraded, plus a brew's alert that went
+ * off and noted itself on the brew's timeline (acknowledged), and an alert waiting to be acknowledged. Keep it as it is
+ * when adding a migration.
+ */
+function schema11Database(file: string): void {
+  schema10Database(file);
+  const db = new DatabaseSync(file);
+  for (const sql of MIGRATIONS.slice(10, 11)) db.exec(sql);
+  db.exec('PRAGMA user_version = 11');
+  const text = 'Dry hop: Add the dry hops — Hazy IPA #4 is 60% attenuated';
+  const fired = addAlertEvent011(db, 'ba1', 'Dry hop', T0 + 3 * DAY, 'fired', text.slice('Dry hop: '.length), 60, 'brew1');
+  db.prepare(
+    `INSERT INTO brew_events (id, brew_id, at, end_at, kind, text, hidden, remind, reminded_at, reminded_end, alert_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (id) DO UPDATE SET
+       at = excluded.at, end_at = excluded.end_at, kind = excluded.kind, text = excluded.text, hidden = excluded.hidden,
+       remind = excluded.remind, reminded_at = excluded.reminded_at, reminded_end = excluded.reminded_end`,
+  ).run('ev11', 'brew1', T0 + 3 * DAY + 1, null, 'note', text, 1, 0, T0 + 3 * DAY + 1, null, 'ba1');
+  db.prepare(ACK_011).all(T0 + 3 * DAY, fired);
+  addAlertEvent011(db, 'rule1', 'Battery low', T0 + 4 * DAY, 'fired', 'Battery at 9%', 9, null);
   db.close();
 }
 
@@ -940,6 +986,84 @@ describe('upgrading a database from 0.10.0 (schema 10)', () => {
       expect(store.ackAlertEvents('all', T0 + 7 * DAY)).toEqual([d, e]);
     } finally {
       store.close();
+    }
+  });
+});
+
+describe('upgrading a database from 0.11.0 and 0.12.0 (schema 11)', () => {
+  it('keeps every row and value, with every alert on the charts', () => {
+    const file = join(tempDir(), 'rapthooker.db');
+    schema11Database(file);
+    const raw = new DatabaseSync(file);
+    const before = dump(raw);
+    raw.close();
+    expect(Object.values(before.rows).every((rows) => rows.length > 0)).toBe(true);
+
+    const store = new Store(file);
+    try {
+      expect(store.schemaVersion).toBe(MIGRATIONS.length);
+      const after = dump(store.db, before.columns);
+      for (const table of Object.keys(before.rows)) {
+        const rows = table === 'meta' ? after.rows[table]!.filter((r) => !addedBookkeeping(r, before.rows.meta!)) : after.rows[table];
+        expect(rows, table).toEqual(before.rows[table]);
+      }
+      // v12: nothing was taken off the charts.
+      expect(store.db.prepare('SELECT DISTINCT hidden FROM alert_events').all()).toEqual([{ hidden: 0 }]);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("finds the alert that noted itself on a brew's timeline, and keeps it off the charts when 0.12.0 is put back", () => {
+    const file = join(tempDir(), 'rapthooker.db');
+    schema11Database(file);
+    const store = new Store(file);
+    let dryHop: number;
+    try {
+      dryHop = store.alertEventOfNote('ba1', PILL, T0 + 3 * DAY + 1)!;
+      expect(store.getAlertEvent(dryHop)).toMatchObject({ rule_id: 'ba1', at: T0 + 3 * DAY, kind: 'fired', hidden: 0 });
+      // Another rule's, another device's, one that cleared, or one too far off, isn't it.
+      expect(store.alertEventOfNote('rule1', PILL, T0 + DAY)).toBeNull();
+      expect(store.alertEventOfNote('ba1', THERMO, T0 + 3 * DAY)).toBeNull();
+      expect(store.alertEventOfNote('ba1', PILL, T0 + 3 * DAY + ALERT_NOTE_MS + 1)).toBeNull();
+      // Going off again moments later, the closest is it.
+      const again = store.addAlertEvent({
+        ruleId: 'ba1',
+        ruleName: 'Dry hop',
+        pillId: PILL,
+        at: T0 + 3 * DAY + 4000,
+        kind: 'fired',
+        message: '',
+        value: null,
+      });
+      expect(store.alertEventOfNote('ba1', PILL, T0 + 3 * DAY + 3000)).toBe(again);
+      expect(store.alertEventOfNote('ba1', PILL, T0 + 3 * DAY + 1)).toBe(dryHop);
+
+      expect(store.setAlertEventHidden(dryHop, true)).toBe(true);
+      expect(store.setAlertEventHidden(999_999, true)).toBe(false);
+    } finally {
+      store.close();
+    }
+
+    // 0.12.0 put back: it records an alert, acknowledges what went off, and lists them.
+    const old = new DatabaseSync(file);
+    const battery = addAlertEvent011(old, 'rule1', 'Battery low', T0 + 5 * DAY, 'fired', 'Battery at 8%', 8, null);
+    old.prepare(ACK_011).all(T0 + 5 * DAY, dryHop);
+    old.prepare(ACK_011).all(T0 + 5 * DAY, battery);
+    expect(old.prepare('SELECT * FROM alert_events ORDER BY id DESC LIMIT ?').all(1)).toMatchObject([
+      { rule_name: 'Battery low', acked_at: T0 + 5 * DAY, brew_id: null },
+    ]);
+    old.close();
+
+    const reopened = new Store(file);
+    try {
+      // What was taken off stays off; what 0.12.0 recorded is on the charts.
+      expect(reopened.getAlertEvent(dryHop)).toMatchObject({ hidden: 1, acked_at: T0 + 3 * DAY });
+      expect(reopened.getAlertEvent(battery)).toMatchObject({ hidden: 0, acked_at: T0 + 5 * DAY });
+      expect(reopened.setAlertEventHidden(dryHop, false)).toBe(true);
+      expect(reopened.getAlertEvent(dryHop)).toMatchObject({ hidden: 0 });
+    } finally {
+      reopened.close();
     }
   });
 });

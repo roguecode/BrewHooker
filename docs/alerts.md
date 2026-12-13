@@ -54,9 +54,10 @@ typed in or the pill's, as the brew page's attenuation does.
 Any alert can say **what to do** ("Add the dry hops"): it goes first in the notification, before what happened
 ("Add the dry hops — Hazy IPA is 50% attenuated: Kveik is at 1.0250, from an OG of 1.0500"). And any alert can be set
 to **note it on the brew's timeline**: each time it goes off during a brew, it's added to the brew's timeline as a
-note, marked _From an alert_, which stays with the brew (the list of recent alerts only keeps the latest 500). It's
-left off the charts, where the alert itself is marked (the eye on the timeline puts it on), and out of profiles saved
-from the brew, as it says what happened in that brew. The steps in a brew start with it on.
+note, marked _From an alert_, which stays with the brew (the list of recent alerts only keeps the latest 500). The
+alert itself is marked on the charts: the eye next to its note takes it off and puts it back, and deleting the note takes
+it off too. The note is left out of profiles saved from the brew, as it says what happened in that brew. The steps in a
+brew start with it on.
 
 As you type a threshold for these alerts and "Fermentation stable", the alert editor says what it means in SG
 ("Alerts when the gravity drops by less than 0.0005 in a day (that's 1.0500 to 1.0495)", for 0.5), where it clears,

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { DatabaseSync, backup as sqliteBackup, type SQLInputValue, type StatementSync } from 'node:sqlite';
-import { DEFAULT_PILL_MODEL, rollingSlope, SMOOTHING_MS, smooth, tiltGravity } from '@rapthooker/shared';
+import { ALERT_NOTE_MS, DEFAULT_PILL_MODEL, rollingSlope, SMOOTHING_MS, smooth, tiltGravity } from '@rapthooker/shared';
 import type { History, Offsets, PillModel, WebhookDelivery } from '@rapthooker/shared';
 
 /**
@@ -205,6 +205,12 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE alert_events ADD COLUMN acked_at INTEGER;
   ALTER TABLE alert_events ADD COLUMN brew_id TEXT;
   UPDATE alert_events SET acked_at = at WHERE kind = 'fired';
+  `,
+  // v12: an alert event can be left off the charts (hidden: 1, by the eye next to its note on a brew's timeline or by
+  // deleting the note); 0 for every event before. Older versions don't know the column: an alert they record is on the
+  // charts, and they show every alert, as they did.
+  `
+  ALTER TABLE alert_events ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
   `,
 ];
 
@@ -1290,6 +1296,26 @@ export class Store {
       .prepare(`UPDATE alert_events SET acked_at = ? WHERE ${UNACKED}${which} RETURNING id`)
       .all(at, ...(ids === 'all' ? [] : ids)) as { id: number }[];
     return rows.map((r) => Number(r.id)).sort((a, b) => a - b);
+  }
+
+  getAlertEvent(id: number): Row | null {
+    return (this.db.prepare('SELECT * FROM alert_events WHERE id = ?').get(id) as Row | undefined) ?? null;
+  }
+
+  /** Takes an alert event off the charts or puts it back; false if there's no such event. */
+  setAlertEventHidden(id: number, hidden: boolean): boolean {
+    return Number(this.db.prepare('UPDATE alert_events SET hidden = ? WHERE id = ?').run(hidden ? 1 : 0, id).changes) > 0;
+  }
+
+  /** The alert that went off and noted itself on a brew's timeline at `at` (see alertOfNote), if it's still kept. */
+  alertEventOfNote(ruleId: string, pillId: string, at: number): number | null {
+    const row = this.db
+      .prepare(
+        `SELECT id FROM alert_events WHERE rule_id = ? AND pill_id = ? AND kind = 'fired' AND at BETWEEN ? AND ?
+         ORDER BY ABS(at - ?), id LIMIT 1`,
+      )
+      .get(ruleId, pillId, at - ALERT_NOTE_MS, at + ALERT_NOTE_MS, at) as { id: number } | undefined;
+    return row ? Number(row.id) : null;
   }
 
   /**

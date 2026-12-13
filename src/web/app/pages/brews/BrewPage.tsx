@@ -85,9 +85,9 @@ export function BrewPage({ id }: { id: string }) {
     () => (brew ? pillAlerts.filter((e) => e.at >= brew.startedAt && e.at <= (brew.endedAt ?? Infinity)) : []),
     [pillAlerts, brew?.startedAt, brew?.endedAt], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const alertsHere = alertEvents.some((e) => e.at >= bounds.from && e.at <= bounds.to);
+  const alertsHere = alertEvents.some((e) => !e.hidden && e.at >= bounds.from && e.at <= bounds.to);
   const annotations = useMemo(
-    () => (showAlerts && alertEvents.length ? [...brewAnnotations(brew), ...alertAnnotations(alertEvents)] : brewAnnotations(brew)),
+    () => [...brewAnnotations(brew, alertEvents), ...(showAlerts ? alertAnnotations(alertEvents) : [])],
     [brew, showAlerts, alertEvents],
   );
   const removeExclusion = useRemoveExclusion(pill);
@@ -280,7 +280,7 @@ export function BrewPage({ id }: { id: string }) {
       </section>
 
       <section className="panel">
-        <EventsSection brew={brew} onChanged={reload} />
+        <EventsSection brew={brew} alerts={alertEvents} onChanged={reload} />
       </section>
 
       <section className="panel">

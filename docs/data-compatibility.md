@@ -118,6 +118,10 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
   flag means an event an older version moves reminds again at its new time, and never twice for the same one.
   `brew_events.alert_id` is the alert that noted an event on the timeline (NULL for every event before, and for ones
   people add, whichever version adds them).
+- **Alerts off the charts** (migration 12): `alert_events.hidden` is 1 for an alert taken off the charts, 0 for every
+  alert before and for those an older version records. Older versions ignore it and show every alert. An alert's note
+  on a brew's timeline is matched to its alert by rule, device and time (`alertOfNote`), so notes from older versions
+  work too.
 
 ## Settings saved as JSON
 
