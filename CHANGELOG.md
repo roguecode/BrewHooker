@@ -15,6 +15,8 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 - Settings > Hardware: what the hub runs on and which features it has there. [docs/hardware.md](docs/hardware.md)
   compares a Raspberry Pi, Linux, Docker and the ESP32-P4 board.
 - API: `GET /api/system/hardware`
+- Firmware for running the hub on an ESP32-P4 board with a touch screen (Guition JC4880P443C), attached to each
+  release. Backups move between it and a Pi either way. See [firmware/hub](firmware/hub/README.md).
 
 ### Changed
 

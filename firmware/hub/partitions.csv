@@ -1,10 +1,11 @@
 # RaptHooker hub on an ESP32-P4 with 16 MB flash. The data (database, backups) lives on the microSD card; the
 # flash holds two app slots (an update goes in the other one and is rolled back if it doesn't start), settings
-# that must survive the card being swapped (NVS) and a crash dump.
+# that must survive the card being swapped (NVS) and a crash dump. Updates can't change this table, so it stays as it
+# is from the first release on: the slots use all the flash there is, for what later releases add.
 # Name,   Type, SubType,  Offset,   Size
 nvs,      data, nvs,      0x9000,   0x6000,
 otadata,  data, ota,      0xF000,   0x2000,
 phy_init, data, phy,      0x11000,  0x1000,
-ota_0,    app,  ota_0,    0x20000,  0x700000,
-ota_1,    app,  ota_1,    0x720000, 0x700000,
-coredump, data, coredump, 0xE20000, 0x40000,
+ota_0,    app,  ota_0,    0x20000,  0x7D0000,
+ota_1,    app,  ota_1,    0x7F0000, 0x7D0000,
+coredump, data, coredump, 0xFC0000, 0x40000,
