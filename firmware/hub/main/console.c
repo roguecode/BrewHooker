@@ -1,6 +1,8 @@
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include "console.h"
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
@@ -60,6 +62,26 @@ static int cmd_sd(int argc, char **argv)
         printf(e == ESP_OK ? "Mounted.\n" : "Couldn't mount it: %s\n", esp_err_to_name(e));
         return e == ESP_OK ? 0 : 1;
     }
+    if ((argc == 2 || argc == 3) && !strcmp(argv[1], "ls")) {
+        char path[256];
+        snprintf(path, sizeof(path), "%s/%s", STORAGE_ROOT, argc == 3 ? argv[2] : "");
+        DIR *d = opendir(path);
+        if (!d) {
+            printf("Can't open %s\n", path);
+            return 1;
+        }
+        struct dirent *e;
+        while ((e = readdir(d))) {
+            char full[512];
+            struct stat st;
+            snprintf(full, sizeof(full), "%s/%s", path, e->d_name);
+            if (stat(full, &st) == 0 && S_ISDIR(st.st_mode)) printf("  %s/\n", e->d_name);
+            else printf("  %s  (%ld bytes)\n", e->d_name, stat(full, &st) == 0 ? (long)st.st_size : -1L);
+        }
+        closedir(d);
+        return 0;
+    }
+    printf("sd ls [folder]      lists what's on the card\n");
     printf("sd mount            mounts the card\n");
     printf("sd format yes       formats the card: everything on it is lost\n");
     return 1;
@@ -107,7 +129,7 @@ esp_err_t console_start(void)
     const esp_console_cmd_t cmds[] = {
         {.command = "wifi", .help = "Join a Wi-Fi network: wifi <name> [password]", .func = cmd_wifi},
         {.command = "info", .help = "The hub's version, memory, card, Wi-Fi and clock", .func = cmd_info},
-        {.command = "sd", .help = "The microSD card: sd mount | sd format yes", .func = cmd_sd},
+        {.command = "sd", .help = "The microSD card: sd ls [folder] | sd mount | sd format yes", .func = cmd_sd},
         {.command = "js", .help = "Run JavaScript: js <code>", .func = cmd_js},
         {.command = "restart", .help = "Restart the hub", .func = cmd_restart},
     };
