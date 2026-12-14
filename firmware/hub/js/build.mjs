@@ -1,36 +1,125 @@
 // Bundles the hub's JavaScript for the ESP32's engine (QuickJS) into one file. firmware/hub/main/CMakeLists.txt
-// runs it with the output path; RH_ENTRY picks the entry point in this folder (trial.ts for now). The Node modules
-// the hub's code imports are swapped for the ones in node/, built for the ESP32.
+// runs it with the output path. RH_ENTRY picks the entry point in this folder: hub.ts (the hub itself, the default),
+// or trial.ts and bench.ts for measuring.
+//
+// The hub's code (src/server) is bundled as it is. Node's modules and the packages it imports are swapped for the
+// ones in node/, and the few parts that are Linux's own (BlueZ, NetworkManager, esptool...) for the ESP32's in esp/.
 import { build } from 'esbuild';
-import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
+const repo = resolve(here, '..', '..', '..');
+const server = join(repo, 'src', 'server');
 const out = process.argv[2] ?? join(here, '..', 'build', 'app.js');
-const entry = process.env.RH_ENTRY ?? 'trial.ts';
+const entry = process.env.RH_ENTRY ?? 'hub.ts';
 
-if (!existsSync(join(here, 'node_modules', 'buffer'))) {
+if (!existsSync(join(here, 'node_modules', 'readable-stream'))) {
   console.error(`firmware/hub/js has no node_modules yet: run \`npm ci\` in ${here}`);
   process.exit(1);
 }
 
 const node = (name) => join(here, 'node', `${name}.ts`);
-const swapped = {
+const esp = (name) => join(here, 'esp', `${name}.ts`);
+const pkg = (path) => join(here, 'node_modules', ...path.split('/'));
+
+// Node's modules: `name` and `node:name`.
+const builtins = {
   sqlite: node('sqlite'),
   crypto: node('crypto'),
   fs: node('fs'),
+  'fs/promises': node('fs-promises'),
   path: node('path'),
-  events: join(here, 'node_modules', 'events', 'events.js'),
-  buffer: join(here, 'node_modules', 'buffer', 'index.js'),
+  os: node('os'),
+  perf_hooks: node('perf_hooks'),
+  url: node('url'),
+  child_process: node('child_process'),
+  http: node('http'),
+  https: node('https'),
+  'dns/promises': node('dns'),
+  module: node('module'),
+  worker_threads: node('worker_threads'),
+  events: pkg('events/events.js'),
+  buffer: pkg('buffer/index.js'),
+  stream: pkg('readable-stream/lib/ours/browser.js'),
+  'stream/promises': pkg('readable-stream/lib/stream/promises.js'),
 };
-const alias = {};
-for (const [name, file] of Object.entries(swapped)) {
+
+// Packages, by what the hub imports from them.
+const packages = {
+  fastify: node('fastify'),
+  pino: node('pino'),
+  qrcode: join(repo, 'node_modules', 'qrcode', 'lib', 'browser.js'),
+};
+
+// Small ones, written here: the export each package's importers use.
+const virtual = {
+  '@fastify/cookie': `export { cookiePlugin as default } from ${JSON.stringify(node('fastify'))};`,
+  '@fastify/websocket': `export { websocketPlugin as default } from ${JSON.stringify(node('fastify'))};`,
+  '@fastify/static': `export { staticPlugin as default } from ${JSON.stringify(node('fastify'))};`,
+  mqtt: `import { mqtt } from ${JSON.stringify(node('packages'))}; export const connect = mqtt.connect; export default mqtt;`,
+  nodemailer: `import { nodemailer } from ${JSON.stringify(node('packages'))}; export default nodemailer;`,
+  'web-push': `import { webPush } from ${JSON.stringify(node('packages'))}; export default webPush;`,
+  'multicast-dns': `import { multicastDns } from ${JSON.stringify(node('packages'))}; export default multicastDns;`,
+  'dbus-next': `import { dbus } from ${JSON.stringify(node('packages'))}; export const { systemBus, Message, Variant, MessageType } = dbus; export default dbus;`,
+  // readable-stream's: the engine has these as globals (runtime.ts, web.ts).
+  'process/': 'export default globalThis.process;',
+  'abort-controller': 'export const AbortController = globalThis.AbortController; export const AbortSignal = globalThis.AbortSignal;',
+};
+
+// The hub's modules that are Linux's own (or Node's), by their place in src/server, and the ESP32's in their place.
+const overrides = {
+  'ble/bluez.ts': esp('bluetooth'),
+  'screens/wifi/networkmanager.ts': esp('wifi'),
+  'screens/usb/esptool.ts': esp('usb-setup'),
+  'backup/check.ts': esp('db-check'),
+  'backup/usb.ts': esp('usb-drive'),
+  'screen/raster.ts': esp('pictures'),
+  'screen/assets-files.ts': esp('pictures'),
+  'screens/firmware-files.ts': esp('pictures'),
+  'routes/web.ts': esp('web-app'),
+};
+
+const alias = { ...packages };
+for (const [name, file] of Object.entries(builtins)) {
   alias[`node:${name}`] = file;
   alias[name] = file;
 }
 
-await build({
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+
+const esp32 = {
+  name: 'esp32',
+  setup(b) {
+    const names = Object.keys(virtual).map(escape).join('|');
+    b.onResolve({ filter: new RegExp(`^(${names})$`) }, (args) => ({ path: args.path, namespace: 'virtual' }));
+    b.onResolve({ filter: /^process$/ }, () => ({ path: 'process/', namespace: 'virtual' }));
+    b.onLoad({ filter: /.*/, namespace: 'virtual' }, (args) => ({ contents: virtual[args.path], loader: 'js', resolveDir: here }));
+
+    b.onResolve({ filter: /^\.\.?\// }, (args) => {
+      if (!args.importer.startsWith(server)) return undefined;
+      const target = relative(server, resolve(args.resolveDir, args.path)).split(sep).join('/').replace(/\.js$/, '.ts');
+      const swap = overrides[target];
+      return swap ? { path: swap } : undefined;
+    });
+  },
+};
+
+const { version } = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
+
+/** As tsup.config.ts: the commit being built and whether there are uncommitted changes. */
+function gitState() {
+  const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  try {
+    return { commit: git('rev-parse', '--short', 'HEAD'), changes: git('status', '--porcelain', '--untracked-files=no') !== '' };
+  } catch {
+    return { commit: null, changes: false };
+  }
+}
+
+const result = await build({
   entryPoints: [join(here, entry)],
   outfile: out,
   bundle: true,
@@ -38,9 +127,29 @@ await build({
   platform: 'neutral',
   target: 'es2023',
   mainFields: ['module', 'main'],
+  conditions: ['import', 'default'],
   alias,
-  minify: true,
+  plugins: [esp32],
+  define: {
+    __RAPTHOOKER_VERSION__: JSON.stringify(version),
+    __RAPTHOOKER_BUILD__: JSON.stringify({ ...gitState(), builtAt: Date.now() }),
+  },
+  // RH_DEBUG=1 keeps the names, for readable stacks.
+  minifyWhitespace: true,
+  minifySyntax: true,
+  minifyIdentifiers: !process.env.RH_DEBUG,
+  keepNames: false,
   legalComments: 'none',
   charset: 'utf8',
+  metafile: !!process.env.RH_META,
   logLevel: 'warning',
 });
+
+if (result.metafile) {
+  const inputs = Object.entries(result.metafile.outputs)[0][1].inputs;
+  const sizes = Object.entries(inputs)
+    .map(([file, { bytesInOutput }]) => [bytesInOutput, file])
+    .sort((a, b) => b[0] - a[0])
+    .slice(0, 40);
+  for (const [bytes, file] of sizes) console.log(`${String(bytes).padStart(8)}  ${file}`);
+}

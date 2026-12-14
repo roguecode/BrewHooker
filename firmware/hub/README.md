@@ -4,7 +4,11 @@ The hub running on an ESP32-P4 board instead of a Raspberry Pi. It runs the same
 (`src/server`, `src/shared`) in a JavaScript engine (QuickJS) on the board, with the parts that need the hardware, or
 speed, done in C. Nothing here changes the Pi or Docker builds.
 
-So far it starts, mounts the microSD card, joins Wi-Fi through the ESP32-C6 and runs a benchmark of the hub's own code.
+So far the hub starts and records on the microSD card, and the web app and API work over Wi-Fi (http://<its address>/). Bluetooth, screens, MQTT, email and the on-board screen are still to come.
+
+- `main/`: the C side: the SD card, Wi-Fi, SQLite, the web server, HTTP requests, the JavaScript engine.
+- `js/`: Node's modules for the board (`js/node`), and the board's versions of the few parts of the hub that are
+  Linux's own (`js/esp`). `js/build.mjs` bundles them with `src/server`. Run `npm ci` in `js/` once.
 
 ## Board
 
@@ -14,7 +18,8 @@ need different builds: `sdkconfig.rev1` or `sdkconfig.rev3` (esptool prints the 
 
 ## Build and flash
 
-Needs ESP-IDF v5.5 and Node.js (the build bundles the TypeScript with `js/build.mjs`).
+Needs ESP-IDF v5.5 and Node.js (the build bundles the TypeScript with `js/build.mjs`, and the web app from
+`src/web/dist`, building it if it isn't). `RH_DEBUG=1` keeps names in the bundle, for readable stacks.
 
 ```powershell
 C:\esp\esp-idf\export.ps1

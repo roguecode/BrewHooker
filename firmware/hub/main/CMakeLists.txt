@@ -1,20 +1,23 @@
 idf_component_register(
-    SRCS "main.c" "storage.c" "net.c" "console.c" "js_host.c" "js_sqlite.c" "js_node.c"
+    SRCS "main.c" "storage.c" "net.c" "console.c" "js_host.c" "js_sqlite.c" "js_node.c" "js_http.c" "js_fetch.c" "scrypt.c"
     INCLUDE_DIRS "."
     LDFRAGMENTS "linker.lf"
     PRIV_REQUIRES nvs_flash esp_netif esp_wifi esp_event esp_timer esp_psram console fatfs sdmmc esp_driver_sdmmc
-                  app_update esp_app_format sqlite3 mbedtls
+                  app_update esp_app_format sqlite3 mbedtls esp_http_server esp_http_client esp-tls lwip
 )
 
-# The hub itself: the TypeScript in src/server and src/shared, with js/ for what the ESP32 does differently, bundled
-# into one JavaScript file (js/build.mjs) and embedded in the image. Rebuilt whenever any of it changes.
 if(NOT CMAKE_BUILD_EARLY_EXPANSION)
     find_program(NODE node REQUIRED)
     get_filename_component(REPO "${COMPONENT_DIR}/../../.." ABSOLUTE)
+
+    # The hub itself: the TypeScript in src/server and src/shared, with js/ for what the ESP32 does differently,
+    # bundled into one JavaScript file (js/build.mjs) and embedded in the image. Rebuilt whenever any of it changes.
     set(APP_JS "${CMAKE_CURRENT_BINARY_DIR}/app.js")
-    file(GLOB JS_SOURCES CONFIGURE_DEPENDS
-        "${COMPONENT_DIR}/../js/*.ts" "${COMPONENT_DIR}/../js/*.mjs" "${COMPONENT_DIR}/../js/node/*.ts")
-    file(GLOB_RECURSE HUB_SOURCES CONFIGURE_DEPENDS "${REPO}/src/server/*.ts" "${REPO}/src/shared/*.ts")
+    file(GLOB_RECURSE JS_SOURCES CONFIGURE_DEPENDS
+        "${COMPONENT_DIR}/../js/*.ts" "${COMPONENT_DIR}/../js/*.mjs")
+    list(FILTER JS_SOURCES EXCLUDE REGEX "/node_modules/")
+    file(GLOB_RECURSE HUB_SOURCES CONFIGURE_DEPENDS "${REPO}/src/server/*.ts" "${REPO}/src/server/*.json" "${REPO}/src/shared/*.ts")
+    list(APPEND HUB_SOURCES "${REPO}/package.json")
     add_custom_command(
         OUTPUT ${APP_JS}
         COMMAND ${NODE} "${COMPONENT_DIR}/../js/build.mjs" "${APP_JS}"
@@ -23,4 +26,16 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
         COMMENT "Bundling the hub's JavaScript"
         VERBATIM)
     target_add_binary_data(${COMPONENT_LIB} "${APP_JS}" TEXT)
+
+    # The web app (src/web, built if it hasn't been), packed for main/js_http.c to serve.
+    set(WEB_BIN "${CMAKE_CURRENT_BINARY_DIR}/web.bin")
+    file(GLOB_RECURSE WEB_SOURCES CONFIGURE_DEPENDS "${REPO}/src/web/dist/*")
+    add_custom_command(
+        OUTPUT ${WEB_BIN}
+        COMMAND ${NODE} "${COMPONENT_DIR}/../js/pack-web.mjs" "${WEB_BIN}"
+        DEPENDS ${WEB_SOURCES} "${COMPONENT_DIR}/../js/pack-web.mjs"
+        WORKING_DIRECTORY "${REPO}"
+        COMMENT "Packing the web app"
+        VERBATIM)
+    target_add_binary_data(${COMPONENT_LIB} "${WEB_BIN}" BINARY)
 endif()

@@ -2,6 +2,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "js_host.h"
+#include "js_fetch.h"
+#include "js_http.h"
 #include "js_node.h"
 #include "js_sqlite.h"
 #include "esp_heap_caps.h"
@@ -41,6 +43,43 @@ static js_timer_t *s_timers;  // soonest first
 static uint32_t s_next_timer = 1;
 static const char *s_app;
 static size_t s_app_len;
+
+// ---------------------------------------------------------------- a watchdog for the JavaScript
+
+// When one turn of the event loop (a timer, a request, the promise jobs after it) runs this long, where it is gets
+// logged, once: nothing else in JavaScript runs meanwhile.
+#define JS_BUSY_REPORT_US (3 * 1000 * 1000)
+
+static int64_t s_turn_started_us;
+static bool s_turn_reported;
+static bool s_in_report;
+
+static void turn_start(void)
+{
+    s_turn_started_us = esp_timer_get_time();
+    s_turn_reported = false;
+}
+
+static void turn_end(void) { s_turn_started_us = 0; }
+
+/** QuickJS calls this every so often while running JavaScript (regular expressions too). */
+static int on_interrupt(JSRuntime *rt, void *opaque)
+{
+    if (!s_turn_started_us || s_turn_reported || s_in_report) return 0;
+    int64_t busy = esp_timer_get_time() - s_turn_started_us;
+    if (busy < JS_BUSY_REPORT_US) return 0;
+    s_turn_reported = true;
+    s_in_report = true;
+    JSValue e = JS_NewError(s_ctx);
+    JSValue stack = JS_GetPropertyStr(s_ctx, e, "stack");
+    const char *s = JS_IsString(stack) ? JS_ToCString(s_ctx, stack) : NULL;
+    ESP_LOGW(TAG, "JavaScript has been busy for %lld ms, at:\n%s", busy / 1000, s && s[0] ? s : "(somewhere it can't say)");
+    if (s) JS_FreeCString(s_ctx, s);
+    JS_FreeValue(s_ctx, stack);
+    JS_FreeValue(s_ctx, e);
+    s_in_report = false;
+    return 0;
+}
 
 // ---------------------------------------------------------------- memory: everything the engine allocates is in PSRAM
 
@@ -151,15 +190,77 @@ static void log_exception(JSContext *ctx)
     JS_FreeValue(ctx, e);
 }
 
-/** Runs the promise jobs waiting (await, then). */
+/** Rejected promises nothing has handled yet: Node reports those still unhandled once the promise jobs have run. */
+typedef struct {
+    JSValue promise;
+    JSValue reason;
+} js_rejection_t;
+
+static js_rejection_t *s_rejections;
+static size_t s_rejection_count, s_rejection_cap;
+static JSValue s_on_rejection = JS_UNDEFINED;
+
+static void track_rejection(JSContext *ctx, JSValueConst promise, JSValueConst reason, bool is_handled, void *opaque)
+{
+    if (is_handled) {
+        for (size_t i = 0; i < s_rejection_count; i++) {
+            if (JS_IsStrictEqual(ctx, s_rejections[i].promise, promise)) {
+                JS_FreeValue(ctx, s_rejections[i].promise);
+                JS_FreeValue(ctx, s_rejections[i].reason);
+                s_rejections[i] = s_rejections[--s_rejection_count];
+                return;
+            }
+        }
+        return;
+    }
+    if (s_rejection_count == s_rejection_cap) {
+        size_t cap = s_rejection_cap ? s_rejection_cap * 2 : 8;
+        js_rejection_t *grown = realloc(s_rejections, cap * sizeof(*grown));
+        if (!grown) return;
+        s_rejections = grown;
+        s_rejection_cap = cap;
+    }
+    s_rejections[s_rejection_count++] = (js_rejection_t){JS_DupValue(ctx, promise), JS_DupValue(ctx, reason)};
+}
+
+/** Hands the rejections still unhandled to the handler (process 'unhandledRejection'); false when there were none. */
+static bool report_rejections(JSContext *ctx)
+{
+    if (!s_rejection_count) return false;
+    size_t n = s_rejection_count;
+    js_rejection_t *list = malloc(n * sizeof(*list));
+    if (!list) return false;
+    memcpy(list, s_rejections, n * sizeof(*list));
+    s_rejection_count = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (JS_IsFunction(ctx, s_on_rejection)) {
+            JSValue args[2] = {list[i].reason, list[i].promise};
+            JSValue r = JS_Call(ctx, s_on_rejection, JS_UNDEFINED, 2, args);
+            if (JS_IsException(r)) log_exception(ctx);
+            JS_FreeValue(ctx, r);
+        } else {
+            const char *text = JS_ToCString(ctx, list[i].reason);
+            ESP_LOGE(TAG, "unhandled promise rejection: %s", text ? text : "?");
+            if (text) JS_FreeCString(ctx, text);
+        }
+        JS_FreeValue(ctx, list[i].promise);
+        JS_FreeValue(ctx, list[i].reason);
+    }
+    free(list);
+    return true;
+}
+
+/** Runs the promise jobs waiting (await, then), then reports rejections nothing handled. */
 static void run_jobs(void)
 {
     JSContext *ctx;
-    for (;;) {
-        int r = JS_ExecutePendingJob(s_rt, &ctx);
-        if (r == 0) break;
-        if (r < 0) log_exception(ctx);
-    }
+    do {
+        for (;;) {
+            int r = JS_ExecutePendingJob(s_rt, &ctx);
+            if (r == 0) break;
+            if (r < 0) log_exception(ctx);
+        }
+    } while (report_rejections(s_ctx));
 }
 
 // ---------------------------------------------------------------- timers
@@ -178,12 +279,14 @@ static void run_timers(void)
     while (s_timers && s_timers->due_us <= now) {
         js_timer_t *t = s_timers;
         s_timers = t->next;
+        turn_start();
         JSValue r = JS_Call(s_ctx, t->fn, JS_UNDEFINED, 0, NULL);
         if (JS_IsException(r)) log_exception(s_ctx);
         JS_FreeValue(s_ctx, r);
         JS_FreeValue(s_ctx, t->fn);
         free(t);
         run_jobs();
+        turn_end();
     }
 }
 
@@ -287,6 +390,15 @@ static JSValue js_tune(JSContext *ctx, JSValueConst this_val, int argc, JSValueC
     return o;
 }
 
+/** __rh.onUnhandledRejection(fn): fn(reason, promise) for each rejection nothing handled. */
+static JSValue js_on_rejection(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    if (argc < 1 || !JS_IsFunction(ctx, argv[0])) return JS_ThrowTypeError(ctx, "onUnhandledRejection(fn)");
+    JS_FreeValue(ctx, s_on_rejection);
+    s_on_rejection = JS_DupValue(ctx, argv[0]);
+    return JS_UNDEFINED;
+}
+
 static const JSCFunctionListEntry RH_FUNCS[] = {
     JS_CFUNC_DEF("log", 2, js_log),
     JS_CFUNC_DEF("now", 0, js_now),
@@ -295,6 +407,7 @@ static const JSCFunctionListEntry RH_FUNCS[] = {
     JS_CFUNC_DEF("memory", 0, js_memory),
     JS_CFUNC_DEF("gc", 0, js_gc),
     JS_CFUNC_DEF("tune", 1, js_tune),
+    JS_CFUNC_DEF("onUnhandledRejection", 1, js_on_rejection),
 };
 
 static void install_natives(JSContext *ctx)
@@ -306,6 +419,8 @@ static void install_natives(JSContext *ctx)
     JS_FreeValue(ctx, global);
     js_sqlite_install(ctx);
     js_node_install(ctx);
+    js_http_install(ctx);
+    js_fetch_install(ctx);
 }
 
 // ---------------------------------------------------------------- the task
@@ -339,6 +454,8 @@ static void js_task(void *arg)
     }
     JS_SetMaxStackSize(s_rt, JS_STACK_BYTES - JS_STACK_MARGIN);
     JS_SetGCThreshold(s_rt, JS_GC_THRESHOLD);
+    JS_SetHostPromiseRejectionTracker(s_rt, track_rejection, NULL);
+    JS_SetInterruptHandler(s_rt, on_interrupt, NULL);
     install_natives(s_ctx);
 
     int64_t t0 = esp_timer_get_time();
@@ -357,8 +474,10 @@ static void js_task(void *arg)
         }
         js_event_t ev;
         if (xQueueReceive(s_queue, &ev, wait) == pdTRUE) {
+            turn_start();
             ev.fn(s_ctx, ev.arg);
             run_jobs();
+            turn_end();
         }
         run_timers();
     }

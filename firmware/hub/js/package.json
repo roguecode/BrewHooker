@@ -6,6 +6,7 @@
   "license": "GPL-3.0-only",
   "dependencies": {
     "buffer": "6.0.3",
-    "events": "3.3.0"
+    "events": "3.3.0",
+    "readable-stream": "4.8.0"
   }
 }

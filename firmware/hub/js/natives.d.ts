@@ -32,6 +32,8 @@ interface RhNatives {
   gc(): void;
   /** For measuring: changes how the engine allocates; returns the settings now. */
   tune(settings?: RhTuning): Required<RhTuning>;
+  /** fn(reason, promise) for each rejected promise nothing has handled once the promise jobs have run. */
+  onUnhandledRejection(fn: (reason: unknown, promise: Promise<unknown>) => void): void;
 }
 
 // A global, so `var` (as in lib.dom.d.ts).
@@ -78,7 +80,69 @@ interface NodeNatives {
   unlink(path: string): void;
   rmdir(path: string): void;
   statfs(path: string): { bsize: number; blocks: number; bavail: number; bfree: number };
+  /** 'r', 'r+', 'w', 'wx' or 'a', as Node's; a descriptor. */
+  open(path: string, flags: string): number;
+  /** Up to `length` bytes, from `position` (or where it's got to). */
+  read(fd: number, length: number, position?: number): Uint8Array;
+  write(fd: number, data: Bytes, position?: number): number;
+  close(fd: number): void;
+  fsync(fd: number): void;
+  interfaces(): Record<string, { address: string; netmask: string; family: 'IPv4' | 'IPv6'; mac: string; internal: boolean }[]>;
+  hostname(): string;
+  /** Restarts the board half a second from now. */
+  restart(): void;
+  board(): { chip: string; revision: number; cores: number; mhz: number; idf: string; firmware: string };
+  scrypt(password: Bytes, salt: Bytes, keylen: number, N: number, r: number, p: number): Uint8Array;
+  /** A new P-256 key pair: the uncompressed public point (65 bytes) and the private key (32 bytes). */
+  ecKeys(): { publicKey: Uint8Array; privateKey: Uint8Array };
 }
 
 // eslint-disable-next-line no-var
 declare var __node: NodeNatives;
+
+interface HttpIncoming {
+  method: string;
+  url: string;
+  ip: string;
+  length: number;
+  fd: number;
+  headers: Record<string, string>;
+}
+
+/** The board's web server: see ../main/js_http.c. */
+interface HttpNatives {
+  listen(
+    port: number,
+    onRequest: (handle: object, info: HttpIncoming) => void,
+    onWsOpen: (fd: number, info: HttpIncoming) => void,
+    onWsClose: (fd: number) => void,
+  ): void;
+  /** The response's status line ("200 OK") and headers, before it's sent. */
+  head(handle: object, status: string, headers: [string, string][]): void;
+  /** The body: bytes, or its size once written to `file`. Rejects with statusCode 413 when it's over `max`. */
+  read(handle: object, max: number, file?: string): Promise<Uint8Array | number>;
+  send(handle: object, body: string | Uint8Array): Promise<void>;
+  chunk(handle: object, body: string | Uint8Array): Promise<void>;
+  end(handle: object): Promise<void>;
+  /** False when the socket has gone. */
+  wsSend(fd: number, text: string): boolean;
+  wsClose(fd: number): void;
+}
+
+// eslint-disable-next-line no-var
+declare var __http: HttpNatives;
+
+/** The board's HTTP client: see ../main/js_fetch.c. Failures have Node's codes (ENOTFOUND, ECONNREFUSED...). */
+interface FetchNatives {
+  /** Starts connecting; `length` is the body's (-1: sent in chunks). Each request is closed with close(). */
+  request(o: { method: string; url: string; headers: [string, string][]; length: number; timeout: number }): object;
+  write(handle: object, data: string | Uint8Array): Promise<void>;
+  /** Ends the body; the response's status, length (-1 when not known) and headers. */
+  response(handle: object): Promise<{ status: number; length: number; headers: [string, string][] }>;
+  /** Up to `max` bytes (none at the end); with `all` the rest, failing past `max`; with `file`, saved there, and its size. */
+  read(handle: object, max: number, all: boolean, file?: string): Promise<Uint8Array | number>;
+  close(handle: object): void;
+}
+
+// eslint-disable-next-line no-var
+declare var __fetch: FetchNatives;

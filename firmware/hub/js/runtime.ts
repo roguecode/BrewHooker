@@ -5,6 +5,7 @@
  */
 import { Buffer } from 'buffer';
 import { EventEmitter } from 'events';
+import { install as installWeb } from './web.js';
 
 /** The hub's data folder on the microSD card (as /var/lib/rapthooker on a Pi). */
 export const DATA_DIR = '/sd/rapthooker';
@@ -186,16 +187,48 @@ const hrtime = (prev?: [number, number]): [number, number] => {
 };
 hrtime.bigint = (): bigint => BigInt(Math.round(__rh.now() * 1e6));
 
-g.process = Object.assign(new EventEmitter(), {
+/** A log line from pino (JSON) as a readable console line: "[svc] message {the rest}". */
+function consoleLine(line: string): void {
+  let o: Record<string, unknown>;
+  try {
+    o = JSON.parse(line) as Record<string, unknown>;
+  } catch {
+    __rh.log(1, line.trimEnd());
+    return;
+  }
+  const { level, time: _time, pid: _pid, hostname: _host, svc, msg, ...rest } = o;
+  const n = typeof level === 'number' ? level : 30;
+  const extra = Object.keys(rest).length ? ` ${inspect(rest, 1)}` : '';
+  __rh.log(n < 30 ? 0 : n < 40 ? 1 : n < 50 ? 2 : 3, `${svc ? `[${String(svc)}] ` : ''}${msg === undefined ? '' : String(msg)}${extra}`);
+}
+
+const stdout = {
+  write(chunk: string | Uint8Array): boolean {
+    const text = typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8');
+    for (const line of text.split('\n')) if (line) consoleLine(line);
+    return true;
+  },
+  isTTY: false,
+  fd: 1,
+};
+const stderr = { ...stdout, fd: 2 };
+
+const proc = Object.assign(new EventEmitter(), {
   env: {} as Record<string, string | undefined>,
-  argv: ['rapthooker', '/app.js'],
+  argv: ['rapthooker', '/rapthooker.js'],
   execArgv: [] as string[],
-  platform: 'esp32',
+  // The hub's code picks Linux's ways where there's a choice, and the ESP32's versions of the parts that are
+  // Linux-only (Bluetooth, Wi-Fi, USB set-up) go in their place when it's bundled (see build.mjs).
+  platform: 'linux',
   arch: 'riscv32',
-  version: 'v0.0.0',
-  versions: {} as Record<string, string>,
+  version: 'v24.0.0',
+  versions: { node: '24.0.0' } as Record<string, string>,
+  release: { name: 'rapthooker-esp32' },
   pid: 1,
+  ppid: 0,
   exitCode: undefined as number | undefined,
+  stdout,
+  stderr,
   cwd: () => DATA_DIR,
   uptime: () => __rh.now() / 1000,
   hrtime,
@@ -205,7 +238,20 @@ g.process = Object.assign(new EventEmitter(), {
   },
   nextTick: (fn: Fn, ...args: unknown[]) => queueMicrotask(() => fn(...args)),
   emitWarning: (warning: string | Error) => consoleShim.warn(String(warning instanceof Error ? warning.message : warning)),
+  // On a Pi the service manager starts the hub again; here the board restarts.
   exit: (code?: number) => {
-    consoleShim.error(`process.exit(${code ?? 0}) on the ESP32: nothing to exit to`);
+    consoleShim.warn(`exiting (${code ?? 0}): restarting the board`);
+    __node.restart();
   },
+  kill: () => false,
+  umask: () => 0o022,
+  getuid: () => 0,
+  getgid: () => 0,
 });
+g.process = proc;
+
+__rh.onUnhandledRejection((reason, promise) => {
+  if (!proc.emit('unhandledRejection', reason, promise)) consoleShim.error('unhandled promise rejection:', reason);
+});
+
+installWeb(g);

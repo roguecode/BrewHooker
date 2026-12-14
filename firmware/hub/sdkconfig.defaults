@@ -48,3 +48,17 @@ CONFIG_LWIP_SNTP_MAX_SERVERS=2
 CONFIG_FATFS_LFN_HEAP=y
 CONFIG_FATFS_MAX_LFN=255
 CONFIG_FATFS_API_ENCODING_UTF_8=y
+
+# The web server: the app's live updates come over a WebSocket; browsers send long headers (cookies) and addresses.
+CONFIG_HTTPD_WS_SUPPORT=y
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=4096
+CONFIG_HTTPD_MAX_URI_LEN=2048
+
+# HTTPS for the hub's requests (webhooks, notifications, updates): TLS's buffers in PSRAM, the usual root certificates.
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=y
+
+# The JavaScript engine's core may be busy for seconds (loading the app, compacting the database): it has its own
+# watchdog (main/js_host.c), which says where. The network's core keeps the system's.
+# CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1 is not set

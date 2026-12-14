@@ -1,5 +1,6 @@
 /** node:fs for the hub on the ESP32: the synchronous calls the hub's code makes, on the microSD card. */
 import { Buffer } from 'buffer';
+import { Readable, Writable } from 'stream';
 import { join } from './path.js';
 
 type PathLike = string | URL;
@@ -155,10 +156,6 @@ export function renameSync(from: PathLike, to: PathLike): void {
   __node.rename(str(from), str(to));
 }
 
-export function copyFileSync(from: PathLike, to: PathLike): void {
-  __node.writeFile(str(to), __node.readFile(str(from)), false);
-}
-
 export function statfsSync(p: PathLike): { bsize: number; blocks: number; bavail: number; bfree: number } {
   return __node.statfs(str(p));
 }
@@ -182,6 +179,156 @@ export function accessSync(p: PathLike): void {
   if (!existsSync(p)) throw fsError('ENOENT', 'access', str(p), 'no such file or directory');
 }
 
+// ---------------------------------------------------------------- streams
+
+const CHUNK = 32 * 1024;
+
+export function createReadStream(p: PathLike, opts: { start?: number; end?: number; highWaterMark?: number } = {}): Readable {
+  const path = str(p);
+  let fd: number | null = null;
+  let at = opts.start ?? 0;
+  const last = opts.end ?? Infinity;
+  const close = () => {
+    if (fd !== null) __node.close(fd);
+    fd = null;
+  };
+  const stream = new Readable({
+    highWaterMark: opts.highWaterMark ?? CHUNK,
+    read() {
+      try {
+        fd ??= __node.open(path, 'r');
+        const want = Math.min(CHUNK, last - at + 1);
+        const chunk = want > 0 ? __node.read(fd, want, at) : new Uint8Array(0);
+        at += chunk.length;
+        if (chunk.length) this.push(Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength));
+        else {
+          close();
+          this.push(null);
+        }
+      } catch (err) {
+        this.destroy(err as Error);
+      }
+    },
+    destroy(err, cb) {
+      close();
+      cb(err);
+    },
+  });
+  // Opening late would hide a missing file until the first read: check now, as Node reports it.
+  queueMicrotask(() => {
+    if (!existsSync(path)) stream.destroy(fsError('ENOENT', 'open', path, 'no such file or directory'));
+  });
+  return Object.assign(stream, { path });
+}
+
+export function createWriteStream(p: PathLike, opts: { flags?: string } = {}): Writable {
+  const path = str(p);
+  let fd: number | null = null;
+  const stream = new Writable({
+    write(chunk: Uint8Array, _enc, cb) {
+      try {
+        fd ??= __node.open(path, opts.flags ?? 'w');
+        __node.write(fd, chunk);
+        cb();
+      } catch (err) {
+        cb(err as Error);
+      }
+    },
+    final(cb) {
+      try {
+        fd ??= __node.open(path, opts.flags ?? 'w');
+        // On the card before it counts as written (an upload, a backup).
+        __node.fsync(fd);
+        __node.close(fd);
+        fd = null;
+        cb();
+      } catch (err) {
+        cb(err as Error);
+      }
+    },
+    destroy(err, cb) {
+      if (fd !== null) __node.close(fd);
+      fd = null;
+      cb(err);
+    },
+  });
+  return Object.assign(stream, { path });
+}
+
+// ---------------------------------------------------------------- fs.promises
+
+const later =
+  <A extends unknown[], R>(fn: (...a: A) => R) =>
+  async (...a: A): Promise<R> =>
+    fn(...a);
+
+/** A FileHandle, for what the hub does with one: sync a copy to the card before renaming it into place. */
+class FileHandle {
+  constructor(readonly fd: number) {}
+  async sync(): Promise<void> {
+    __node.fsync(this.fd);
+  }
+  async close(): Promise<void> {
+    __node.close(this.fd);
+  }
+  async read(
+    buffer: Uint8Array,
+    offset = 0,
+    length = buffer.length - offset,
+    position?: number,
+  ): Promise<{ bytesRead: number; buffer: Uint8Array }> {
+    const got = __node.read(this.fd, length, position ?? undefined);
+    buffer.set(got, offset);
+    return { bytesRead: got.length, buffer };
+  }
+  async write(data: Uint8Array | string, position?: number): Promise<{ bytesWritten: number }> {
+    return { bytesWritten: __node.write(this.fd, data, position) };
+  }
+}
+
+export const promises = {
+  open: later((p: PathLike, flags: string = 'r') => new FileHandle(__node.open(str(p), flags))),
+  stat: later(statSync),
+  lstat: later(statSync),
+  readdir: later(readdirSync),
+  readFile: later(readFileSync),
+  writeFile: later(writeFileSync),
+  appendFile: later(appendFileSync),
+  mkdir: later(mkdirSync),
+  rm: later(rmSync),
+  unlink: later(unlinkSync),
+  rmdir: later(rmdirSync),
+  rename: later(renameSync),
+  copyFile: later((from: PathLike, to: PathLike) => copyFile(from, to)),
+  access: later(accessSync),
+  realpath: later(realpathSync),
+  mkdtemp: later(mkdtempSync),
+  statfs: later(statfsSync),
+};
+
+/** Copies a file in pieces (backups can be far bigger than memory), synced before it returns. */
+function copyFile(from: PathLike, to: PathLike): void {
+  const src = __node.open(str(from), 'r');
+  try {
+    const dst = __node.open(str(to), 'w');
+    try {
+      for (let at = 0; ;) {
+        const chunk = __node.read(src, CHUNK, at);
+        if (!chunk.length) break;
+        __node.write(dst, chunk);
+        at += chunk.length;
+      }
+      __node.fsync(dst);
+    } finally {
+      __node.close(dst);
+    }
+  } finally {
+    __node.close(src);
+  }
+}
+
+export { copyFile as copyFileSync };
+
 export default {
   existsSync,
   statSync,
@@ -195,7 +342,7 @@ export default {
   unlinkSync,
   rmdirSync,
   renameSync,
-  copyFileSync,
+  copyFileSync: copyFile,
   statfsSync,
   mkdtempSync,
   realpathSync,

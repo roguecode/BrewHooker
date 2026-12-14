@@ -82,4 +82,40 @@ export function timingSafeEqual(a: ArrayBufferView, b: ArrayBufferView): boolean
   return diff === 0;
 }
 
-export default { createHash, createHmac, randomBytes, randomUUID, randomInt, timingSafeEqual };
+interface ScryptOptions {
+  N?: number;
+  cost?: number;
+  r?: number;
+  blockSize?: number;
+  p?: number;
+  parallelization?: number;
+}
+
+/** Node's defaults: N 16384, r 8, p 1 (the owner PIN's hash depends on them). */
+export function scryptSync(password: Input, salt: Input, keylen: number, opts: ScryptOptions = {}): Buffer {
+  const n = opts.N ?? opts.cost ?? 16384;
+  const r = opts.r ?? opts.blockSize ?? 8;
+  const p = opts.p ?? opts.parallelization ?? 1;
+  const out = __node.scrypt(bytes(password), bytes(salt), keylen, n, r, p);
+  return Buffer.from(out.buffer, out.byteOffset, out.byteLength);
+}
+
+export function scrypt(
+  password: Input,
+  salt: Input,
+  keylen: number,
+  a: ScryptOptions | ((err: Error | null, key?: Buffer) => void),
+  b?: (err: Error | null, key?: Buffer) => void,
+): void {
+  const cb = typeof a === 'function' ? a : b!;
+  const opts = typeof a === 'function' ? {} : a;
+  setTimeout(() => {
+    try {
+      cb(null, scryptSync(password, salt, keylen, opts));
+    } catch (err) {
+      cb(err as Error);
+    }
+  }, 0);
+}
+
+export default { createHash, createHmac, randomBytes, randomUUID, randomInt, timingSafeEqual, scryptSync, scrypt };

@@ -99,6 +99,9 @@ export class DatabaseSync {
 
   exec(sql: string): void {
     __sqlite.exec(this.native, sql);
+    // On the card a commit is only safe once it's synced (FatFs keeps the rest in memory, unlike Linux, which writes
+    // it out within seconds): every commit is, whatever the hub's code asks for.
+    if (/synchronous/i.test(sql)) __sqlite.exec(this.native, 'PRAGMA synchronous = FULL');
   }
 
   prepare(sql: string): StatementSync {

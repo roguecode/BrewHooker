@@ -5,10 +5,19 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "esp_app_desc.h"
+#include "esp_chip_info.h"
+#include "esp_idf_version.h"
+#include "esp_netif.h"
 #include "esp_random.h"
+#include "esp_system.h"
+#include "esp_timer.h"
 #include "esp_vfs_fat.h"
 #include "js_node.h"
+#include "mbedtls/ecp.h"
 #include "mbedtls/md.h"
+#include "scrypt.h"
+#include "sdkconfig.h"
 
 // ---------------------------------------------------------------- errors, like Node's (code, errno, syscall, path)
 
@@ -130,6 +139,73 @@ static JSValue js_hmac(JSContext *ctx, JSValueConst this_val, int argc, JSValueC
     mbedtls_md_hmac_finish(&c, out);
     mbedtls_md_free(&c);
     return JS_NewUint8ArrayCopy(ctx, out, mbedtls_md_get_size(md));
+}
+
+/** random(n): n random bytes from the hardware generator */
+static JSValue js_random(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv);
+
+/** scrypt(password, salt, keylen, N, r, p) */
+static JSValue js_scrypt(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    size_t plen, slen;
+    const char *pstr, *sstr;
+    const uint8_t *pass = bytes_of(ctx, argv[0], &plen, &pstr);
+    if (!pass) return JS_EXCEPTION;
+    const uint8_t *salt = bytes_of(ctx, argv[1], &slen, &sstr);
+    if (!salt) {
+        if (pstr) JS_FreeCString(ctx, pstr);
+        return JS_EXCEPTION;
+    }
+    uint32_t keylen = 64, r = 8, p = 1;
+    double n = 16384;
+    JS_ToUint32(ctx, &keylen, argv[2]);
+    if (argc > 3) JS_ToFloat64(ctx, &n, argv[3]);
+    if (argc > 4) JS_ToUint32(ctx, &r, argv[4]);
+    if (argc > 5) JS_ToUint32(ctx, &p, argv[5]);
+    JSValue result = JS_EXCEPTION;
+    uint8_t *out = keylen && keylen <= 1024 ? js_malloc(ctx, keylen) : NULL;
+    if (!out) {
+        JS_ThrowRangeError(ctx, "scrypt: bad key length");
+    } else if (scrypt_derive(pass, plen, salt, slen, (uint64_t)n, r, p, out, keylen) != 0) {
+        JS_ThrowRangeError(ctx, "scrypt: not enough memory for N=%.0f r=%lu", n, (unsigned long)r);
+    } else {
+        result = JS_NewUint8ArrayCopy(ctx, out, keylen);
+    }
+    js_free(ctx, out);
+    if (pstr) JS_FreeCString(ctx, pstr);
+    if (sstr) JS_FreeCString(ctx, sstr);
+    return result;
+}
+
+static int rng(void *ctx, unsigned char *out, size_t len)
+{
+    esp_fill_random(out, len);
+    return 0;
+}
+
+/** ecKeys(): a new P-256 key pair, { publicKey: 65 bytes (uncompressed point), privateKey: 32 bytes } */
+static JSValue js_ec_keys(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    mbedtls_ecp_group grp;
+    mbedtls_mpi d;
+    mbedtls_ecp_point q;
+    mbedtls_ecp_group_init(&grp);
+    mbedtls_mpi_init(&d);
+    mbedtls_ecp_point_init(&q);
+    uint8_t pub[65], priv[32];
+    size_t olen = 0;
+    int e = mbedtls_ecp_group_load(&grp, MBEDTLS_ECP_DP_SECP256R1);
+    if (!e) e = mbedtls_ecp_gen_keypair(&grp, &d, &q, rng, NULL);
+    if (!e) e = mbedtls_ecp_point_write_binary(&grp, &q, MBEDTLS_ECP_PF_UNCOMPRESSED, &olen, pub, sizeof(pub));
+    if (!e) e = mbedtls_mpi_write_binary(&d, priv, sizeof(priv));
+    mbedtls_ecp_group_free(&grp);
+    mbedtls_mpi_free(&d);
+    mbedtls_ecp_point_free(&q);
+    if (e || olen != sizeof(pub)) return JS_ThrowInternalError(ctx, "couldn't make a key pair (%d)", e);
+    JSValue o = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, o, "publicKey", JS_NewUint8ArrayCopy(ctx, pub, sizeof(pub)));
+    JS_SetPropertyStr(ctx, o, "privateKey", JS_NewUint8ArrayCopy(ctx, priv, sizeof(priv)));
+    return o;
 }
 
 /** random(n): n random bytes from the hardware generator */
@@ -337,10 +413,184 @@ static JSValue js_statfs(JSContext *ctx, JSValueConst this_val, int argc, JSValu
     return o;
 }
 
+// ---------------------------------------------------------------- file descriptors, for streams
+
+/** open(path, flags): 'r', 'r+', 'w', 'wx', 'a' as Node's; returns a descriptor */
+static JSValue js_open(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    PATH_ARG(0);
+    const char *flags = argc > 1 ? JS_ToCString(ctx, argv[1]) : NULL;
+    const char *f = flags ? flags : "r";
+    int o = !strcmp(f, "r")    ? O_RDONLY
+            : !strcmp(f, "r+") ? O_RDWR
+            : !strcmp(f, "w")  ? O_WRONLY | O_CREAT | O_TRUNC
+            : !strcmp(f, "wx") ? O_WRONLY | O_CREAT | O_EXCL
+            : !strcmp(f, "a")  ? O_WRONLY | O_CREAT | O_APPEND
+                               : O_RDONLY;
+    int fd = open(path, o, 0644);
+    JSValue v = fd >= 0 ? JS_NewInt32(ctx, fd) : throw_errno(ctx, errno, "open", path);
+    if (flags) JS_FreeCString(ctx, flags);
+    JS_FreeCString(ctx, path);
+    return v;
+}
+
+/** read(fd, length, position?): up to `length` bytes (fewer at the end of the file) */
+static JSValue js_fd_read(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    int32_t fd;
+    uint32_t len;
+    if (JS_ToInt32(ctx, &fd, argv[0]) || JS_ToUint32(ctx, &len, argv[1])) return JS_EXCEPTION;
+    double pos = -1;
+    if (argc > 2 && JS_IsNumber(argv[2])) JS_ToFloat64(ctx, &pos, argv[2]);
+    // Never past the end: FatFs grows a file opened for writing when a read seeks beyond it.
+    if (pos >= 0) {
+        struct stat st;
+        if (fstat(fd, &st) == 0 && pos + len > st.st_size) len = pos >= st.st_size ? 0 : (uint32_t)(st.st_size - pos);
+    }
+    uint8_t *buf = js_malloc(ctx, len ? len : 1);
+    if (!buf) return JS_EXCEPTION;
+    ssize_t n = len == 0 ? 0 : pos >= 0 ? pread(fd, buf, len, (off_t)pos) : read(fd, buf, len);
+    if (n < 0) {
+        js_free(ctx, buf);
+        return throw_errno(ctx, errno, "read", NULL);
+    }
+    JSValue v = JS_NewUint8ArrayCopy(ctx, buf, n);
+    js_free(ctx, buf);
+    return v;
+}
+
+/** write(fd, data, position?): the bytes written */
+static JSValue js_fd_write(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    int32_t fd;
+    if (JS_ToInt32(ctx, &fd, argv[0])) return JS_EXCEPTION;
+    size_t len;
+    const char *str;
+    const uint8_t *data = bytes_of(ctx, argv[1], &len, &str);
+    if (!data) return JS_EXCEPTION;
+    double pos = -1;
+    if (argc > 2 && JS_IsNumber(argv[2])) JS_ToFloat64(ctx, &pos, argv[2]);
+    size_t done = 0;
+    int err = 0;
+    while (done < len) {
+        ssize_t w = pos >= 0 ? pwrite(fd, data + done, len - done, (off_t)(pos + done)) : write(fd, data + done, len - done);
+        if (w <= 0) {
+            err = w < 0 ? errno : ENOSPC;
+            break;
+        }
+        done += w;
+    }
+    if (str) JS_FreeCString(ctx, str);
+    return err ? throw_errno(ctx, err, "write", NULL) : JS_NewInt64(ctx, done);
+}
+
+static JSValue js_fd_close(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    int32_t fd;
+    if (JS_ToInt32(ctx, &fd, argv[0])) return JS_EXCEPTION;
+    return close(fd) == 0 ? JS_UNDEFINED : throw_errno(ctx, errno, "close", NULL);
+}
+
+static JSValue js_fd_sync(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    int32_t fd;
+    if (JS_ToInt32(ctx, &fd, argv[0])) return JS_EXCEPTION;
+    return fsync(fd) == 0 ? JS_UNDEFINED : throw_errno(ctx, errno, "fsync", NULL);
+}
+
+// ---------------------------------------------------------------- the network and the board
+
+/** interfaces(): os.networkInterfaces()'s shape, with Wi-Fi as wlan0 and Ethernet as eth0 (as on a Pi) */
+static JSValue js_interfaces(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    JSValue out = JS_NewObject(ctx);
+    esp_netif_t *n = NULL;
+    while ((n = esp_netif_next_unsafe(n))) {
+        if (!esp_netif_is_netif_up(n)) continue;
+        const char *key = esp_netif_get_ifkey(n);
+        const char *name = !strncmp(key, "WIFI_STA", 8) ? "wlan0" : !strncmp(key, "ETH", 3) ? "eth0" : !strncmp(key, "WIFI_AP", 7) ? "ap0" : key;
+        uint8_t mac[6] = {0};
+        esp_netif_get_mac(n, mac);
+        char macs[18];
+        snprintf(macs, sizeof(macs), "%02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+        JSValue list = JS_NewArray(ctx);
+        uint32_t i = 0;
+        esp_netif_ip_info_t ip;
+        if (esp_netif_get_ip_info(n, &ip) == ESP_OK && ip.ip.addr) {
+            char a[16], m[16];
+            snprintf(a, sizeof(a), IPSTR, IP2STR(&ip.ip));
+            snprintf(m, sizeof(m), IPSTR, IP2STR(&ip.netmask));
+            JSValue e = JS_NewObject(ctx);
+            JS_SetPropertyStr(ctx, e, "address", JS_NewString(ctx, a));
+            JS_SetPropertyStr(ctx, e, "netmask", JS_NewString(ctx, m));
+            JS_SetPropertyStr(ctx, e, "family", JS_NewString(ctx, "IPv4"));
+            JS_SetPropertyStr(ctx, e, "mac", JS_NewString(ctx, macs));
+            JS_SetPropertyStr(ctx, e, "internal", JS_FALSE);
+            JS_DefinePropertyValueUint32(ctx, list, i++, e, JS_PROP_C_W_E);
+        }
+#if CONFIG_LWIP_IPV6
+        esp_ip6_addr_t v6[CONFIG_LWIP_IPV6_NUM_ADDRESSES];
+        int count = esp_netif_get_all_ip6(n, v6);
+        for (int k = 0; k < count; k++) {
+            char a[48];
+            snprintf(a, sizeof(a), IPV6STR, IPV62STR(v6[k]));
+            JSValue e = JS_NewObject(ctx);
+            JS_SetPropertyStr(ctx, e, "address", JS_NewString(ctx, a));
+            JS_SetPropertyStr(ctx, e, "netmask", JS_NewString(ctx, "ffff:ffff:ffff:ffff::"));
+            JS_SetPropertyStr(ctx, e, "family", JS_NewString(ctx, "IPv6"));
+            JS_SetPropertyStr(ctx, e, "mac", JS_NewString(ctx, macs));
+            JS_SetPropertyStr(ctx, e, "internal", JS_FALSE);
+            JS_DefinePropertyValueUint32(ctx, list, i++, e, JS_PROP_C_W_E);
+        }
+#endif
+        JS_SetPropertyStr(ctx, out, name, list);
+    }
+    return out;
+}
+
+static JSValue js_hostname(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const char *h = NULL;
+    esp_netif_t *sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+    if (sta) esp_netif_get_hostname(sta, &h);
+    return JS_NewString(ctx, h && h[0] ? h : "rapthooker");
+}
+
+static void restart_later(void *arg) { esp_restart(); }
+
+/** restart(): restarts the board a moment from now (so whatever answered the request gets out first) */
+static JSValue js_restart(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    static esp_timer_handle_t t;
+    if (!t) {
+        const esp_timer_create_args_t a = {.callback = restart_later, .name = "restart"};
+        if (esp_timer_create(&a, &t) != ESP_OK) esp_restart();
+    }
+    esp_timer_start_once(t, 500 * 1000);
+    return JS_UNDEFINED;
+}
+
+/** board(): what the hub runs on, for os and the diagnostics */
+static JSValue js_board(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    esp_chip_info_t chip;
+    esp_chip_info(&chip);
+    JSValue o = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, o, "chip", JS_NewString(ctx, CONFIG_IDF_TARGET));
+    JS_SetPropertyStr(ctx, o, "revision", JS_NewInt32(ctx, chip.revision));
+    JS_SetPropertyStr(ctx, o, "cores", JS_NewInt32(ctx, chip.cores));
+    JS_SetPropertyStr(ctx, o, "mhz", JS_NewInt32(ctx, CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ));
+    JS_SetPropertyStr(ctx, o, "idf", JS_NewString(ctx, esp_get_idf_version()));
+    JS_SetPropertyStr(ctx, o, "firmware", JS_NewString(ctx, esp_app_get_description()->version));
+    return o;
+}
+
 static const JSCFunctionListEntry FUNCS[] = {
     JS_CFUNC_DEF("hash", 2, js_hash),
     JS_CFUNC_DEF("hmac", 3, js_hmac),
     JS_CFUNC_DEF("random", 1, js_random),
+    JS_CFUNC_DEF("scrypt", 6, js_scrypt),
+    JS_CFUNC_DEF("ecKeys", 0, js_ec_keys),
     JS_CFUNC_DEF("stat", 1, js_stat),
     JS_CFUNC_DEF("mkdir", 1, js_mkdir),
     JS_CFUNC_DEF("readdir", 1, js_readdir),
@@ -350,6 +600,15 @@ static const JSCFunctionListEntry FUNCS[] = {
     JS_CFUNC_DEF("unlink", 1, js_unlink),
     JS_CFUNC_DEF("rmdir", 1, js_rmdir),
     JS_CFUNC_DEF("statfs", 1, js_statfs),
+    JS_CFUNC_DEF("open", 2, js_open),
+    JS_CFUNC_DEF("read", 3, js_fd_read),
+    JS_CFUNC_DEF("write", 3, js_fd_write),
+    JS_CFUNC_DEF("close", 1, js_fd_close),
+    JS_CFUNC_DEF("fsync", 1, js_fd_sync),
+    JS_CFUNC_DEF("interfaces", 0, js_interfaces),
+    JS_CFUNC_DEF("hostname", 0, js_hostname),
+    JS_CFUNC_DEF("restart", 0, js_restart),
+    JS_CFUNC_DEF("board", 0, js_board),
 };
 
 void js_node_install(JSContext *ctx)
