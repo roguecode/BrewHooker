@@ -1,0 +1,41 @@
+# What to run RaptHooker on
+
+RaptHooker runs on a Raspberry Pi, any Linux machine or Docker, and (in progress) an ESP32-P4 board with a touch
+screen. Settings > Hardware shows what yours runs on and which of these it has.
+
+| Feature                                   | Raspberry Pi | Linux PC | Docker | ESP32-P4 board |
+| ----------------------------------------- | :----------: | :------: | :----: | :------------: |
+| Bluetooth: pills, thermometers, Tilts     |      ✅      |    ✅    |  ✅¹   |       ✅       |
+| Bluetooth relays                          |      ✅      |    ✅    |   ✅   |       ✅       |
+| iSpindels sending readings                |      ✅      |    ✅    |   ✅   |       ✅       |
+| Webhooks                                  |      ✅      |    ✅    |   ✅   |       ✅       |
+| MQTT and Home Assistant                   |      ✅      |    ✅    |   ✅   |    not yet     |
+| Email notifications                       |      ✅      |    ✅    |   ✅   |    not yet     |
+| Browser notifications (needs HTTPS)       |      ✅      |    ✅    |   ✅   |    not yet     |
+| Pictures for screens                      |      ✅      |    ✅    |   ✅   |    not yet     |
+| Setting screens and iSpindels up for you  |      ✅      |   ✅²    |   ❌   |    not yet     |
+| Backups on the hub and to S3 storage      |      ✅      |    ✅    |   ✅   |       ✅       |
+| Backups to a USB stick                    |      ✅      |    ✅    |   ❌   |    not yet     |
+| Updating itself from the app              |      ✅      |    ✅    |  ❌³   |    not yet     |
+| Access away from home (Tailscale)         |      ✅      |    ✅    |   ✅   |    not yet     |
+| Its own screen                            |      ❌      |    ❌    |   ❌   |    not yet     |
+| Moving your data to another of these hubs |      ✅      |    ✅    |   ✅   |       ✅       |
+
+1. Through the host's Bluetooth (BlueZ): see [docker.md](docker.md).
+2. With NetworkManager, or on Windows.
+3. Pull the new image instead.
+
+## Raspberry Pi
+
+The best supported, and what the installer sets up: a Pi 3B+, 4, 5 or Zero 2 W with Raspberry Pi OS Lite. See
+[pi-setup.md](pi-setup.md).
+
+## ESP32-P4 board
+
+A small board that runs the hub by itself, with no SD card image to flash or Linux to look after, and keeps working
+through power cuts. It's being built for the
+[Guition JC4880P443C](https://www.aliexpress.com/item/1005009618259341.html) (ESP32-P4, 32 MB of RAM, a microSD card for
+the data, Wi-Fi and Bluetooth through an ESP32-C6, and a 4.3" touch screen). Backups move between it and a Pi either way.
+It isn't released yet: [firmware/hub](../firmware/hub/README.md) has the work so far.
+
+Smaller ESP32-S3 boards with fewer of these features are planned.

@@ -942,3 +942,56 @@ export type LiveMessage =
   | { type: 'ispindel-hotspots'; hotspots: IspindelHotspot[]; scannedAt: number | null }
   | { type: 'ispindel-setup'; setup: IspindelSetupProgress }
   | { type: 'ping'; at: number };
+
+/** What kind of machine the hub runs on (Settings → Hardware). New kinds are added, never renamed. */
+export type HubPlatform = 'raspberry-pi' | 'linux' | 'docker' | 'windows' | 'macos' | 'esp32';
+
+/** The hub's features that depend on what it runs on, in the order Settings → Hardware lists them. */
+export const HARDWARE_FEATURES = [
+  'bluetooth',
+  'relays',
+  'webhooks',
+  'mqtt',
+  'email',
+  'notifications',
+  'screens',
+  'screenSetup',
+  'ispindelSetup',
+  'usbBackups',
+  's3Backups',
+  'selfUpdate',
+  'remoteAccess',
+  'ownScreen',
+] as const;
+export type HardwareFeatureId = (typeof HARDWARE_FEATURES)[number];
+
+/**
+ * Why a feature isn't available: this hardware can't do it, it hasn't been done for this hardware yet, it's switched
+ * off (in the settings or the config file), or it needs something the hub isn't set up with (Tailscale for HTTPS, a
+ * Wi-Fi adapter it can use...).
+ */
+export type HardwareFeatureNote = 'hardware' | 'coming' | 'off' | 'setup';
+
+export interface HardwareFeature {
+  id: HardwareFeatureId;
+  available: boolean;
+  note: HardwareFeatureNote | null;
+}
+
+/** Settings → Hardware: what the hub runs on and what it can do there. */
+export interface HardwareInfo {
+  platform: HubPlatform;
+  /** The machine, as it describes itself ("Raspberry Pi 4 Model B Rev 1.4"), when it can say. */
+  model: string | null;
+  /** Its operating system ("Debian GNU/Linux 12 (bookworm)", "ESP-IDF v5.5.6"), when known. */
+  os: string | null;
+  cpu: string | null;
+  memoryBytes: number | null;
+  /** The name it answers to on the network (name.local), when known. */
+  networkName: string | null;
+  /** The name can be changed in Settings (an ESP32 hub); on a computer it's the computer's own name. */
+  networkNameEditable: boolean;
+  /** A new name saved that takes effect when the hub next starts. */
+  networkNamePending: string | null;
+  features: HardwareFeature[];
+}

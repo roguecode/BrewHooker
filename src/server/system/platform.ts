@@ -1,0 +1,84 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { cpus, hostname, totalmem } from 'node:os';
+import type { HardwareFeatureId, HardwareFeatureNote, HubPlatform } from '@rapthooker/shared';
+
+/**
+ * What the hub runs on, as the machine describes itself, for Settings → Hardware. This is the computer's version (a
+ * Raspberry Pi, another Linux machine, Docker, Windows or a Mac); the ESP32 build puts its own in this module's place.
+ */
+export interface Platform {
+  platform: HubPlatform;
+  model: string | null;
+  os: string | null;
+  cpu: string | null;
+  memoryBytes: number | null;
+  /** The name it answers to on the network: a computer's own hostname (avahi announces it on a Pi). */
+  networkName: string | null;
+  /** Saves a name to use from the next start, where the hub can change it; null where it can't (a computer). */
+  setNetworkName: ((name: string) => void) | null;
+  /** A name saved that's used from the next start. */
+  networkNamePending: string | null;
+  /** Features this kind of machine hasn't got, whatever the settings. */
+  missing: Partial<Record<HardwareFeatureId, HardwareFeatureNote>>;
+}
+
+interface Probe {
+  exists: (path: string) => boolean;
+  read: (path: string) => string;
+  platform: NodeJS.Platform;
+}
+
+const readText = (path: string): string => {
+  try {
+    return existsSync(path) ? readFileSync(path, 'utf8') : '';
+  } catch {
+    return '';
+  }
+};
+
+export function detectPlatform(probe: Probe = { exists: existsSync, read: readText, platform: process.platform }): Platform {
+  const model =
+    (probe.read('/proc/device-tree/model') || probe.read('/sys/firmware/devicetree/base/model')).replace(/\0/g, '').trim() || null;
+  const docker = probe.exists('/.dockerenv');
+  const platform: HubPlatform =
+    probe.platform === 'win32'
+      ? 'windows'
+      : probe.platform === 'darwin'
+        ? 'macos'
+        : docker
+          ? 'docker'
+          : model?.startsWith('Raspberry Pi')
+            ? 'raspberry-pi'
+            : 'linux';
+  const os = /^PRETTY_NAME="?([^"\n]*)"?/m.exec(probe.read('/etc/os-release'))?.[1] ?? null;
+  let cpu: string | null = null;
+  let memoryBytes: number | null = null;
+  try {
+    const list = cpus();
+    cpu = list.length ? `${list.length} × ${list[0]!.model.trim()}` : null;
+    memoryBytes = totalmem();
+  } catch {
+    // Not every machine says.
+  }
+  const missing: Platform['missing'] = { ownScreen: 'hardware' };
+  // A container has no USB sticks or self-updates of its own: the image is updated instead.
+  if (docker) Object.assign(missing, { usbBackups: 'hardware', selfUpdate: 'hardware' });
+  if (platform === 'windows' || platform === 'macos') missing.usbBackups = 'hardware';
+  return {
+    platform,
+    model,
+    os: os ?? (probe.platform === 'linux' ? null : probe.platform),
+    cpu,
+    memoryBytes,
+    networkName: (() => {
+      try {
+        return hostname();
+      } catch {
+        return null;
+      }
+    })(),
+    setNetworkName: null,
+    networkNamePending: null,
+    missing,
+  };
+}

@@ -91,7 +91,24 @@ interface NodeNatives {
   hostname(): string;
   /** Restarts the board half a second from now. */
   restart(): void;
-  board(): { chip: string; revision: number; cores: number; mhz: number; idf: string; firmware: string };
+  board(): {
+    id: string;
+    name: string;
+    chip: string;
+    revision: number;
+    cores: number;
+    mhz: number;
+    idf: string;
+    firmware: string;
+    psramBytes: number;
+    flashBytes: number;
+    /** The ESP32-C6's ESP-Hosted firmware version. */
+    radioFirmware: string;
+  };
+  /** The name saved for the hub on the network, the one it asked for when it joined, and the one it has. */
+  networkName(): { want: string; asked: string; has: string };
+  /** Saves the name for the next start; throws a RangeError for a name that isn't one. */
+  setNetworkName(name: string): void;
   scrypt(password: Bytes, salt: Bytes, keylen: number, N: number, r: number, p: number): Uint8Array;
   /** A new P-256 key pair: the uncompressed public point (65 bytes) and the private key (32 bytes). */
   ecKeys(): { publicKey: Uint8Array; privateKey: Uint8Array };

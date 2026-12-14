@@ -80,6 +80,7 @@ const overrides = {
   'screen/assets-files.ts': esp('pictures'),
   'screens/firmware-files.ts': esp('pictures'),
   'routes/web.ts': esp('web-app'),
+  'system/platform.ts': esp('platform'),
 };
 
 const alias = { ...packages };

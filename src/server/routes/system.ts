@@ -1,7 +1,9 @@
 import QRCode from 'qrcode';
 import { z } from 'zod';
-import type { HubAddress, LogEntry } from '@rapthooker/shared';
+import type { HardwareInfo, HubAddress, LogEntry } from '@rapthooker/shared';
 import { buildDiagnostics } from '../system/diagnostics.js';
+import { hardwareInfo } from '../system/hardware.js';
+import { detectPlatform, type Platform } from '../system/platform.js';
 import type { RouteContext } from './context.js';
 
 /** A hub address with a QR code (SVG markup) to scan with a phone. */
@@ -14,8 +16,37 @@ const logsQuerySchema = z.object({
 
 const localDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-/** Hub addresses with QR codes, the log viewer, restarting and the diagnostics bundle. */
+/** A name for the network: lower-case letters, digits and hyphens (name.local). */
+const networkNameSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/, 'Use lower-case letters, digits and hyphens (up to 40)'),
+});
+
+/** Hub addresses with QR codes, the hardware, the log viewer, restarting and the diagnostics bundle. */
 export function systemRoutes({ app, s, owner, isOwner }: RouteContext): void {
+  let platform: Platform | null = null;
+  const machine = () => (platform ??= detectPlatform());
+  const hardware = async (): Promise<HardwareInfo> => {
+    const [wifi, usb] = await Promise.all([
+      s.screens.wifiStatus().catch(() => ({ canSetUp: false, reason: null })),
+      s.screens.usbAvailable().catch(() => false),
+    ]);
+    return hardwareInfo(machine(), { ble: s.scanner.status, wifi, usb, selfUpdate: s.updates.info().canSelfUpdate });
+  };
+
+  app.get('/api/system/hardware', async (): Promise<HardwareInfo> => hardware());
+
+  app.put('/api/system/hardware/name', owner, async (req, reply) => {
+    const set = machine().setNetworkName;
+    if (!set) return reply.code(409).send({ error: "This hub's name is its computer's name: change it there." });
+    set(networkNameSchema.parse(req.body).name);
+    platform = null;
+    return hardware();
+  });
+
   const qrCache = new Map<string, string>();
   const qr = async (url: string): Promise<string> => {
     let svg = qrCache.get(url);

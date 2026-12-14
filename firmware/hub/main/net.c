@@ -75,6 +75,7 @@ static void sntp_start(void)
  * `<name>-esp-2`... so it never takes a name from another device.
  */
 static char s_name[64];
+static char s_asked[48];
 
 static bool name_taken(const char *name)
 {
@@ -90,6 +91,7 @@ static void mdns_start(void)
     if (mdns_init() != ESP_OK) return;
     char want[48];
     net_get_name(want, sizeof(want));
+    snprintf(s_asked, sizeof(s_asked), "%s", want);
     snprintf(s_name, sizeof(s_name), "%s", want);
     for (int i = 1; i < 10 && name_taken(s_name); i++) {
         ESP_LOGW(TAG, "%s.local is taken on this network", s_name);
@@ -116,6 +118,10 @@ void net_get_name(char *out, size_t len)
 }
 
 const char *net_current_name(void) { return s_name; }
+
+const char *net_asked_name(void) { return s_asked; }
+
+const char *net_radio_firmware(void) { return s_cp_fw; }
 
 void net_lookup(const char *name, int ms, char *out, size_t len)
 {

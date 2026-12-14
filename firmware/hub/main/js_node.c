@@ -5,8 +5,11 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "board.h"
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
+#include "esp_flash.h"
+#include "esp_psram.h"
 #include "esp_idf_version.h"
 #include "esp_netif.h"
 #include "esp_random.h"
@@ -16,6 +19,7 @@
 #include "js_node.h"
 #include "mbedtls/ecp.h"
 #include "mbedtls/md.h"
+#include "net.h"
 #include "scrypt.h"
 #include "sdkconfig.h"
 
@@ -576,13 +580,44 @@ static JSValue js_board(JSContext *ctx, JSValueConst this_val, int argc, JSValue
     esp_chip_info_t chip;
     esp_chip_info(&chip);
     JSValue o = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, o, "id", JS_NewString(ctx, BOARD_ID));
+    JS_SetPropertyStr(ctx, o, "name", JS_NewString(ctx, BOARD_NAME));
     JS_SetPropertyStr(ctx, o, "chip", JS_NewString(ctx, CONFIG_IDF_TARGET));
     JS_SetPropertyStr(ctx, o, "revision", JS_NewInt32(ctx, chip.revision));
     JS_SetPropertyStr(ctx, o, "cores", JS_NewInt32(ctx, chip.cores));
     JS_SetPropertyStr(ctx, o, "mhz", JS_NewInt32(ctx, CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ));
     JS_SetPropertyStr(ctx, o, "idf", JS_NewString(ctx, esp_get_idf_version()));
     JS_SetPropertyStr(ctx, o, "firmware", JS_NewString(ctx, esp_app_get_description()->version));
+    JS_SetPropertyStr(ctx, o, "psramBytes", JS_NewInt64(ctx, esp_psram_get_size()));
+    uint32_t flash = 0;
+    esp_flash_get_size(NULL, &flash);
+    JS_SetPropertyStr(ctx, o, "flashBytes", JS_NewInt64(ctx, flash));
+    JS_SetPropertyStr(ctx, o, "radioFirmware", JS_NewString(ctx, net_radio_firmware()));
     return o;
+}
+
+/** networkName(): the name the hub wants on the network and the one it has ("" before it's on the network). */
+static JSValue js_network_name(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    char want[48];
+    net_get_name(want, sizeof(want));
+    JSValue o = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, o, "want", JS_NewString(ctx, want));
+    JS_SetPropertyStr(ctx, o, "asked", JS_NewString(ctx, net_asked_name()));
+    JS_SetPropertyStr(ctx, o, "has", JS_NewString(ctx, net_current_name()));
+    return o;
+}
+
+/** setNetworkName(name): saved for the next start; throws for a name that isn't one. */
+static JSValue js_set_network_name(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const char *name = argc > 0 ? JS_ToCString(ctx, argv[0]) : NULL;
+    if (!name) return JS_ThrowTypeError(ctx, "setNetworkName(name)");
+    esp_err_t e = net_set_name(name);
+    JS_FreeCString(ctx, name);
+    if (e == ESP_ERR_INVALID_ARG) return JS_ThrowRangeError(ctx, "Use lower-case letters, digits and hyphens (up to 40)");
+    if (e != ESP_OK) return JS_ThrowInternalError(ctx, "Couldn't save the name: %s", esp_err_to_name(e));
+    return JS_UNDEFINED;
 }
 
 static const JSCFunctionListEntry FUNCS[] = {
@@ -609,6 +644,8 @@ static const JSCFunctionListEntry FUNCS[] = {
     JS_CFUNC_DEF("hostname", 0, js_hostname),
     JS_CFUNC_DEF("restart", 0, js_restart),
     JS_CFUNC_DEF("board", 0, js_board),
+    JS_CFUNC_DEF("networkName", 0, js_network_name),
+    JS_CFUNC_DEF("setNetworkName", 1, js_set_network_name),
 };
 
 void js_node_install(JSContext *ctx)

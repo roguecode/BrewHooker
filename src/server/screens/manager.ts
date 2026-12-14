@@ -736,6 +736,11 @@ export class ScreenManager extends EventEmitter {
    * Boards plugged into the hub's USB, and whether the hub can set them up. Each likely board is asked which screen it
    * is (without restarting it), so ones already set up can be told from new ones; not the one a set-up is using.
    */
+  /** Boards plugged into the hub's USB can be set up here (without asking them what they are). */
+  async usbAvailable(): Promise<boolean> {
+    return (await this.deps.usb.status()).canSetUp;
+  }
+
   async usbStatus(): Promise<UsbStatus> {
     const status = await this.deps.usb.status();
     const busy = this.job instanceof UsbSetup ? this.job.port : null;

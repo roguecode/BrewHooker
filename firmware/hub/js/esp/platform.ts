@@ -1,0 +1,44 @@
+/**
+ * What the hub runs on, for Settings → Hardware, in place of src/server/system/platform.ts on the ESP32: the board
+ * (main/board.h) and what it can do. Each board has its own table: what it hasn't got, and why. The table changes as
+ * features come to the ESP32 boards.
+ */
+import type { HardwareFeatureId, HardwareFeatureNote } from '@rapthooker/shared';
+import type { Platform } from '../../../../src/server/system/platform.js';
+
+const BOARDS: Record<string, Partial<Record<HardwareFeatureId, HardwareFeatureNote>>> = {
+  // Guition JC4880P443C: ESP32-P4 with 32 MB of PSRAM, an ESP32-C6 for Wi-Fi and Bluetooth, a microSD card, USB and a
+  // 4.3" touch screen.
+  jc4880p443c: {
+    mqtt: 'coming',
+    email: 'coming',
+    // Browser notifications need HTTPS, which comes with Tailscale on a Pi.
+    notifications: 'coming',
+    screens: 'coming',
+    screenSetup: 'coming',
+    ispindelSetup: 'coming',
+    usbBackups: 'coming',
+    selfUpdate: 'coming',
+    remoteAccess: 'coming',
+    ownScreen: 'coming',
+  },
+};
+
+const mb = (n: number) => `${Math.round(n / (1024 * 1024))} MB`;
+
+export function detectPlatform(): Platform {
+  const b = __node.board();
+  const name = __node.networkName();
+  return {
+    platform: 'esp32',
+    model: b.name,
+    os: `ESP-IDF ${b.idf}${b.radioFirmware ? `, ESP32-C6 ESP-Hosted ${b.radioFirmware}` : ''}`,
+    cpu: `${b.cores} × ${b.chip.toUpperCase()} rev ${Math.floor(b.revision / 100)}.${b.revision % 100} at ${b.mhz} MHz, ${mb(b.flashBytes)} flash`,
+    memoryBytes: b.psramBytes,
+    networkName: name.has || null,
+    // Saved since it joined the network: it's used from the next start.
+    networkNamePending: name.asked && name.want !== name.asked ? name.want : null,
+    setNetworkName: (n) => __node.setNetworkName(n),
+    missing: BOARDS[b.id] ?? {},
+  };
+}

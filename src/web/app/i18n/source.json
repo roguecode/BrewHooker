@@ -584,6 +584,11 @@
       "App.tsx"
     ]
   },
+  "{name}.local from the next restart (now {current}).": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "{offline} ({ago}), saved in this browser.": {
     "files": [
       "App.tsx"
@@ -1031,6 +1036,11 @@
   "Accelerometer Z": {
     "files": [
       "pages/webhooks/strings.ts"
+    ]
+  },
+  "Access away from home (Tailscale)": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Access key ID": {
@@ -1808,6 +1818,16 @@
       "pages/settings/StatusSection.tsx"
     ]
   },
+  "Backups to a USB stick": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "Backups to S3 storage": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Base topic": {
     "files": [
       "pages/settings/MqttSection.tsx"
@@ -1965,9 +1985,19 @@
       "pages/Dashboard.tsx"
     ]
   },
+  "Bluetooth relays": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Bluetooth signal strength: the closer to 0 dBm, the stronger. Anything better than −85 dBm is fine.": {
     "files": [
       "pages/pill/Tiles.tsx"
+    ]
+  },
+  "Bluetooth: pills, thermometers and Tilts": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Board": {
@@ -2111,7 +2141,8 @@
   },
   "Browser notifications": {
     "files": [
-      "pages/alerts/RuleModal.tsx"
+      "pages/alerts/RuleModal.tsx",
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Browser notifications and every service under \"Where alerts go\" that is switched on.": {
@@ -2475,6 +2506,11 @@
   "Compare": {
     "files": [
       "pages/brews/BrewsPage.tsx"
+    ]
+  },
+  "Compare hardware": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Comparing {count} brew|Comparing {count} brews": {
@@ -2917,6 +2953,11 @@
   "Couldn't save the keg": {
     "files": [
       "pages/pill/KegPanel.tsx"
+    ]
+  },
+  "Couldn't save the name": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Couldn't save the order": {
@@ -3613,6 +3654,11 @@
       "pages/alerts/strings.ts"
     ]
   },
+  "Email notifications": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Empty has to be further down than full.": {
     "files": [
       "pages/pill/VesselSettings.tsx"
@@ -3979,6 +4025,11 @@
   "Faster than": {
     "files": [
       "pages/alerts/RuleModal.tsx"
+    ]
+  },
+  "Features": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Fermentation": {
@@ -4703,6 +4754,11 @@
   "Gravity: {from} → {to}": {
     "files": [
       "pages/pill/calibration.ts"
+    ]
+  },
+  "Hardware": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "HD TV (720p)": {
@@ -5525,6 +5581,11 @@
       "pages/screens/AddScreen.tsx"
     ]
   },
+  "Its own screen": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Its Wi-Fi": {
     "files": [
       "pages/pill/Tiles.tsx"
@@ -6183,6 +6244,11 @@
       "pages/brews/brewText.ts"
     ]
   },
+  "Lower-case letters, digits and hyphens. If another device already has the name, the hub adds -esp to it.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "MAC address": {
     "files": [
       "pages/screens/ScreenEditor.tsx",
@@ -6218,6 +6284,11 @@
   "medium confidence": {
     "files": [
       "pages/brews/brewText.ts"
+    ]
+  },
+  "Memory": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Messages from your own Telegram bot": {
@@ -6340,6 +6411,7 @@
   },
   "MQTT and Home Assistant": {
     "files": [
+      "pages/settings/HardwareSection.tsx",
       "pages/settings/MqttSection.tsx"
     ]
   },
@@ -6440,7 +6512,13 @@
   "Name on the network": {
     "files": [
       "pages/screens/ScreenEditor.tsx",
-      "pages/screens/SetupPanel.tsx"
+      "pages/screens/SetupPanel.tsx",
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "Name saved": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Name, gravity and temperature": {
@@ -6456,6 +6534,11 @@
   "Needs a tilt calibration first: at least 2 points.": {
     "files": [
       "pages/pill/DataSources.tsx"
+    ]
+  },
+  "Needs setting up": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Network name": {
@@ -6831,6 +6914,11 @@
       "pages/brews/events.tsx"
     ]
   },
+  "Not on this hardware": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Not plugged in": {
     "files": [
       "pages/settings/BackupSection.tsx"
@@ -6859,6 +6947,11 @@
   "Not yet": {
     "files": [
       "pages/settings/BackupSection.tsx"
+    ]
+  },
+  "Not yet on this hardware": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Not yours? Hide it": {
@@ -7632,6 +7725,11 @@
       "pages/settings/BackupSection.tsx"
     ]
   },
+  "Pictures for screens": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Pill": {
     "files": [
       "pages/dashboard/ArrangeList.tsx",
@@ -7922,6 +8020,11 @@
     "files": [
       "pages/screens/ScreenEditor.tsx",
       "pages/settings/UpdateSection.tsx"
+    ]
+  },
+  "Processor": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Profile": {
@@ -8600,6 +8703,11 @@
       "pages/settings/StatusSection.tsx"
     ]
   },
+  "Runs on": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Runtime": {
     "files": [
       "pages/settings/StatusSection.tsx"
@@ -8621,6 +8729,7 @@
       "pages/pill/PillSettings.tsx",
       "pages/screens/ScreenEditor.tsx",
       "pages/settings/BackupSection.tsx",
+      "pages/settings/HardwareSection.tsx",
       "pages/settings/HubSection.tsx",
       "pages/settings/MqttSection.tsx"
     ]
@@ -8983,6 +9092,16 @@
   "Set up plugged into the hub (USB)": {
     "files": [
       "pages/screens/SupportedScreens.tsx"
+    ]
+  },
+  "Setting iSpindels up": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "Setting screens up": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Setting up {name}": {
@@ -9657,7 +9776,8 @@
   "Switched off": {
     "files": [
       "pages/alerts/ChannelsPanel.tsx",
-      "pages/brews/BrewAlerts.tsx"
+      "pages/brews/BrewAlerts.tsx",
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Switched off in the hub's config file (bluetooth.enabled), for a machine without Bluetooth.": {
@@ -9674,6 +9794,11 @@
   "Synced": {
     "files": [
       "pages/settings/StatusSection.tsx"
+    ]
+  },
+  "System": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Tailscale (HTTPS)": {
@@ -10280,6 +10405,11 @@
   "The hub stops looking after it and it goes from the list.": {
     "files": [
       "pages/screens/ScreenEditor.tsx"
+    ]
+  },
+  "The hub uses it once it restarts.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "The hub's only connection is Wi-Fi, so it's off your network for a minute or two while it talks to the screen. This page reconnects by itself.": {
@@ -11184,6 +11314,11 @@
       "pages/settings/UpdateSection.tsx"
     ]
   },
+  "Updating itself": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Updating RaptHooker to the latest version…": {
     "files": [
       "components/UpdateBanner.tsx"
@@ -11544,6 +11679,7 @@
   "Webhooks": {
     "files": [
       "App.tsx",
+      "pages/settings/HardwareSection.tsx",
       "pages/webhooks/WebhookEditor.tsx",
       "pages/webhooks/WebhooksPage.tsx"
     ]
@@ -11628,6 +11764,11 @@
   "What the hub has been doing lately, newest first. Click a line with more detail to open it.": {
     "files": [
       "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "What the hub runs on, and what it can do there.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "What the iSpindel sends, using the gravity formula set on it.": {

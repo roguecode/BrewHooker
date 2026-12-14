@@ -6,6 +6,7 @@ import { MqttSection } from './MqttSection';
 import { TokensSection } from './TokensSection';
 import { BackupSection } from './BackupSection';
 import { UpdateSection } from './UpdateSection';
+import { HardwareSection } from './HardwareSection';
 import { SystemSection } from './SystemSection';
 import { StatusSection } from './StatusSection';
 import { t } from '../../i18n';
@@ -27,6 +28,7 @@ export function SettingsPage() {
       <TokensSection />
       <BackupSection />
       <UpdateSection />
+      <HardwareSection />
       <SystemSection />
       <StatusSection />
       <footer className="footer">

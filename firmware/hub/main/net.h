@@ -19,7 +19,11 @@ bool net_time_synced(void);
 void net_get_name(char *out, size_t len);
 /** The name it has (the one it wants, unless another device has that): "" before it's on the network. */
 const char *net_current_name(void);
+/** The name it asked for when it joined the network (net_current_name differs when that was taken). */
+const char *net_asked_name(void);
 /** Saves the name to take (lower-case letters, digits and '-'); it's used from the next start. */
 esp_err_t net_set_name(const char *name);
 /** Asks the network (mDNS) for `name`.local: its IPv4 address, or "" when nothing answers within `ms`. */
 void net_lookup(const char *name, int ms, char *out, size_t len);
+/** The ESP32-C6's firmware version ("2.13.1"), or "" when it didn't say. */
+const char *net_radio_firmware(void);

@@ -4,6 +4,7 @@ The [README](../README.md) says what RaptHooker is and has the short version of 
 
 ## Setting up and running it
 
+- [What to run it on](hardware.md): a Raspberry Pi, Linux, Docker or an ESP32-P4 board, and what each can do
 - [Raspberry Pi setup](pi-setup.md): the install step by step, HTTPS and access away from home, Bluetooth range, and
   what to do when something doesn't work
 - [Updating](updating.md): from the app or by hand, and going back to the version before
