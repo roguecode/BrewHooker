@@ -16,7 +16,8 @@ import { backupRoutes } from '../routes/backups.js';
 import type { RouteContext } from '../routes/context.js';
 import { S3Client, signV4, testS3 } from '../backup/s3.js';
 import { usbMounted } from '../backup/usb.js';
-import { silent, tempStore } from './helpers.js';
+import { readRepairMark } from '../repair.js';
+import { damageTable, fillStore, silent, tempStore } from './helpers.js';
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -108,6 +109,44 @@ async function routes(store: Store, m: Maintenance) {
 }
 
 const OWNER = { 'x-owner': 'yes' };
+
+describe('damaged backups', () => {
+  it("doesn't keep or copy a backup of a damaged database, leaves the earlier ones and notes it for repair", async () => {
+    const t = temp();
+    const usbDir = join(t.dir, 'usb');
+    mkdirSync(usbDir);
+    const opts = { settings: backups({ usb: true }), usbDir, usbCheck: async () => true };
+    await maintenance(t.store, opts).backup('2026-10-01');
+    fillStore(t.store);
+    t.store.close();
+    damageTable(t.store.path, 'alert_rules');
+    const store = new Store(t.store.path);
+    cleanups.push(() => store.close());
+
+    const m = maintenance(store, opts);
+    expect(await m.backupNow()).toEqual([
+      expect.objectContaining({ target: 'local', ok: false, error: expect.stringContaining('The database is damaged') }),
+      expect.objectContaining({ target: 'usb', ok: null, file: null }),
+    ]);
+    expect(readdirSync(m.dir)).toEqual(['rapthooker-2026-10-01.db']);
+    expect(readdirSync(usbDir)).toEqual([]);
+    expect(m.damage).toEqual({ at: SATURDAY.getTime(), detail: expect.any(String) });
+    expect(readRepairMark(t.dir)).toEqual(expect.objectContaining({ by: 'backup' }));
+  });
+
+  it('keeps the earlier backups when only the copy came out damaged', async () => {
+    const t = temp();
+    const m = maintenance(t.store, {
+      checkDatabase: async (file) =>
+        file.endsWith('.partial') ? { ok: false, damaged: true, detail: 'Page 7: never used' } : { ok: true },
+    });
+    expect(await m.backup('2026-10-02')).toBeNull();
+    expect(readdirSync(m.dir)).toEqual([]);
+    expect(m.status()[0]).toEqual(expect.objectContaining({ ok: false, error: expect.stringContaining('SD card') }));
+    expect(m.damage).toBeNull();
+    expect(readRepairMark(t.dir)).toBeNull();
+  });
+});
 
 describe('backup routes', () => {
   it('lists the backups and downloads only listed files', async () => {

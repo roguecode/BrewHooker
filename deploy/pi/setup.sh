@@ -62,8 +62,9 @@ fi
 
 step "Installing packages"
 apt-get update
-# BlueZ even with Bluetooth off: it provides the bluetooth group the service runs in.
-apt-get install -y ca-certificates curl gnupg bluez avahi-daemon rfkill systemd-timesyncd
+# BlueZ even with Bluetooth off: it provides the bluetooth group the service runs in. sqlite3: the hub rebuilds a
+# damaged database with it.
+apt-get install -y ca-certificates curl gnupg bluez avahi-daemon rfkill systemd-timesyncd sqlite3
 
 step "Node.js"
 current="$(node -p 'process.versions.node' 2>/dev/null || echo 0.0.0)"
