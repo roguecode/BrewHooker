@@ -4,7 +4,7 @@ The hub running on an ESP32-P4 board instead of a Raspberry Pi. It runs the same
 (`src/server`, `src/shared`) in a JavaScript engine (QuickJS) on the board, with the parts that need the hardware, or
 speed, done in C. Nothing here changes the Pi or Docker builds.
 
-So far the hub starts and records on the microSD card, and the web app and API work over Wi-Fi (http://<its address>/). Its Bluetooth (through the ESP32-C6) hears pills and thermometers, and its screen sets up the Wi-Fi and shows the pills. MQTT (Home Assistant too) and email work as on a Pi. Screens are still to come.
+So far the hub starts and records on the microSD card, and the web app and API work over Wi-Fi (http://<its address>/). Its Bluetooth (through the ESP32-C6) hears pills and thermometers, and its screen sets up the Wi-Fi and shows the pills. MQTT (Home Assistant too), email, backups and updates work as on a Pi. Still to come: pictures for screens, setting screens and iSpindels up, and checking USB sticks with one.
 
 - `main/`: the C side: the SD card, Wi-Fi, SQLite, the web server, HTTP requests, the JavaScript engine, the screen
   (`display.c`, and `ui.c` for what it shows, fed by `js/esp/screen-feed.ts`).
@@ -16,6 +16,17 @@ So far the hub starts and records on the microSD card, and the web app and API w
 [Guition JC4880P443C](https://github.com/bigbag/JC4880P443C-examples/blob/main/docs/device-specs.md): ESP32-P4, 32 MB
 PSRAM, 16 MB flash, ESP32-C6 for Wi-Fi and Bluetooth, microSD, 4.3" touch screen. P4 chips of revision v1.x and v3.x
 need different builds: `sdkconfig.rev1` or `sdkconfig.rev3` (esptool prints the revision).
+
+## Installing
+
+Put a microSD card in (FAT32), plug the board's console port (the one that shows up as "USB Serial Device") into a
+computer and flash the release's full image for its chip, `p4rev1` or `p4rev3`:
+
+```sh
+esptool.py --chip esp32p4 write_flash 0x0 rapthooker-<version>-jc4880p443c-p4rev1-full.bin
+```
+
+Its screen then asks for the Wi-Fi. The ESP32-C6 is updated by the board itself the first time.
 
 ## Power cuts
 
