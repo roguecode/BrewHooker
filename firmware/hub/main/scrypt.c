@@ -58,32 +58,29 @@ static void block_mix(const uint32_t *b, uint32_t *y, uint32_t r)
     }
 }
 
-static uint32_t le32(const uint8_t *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24); }
+_Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "scrypt's blocks are little-endian words, as this CPU's");
 
-static void put_le32(uint8_t *p, uint32_t v)
-{
-    p[0] = v;
-    p[1] = v >> 8;
-    p[2] = v >> 16;
-    p[3] = v >> 24;
-}
-
+/** ROMix, the memory-hard part. x and y are the working blocks (in internal RAM: they're used all the time). */
 static void ro_mix(uint8_t *block, uint32_t r, uint64_t n, uint32_t *v, uint32_t *x, uint32_t *y)
 {
     size_t words = 32 * r;
-    for (size_t k = 0; k < words; k++) x[k] = le32(block + 4 * k);
-    for (uint64_t i = 0; i < n; i++) {
+    memcpy(x, block, words * 4);
+    // n is a power of two, so the steps go in pairs, x into y and back, with no copying between them.
+    for (uint64_t i = 0; i < n; i += 2) {
         memcpy(&v[i * words], x, words * 4);
         block_mix(x, y, r);
-        memcpy(x, y, words * 4);
+        memcpy(&v[(i + 1) * words], y, words * 4);
+        block_mix(y, x, r);
     }
-    for (uint64_t i = 0; i < n; i++) {
-        uint64_t j = x[(2 * r - 1) * 16] & (n - 1);
-        for (size_t k = 0; k < words; k++) x[k] ^= v[j * words + k];
+    for (uint64_t i = 0; i < n; i += 2) {
+        const uint32_t *vj = &v[(x[(2 * r - 1) * 16] & (n - 1)) * words];
+        for (size_t k = 0; k < words; k++) x[k] ^= vj[k];
         block_mix(x, y, r);
-        memcpy(x, y, words * 4);
+        vj = &v[(y[(2 * r - 1) * 16] & (n - 1)) * words];
+        for (size_t k = 0; k < words; k++) y[k] ^= vj[k];
+        block_mix(y, x, r);
     }
-    for (size_t k = 0; k < words; k++) put_le32(block + 4 * k, x[k]);
+    memcpy(block, x, words * 4);
 }
 
 int scrypt_derive(const uint8_t *pass, size_t pass_len, const uint8_t *salt, size_t salt_len, uint64_t n, uint32_t r,
@@ -93,7 +90,8 @@ int scrypt_derive(const uint8_t *pass, size_t pass_len, const uint8_t *salt, siz
     size_t block = 128 * r;
     uint8_t *b = heap_caps_malloc(block * p, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     uint32_t *v = heap_caps_malloc(block * n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    uint32_t *xy = heap_caps_malloc(block * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    uint32_t *xy = heap_caps_malloc(block * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!xy) xy = heap_caps_malloc(block * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     int rc = -1;
     if (!b || !v || !xy) goto out;
     if (mbedtls_pkcs5_pbkdf2_hmac_ext(MBEDTLS_MD_SHA256, pass, pass_len, salt, salt_len, 1, block * p, b)) goto out;

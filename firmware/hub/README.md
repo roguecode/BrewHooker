@@ -4,7 +4,7 @@ The hub running on an ESP32-P4 board instead of a Raspberry Pi. It runs the same
 (`src/server`, `src/shared`) in a JavaScript engine (QuickJS) on the board, with the parts that need the hardware, or
 speed, done in C. Nothing here changes the Pi or Docker builds.
 
-So far the hub starts and records on the microSD card, and the web app and API work over Wi-Fi (http://<its address>/). Bluetooth, screens, MQTT, email and the on-board screen are still to come.
+So far the hub starts and records on the microSD card, and the web app and API work over Wi-Fi (http://<its address>/). Its Bluetooth (through the ESP32-C6) hears pills and thermometers. Screens, MQTT, email and the on-board screen are still to come.
 
 - `main/`: the C side: the SD card, Wi-Fi, SQLite, the web server, HTTP requests, the JavaScript engine.
 - `js/`: Node's modules for the board (`js/node`), and the board's versions of the few parts of the hub that are

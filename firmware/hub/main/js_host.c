@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "js_host.h"
+#include "js_ble.h"
 #include "js_fetch.h"
 #include "js_http.h"
 #include "js_node.h"
@@ -421,6 +422,7 @@ static void install_natives(JSContext *ctx)
     js_node_install(ctx);
     js_http_install(ctx);
     js_fetch_install(ctx);
+    js_ble_install(ctx);
 }
 
 // ---------------------------------------------------------------- the task

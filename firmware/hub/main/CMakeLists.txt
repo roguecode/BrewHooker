@@ -1,9 +1,9 @@
 idf_component_register(
-    SRCS "main.c" "storage.c" "net.c" "console.c" "js_host.c" "js_sqlite.c" "js_node.c" "js_http.c" "js_fetch.c" "scrypt.c"
+    SRCS "main.c" "storage.c" "net.c" "console.c" "js_host.c" "js_sqlite.c" "js_node.c" "js_http.c" "js_fetch.c" "js_ble.c" "scrypt.c"
     INCLUDE_DIRS "."
     LDFRAGMENTS "linker.lf"
     PRIV_REQUIRES nvs_flash esp_netif esp_wifi esp_event esp_timer esp_psram console fatfs sdmmc esp_driver_sdmmc
-                  app_update esp_app_format sqlite3 mbedtls esp_http_server esp_http_client esp-tls lwip
+                  app_update esp_app_format sqlite3 mbedtls esp_http_server esp_http_client esp-tls lwip bt espressif__esp_hosted
 )
 
 if(NOT CMAKE_BUILD_EARLY_EXPANSION)

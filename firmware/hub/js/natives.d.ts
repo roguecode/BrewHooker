@@ -146,3 +146,17 @@ interface FetchNatives {
 
 // eslint-disable-next-line no-var
 declare var __fetch: FetchNatives;
+
+/** The hub's own Bluetooth: see ../main/js_ble.c. */
+interface BleNatives {
+  /** Listens for adverts whose manufacturer data (company id first, little-endian) starts with one of `patterns`. */
+  start(
+    options: { active: boolean; patterns: Uint8Array[]; intervalMs?: number; windowMs?: number },
+    onAdvert: (address: string, rssi: number, manufacturer: [number, Uint8Array][]) => void,
+    onState: (state: 'starting' | 'scanning' | 'error', message: string | null) => void,
+  ): void;
+  stop(): void;
+}
+
+// eslint-disable-next-line no-var
+declare var __ble: BleNatives;
