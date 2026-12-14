@@ -8,6 +8,11 @@
 esp_err_t net_start(void);
 /** Saves the network to join and joins it. An empty password is an open network. */
 esp_err_t net_set_wifi(const char *ssid, const char *password);
+/** Joins a network and saves it once it's on it; otherwise goes back to the saved one. Blocks up to `timeout_ms`. */
+esp_err_t net_try_wifi(const char *ssid, const char *password, int timeout_ms);
+/** Puts the saved network aside (as on a new board) and back, joining it through net_try_wifi. */
+esp_err_t net_forget_wifi(void);
+esp_err_t net_restore_wifi(void);
 bool net_connected(void);
 /** The hub's IPv4 address on the network, or "" when it isn't on one. */
 void net_ip(char *out, size_t len);
@@ -27,3 +32,17 @@ esp_err_t net_set_name(const char *name);
 void net_lookup(const char *name, int ms, char *out, size_t len);
 /** The ESP32-C6's firmware version ("2.13.1"), or "" when it didn't say. */
 const char *net_radio_firmware(void);
+/** A network has been saved to join. */
+bool net_is_configured(void);
+/** The network it's on (or trying), and its signal in dBm (0 when not on one). */
+void net_ssid(char *out, size_t len);
+int net_rssi(void);
+
+typedef struct {
+    char ssid[33];
+    int8_t rssi;
+    bool secure;
+} net_ap_t;
+
+/** Looks for networks (a few seconds): the strongest first, one entry per name. Returns how many, or -1. */
+int net_scan(net_ap_t *out, int max);

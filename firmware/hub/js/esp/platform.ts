@@ -20,7 +20,6 @@ const BOARDS: Record<string, Partial<Record<HardwareFeatureId, HardwareFeatureNo
     usbBackups: 'coming',
     selfUpdate: 'coming',
     remoteAccess: 'coming',
-    ownScreen: 'coming',
   },
 };
 

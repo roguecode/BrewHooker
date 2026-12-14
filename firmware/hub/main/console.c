@@ -4,6 +4,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include "console.h"
+#include "display.h"
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
 #include "esp_console.h"
@@ -19,8 +20,20 @@
 
 static int cmd_wifi(int argc, char **argv)
 {
+    if (argc == 2 && !strcmp(argv[1], "forget")) {
+        esp_err_t e = net_forget_wifi();
+        printf(e == ESP_OK ? "Forgotten (wifi restore puts it back). Restart for the first-start set-up.\n" : "Couldn't: %s\n", esp_err_to_name(e));
+        return e == ESP_OK ? 0 : 1;
+    }
+    if (argc == 2 && !strcmp(argv[1], "restore")) {
+        printf("Joining the network wifi forget put aside...\n");
+        esp_err_t e = net_restore_wifi();
+        printf(e == ESP_OK ? "On it, and saved.\n" : "Couldn't: %s\n", esp_err_to_name(e));
+        return e == ESP_OK ? 0 : 1;
+    }
     if (argc < 2 || argc > 3) {
         printf("wifi <name> [password]   (quote a name with spaces: wifi \"My network\" secret)\n");
+        printf("wifi forget | wifi restore\n");
         return 1;
     }
     esp_err_t e = net_set_wifi(argv[1], argc == 3 ? argv[2] : "");
@@ -180,6 +193,25 @@ static int cmd_scrypt_check(int argc, char **argv)
     return 0;
 }
 
+static int cmd_shot(int argc, char **argv)
+{
+    display_shot();
+    return 0;
+}
+
+/** tap x y | tap x1 y1 x2 y2 [ms]: a finger on the screen, for checking the UI from here. */
+static int cmd_tap(int argc, char **argv)
+{
+    if (argc != 3 && argc < 5) {
+        printf("tap x y   or   tap x1 y1 x2 y2 [ms]\n");
+        return 1;
+    }
+    int x1 = atoi(argv[1]), y1 = atoi(argv[2]);
+    if (argc == 3) display_press(x1, y1, x1, y1, 120);
+    else display_press(x1, y1, atoi(argv[3]), atoi(argv[4]), argc > 5 ? atoi(argv[5]) : 300);
+    return 0;
+}
+
 esp_err_t console_start(void)
 {
     esp_console_repl_t *repl = NULL;
@@ -199,6 +231,8 @@ esp_err_t console_start(void)
         {.command = "scrypt-check", .help = "Check scrypt with less memory gives the same result", .func = cmd_scrypt_check},
         {.command = "lookup", .help = "Ask the network who <name>.local is: lookup <name>", .func = cmd_lookup},
         {.command = "name", .help = "The hub's name on the network: name [new-name]", .func = cmd_name},
+        {.command = "shot", .help = "Print what the screen shows (for tools/screen_shot.py)", .func = cmd_shot},
+        {.command = "tap", .help = "Touch the screen: tap x y | tap x1 y1 x2 y2 [ms]", .func = cmd_tap},
     };
     for (size_t i = 0; i < sizeof(cmds) / sizeof(cmds[0]); i++) esp_console_cmd_register(&cmds[i]);
     return esp_console_start_repl(repl);

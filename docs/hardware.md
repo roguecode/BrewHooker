@@ -18,7 +18,7 @@ screen. Settings > Hardware shows what yours runs on and which of these it has.
 | Backups to a USB stick                    |      ✅      |    ✅    |   ❌   |    not yet     |
 | Updating itself from the app              |      ✅      |    ✅    |  ❌³   |    not yet     |
 | Access away from home (Tailscale)         |      ✅      |    ✅    |   ✅   |    not yet     |
-| Its own screen                            |      ❌      |    ❌    |   ❌   |    not yet     |
+| Its own screen                            |      ❌      |    ❌    |   ❌   |       ✅       |
 | Moving your data to another of these hubs |      ✅      |    ✅    |   ✅   |       ✅       |
 
 1. Through the host's Bluetooth (BlueZ): see [docker.md](docker.md).
@@ -37,5 +37,8 @@ through power cuts. It's being built for the
 [Guition JC4880P443C](https://www.aliexpress.com/item/1005009618259341.html) (ESP32-P4, 32 MB of RAM, a microSD card for
 the data, Wi-Fi and Bluetooth through an ESP32-C6, and a 4.3" touch screen). Backups move between it and a Pi either way.
 It isn't released yet: [firmware/hub](../firmware/hub/README.md) has the work so far.
+
+Its screen sets up the Wi-Fi the first time you plug it in, then shows your pills in turn like the app's TV mode. The gear
+button shows the hub's address (with a QR code), its status and the brightness, and changes the Wi-Fi.
 
 Smaller ESP32-S3 boards with fewer of these features are planned.

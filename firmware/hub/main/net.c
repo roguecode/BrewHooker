@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "net.h"
 #include "esp_check.h"
@@ -26,12 +27,24 @@ static esp_netif_t *s_sta;
 static esp_timer_handle_t s_retry;
 static volatile bool s_connected;
 static volatile bool s_synced;
+static volatile bool s_scanning;  // net_scan: joining waits
 static bool s_configured;
 static bool s_sntp_up;
 static uint32_t s_retry_ms = 1000;
 static esp_ip4_addr_t s_ip;
 static char s_ssid[33];
 static char s_cp_fw[16];
+
+static void fill_config(wifi_config_t *cfg, const char *ssid, const char *pass)
+{
+    memset(cfg, 0, sizeof(*cfg));
+    memcpy(cfg->sta.ssid, ssid, strnlen(ssid, sizeof(cfg->sta.ssid)));
+    memcpy(cfg->sta.password, pass, strnlen(pass, sizeof(cfg->sta.password)));
+    cfg->sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+    cfg->sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+    cfg->sta.threshold.authmode = pass[0] ? WIFI_AUTH_WPA_PSK : WIFI_AUTH_OPEN;
+    snprintf(s_ssid, sizeof(s_ssid), "%s", ssid);
+}
 
 /** Reads the saved network into `cfg`. False when there isn't one. */
 static bool load_wifi(wifi_config_t *cfg)
@@ -45,13 +58,7 @@ static bool load_wifi(wifi_config_t *cfg)
     if (ok && nvs_get_str(h, "pass", pass, &n) != ESP_OK) pass[0] = 0;
     nvs_close(h);
     if (!ok) return false;
-    memset(cfg, 0, sizeof(*cfg));
-    memcpy(cfg->sta.ssid, ssid, strnlen(ssid, sizeof(cfg->sta.ssid)));
-    memcpy(cfg->sta.password, pass, strnlen(pass, sizeof(cfg->sta.password)));
-    cfg->sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
-    cfg->sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
-    cfg->sta.threshold.authmode = pass[0] ? WIFI_AUTH_WPA_PSK : WIFI_AUTH_OPEN;
-    snprintf(s_ssid, sizeof(s_ssid), "%s", ssid);
+    fill_config(cfg, ssid, pass);
     return true;
 }
 
@@ -123,6 +130,67 @@ const char *net_asked_name(void) { return s_asked; }
 
 const char *net_radio_firmware(void) { return s_cp_fw; }
 
+bool net_is_configured(void) { return s_configured; }
+
+void net_ssid(char *out, size_t len) { snprintf(out, len, "%s", s_configured ? s_ssid : ""); }
+
+int net_rssi(void)
+{
+    wifi_ap_record_t ap;
+    return s_connected && esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.rssi : 0;
+}
+
+int net_scan(net_ap_t *out, int max)
+{
+    // Scanning fails while it's trying to join a network: stop trying meanwhile.
+    s_scanning = true;
+    esp_timer_stop(s_retry);
+    if (!s_connected) esp_wifi_disconnect();
+    wifi_scan_config_t cfg = {.show_hidden = false};
+    esp_err_t e = esp_wifi_scan_start(&cfg, true);
+    uint16_t n = 0;
+    wifi_ap_record_t *aps = NULL;
+    if (e == ESP_OK && esp_wifi_scan_get_ap_num(&n) == ESP_OK && n) {
+        aps = calloc(n, sizeof(*aps));
+        if (!aps || esp_wifi_scan_get_ap_records(&n, aps) != ESP_OK) n = 0;
+    }
+    s_scanning = false;
+    if (!s_connected && s_configured) esp_wifi_connect();
+    if (e != ESP_OK) {
+        free(aps);
+        ESP_LOGW(TAG, "couldn't look for networks: %s", esp_err_to_name(e));
+        return -1;
+    }
+    int count = 0;
+    for (int i = 0; i < n; i++) {
+        const char *ssid = (const char *)aps[i].ssid;
+        if (!ssid[0]) continue;
+        int j = 0;
+        while (j < count && strcmp(out[j].ssid, ssid)) j++;
+        if (j < count) {
+            if (aps[i].rssi > out[j].rssi) out[j].rssi = aps[i].rssi;
+            continue;
+        }
+        if (count == max) continue;
+        snprintf(out[count].ssid, sizeof(out[count].ssid), "%s", ssid);
+        out[count].rssi = aps[i].rssi;
+        out[count].secure = aps[i].authmode != WIFI_AUTH_OPEN;
+        count++;
+    }
+    free(aps);
+    // Strongest first.
+    for (int a = 1; a < count; a++) {
+        net_ap_t key = out[a];
+        int b = a - 1;
+        while (b >= 0 && out[b].rssi < key.rssi) {
+            out[b + 1] = out[b];
+            b--;
+        }
+        out[b + 1] = key;
+    }
+    return count;
+}
+
 void net_lookup(const char *name, int ms, char *out, size_t len)
 {
     esp_ip4_addr_t addr = {0};
@@ -167,7 +235,7 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         if (s_connected) ESP_LOGW(TAG, "lost the Wi-Fi (reason %d)", e->reason);
         else ESP_LOGW(TAG, "couldn't join %s (reason %d); trying again in %lu s", s_ssid, e->reason, (unsigned long)(s_retry_ms / 1000));
         s_connected = false;
-        if (s_configured) {
+        if (s_configured && !s_scanning) {
             esp_timer_stop(s_retry);
             esp_timer_start_once(s_retry, (uint64_t)s_retry_ms * 1000);
             s_retry_ms = s_retry_ms * 2 > RETRY_MAX_MS ? RETRY_MAX_MS : s_retry_ms * 2;
@@ -247,6 +315,86 @@ esp_err_t net_set_wifi(const char *ssid, const char *password)
 }
 
 bool net_connected(void) { return s_connected; }
+
+/** Copies one NVS string from `from` to `to` (removing `from`). */
+static esp_err_t move_str(nvs_handle_t h, const char *from, const char *to)
+{
+    char v[65];
+    size_t n = sizeof(v);
+    esp_err_t e = nvs_get_str(h, from, v, &n);
+    if (e == ESP_OK) e = nvs_set_str(h, to, v);
+    if (e == ESP_OK) e = nvs_erase_key(h, from);
+    memset(v, 0, sizeof(v));
+    return e;
+}
+
+esp_err_t net_forget_wifi(void)
+{
+    nvs_handle_t h;
+    ESP_RETURN_ON_ERROR(nvs_open(NVS_NS, NVS_READWRITE, &h), TAG, "settings");
+    esp_err_t e = move_str(h, "ssid", "ssid_old");
+    if (e == ESP_OK) {
+        e = move_str(h, "pass", "pass_old");
+        if (e == ESP_ERR_NVS_NOT_FOUND) e = ESP_OK;
+    }
+    if (e == ESP_OK) e = nvs_commit(h);
+    nvs_close(h);
+    if (e == ESP_OK) s_configured = false;
+    return e;
+}
+
+esp_err_t net_restore_wifi(void)
+{
+    nvs_handle_t h;
+    ESP_RETURN_ON_ERROR(nvs_open(NVS_NS, NVS_READONLY, &h), TAG, "settings");
+    char ssid[33] = "", pass[65] = "";
+    size_t n = sizeof(ssid);
+    esp_err_t e = nvs_get_str(h, "ssid_old", ssid, &n);
+    n = sizeof(pass);
+    if (e == ESP_OK && nvs_get_str(h, "pass_old", pass, &n) != ESP_OK) pass[0] = 0;
+    nvs_close(h);
+    if (e == ESP_OK) e = net_try_wifi(ssid, pass, 25000);
+    memset(pass, 0, sizeof(pass));
+    return e;
+}
+
+esp_err_t net_try_wifi(const char *ssid, const char *password, int timeout_ms)
+{
+    if (!password) password = "";
+    if (!ssid || !ssid[0] || strlen(ssid) > 32 || strlen(password) > 64) return ESP_ERR_INVALID_ARG;
+    wifi_config_t wc;
+    fill_config(&wc, ssid, password);
+    s_configured = true;
+    s_retry_ms = 1000;
+    esp_timer_stop(s_retry);
+    if (s_connected) esp_wifi_disconnect();
+    s_connected = false;
+    esp_err_t e = esp_wifi_set_config(WIFI_IF_STA, &wc);
+    if (e == ESP_OK) esp_wifi_connect();
+    for (int ms = 0; e == ESP_OK && !s_connected && ms < timeout_ms; ms += 250) vTaskDelay(pdMS_TO_TICKS(250));
+    if (e == ESP_OK && s_connected) {
+        nvs_handle_t h;
+        e = nvs_open(NVS_NS, NVS_READWRITE, &h);
+        if (e == ESP_OK) {
+            e = nvs_set_str(h, "ssid", ssid);
+            if (e == ESP_OK) e = nvs_set_str(h, "pass", password);
+            if (e == ESP_OK) e = nvs_commit(h);
+            nvs_close(h);
+        }
+        if (e != ESP_OK) ESP_LOGW(TAG, "joined %s but couldn't save it: %s", ssid, esp_err_to_name(e));
+        return ESP_OK;
+    }
+    // Back to the network that was saved (if any): a mistyped password mustn't lose the one that works.
+    ESP_LOGW(TAG, "couldn't join %s; back to the saved network", ssid);
+    esp_timer_stop(s_retry);
+    esp_wifi_disconnect();
+    s_retry_ms = 1000;
+    wifi_config_t old;
+    s_configured = load_wifi(&old);
+    if (s_configured && esp_wifi_set_config(WIFI_IF_STA, &old) == ESP_OK) esp_wifi_connect();
+    if (!s_configured) s_ssid[0] = 0;
+    return ESP_ERR_TIMEOUT;
+}
 
 bool net_time_synced(void) { return s_synced; }
 

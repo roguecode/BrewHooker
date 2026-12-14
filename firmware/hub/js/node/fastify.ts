@@ -146,6 +146,15 @@ interface Incoming {
   headers: Record<string, string>;
 }
 
+export interface InjectResult {
+  statusCode: number;
+  body: string;
+  json<T>(): T;
+}
+
+/** Requests from the hub itself (inject), by their stand-in handle: where their answer goes. */
+const INJECTED = new WeakMap<object, (r: InjectResult) => void>();
+
 export class Request {
   readonly method: string;
   readonly url: string;
@@ -280,6 +289,18 @@ export class Reply {
   }
 
   private async transmit(payload: unknown): Promise<void> {
+    const capture = INJECTED.get(this.handle);
+    if (capture) {
+      let body = '';
+      if (isStream(payload)) {
+        for await (const chunk of payload as AsyncIterable<unknown>)
+          body += typeof chunk === 'string' ? chunk : new TextDecoder().decode(toBytes(chunk));
+      } else if (typeof payload === 'string') body = payload;
+      else if (payload !== undefined && payload !== null)
+        body = payload instanceof Uint8Array ? new TextDecoder().decode(payload) : JSON.stringify(payload);
+      capture({ statusCode: this.statusCode, body, json: () => JSON.parse(body) as never });
+      return;
+    }
     if (isStream(payload)) {
       if (!this.hasHeader('content-type')) this.type('application/octet-stream');
       __http.head(this.handle, this.statusLine(), this.headerList);
@@ -598,6 +619,22 @@ export class Instance {
     for (const fn of this.root.onClose) await fn();
   }
 
+  /** A request from the hub itself (the board's own screen asks the API as the web app does): its answer. GET only. */
+  inject(opts: { url: string; headers?: Record<string, string> }): Promise<InjectResult> {
+    return new Promise((resolve) => {
+      const handle = {};
+      INJECTED.set(handle, resolve);
+      void this.dispatch(handle, {
+        method: 'GET',
+        url: opts.url,
+        ip: '127.0.0.1',
+        length: 0,
+        fd: -1,
+        headers: { host: 'localhost', ...opts.headers },
+      });
+    });
+  }
+
   // Requests
 
   private match(method: string, path: string): { route: Route; params: Record<string, string> } | null {
@@ -781,9 +818,16 @@ export class LogController {
   constructor(readonly opts: Record<string, unknown> = {}) {}
 }
 
+let first: Instance | null = null;
+
+/** The hub's web server (the first made), for in-process requests (inject). */
+export const hubApp = (): Instance | null => first;
+
 export default function Fastify(opts: { loggerInstance?: Logger; logger?: boolean | Logger } = {}): Instance {
   const log = opts.loggerInstance ?? (typeof opts.logger === 'object' ? opts.logger : silent);
-  return new Instance(null, null, log);
+  const app = new Instance(null, null, log);
+  first ??= app;
+  return app;
 }
 
 /** @fastify/cookie: signed cookies with the given secret. */

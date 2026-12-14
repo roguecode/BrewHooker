@@ -177,3 +177,14 @@ interface BleNatives {
 
 // eslint-disable-next-line no-var
 declare var __ble: BleNatives;
+
+/** The board's own screen: see ../main/ui.c. */
+interface DisplayNatives {
+  /** The board has a screen and it started. */
+  available(): boolean;
+  /** What to show: { hub: {...}, cards: [...] } as JSON (js/esp/screen-feed.ts). */
+  update(json: string): void;
+}
+
+// eslint-disable-next-line no-var
+declare var __display: DisplayNatives;

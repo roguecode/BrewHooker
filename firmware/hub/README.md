@@ -4,9 +4,10 @@ The hub running on an ESP32-P4 board instead of a Raspberry Pi. It runs the same
 (`src/server`, `src/shared`) in a JavaScript engine (QuickJS) on the board, with the parts that need the hardware, or
 speed, done in C. Nothing here changes the Pi or Docker builds.
 
-So far the hub starts and records on the microSD card, and the web app and API work over Wi-Fi (http://<its address>/). Its Bluetooth (through the ESP32-C6) hears pills and thermometers. Screens, MQTT, email and the on-board screen are still to come.
+So far the hub starts and records on the microSD card, and the web app and API work over Wi-Fi (http://<its address>/). Its Bluetooth (through the ESP32-C6) hears pills and thermometers, and its screen sets up the Wi-Fi and shows the pills. Screens, MQTT and email are still to come.
 
-- `main/`: the C side: the SD card, Wi-Fi, SQLite, the web server, HTTP requests, the JavaScript engine.
+- `main/`: the C side: the SD card, Wi-Fi, SQLite, the web server, HTTP requests, the JavaScript engine, the screen
+  (`display.c`, and `ui.c` for what it shows, fed by `js/esp/screen-feed.ts`).
 - `js/`: Node's modules for the board (`js/node`), and the board's versions of the few parts of the hub that are
   Linux's own (`js/esp`). `js/build.mjs` bundles them with `src/server`. Run `npm ci` in `js/` once.
 
@@ -28,5 +29,9 @@ idf.py -p COM6 flash monitor
 ```
 
 Use the USB-C port that shows up as "USB Serial Device" (USB-Serial/JTAG). On its console, `help` lists the commands:
-`wifi <name> <password>` to join a network, `info`, `js <code>` and `js bench()` for the benchmark.
-`node js/bench-node.mjs [--jitless]` runs the same benchmark on a computer to compare.
+`wifi <name> <password>` to join a network (or use the screen), `wifi forget` and `wifi restore` to try the first-start
+set-up, `info`, `js <code>` and `js bench()` for the benchmark. `node js/bench-node.mjs [--jitless]` runs the same
+benchmark on a computer to compare.
+
+`python tools/screen_shot.py COM6 shot.png [--do "tap 240 400"]` saves what the screen shows; `tap x y` and
+`tap x1 y1 x2 y2` (a swipe) on the console touch it.

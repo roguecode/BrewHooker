@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include "console.h"
+#include "display.h"
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
 #include "esp_log.h"
@@ -39,6 +40,8 @@ void app_main(void)
     sqlite_esp_init(STORAGE_ROOT "/tmp");
     net_start();
     console_start();
+    // The board's own screen: the Wi-Fi set-up on the first start, then the pills. The hub runs without it.
+    if (display_start() != ESP_OK) ESP_LOGW(TAG, "the screen didn't start");
     if (js_host_start(app_js_start, app_js_end - app_js_start - 1) != ESP_OK) ESP_LOGE(TAG, "the JavaScript engine didn't start");
 
     // An update that got this far has started: keep it.

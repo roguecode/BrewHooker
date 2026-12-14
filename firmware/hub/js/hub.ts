@@ -3,3 +3,5 @@ import './runtime.js';
 import './fetch-global.js';
 import './setup.js';
 import '../../../src/server/main.js';
+// The board's own screen, fed from the hub's API once it's up.
+import './esp/screen-feed.js';
