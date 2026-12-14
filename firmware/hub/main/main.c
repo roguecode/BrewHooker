@@ -8,6 +8,7 @@
 #include "js_host.h"
 #include "net.h"
 #include "nvs_flash.h"
+#include "sqlite_esp.h"
 #include "storage.h"
 
 static const char *TAG = "hub";
@@ -34,6 +35,8 @@ void app_main(void)
              chip.revision % 100, (unsigned)(esp_psram_get_size() / (1024 * 1024)));
 
     storage_mount();
+    // SQLite's temporary files (big sorts, VACUUM) on the card, outside the hub's data folder.
+    sqlite_esp_init(STORAGE_ROOT "/tmp");
     net_start();
     console_start();
     if (js_host_start(app_js_start, app_js_end - app_js_start - 1) != ESP_OK) ESP_LOGE(TAG, "the JavaScript engine didn't start");

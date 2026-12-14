@@ -93,4 +93,3 @@ export function bench(): void {
 }
 
 (globalThis as Record<string, unknown>).bench = bench;
-console.log('the hub engine is up: run the benchmark with `js bench()`');

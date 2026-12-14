@@ -37,3 +37,48 @@ interface RhNatives {
 // A global, so `var` (as in lib.dom.d.ts).
 // eslint-disable-next-line no-var
 declare var __rh: RhNatives;
+
+/** SQLite, behaving as node:sqlite does: see ../main/js_sqlite.c. Handles are opaque. */
+interface SqliteNatives {
+  open(path: string, readOnly: boolean): object;
+  close(db: object): void;
+  exec(db: object, sql: string): void;
+  prepare(db: object, sql: string): object;
+  run(stmt: object, named: object | undefined, anon: unknown[]): { changes: number; lastInsertRowid: number };
+  get(stmt: object, named: object | undefined, anon: unknown[]): Record<string, unknown> | undefined;
+  all(stmt: object, named: object | undefined, anon: unknown[]): Record<string, unknown>[];
+  iterStart(stmt: object, named: object | undefined, anon: unknown[]): void;
+  iterNext(stmt: object): Record<string, unknown> | undefined;
+  iterEnd(stmt: object): void;
+  columns(stmt: object): string[];
+  /** Copies the database into a new file; the number of pages copied. */
+  backup(db: object, path: string): number;
+  version(): string;
+}
+
+// eslint-disable-next-line no-var
+declare var __sqlite: SqliteNatives;
+
+type Bytes = string | ArrayBuffer | ArrayBufferView;
+
+/** Hashing, random bytes and files on the card: see ../main/js_node.c. File errors are like Node's (code, syscall, path). */
+interface NodeNatives {
+  hash(algorithm: string, ...chunks: Bytes[]): Uint8Array;
+  hmac(algorithm: string, key: Bytes, ...chunks: Bytes[]): Uint8Array;
+  random(n: number): Uint8Array;
+  /** null when there's nothing there. */
+  stat(path: string): { size: number; mtimeMs: number; isDirectory: boolean } | null;
+  /** False when the folder was already there. */
+  mkdir(path: string): boolean;
+  readdir(path: string): string[];
+  readFile(path: string): Uint8Array;
+  /** Written and synced to the card before it returns. */
+  writeFile(path: string, data: Bytes, append: boolean): void;
+  rename(from: string, to: string): void;
+  unlink(path: string): void;
+  rmdir(path: string): void;
+  statfs(path: string): { bsize: number; blocks: number; bavail: number; bfree: number };
+}
+
+// eslint-disable-next-line no-var
+declare var __node: NodeNatives;

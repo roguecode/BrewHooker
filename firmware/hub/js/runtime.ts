@@ -1,7 +1,13 @@
 /**
  * The parts of Node's globals the hub's code uses, on top of what the ESP32's engine offers natively (natives.d.ts):
- * console, timers that behave like Node's (unref, refresh...) and performance. Imported first by every entry point.
+ * console, timers that behave like Node's (unref, refresh...), performance, Buffer and process. Imported first by
+ * every entry point.
  */
+import { Buffer } from 'buffer';
+import { EventEmitter } from 'events';
+
+/** The hub's data folder on the microSD card (as /var/lib/rapthooker on a Pi). */
+export const DATA_DIR = '/sd/rapthooker';
 
 type Fn = (...args: unknown[]) => void;
 
@@ -162,3 +168,44 @@ g.clearImmediate = clear;
 if (typeof g.queueMicrotask !== 'function') g.queueMicrotask = (fn: () => void) => void Promise.resolve().then(fn);
 const timeOrigin = Date.now() - __rh.now();
 g.performance = { now: () => __rh.now(), timeOrigin };
+g.Buffer = Buffer;
+
+const hrtime = (prev?: [number, number]): [number, number] => {
+  const ns = Math.round(__rh.now() * 1e6);
+  let s = Math.floor(ns / 1e9);
+  let n = ns % 1e9;
+  if (prev) {
+    s -= prev[0];
+    n -= prev[1];
+    if (n < 0) {
+      s--;
+      n += 1e9;
+    }
+  }
+  return [s, n];
+};
+hrtime.bigint = (): bigint => BigInt(Math.round(__rh.now() * 1e6));
+
+g.process = Object.assign(new EventEmitter(), {
+  env: {} as Record<string, string | undefined>,
+  argv: ['rapthooker', '/app.js'],
+  execArgv: [] as string[],
+  platform: 'esp32',
+  arch: 'riscv32',
+  version: 'v0.0.0',
+  versions: {} as Record<string, string>,
+  pid: 1,
+  exitCode: undefined as number | undefined,
+  cwd: () => DATA_DIR,
+  uptime: () => __rh.now() / 1000,
+  hrtime,
+  memoryUsage: () => {
+    const m = __rh.memory();
+    return { rss: m.engineUsed, heapTotal: m.engineUsed, heapUsed: m.engineUsed, external: 0, arrayBuffers: 0 };
+  },
+  nextTick: (fn: Fn, ...args: unknown[]) => queueMicrotask(() => fn(...args)),
+  emitWarning: (warning: string | Error) => consoleShim.warn(String(warning instanceof Error ? warning.message : warning)),
+  exit: (code?: number) => {
+    consoleShim.error(`process.exit(${code ?? 0}) on the ESP32: nothing to exit to`);
+  },
+});

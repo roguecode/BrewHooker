@@ -2,6 +2,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "js_host.h"
+#include "js_node.h"
+#include "js_sqlite.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -302,6 +304,8 @@ static void install_natives(JSContext *ctx)
     JS_SetPropertyFunctionList(ctx, rh, RH_FUNCS, sizeof(RH_FUNCS) / sizeof(RH_FUNCS[0]));
     JS_SetPropertyStr(ctx, global, "__rh", rh);
     JS_FreeValue(ctx, global);
+    js_sqlite_install(ctx);
+    js_node_install(ctx);
 }
 
 // ---------------------------------------------------------------- the task
