@@ -12,6 +12,7 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "js_host.h"
+#include "mbedtls/base64.h"
 #include "net.h"
 #include "storage.h"
 
@@ -81,7 +82,30 @@ static int cmd_sd(int argc, char **argv)
         closedir(d);
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[1], "dump")) {
+        // The file as base64 between markers, for copying it off the board over the serial port.
+        char path[256];
+        snprintf(path, sizeof(path), "%s/%s", STORAGE_ROOT, argv[2][0] == '/' ? argv[2] + 1 : argv[2]);
+        FILE *f = fopen(path, "rb");
+        if (!f) {
+            printf("Can't open %s\n", path);
+            return 1;
+        }
+        printf("-----BEGIN %s-----\n", path);
+        unsigned char in[57];
+        unsigned char out[80];
+        size_t n, olen;
+        while ((n = fread(in, 1, sizeof(in), f)) > 0) {
+            mbedtls_base64_encode(out, sizeof(out), &olen, in, n);
+            out[olen] = 0;
+            printf("%s\n", out);
+        }
+        fclose(f);
+        printf("-----END %s-----\n", path);
+        return 0;
+    }
     printf("sd ls [folder]      lists what's on the card\n");
+    printf("sd dump <file>      prints a file as base64\n");
     printf("sd mount            mounts the card\n");
     printf("sd format yes       formats the card: everything on it is lost\n");
     return 1;
@@ -129,7 +153,7 @@ esp_err_t console_start(void)
     const esp_console_cmd_t cmds[] = {
         {.command = "wifi", .help = "Join a Wi-Fi network: wifi <name> [password]", .func = cmd_wifi},
         {.command = "info", .help = "The hub's version, memory, card, Wi-Fi and clock", .func = cmd_info},
-        {.command = "sd", .help = "The microSD card: sd ls [folder] | sd mount | sd format yes", .func = cmd_sd},
+        {.command = "sd", .help = "The microSD card: sd ls [folder] | sd dump <file> | sd mount | sd format yes", .func = cmd_sd},
         {.command = "js", .help = "Run JavaScript: js <code>", .func = cmd_js},
         {.command = "restart", .help = "Restart the hub", .func = cmd_restart},
     };
