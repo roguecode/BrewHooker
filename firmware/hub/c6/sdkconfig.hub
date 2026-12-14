@@ -1,0 +1,2 @@
+# The hub's settings for the ESP32-C6, on top of ESP-Hosted's own defaults for it over SDIO.
+# The C6's flash on the Guition JC4880P443C is 4 MB, with ESP-Hosted's two 1.9 MB app partitions.

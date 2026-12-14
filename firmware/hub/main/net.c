@@ -3,12 +3,16 @@
 #include "net.h"
 #include "esp_check.h"
 #include "esp_event.h"
+#include "c6.h"
 #include "esp_hosted.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_netif_sntp.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "mdns.h"
 #include "nvs.h"
 
 static const char *TAG = "net";
@@ -65,6 +69,84 @@ static void sntp_start(void)
     if (esp_netif_sntp_init(&cfg) == ESP_OK) s_sntp_up = true;
 }
 
+/**
+ * The hub's name on the network (rapthooker.local) and its web app's address, as a Pi announces them (avahi). The
+ * name is only taken when nothing else answers to it (a Pi hub, say): otherwise the hub takes `<name>-esp`, then
+ * `<name>-esp-2`... so it never takes a name from another device.
+ */
+static char s_name[64];
+
+static bool name_taken(const char *name)
+{
+    esp_ip4_addr_t addr = {0};
+    esp_err_t e = mdns_query_a(name, 2000, &addr);
+    return e == ESP_OK && addr.addr != 0 && addr.addr != s_ip.addr;
+}
+
+static void mdns_start(void)
+{
+    static bool up;
+    if (up) return;
+    if (mdns_init() != ESP_OK) return;
+    char want[48];
+    net_get_name(want, sizeof(want));
+    snprintf(s_name, sizeof(s_name), "%s", want);
+    for (int i = 1; i < 10 && name_taken(s_name); i++) {
+        ESP_LOGW(TAG, "%s.local is taken on this network", s_name);
+        if (i == 1) snprintf(s_name, sizeof(s_name), "%s-esp", want);
+        else snprintf(s_name, sizeof(s_name), "%s-esp-%d", want, i);
+    }
+    mdns_hostname_set(s_name);
+    mdns_instance_name_set("RaptHooker");
+    mdns_service_add("RaptHooker", "_http", "_tcp", 80, NULL, 0);
+    ESP_LOGI(TAG, "on the network as %s.local", s_name);
+    up = true;
+}
+
+void net_get_name(char *out, size_t len)
+{
+    nvs_handle_t h;
+    out[0] = 0;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
+        size_t n = len;
+        if (nvs_get_str(h, "name", out, &n) != ESP_OK) out[0] = 0;
+        nvs_close(h);
+    }
+    if (!out[0]) snprintf(out, len, "%s", HOSTNAME);
+}
+
+const char *net_current_name(void) { return s_name; }
+
+void net_lookup(const char *name, int ms, char *out, size_t len)
+{
+    esp_ip4_addr_t addr = {0};
+    out[0] = 0;
+    if (mdns_query_a(name, ms, &addr) == ESP_OK && addr.addr) snprintf(out, len, IPSTR, IP2STR(&addr));
+}
+
+static void mdns_task(void *arg)
+{
+    mdns_start();
+    vTaskDelete(NULL);
+}
+
+esp_err_t net_set_name(const char *name)
+{
+    size_t len = strlen(name);
+    if (len < 1 || len > 40 || name[0] == '-' || name[len - 1] == '-') return ESP_ERR_INVALID_ARG;
+    for (size_t i = 0; i < len; i++) {
+        char c = name[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) return ESP_ERR_INVALID_ARG;
+    }
+    nvs_handle_t h;
+    esp_err_t e = nvs_open(NVS_NS, NVS_READWRITE, &h);
+    if (e != ESP_OK) return e;
+    e = nvs_set_str(h, "name", name);
+    if (e == ESP_OK) e = nvs_commit(h);
+    nvs_close(h);
+    return e;
+}
+
 static void retry(void *arg)
 {
     if (!s_connected && s_configured) esp_wifi_connect();
@@ -91,6 +173,9 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         s_retry_ms = 1000;
         ESP_LOGI(TAG, "on %s as " IPSTR, s_ssid, IP2STR(&s_ip));
         sntp_start();
+        // Checking the name is free takes a moment: not on the event loop.
+        static bool named;
+        if (!named) named = xTaskCreate(mdns_task, "mdns-name", 4096, NULL, 4, NULL) == pdPASS;
     }
 }
 
@@ -119,6 +204,8 @@ esp_err_t net_start(void)
         snprintf(s_cp_fw, sizeof(s_cp_fw), "%u.%u.%u", (unsigned)ver.major1, (unsigned)ver.minor1, (unsigned)ver.patch1);
         ESP_LOGI(TAG, "the ESP32-C6 runs ESP-Hosted %s", s_cp_fw);
     }
+    // Restarts the board when it updates the C6.
+    c6_update_if_older();
     ESP_RETURN_ON_ERROR(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, NULL), TAG, "events");
     ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL), TAG, "events");
     esp_wifi_set_storage(WIFI_STORAGE_RAM);

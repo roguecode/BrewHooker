@@ -14,6 +14,7 @@
 #include "js_host.h"
 #include "mbedtls/base64.h"
 #include "net.h"
+#include "scrypt.h"
 #include "storage.h"
 
 static int cmd_wifi(int argc, char **argv)
@@ -140,6 +141,45 @@ static int cmd_restart(int argc, char **argv)
     return 0;
 }
 
+static int cmd_lookup(int argc, char **argv)
+{
+    if (argc < 2) {
+        printf("lookup <name>   asks the network who <name>.local is\n");
+        return 1;
+    }
+    char ip[20];
+    net_lookup(argv[1], 3000, ip, sizeof(ip));
+    printf("%s.local: %s\n", argv[1], ip[0] ? ip : "nothing answered");
+    return 0;
+}
+
+static int cmd_name(int argc, char **argv)
+{
+    char want[48];
+    net_get_name(want, sizeof(want));
+    if (argc < 2) {
+        printf("wants %s.local, has %s.local\n", want, net_current_name()[0] ? net_current_name() : "(none yet)");
+        return 0;
+    }
+    esp_err_t e = net_set_name(argv[1]);
+    printf(e == ESP_OK ? "saved: %s.local from the next start\n" : "not a name: lower-case letters, digits and -\n", argv[1]);
+    return e == ESP_OK ? 0 : 1;
+}
+
+/** scrypt with all, a quarter and an eighth of its memory: the three must agree (and with Node's). */
+static int cmd_scrypt_check(int argc, char **argv)
+{
+    for (uint32_t skip = 1; skip <= 8; skip *= skip == 1 ? 4 : 2) {
+        uint8_t out[32];
+        int64_t t0 = esp_timer_get_time();
+        int rc = scrypt_derive_kept((const uint8_t *)"1234", 4, (const uint8_t *)"salt", 4, 16384, 8, 1, out, sizeof(out), skip);
+        printf("keeping 1/%lu: %s ", (unsigned long)skip, rc ? "failed" : "");
+        for (int i = 0; !rc && i < 32; i++) printf("%02x", out[i]);
+        printf(" (%lld ms)\n", (esp_timer_get_time() - t0) / 1000);
+    }
+    return 0;
+}
+
 esp_err_t console_start(void)
 {
     esp_console_repl_t *repl = NULL;
@@ -156,6 +196,9 @@ esp_err_t console_start(void)
         {.command = "sd", .help = "The microSD card: sd ls [folder] | sd dump <file> | sd mount | sd format yes", .func = cmd_sd},
         {.command = "js", .help = "Run JavaScript: js <code>", .func = cmd_js},
         {.command = "restart", .help = "Restart the hub", .func = cmd_restart},
+        {.command = "scrypt-check", .help = "Check scrypt with less memory gives the same result", .func = cmd_scrypt_check},
+        {.command = "lookup", .help = "Ask the network who <name>.local is: lookup <name>", .func = cmd_lookup},
+        {.command = "name", .help = "The hub's name on the network: name [new-name]", .func = cmd_name},
     };
     for (size_t i = 0; i < sizeof(cmds) / sizeof(cmds[0]); i++) esp_console_cmd_register(&cmds[i]);
     return esp_console_start_repl(repl);

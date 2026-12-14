@@ -28,3 +28,4 @@ firmware/hub/build/
 firmware/hub/managed_components/
 firmware/hub/sdkconfig
 firmware/hub/sdkconfig.old
+firmware/hub/c6/build/

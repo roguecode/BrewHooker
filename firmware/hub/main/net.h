@@ -15,3 +15,11 @@ void net_ip(char *out, size_t len);
 void net_describe(char *out, size_t len);
 /** True once the clock has been set from the network. */
 bool net_time_synced(void);
+/** The name the hub wants on the network (net_set_name, or "rapthooker"). */
+void net_get_name(char *out, size_t len);
+/** The name it has (the one it wants, unless another device has that): "" before it's on the network. */
+const char *net_current_name(void);
+/** Saves the name to take (lower-case letters, digits and '-'); it's used from the next start. */
+esp_err_t net_set_name(const char *name);
+/** Asks the network (mDNS) for `name`.local: its IPv4 address, or "" when nothing answers within `ms`. */
+void net_lookup(const char *name, int ms, char *out, size_t len);

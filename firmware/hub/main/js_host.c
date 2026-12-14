@@ -1,14 +1,19 @@
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include "js_host.h"
 #include "js_ble.h"
 #include "js_fetch.h"
 #include "js_http.h"
 #include "js_node.h"
 #include "js_sqlite.h"
+#include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_rom_crc.h"
 #include "esp_timer.h"
 #include "multi_heap.h"
 #include "freertos/FreeRTOS.h"
@@ -427,6 +432,106 @@ static void install_natives(JSContext *ctx)
 
 // ---------------------------------------------------------------- the task
 
+// The app compiled once and kept on the card, for this firmware (its ELF's hash): later starts skip compiling, and
+// it's kept without the functions' source text (which only Function.prototype.toString shows), so the engine holds
+// far less. A file that doesn't check out is compiled again.
+#define CACHE_DIR "/sd/cache"
+#define CACHE_MAGIC 0x42515852  // "RXQB"
+
+typedef struct {
+    uint32_t magic;
+    uint32_t len;
+    uint32_t crc;
+} cache_head_t;
+
+static void cache_path(char *out, size_t len)
+{
+    char sha[17];
+    esp_app_get_elf_sha256(sha, sizeof(sha));
+    snprintf(out, len, CACHE_DIR "/app-%s.qbc", sha);
+}
+
+static JSValue read_cache(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) return JS_UNDEFINED;
+    cache_head_t h;
+    uint8_t *buf = NULL;
+    JSValue fn = JS_UNDEFINED;
+    if (fread(&h, sizeof(h), 1, f) == 1 && h.magic == CACHE_MAGIC && h.len > 0 && h.len < 64 * 1024 * 1024) {
+        buf = heap_caps_malloc(h.len, JS_CAPS);
+        if (buf && fread(buf, 1, h.len, f) == h.len && esp_rom_crc32_le(0, buf, h.len) == h.crc) {
+            fn = JS_ReadObject(s_ctx, buf, h.len, JS_READ_OBJ_BYTECODE);
+            if (JS_IsException(fn)) {
+                JS_FreeValue(s_ctx, JS_GetException(s_ctx));
+                fn = JS_UNDEFINED;
+            }
+        }
+    }
+    fclose(f);
+    heap_caps_free(buf);
+    if (JS_IsUndefined(fn)) {
+        ESP_LOGW(TAG, "the compiled app on the card doesn't check out: compiling it again");
+        unlink(path);
+    }
+    return fn;
+}
+
+/** Writes the cache safely (a .partial copy, synced, then renamed), leaving no other versions behind. */
+static void write_cache(const char *path, const uint8_t *bc, size_t len)
+{
+    mkdir(CACHE_DIR, 0775);
+    DIR *d = opendir(CACHE_DIR);
+    if (d) {
+        struct dirent *e;
+        char old[300];
+        while ((e = readdir(d))) {
+            snprintf(old, sizeof(old), CACHE_DIR "/%s", e->d_name);
+            if (strcmp(old, path)) unlink(old);
+        }
+        closedir(d);
+    }
+    char tmp[96];
+    snprintf(tmp, sizeof(tmp), "%s.partial", path);
+    FILE *f = fopen(tmp, "wb");
+    if (!f) return;
+    cache_head_t h = {.magic = CACHE_MAGIC, .len = len, .crc = esp_rom_crc32_le(0, bc, len)};
+    bool ok = fwrite(&h, sizeof(h), 1, f) == 1 && fwrite(bc, 1, len, f) == len && fflush(f) == 0 && fsync(fileno(f)) == 0;
+    fclose(f);
+    if (!ok || rename(tmp, path) != 0) unlink(tmp);
+}
+
+/** The app as a function to run: from the card's cache, or compiled now (and cached). */
+static JSValue compiled_app(bool *cached)
+{
+    char path[64];
+    cache_path(path, sizeof(path));
+    JSValue fn = read_cache(path);
+    if (!JS_IsUndefined(fn)) {
+        *cached = true;
+        return fn;
+    }
+    fn = JS_Eval(s_ctx, s_app, s_app_len, "app.js", JS_EVAL_TYPE_GLOBAL | JS_EVAL_FLAG_COMPILE_ONLY);
+    if (JS_IsException(fn)) return fn;
+    size_t len = 0;
+    uint8_t *bc = JS_WriteObject(s_ctx, &len, fn, JS_WRITE_OBJ_BYTECODE | JS_WRITE_OBJ_STRIP_SOURCE);
+    if (!bc) {
+        JS_FreeValue(s_ctx, JS_GetException(s_ctx));
+        return fn;
+    }
+    // This start runs the copy without source text too, so it holds as little as later starts.
+    JSValue stripped = JS_ReadObject(s_ctx, bc, len, JS_READ_OBJ_BYTECODE);
+    if (JS_IsException(stripped)) {
+        JS_FreeValue(s_ctx, JS_GetException(s_ctx));
+    } else {
+        JS_FreeValue(s_ctx, fn);
+        fn = stripped;
+        write_cache(path, bc, len);
+    }
+    js_free(s_ctx, bc);
+    return fn;
+}
+
 static void eval_and_print(JSContext *ctx, void *arg)
 {
     char *code = arg;
@@ -461,10 +566,13 @@ static void js_task(void *arg)
     install_natives(s_ctx);
 
     int64_t t0 = esp_timer_get_time();
-    JSValue r = JS_Eval(s_ctx, s_app, s_app_len, "app.js", JS_EVAL_TYPE_GLOBAL);
+    bool cached = false;
+    JSValue fn = compiled_app(&cached);
+    JSValue r = JS_IsException(fn) ? fn : JS_EvalFunction(s_ctx, fn);
     if (JS_IsException(r)) log_exception(s_ctx);
     JS_FreeValue(s_ctx, r);
-    ESP_LOGI(TAG, "app loaded in %lld ms (%u KB of JavaScript)", (esp_timer_get_time() - t0) / 1000, (unsigned)(s_app_len / 1024));
+    ESP_LOGI(TAG, "app loaded in %lld ms (%u KB of JavaScript, %s)", (esp_timer_get_time() - t0) / 1000,
+             (unsigned)(s_app_len / 1024), cached ? "compiled before" : "compiled now");
     run_jobs();
 
     for (;;) {
