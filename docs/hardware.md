@@ -10,7 +10,7 @@ screen. Settings > Hardware shows what yours runs on and which of these it has.
 | iSpindels sending readings                |      ✅      |    ✅    |   ✅   |       ✅       |
 | Webhooks                                  |      ✅      |    ✅    |   ✅   |       ✅       |
 | MQTT and Home Assistant                   |      ✅      |    ✅    |   ✅   |       ✅       |
-| Email notifications                       |      ✅      |    ✅    |   ✅   |    not yet     |
+| Email notifications                       |      ✅      |    ✅    |   ✅   |       ✅       |
 | Browser notifications (needs HTTPS)       |      ✅      |    ✅    |   ✅   |    not yet     |
 | Pictures for screens                      |      ✅      |    ✅    |   ✅   |    not yet     |
 | Setting screens and iSpindels up for you  |      ✅      |   ✅²    |   ❌   |    not yet     |

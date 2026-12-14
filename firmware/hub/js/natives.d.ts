@@ -221,3 +221,16 @@ interface MqttNatives {
 
 // eslint-disable-next-line no-var
 declare var __mqtt: MqttNatives;
+
+/** TCP connections, plain or TLS, and STARTTLS: see ../main/js_net.c. Events go to the handler, "close" last. */
+interface NetNatives {
+  open(host: string, port: number, tls: boolean, timeoutMs: number): number;
+  write(id: number, data: string | Uint8Array): boolean;
+  startTls(id: number): boolean;
+  close(id: number): boolean;
+  /** what: "connect", "secure", "data" (a: bytes), "error" (a: { code, message }), "close". */
+  setHandler(fn: (id: number, what: string, a?: unknown) => void): void;
+}
+
+// eslint-disable-next-line no-var
+declare var __net: NetNatives;

@@ -10,7 +10,6 @@ const BOARDS: Record<string, Partial<Record<HardwareFeatureId, HardwareFeatureNo
   // Guition JC4880P443C: ESP32-P4 with 32 MB of PSRAM, an ESP32-C6 for Wi-Fi and Bluetooth, a microSD card, USB and a
   // 4.3" touch screen.
   jc4880p443c: {
-    email: 'coming',
     // Browser notifications need HTTPS, which comes with Tailscale on a Pi.
     notifications: 'coming',
     screens: 'coming',
