@@ -1,0 +1,43 @@
+#include <stdio.h>
+#include "console.h"
+#include "esp_app_desc.h"
+#include "esp_chip_info.h"
+#include "esp_log.h"
+#include "esp_ota_ops.h"
+#include "esp_psram.h"
+#include "js_host.h"
+#include "net.h"
+#include "nvs_flash.h"
+#include "storage.h"
+
+static const char *TAG = "hub";
+
+// The bundled hub (js/build.mjs), embedded by main/CMakeLists.txt.
+extern const char app_js_start[] asm("_binary_app_js_start");
+extern const char app_js_end[] asm("_binary_app_js_end");
+
+void app_main(void)
+{
+    esp_err_t e = nvs_flash_init();
+    if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        // Only the Wi-Fi is kept in NVS (the data is on the card), so starting it afresh loses nothing else.
+        ESP_LOGW(TAG, "the settings in flash can't be read (%s): starting them afresh", esp_err_to_name(e));
+        nvs_flash_erase();
+        e = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(e);
+
+    esp_chip_info_t chip;
+    esp_chip_info(&chip);
+    const esp_app_desc_t *app = esp_app_get_description();
+    ESP_LOGI(TAG, "RaptHooker hub %s on an ESP32-P4 rev v%d.%d with %u MB of PSRAM", app->version, chip.revision / 100,
+             chip.revision % 100, (unsigned)(esp_psram_get_size() / (1024 * 1024)));
+
+    storage_mount();
+    net_start();
+    console_start();
+    if (js_host_start(app_js_start, app_js_end - app_js_start - 1) != ESP_OK) ESP_LOGE(TAG, "the JavaScript engine didn't start");
+
+    // An update that got this far has started: keep it.
+    esp_ota_mark_app_valid_cancel_rollback();
+}

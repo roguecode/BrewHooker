@@ -1,0 +1,11 @@
+dependencies:
+  idf: '>=5.5'
+  espressif/esp_hosted:
+    version: '~2.13'
+    rules:
+      - if: 'target in [esp32p4]'
+  espressif/esp_wifi_remote:
+    version: '~1.6'
+    rules:
+      - if: 'target in [esp32p4]'
+  espressif/quickjs-ng: '~0.14'

@@ -1,0 +1,21 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+#include "esp_err.h"
+
+/** Where the microSD card is mounted: the hub's data folder lives under it. */
+#define STORAGE_ROOT "/sd"
+
+/**
+ * Mounts the microSD card. Never formats it: a card that won't mount is left as it is (it holds people's data),
+ * and only `storage_format` (asked for by hand) formats one.
+ */
+esp_err_t storage_mount(void);
+bool storage_mounted(void);
+/** Free and total bytes on the card. */
+esp_err_t storage_space(uint64_t *free_bytes, uint64_t *total_bytes);
+/** The card's name and size for the log and diagnostics. */
+void storage_describe(char *out, size_t len);
+/** Formats the card (FAT32) and mounts it. Everything on it is lost. */
+esp_err_t storage_format(void);
