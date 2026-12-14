@@ -91,6 +91,8 @@ export class BluezScanner extends EventEmitter implements Scanner {
   private onState(state: string, message: string | null): void {
     if (!this.running) return;
     if (state === 'scanning') {
+      // Listening starts again after each pause for a big transfer: only a change is news.
+      if (this.status.state === 'scanning') return;
       this.log.info({ mode: this.mode }, 'listening for Bluetooth adverts');
       this.setStatus({ state: 'scanning', adapter: ADAPTER, adapters: [ADAPTER], mode: this.mode, error: null });
     } else if (state === 'error') {

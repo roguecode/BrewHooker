@@ -214,7 +214,8 @@ const stdout = {
 const stderr = { ...stdout, fd: 2 };
 
 const proc = Object.assign(new EventEmitter(), {
-  env: {} as Record<string, string | undefined>,
+  // Production: when the hub exits, the board restarts it (as systemd or Docker do on a Pi).
+  env: { NODE_ENV: 'production' } as Record<string, string | undefined>,
   argv: ['rapthooker', '/rapthooker.js'],
   execArgv: [] as string[],
   // The hub's code picks Linux's ways where there's a choice, and the ESP32's versions of the parts that are
@@ -243,12 +244,21 @@ const proc = Object.assign(new EventEmitter(), {
     consoleShim.warn(`exiting (${code ?? 0}): restarting the board`);
     __node.restart();
   },
-  kill: () => false,
+  /** Signals to the hub itself, as Node: its handler (a clean shutdown), or exiting when it has none. */
+  kill: (pid: number, signal?: string): boolean => signalSelf(pid, signal ?? 'SIGTERM'),
   umask: () => 0o022,
   getuid: () => 0,
   getgid: () => 0,
 });
 g.process = proc;
+
+function signalSelf(pid: number, signal: string): boolean {
+  if (pid !== proc.pid) return false;
+  setTimeout(() => {
+    if (!proc.emit(signal)) proc.exit(0);
+  }, 0);
+  return true;
+}
 
 __rh.onUnhandledRejection((reason, promise) => {
   if (!proc.emit('unhandledRejection', reason, promise)) consoleShim.error('unhandled promise rejection:', reason);

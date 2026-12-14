@@ -6,6 +6,7 @@
 #include "esp_heap_caps.h"
 #include "esp_hosted.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "host/ble_gap.h"
@@ -41,6 +42,13 @@ static volatile bool s_synced;
 static bool s_started;  // NimBLE is up (or starting)
 static JSValue s_on_advert = JS_UNDEFINED;
 static JSValue s_on_state = JS_UNDEFINED;
+
+// Big transfers in progress (js_ble_hold): scanning at all cuts the C6's Wi-Fi to a tenth, so it pauses meanwhile.
+static portMUX_TYPE s_hold_lock = portMUX_INITIALIZER_UNLOCKED;
+static int s_holds;
+static volatile bool s_held;
+static esp_timer_handle_t s_resume_timer;
+#define RESUME_AFTER_US (1500 * 1000)
 
 // ---------------------------------------------------------------- to JavaScript
 
@@ -152,7 +160,7 @@ static int on_gap(struct ble_gap_event *event, void *arg);
 
 static void start_scan(void)
 {
-    if (!s_synced || !s_want_scan || ble_gap_disc_active()) return;
+    if (!s_synced || !s_want_scan || s_held || ble_gap_disc_active()) return;
     uint8_t own;
     if (ble_hs_id_infer_auto(0, &own) != 0) own = BLE_OWN_ADDR_PUBLIC;
     struct ble_gap_disc_params p = {
@@ -187,6 +195,41 @@ static int on_gap(struct ble_gap_event *event, void *arg)
         break;
     }
     return 0;
+}
+
+static void resume(void *arg)
+{
+    taskENTER_CRITICAL(&s_hold_lock);
+    bool free = s_holds == 0;
+    if (free) s_held = false;
+    taskEXIT_CRITICAL(&s_hold_lock);
+    if (free) start_scan();
+}
+
+void js_ble_hold(bool on)
+{
+    taskENTER_CRITICAL(&s_hold_lock);
+    int before = s_holds;
+    s_holds += on ? 1 : (s_holds > 0 ? -1 : 0);
+    int after = s_holds;
+    if (on) s_held = true;
+    taskEXIT_CRITICAL(&s_hold_lock);
+    if (on && before == 0) {
+        if (s_resume_timer) esp_timer_stop(s_resume_timer);
+        bool active = s_synced && ble_gap_disc_active();
+        int rc = active ? ble_gap_disc_cancel() : 0;
+        ESP_LOGD(TAG, "paused for a transfer (was %s, cancel %d)", active ? "listening" : "not listening", rc);
+    } else if (!on && before > 0 && after == 0) {
+        if (!s_resume_timer) {
+            const esp_timer_create_args_t args = {.callback = resume, .name = "ble-resume"};
+            if (esp_timer_create(&args, &s_resume_timer) != ESP_OK) {
+                resume(NULL);
+                return;
+            }
+        }
+        esp_timer_stop(s_resume_timer);
+        esp_timer_start_once(s_resume_timer, RESUME_AFTER_US);
+    }
 }
 
 static void on_sync(void)

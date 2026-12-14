@@ -21,6 +21,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "js_host.h"
+#include "js_ble.h"
 #include "js_http.h"
 #include "lwip/sockets.h"
 
@@ -30,6 +31,8 @@ static const char *TAG = "http";
 #define IO_TASKS 2
 #define IO_QUEUE_LEN 32
 #define READ_CHUNK (16 * 1024)
+// Transfers bigger than this pause Bluetooth listening while they go (js_ble_hold).
+#define BIG_TRANSFER (64 * 1024)
 
 extern const uint8_t web_bin_start[] asm("_binary_web_bin_start");
 extern const uint8_t web_bin_end[] asm("_binary_web_bin_end");
@@ -138,6 +141,8 @@ typedef struct {
     httpd_req_t *req;       // the async copy; NULL once the response is complete
     int refs;               // the JavaScript object, and each job in flight
     bool started;           // a chunked response's headers have gone
+    bool held;              // Bluetooth listening is paused for this response (js_ble_hold)
+    size_t sent;            // bytes of a chunked response so far
     char status[40];
     char *type;
     int n_headers;
@@ -195,6 +200,10 @@ static void req_unref(http_req_t *r)
 
 static void complete(http_req_t *r)
 {
+    if (r->held) {
+        js_ble_hold(false);
+        r->held = false;
+    }
     if (!r->req) return;
     httpd_req_async_handler_complete(r->req);
     r->req = NULL;
@@ -292,7 +301,10 @@ static void io_task(void *arg)
                 if (f->flags & WEB_GZIP) httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
                 if (f->flags & WEB_IMMUTABLE) httpd_resp_set_hdr(req, "Cache-Control", "public, max-age=31536000, immutable");
                 else if (f->flags & WEB_NO_CACHE) httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
+                bool big = f->len > BIG_TRANSFER;
+                if (big) js_ble_hold(true);
                 httpd_resp_send(req, (const char *)f->data, f->len);
+                if (big) js_ble_hold(false);
             }
             httpd_req_async_handler_complete(req);
             heap_caps_free(j);
@@ -304,9 +316,13 @@ static void io_task(void *arg)
             snprintf(j->message, sizeof(j->message), "The response has already been sent");
         } else {
             switch (j->kind) {
-            case JOB_READ:
+            case JOB_READ: {
+                bool big = j->r->req->content_len > BIG_TRANSFER;
+                if (big) js_ble_hold(true);
                 io_read(j);
+                if (big) js_ble_hold(false);
                 break;
+            }
             case JOB_RESPOND:
                 apply_head(r);
                 if (httpd_resp_send(r->req, (const char *)j->data, j->len) != ESP_OK) j->error = -1;
@@ -316,6 +332,11 @@ static void io_task(void *arg)
                 if (!r->started) {
                     apply_head(r);
                     r->started = true;
+                }
+                r->sent += j->len;
+                if (!r->held && r->sent > BIG_TRANSFER) {
+                    js_ble_hold(true);
+                    r->held = true;
                 }
                 if (j->len && httpd_resp_send_chunk(r->req, (const char *)j->data, j->len) != ESP_OK) {
                     j->error = -1;
