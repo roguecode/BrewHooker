@@ -115,9 +115,24 @@ export class DatabaseSync {
   }
 }
 
-/** Copies the database into a new file at `path`; resolves with the number of pages copied. */
-export async function backup(db: DatabaseSync, path: string): Promise<number> {
-  return __sqlite.backup(db.native, path);
+/**
+ * Copies the database into a new file at `path`; resolves with the number of pages copied. A few pages at a time, as
+ * Node's does on its thread pool, so the hub answers meanwhile (a whole copy reads the card for half a minute).
+ */
+export async function backup(db: DatabaseSync, path: string, options: { rate?: number } = {}): Promise<number> {
+  const rate = options.rate ?? 16;
+  const b = __sqlite.backupStart(db.native, path);
+  try {
+    while (!__sqlite.backupStep(b, rate)) await new Promise((resolve) => setTimeout(resolve, 0));
+  } catch (err) {
+    try {
+      __sqlite.backupFinish(b);
+    } catch {
+      // The step's error is the one to report.
+    }
+    throw err;
+  }
+  return __sqlite.backupFinish(b);
 }
 
 export type SQLInputValue = null | number | bigint | string | ArrayBufferView;

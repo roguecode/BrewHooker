@@ -17,6 +17,12 @@ So far the hub starts and records on the microSD card, and the web app and API w
 PSRAM, 16 MB flash, ESP32-C6 for Wi-Fi and Bluetooth, microSD, 4.3" touch screen. P4 chips of revision v1.x and v3.x
 need different builds: `sdkconfig.rev1` or `sdkconfig.rev3` (esptool prints the revision).
 
+## Power cuts
+
+Every commit is synced to the card before it's acknowledged, and a file that replaces another (backups, settings) is
+moved in so a cut leaves the old one or the new one: the next start finishes or undoes it. Temporary files are removed
+at each start.
+
 ## Build and flash
 
 Needs ESP-IDF v5.5 and Node.js (the build bundles the TypeScript with `js/build.mjs`, and the web app from

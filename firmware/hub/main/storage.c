@@ -1,4 +1,9 @@
+#include <dirent.h>
+#include <errno.h>
 #include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include "storage.h"
 #include "esp_check.h"
 #include "esp_log.h"
@@ -8,6 +13,9 @@
 #include "sd_pwr_ctrl_by_on_chip_ldo.h"
 
 static const char *TAG = "storage";
+
+// FAT names are up to 255 characters; the hub's paths are short. On the stack, for each folder level of recover().
+#define PATH_LEN 300
 
 // The card's I/O is powered from the P4's on-chip LDO channel 4 on this board; it sits on SDMMC slot 0 (4 bits).
 #define SD_LDO_CHAN 4
@@ -28,6 +36,82 @@ static esp_err_t power_up(void)
     if (s_pwr) return ESP_OK;
     sd_pwr_ctrl_ldo_config_t ldo = {.ldo_chan_id = SD_LDO_CHAN};
     return sd_pwr_ctrl_new_on_chip_ldo(&ldo, &s_pwr);
+}
+
+static bool exists(const char *path)
+{
+    struct stat st;
+    return stat(path, &st) == 0;
+}
+
+int storage_replace(const char *from, const char *to)
+{
+    struct stat st;
+    if (!strcmp(from, to) || stat(to, &st) != 0 || S_ISDIR(st.st_mode)) return rename(from, to);
+    char aside[PATH_LEN];
+    if (snprintf(aside, sizeof(aside), "%s" STORAGE_ASIDE, to) >= (int)sizeof(aside)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    // Left by one that finished but couldn't remove it (`to` is there, so it's the new file).
+    unlink(aside);
+    // FatFs writes the folder out at each rename and unlink, so each step is on the card before the next.
+    if (rename(to, aside) != 0) return -1;
+    if (rename(from, to) != 0) {
+        int err = errno;
+        rename(aside, to);
+        errno = err;
+        return -1;
+    }
+    unlink(aside);
+    return 0;
+}
+
+/**
+ * Finishes or undoes what storage_replace was doing when the power went: with `to` there it finished (the aside copy
+ * goes), without it the new file never arrived (the old one goes back).
+ */
+static void recover(const char *dir, int depth)
+{
+    DIR *d = opendir(dir);
+    if (!d) return;
+    struct dirent *e;
+    char path[PATH_LEN], to[PATH_LEN];
+    size_t suffix = strlen(STORAGE_ASIDE);
+    while ((e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        if (snprintf(path, sizeof(path), "%s/%s", dir, e->d_name) >= (int)sizeof(path)) continue;
+        if (e->d_type == DT_DIR) {
+            if (depth < 4) recover(path, depth + 1);
+            continue;
+        }
+        size_t n = strlen(path);
+        if (n <= suffix || strcmp(path + n - suffix, STORAGE_ASIDE)) continue;
+        snprintf(to, sizeof(to), "%.*s", (int)(n - suffix), path);
+        if (exists(to)) {
+            unlink(path);
+            ESP_LOGI(TAG, "finished replacing %s", to);
+        } else if (rename(path, to) == 0) {
+            ESP_LOGW(TAG, "put %s back: the power went while it was being replaced", to);
+        }
+    }
+    closedir(d);
+}
+
+/** Nothing in the temporary folder outlives a start (an upload or SQLite's temporary file the power cut short). */
+static void clear_tmp(void)
+{
+    DIR *d = opendir(STORAGE_ROOT "/tmp");
+    if (!d) return;
+    struct dirent *e;
+    char path[PATH_LEN];
+    int n = 0;
+    while ((e = readdir(d))) {
+        if (e->d_type == DT_DIR) continue;
+        if (snprintf(path, sizeof(path), STORAGE_ROOT "/tmp/%s", e->d_name) < (int)sizeof(path) && unlink(path) == 0) n++;
+    }
+    closedir(d);
+    if (n) ESP_LOGI(TAG, "removed %d temporary file(s) left from before", n);
 }
 
 esp_err_t storage_mount(void)
@@ -52,6 +136,8 @@ esp_err_t storage_mount(void)
     char desc[96];
     storage_describe(desc, sizeof(desc));
     ESP_LOGI(TAG, "microSD card mounted at %s: %s", STORAGE_ROOT, desc);
+    recover(STORAGE_ROOT, 0);
+    clear_tmp();
     return ESP_OK;
 }
 

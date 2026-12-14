@@ -4,7 +4,11 @@
  * ones as integers), bigints as INTEGER; booleans and undefined can't be bound; rows are objects without a prototype;
  * integers beyond 2^53 can't be read; errors carry code ERR_SQLITE_ERROR, errcode and errstr.
  */
+#include <stdlib.h>
 #include <string.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "js_host.h"
 #include "js_sqlite.h"
 #include "sqlite3.h"
 
@@ -508,6 +512,201 @@ static JSValue js_backup(JSContext *ctx, JSValueConst this_val, int argc, JSValu
     return r;
 }
 
+// A backup a few pages at a time (backupStart, backupStep, backupFinish), so JavaScript can do other things between
+// steps as Node's backup() lets it. Changes the hub makes meanwhile go into the copy too (same connection).
+static JSClassID s_backup_class;
+
+typedef struct {
+    sqlite3_backup *b;
+    sqlite3 *dest;
+    db_t *src;
+    int rc;  // the last step's result, or what went wrong
+    int pages;
+} backup_t;
+
+static int backup_end(JSRuntime *rt, backup_t *k)
+{
+    if (k->b) {
+        k->pages = sqlite3_backup_pagecount(k->b);
+        int fin = sqlite3_backup_finish(k->b);
+        if (k->rc == SQLITE_DONE && fin != SQLITE_OK) k->rc = fin;
+        k->b = NULL;
+    }
+    if (k->src) {
+        db_release(rt, k->src);
+        k->src = NULL;
+    }
+    return k->rc;
+}
+
+static void backup_finalizer(JSRuntime *rt, JSValueConst v)
+{
+    backup_t *k = JS_GetOpaque(v, s_backup_class);
+    if (!k) return;
+    backup_end(rt, k);
+    if (k->dest) sqlite3_close_v2(k->dest);
+    js_free_rt(rt, k);
+}
+
+static const JSClassDef BACKUP_CLASS = {.class_name = "SQLiteBackup", .finalizer = backup_finalizer};
+
+static JSValue js_backup_start(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    db_t *d = JS_GetOpaque(argv[0], s_db_class);
+    if (!d || !d->db) return throw_typed(ctx, "ERR_INVALID_STATE", "database is not open");
+    const char *path = JS_ToCString(ctx, argv[1]);
+    if (!path) return JS_EXCEPTION;
+    sqlite3 *dest = NULL;
+    int rc = sqlite3_open_v2(path, &dest, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL);
+    JS_FreeCString(ctx, path);
+    // A small cache: the copy goes to the card a little at each step, not all at the end (seconds of writing).
+    if (rc == SQLITE_OK) sqlite3_exec(dest, "PRAGMA cache_size = 32", NULL, NULL, NULL);
+    sqlite3_backup *b = rc == SQLITE_OK ? sqlite3_backup_init(dest, "main", d->db, "main") : NULL;
+    if (!b) {
+        JSValue e = throw_sqlite(ctx, dest, rc == SQLITE_OK ? sqlite3_errcode(dest) : rc);
+        sqlite3_close_v2(dest);
+        return e;
+    }
+    backup_t *k = js_mallocz(ctx, sizeof(*k));
+    JSValue o = k ? JS_NewObjectClass(ctx, s_backup_class) : JS_EXCEPTION;
+    if (JS_IsException(o)) {
+        sqlite3_backup_finish(b);
+        sqlite3_close_v2(dest);
+        js_free(ctx, k);
+        return JS_EXCEPTION;
+    }
+    k->b = b;
+    k->dest = dest;
+    k->src = d;
+    k->rc = SQLITE_OK;
+    d->refs++;
+    JS_SetOpaque(o, k);
+    return o;
+}
+
+/** backupStep(backup, pages): true once it's all copied. */
+static JSValue js_backup_step(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    backup_t *k = JS_GetOpaque(argv[0], s_backup_class);
+    int32_t pages = 64;
+    if (!k) return throw_typed(ctx, "ERR_INVALID_ARG_TYPE", "not a backup");
+    if (argc > 1) JS_ToInt32(ctx, &pages, argv[1]);
+    if (!k->b) return JS_NewBool(ctx, true);
+    if (!k->src || !k->src->db) {
+        k->rc = SQLITE_MISUSE;
+        return throw_typed(ctx, "ERR_INVALID_STATE", "database is not open");
+    }
+    k->rc = sqlite3_backup_step(k->b, pages);
+    if (k->rc == SQLITE_DONE) return JS_NewBool(ctx, true);
+    if (k->rc == SQLITE_OK || k->rc == SQLITE_BUSY || k->rc == SQLITE_LOCKED) return JS_NewBool(ctx, false);
+    return throw_sqlite(ctx, k->dest, k->rc);
+}
+
+/** backupFinish(backup): the pages copied; throws if it didn't finish. */
+static JSValue js_backup_finish(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    backup_t *k = JS_GetOpaque(argv[0], s_backup_class);
+    if (!k) return throw_typed(ctx, "ERR_INVALID_ARG_TYPE", "not a backup");
+    int rc = backup_end(JS_GetRuntime(ctx), k);
+    JSValue r = rc == SQLITE_DONE ? JS_NewInt32(ctx, k->pages) : throw_sqlite(ctx, k->dest, rc == SQLITE_OK ? SQLITE_ABORT : rc);
+    if (k->dest) sqlite3_close_v2(k->dest);
+    k->dest = NULL;
+    return r;
+}
+
+// ---------------------------------------------------------------- checking a file, on a task of its own
+
+// PRAGMA quick_check reads the whole file (half a minute for a big one off the card): it runs on its own task and
+// connection (read-only), and the engine carries on meanwhile, as a worker thread lets it on a Pi.
+#define CHECK_ROWS_MAX 2048
+
+typedef struct {
+    char path[256];
+    JSValue funcs[2];
+    char rows[CHECK_ROWS_MAX];  // the result's rows, one per line
+    int errcode;                // or what stopped it
+    char error[160];
+} check_t;
+
+static void check_done(JSContext *ctx, void *arg)
+{
+    check_t *c = arg;
+    JSValue result;
+    if (c->errcode) {
+        result = JS_NewObject(ctx);
+        JS_SetPropertyStr(ctx, result, "message", JS_NewString(ctx, c->error));
+        JS_SetPropertyStr(ctx, result, "errcode", JS_NewInt32(ctx, c->errcode));
+    } else {
+        result = JS_NewArray(ctx);
+        uint32_t i = 0;
+        for (char *line = c->rows, *end; *line; line = end + 1) {
+            end = strchr(line, '\n');
+            if (!end) break;
+            JS_SetPropertyUint32(ctx, result, i++, JS_NewStringLen(ctx, line, end - line));
+        }
+    }
+    JSValue r = JS_Call(ctx, c->funcs[0], JS_UNDEFINED, 1, &result);
+    JS_FreeValue(ctx, r);
+    JS_FreeValue(ctx, result);
+    JS_FreeValue(ctx, c->funcs[0]);
+    JS_FreeValue(ctx, c->funcs[1]);
+    free(c);
+}
+
+static void check_task(void *arg)
+{
+    check_t *c = arg;
+    sqlite3 *db = NULL;
+    int rc = sqlite3_open_v2(c->path, &db, SQLITE_OPEN_READONLY, NULL);
+    sqlite3_stmt *st = NULL;
+    if (rc == SQLITE_OK) rc = sqlite3_prepare_v2(db, "PRAGMA quick_check", -1, &st, NULL);
+    size_t used = 0;
+    while (rc == SQLITE_OK && (rc = sqlite3_step(st)) == SQLITE_ROW) {
+        const char *row = (const char *)sqlite3_column_text(st, 0);
+        int n = snprintf(c->rows + used, sizeof(c->rows) - used, "%s\n", row ? row : "");
+        if (n < 0 || used + n >= sizeof(c->rows)) break;
+        used += n;
+        rc = SQLITE_OK;
+    }
+    if (rc != SQLITE_OK && rc != SQLITE_DONE && rc != SQLITE_ROW) {
+        c->errcode = db ? sqlite3_extended_errcode(db) : rc;
+        snprintf(c->error, sizeof(c->error), "%s", db ? sqlite3_errmsg(db) : sqlite3_errstr(rc));
+        if (!c->errcode) c->errcode = rc;
+    }
+    sqlite3_finalize(st);
+    sqlite3_close_v2(db);
+    // The engine's queue can be full for a moment: its promise must be settled, so keep trying.
+    while (!js_host_post(check_done, c)) vTaskDelay(pdMS_TO_TICKS(100));
+    vTaskDelete(NULL);
+}
+
+/** check(path): a promise for PRAGMA quick_check's rows, or { message, errcode } when it couldn't run. */
+static JSValue js_check(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const char *path = JS_ToCString(ctx, argv[0]);
+    if (!path) return JS_EXCEPTION;
+    check_t *c = calloc(1, sizeof(*c));
+    if (!c) {
+        JS_FreeCString(ctx, path);
+        return JS_ThrowOutOfMemory(ctx);
+    }
+    snprintf(c->path, sizeof(c->path), "%s", path);
+    JS_FreeCString(ctx, path);
+    JSValue p = JS_NewPromiseCapability(ctx, c->funcs);
+    if (JS_IsException(p)) {
+        free(c);
+        return p;
+    }
+    if (xTaskCreatePinnedToCore(check_task, "db-check", 12 * 1024, c, 2, NULL, tskNO_AFFINITY) != pdPASS) {
+        JS_FreeValue(ctx, c->funcs[0]);
+        JS_FreeValue(ctx, c->funcs[1]);
+        JS_FreeValue(ctx, p);
+        free(c);
+        return JS_ThrowInternalError(ctx, "no memory to check the database");
+    }
+    return p;
+}
+
 static JSValue js_version(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     return JS_NewString(ctx, sqlite3_libversion());
@@ -526,6 +725,10 @@ static const JSCFunctionListEntry FUNCS[] = {
     JS_CFUNC_DEF("iterEnd", 1, js_iter_end),
     JS_CFUNC_DEF("columns", 1, js_columns),
     JS_CFUNC_DEF("backup", 2, js_backup),
+    JS_CFUNC_DEF("backupStart", 2, js_backup_start),
+    JS_CFUNC_DEF("backupStep", 2, js_backup_step),
+    JS_CFUNC_DEF("backupFinish", 1, js_backup_finish),
+    JS_CFUNC_DEF("check", 1, js_check),
     JS_CFUNC_DEF("version", 0, js_version),
 };
 
@@ -536,6 +739,8 @@ void js_sqlite_install(JSContext *ctx)
     JS_NewClass(rt, s_db_class, &DB_CLASS);
     JS_NewClassID(rt, &s_stmt_class);
     JS_NewClass(rt, s_stmt_class, &STMT_CLASS);
+    JS_NewClassID(rt, &s_backup_class);
+    JS_NewClass(rt, s_backup_class, &BACKUP_CLASS);
     JSValue global = JS_GetGlobalObject(ctx);
     JSValue o = JS_NewObject(ctx);
     JS_SetPropertyFunctionList(ctx, o, FUNCS, sizeof(FUNCS) / sizeof(FUNCS[0]));

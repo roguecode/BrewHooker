@@ -1,9 +1,7 @@
 /**
  * SQLite's quick check of a database file on the ESP32, in place of src/server/backup/check.ts (which uses a worker
- * thread). It runs on a second, read-only connection.
+ * thread). It runs natively on a task and read-only connection of its own (main/js_sqlite.c), so the hub carries on.
  */
-import { DatabaseSync } from '../node/sqlite.js';
-
 export type DbCheck = { ok: true } | { ok: false; damaged: boolean; detail: string };
 
 /** SQLite's result codes for a damaged file: SQLITE_CORRUPT and SQLITE_NOTADB (the low byte of extended codes too). */
@@ -20,22 +18,13 @@ export function isDamageError(err: unknown): boolean {
 }
 
 export async function checkDatabase(file: string): Promise<DbCheck> {
-  // Lets the caller's other work go first, as a worker would.
-  await new Promise((r) => setTimeout(r, 0));
   try {
-    const db = new DatabaseSync(file, { readOnly: true });
-    try {
-      const rows = db
-        .prepare('PRAGMA quick_check')
-        .all()
-        .map((r) => String((r as { quick_check: unknown }).quick_check));
-      return rows.length === 1 && rows[0] === 'ok'
-        ? { ok: true }
-        : { ok: false, damaged: true, detail: rows.slice(0, 5).join('; ').slice(0, 500) };
-    } finally {
-      db.close();
-    }
+    const out = await __sqlite.check(file);
+    if (!Array.isArray(out)) return { ok: false, damaged: isDamageError(out), detail: out.message };
+    return out.length === 1 && out[0] === 'ok'
+      ? { ok: true }
+      : { ok: false, damaged: true, detail: out.slice(0, 5).join('; ').slice(0, 500) };
   } catch (err) {
-    return { ok: false, damaged: isDamageError(err), detail: (err as Error).message };
+    return { ok: false, damaged: false, detail: `Couldn't check it: ${(err as Error).message}` };
   }
 }

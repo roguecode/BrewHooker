@@ -22,6 +22,7 @@
 #include "net.h"
 #include "scrypt.h"
 #include "sdkconfig.h"
+#include "storage.h"
 
 // ---------------------------------------------------------------- errors, like Node's (code, errno, syscall, path)
 
@@ -364,7 +365,7 @@ static JSValue js_write_file(JSContext *ctx, JSValueConst this_val, int argc, JS
     return v;
 }
 
-/** rename(from, to): replaces `to` if it's there (as POSIX does; FAT's rename doesn't, so it's removed first) */
+/** rename(from, to): replaces `to` if it's there, as POSIX does, and keeps it whole through a power cut (storage.c) */
 static JSValue js_rename(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     const char *from = JS_ToCString(ctx, argv[0]);
@@ -376,9 +377,8 @@ static JSValue js_rename(JSContext *ctx, JSValueConst this_val, int argc, JSValu
         struct stat st;
         if (stat(from, &st) != 0) {
             v = throw_errno(ctx, errno, "rename", from);
-        } else {
-            if (strcmp(from, to) && stat(to, &st) == 0 && !S_ISDIR(st.st_mode)) unlink(to);
-            if (rename(from, to) != 0) v = throw_errno(ctx, errno, "rename", from);
+        } else if (storage_replace(from, to) != 0) {
+            v = throw_errno(ctx, errno, "rename", from);
         }
     }
     if (from) JS_FreeCString(ctx, from);

@@ -19,3 +19,10 @@ esp_err_t storage_space(uint64_t *free_bytes, uint64_t *total_bytes);
 void storage_describe(char *out, size_t len);
 /** Formats the card (FAT32) and mounts it. Everything on it is lost. */
 esp_err_t storage_format(void);
+/**
+ * rename(from, to) that replaces `to` as POSIX does, and keeps it whole through a power cut: FAT's rename won't
+ * replace a file, so the old one is moved aside (`to` + STORAGE_ASIDE) first and removed after. Mounting finishes or
+ * undoes one that was cut short, so `to` is always the old file or the new one. Returns 0, or -1 with errno set.
+ */
+int storage_replace(const char *from, const char *to);
+#define STORAGE_ASIDE ".rh-old"

@@ -55,6 +55,12 @@ interface SqliteNatives {
   columns(stmt: object): string[];
   /** Copies the database into a new file; the number of pages copied. */
   backup(db: object, path: string): number;
+  /** The same, a few pages at a time: backupStep is true once it's all copied, backupFinish gives the pages. */
+  backupStart(db: object, path: string): object;
+  backupStep(backup: object, pages: number): boolean;
+  backupFinish(backup: object): number;
+  /** PRAGMA quick_check on a read-only connection of its own, off the engine's task. */
+  check(path: string): Promise<string[] | { message: string; errcode: number }>;
   version(): string;
 }
 
