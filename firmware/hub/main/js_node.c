@@ -16,6 +16,7 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "esp_vfs_fat.h"
+#include "flash_job.h"
 #include "js_node.h"
 #include "mbedtls/ecp.h"
 #include "mbedtls/md.h"
@@ -609,11 +610,14 @@ static JSValue js_network_name(JSContext *ctx, JSValueConst this_val, int argc, 
 }
 
 /** setNetworkName(name): saved for the next start; throws for a name that isn't one. */
+static esp_err_t set_name_job(void *arg) { return net_set_name(arg); }
+
 static JSValue js_set_network_name(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     const char *name = argc > 0 ? JS_ToCString(ctx, argv[0]) : NULL;
     if (!name) return JS_ThrowTypeError(ctx, "setNetworkName(name)");
-    esp_err_t e = net_set_name(name);
+    // NVS writes the flash: not from this task's stack (PSRAM).
+    esp_err_t e = flash_job(set_name_job, (void *)name);
     JS_FreeCString(ctx, name);
     if (e == ESP_ERR_INVALID_ARG) return JS_ThrowRangeError(ctx, "Use lower-case letters, digits and hyphens (up to 40)");
     if (e != ESP_OK) return JS_ThrowInternalError(ctx, "Couldn't save the name: %s", esp_err_to_name(e));

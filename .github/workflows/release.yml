@@ -73,3 +73,13 @@ jobs:
       attach: true
     permissions:
       contents: write
+
+  # The ESP32 hub's firmware on the same release, betas too (a hub on a beta updates from them).
+  esp32:
+    name: ESP32 hub firmware
+    needs: release
+    uses: ./.github/workflows/esp32-hub.yml
+    with:
+      version: ${{ needs.release.outputs.version }}
+    permissions:
+      contents: write

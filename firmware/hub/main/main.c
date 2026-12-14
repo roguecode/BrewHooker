@@ -7,6 +7,7 @@
 #include "esp_ota_ops.h"
 #include "esp_psram.h"
 #include "js_host.h"
+#include "js_ota.h"
 #include "net.h"
 #include "nvs_flash.h"
 #include "sqlite_esp.h"
@@ -38,12 +39,11 @@ void app_main(void)
     storage_mount();
     // SQLite's temporary files (big sorts, VACUUM) on the card, outside the hub's data folder.
     sqlite_esp_init(STORAGE_ROOT "/tmp");
+    // A firmware just installed is kept only once the hub runs on it (js/esp/updater.ts confirms it).
+    ota_start_trial();
     net_start();
     console_start();
     // The board's own screen: the Wi-Fi set-up on the first start, then the pills. The hub runs without it.
     if (display_start() != ESP_OK) ESP_LOGW(TAG, "the screen didn't start");
     if (js_host_start(app_js_start, app_js_end - app_js_start - 1) != ESP_OK) ESP_LOGE(TAG, "the JavaScript engine didn't start");
-
-    // An update that got this far has started: keep it.
-    esp_ota_mark_app_valid_cancel_rollback();
 }

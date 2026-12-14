@@ -23,6 +23,13 @@ Every commit is synced to the card before it's acknowledged, and a file that rep
 moved in so a cut leaves the old one or the new one: the next start finishes or undoes it. Temporary files are removed
 at each start.
 
+## Updates
+
+Each release has the firmware for both chip revisions (`.github/workflows/esp32-hub.yml`): `-full.bin` for flashing a
+new board, the other for updates. Settings > Updates works as on a Pi. The new firmware goes in the other app slot and
+is kept once the hub runs on it; if it doesn't start, the board goes back to the one before. A build made here is a
+development build, which can switch to the latest release.
+
 ## Build and flash
 
 Needs ESP-IDF v5.5 and Node.js (the build bundles the TypeScript with `js/build.mjs`, and the web app from

@@ -234,3 +234,19 @@ interface NetNatives {
 
 // eslint-disable-next-line no-var
 declare var __net: NetNatives;
+
+/** Installing a release's firmware: see ../main/js_ota.c. */
+interface OtaNatives {
+  /** Downloads the image into the other app slot and checks it; the board starts it at the next restart. */
+  install(url: string): Promise<{ ok: boolean; error?: string; version: string }>;
+  /** "trial" for a firmware not kept yet (just installed), otherwise "confirmed". */
+  state(): 'trial' | 'confirmed';
+  confirm(): boolean;
+  /** This board and chip, as release assets are named: rapthooker-<version>-<asset>.bin */
+  asset(): string;
+  /** The app slot running ("ota_0" or "ota_1"). */
+  slot(): string;
+}
+
+// eslint-disable-next-line no-var
+declare var __ota: OtaNatives;

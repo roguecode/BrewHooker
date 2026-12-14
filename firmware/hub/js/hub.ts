@@ -5,3 +5,5 @@ import './setup.js';
 import '../../../src/server/main.js';
 // The board's own screen, fed from the hub's API once it's up.
 import './esp/screen-feed.js';
+// Installs the releases src/server/updates.ts asks for, as deploy/pi/update.sh does on a Pi.
+import './esp/updater.js';

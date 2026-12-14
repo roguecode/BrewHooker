@@ -16,7 +16,7 @@ screen. Settings > Hardware shows what yours runs on and which of these it has.
 | Setting screens and iSpindels up for you  |      ✅      |   ✅²    |   ❌   |    not yet     |
 | Backups on the hub and to S3 storage      |      ✅      |    ✅    |   ✅   |       ✅       |
 | Backups to a USB stick                    |      ✅      |    ✅    |   ❌   |    not yet     |
-| Updating itself from the app              |      ✅      |    ✅    |  ❌³   |    not yet     |
+| Updating itself from the app              |      ✅      |    ✅    |  ❌³   |       ✅       |
 | Access away from home (Tailscale)         |      ✅      |    ✅    |   ✅   |    not yet     |
 | Its own screen                            |      ❌      |    ❌    |   ❌   |       ✅       |
 | Moving your data to another of these hubs |      ✅      |    ✅    |   ✅   |       ✅       |

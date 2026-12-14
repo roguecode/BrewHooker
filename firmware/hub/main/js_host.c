@@ -9,6 +9,7 @@
 #include "display.h"
 #include "js_mqtt.h"
 #include "js_net.h"
+#include "js_ota.h"
 #include "js_fetch.h"
 #include "js_http.h"
 #include "js_node.h"
@@ -434,6 +435,7 @@ static void install_natives(JSContext *ctx)
     js_display_install(ctx);
     js_mqtt_install(ctx);
     js_net_install(ctx);
+    js_ota_install(ctx);
 }
 
 // ---------------------------------------------------------------- the task

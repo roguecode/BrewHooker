@@ -16,7 +16,6 @@ const BOARDS: Record<string, Partial<Record<HardwareFeatureId, HardwareFeatureNo
     screenSetup: 'coming',
     ispindelSetup: 'coming',
     usbBackups: 'coming',
-    selfUpdate: 'coming',
     remoteAccess: 'coming',
   },
 };

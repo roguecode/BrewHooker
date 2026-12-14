@@ -134,6 +134,9 @@ const result = await build({
   define: {
     __RAPTHOOKER_VERSION__: JSON.stringify(version),
     __RAPTHOOKER_BUILD__: JSON.stringify({ ...gitState(), builtAt: Date.now() }),
+    // RH_RELEASE=1 for the firmware attached to a release (.github/workflows/esp32-hub.yml): the hub updates itself
+    // from releases. Anything else is a development build.
+    __RAPTHOOKER_ESP_RELEASE__: JSON.stringify(process.env.RH_RELEASE === '1'),
   },
   // RH_DEBUG=1 keeps the names, for readable stacks.
   minifyWhitespace: true,
