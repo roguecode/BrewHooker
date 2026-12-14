@@ -250,3 +250,12 @@ interface OtaNatives {
 
 // eslint-disable-next-line no-var
 declare var __ota: OtaNatives;
+
+/** The RAPTHOOKER USB stick: see ../main/usb_drive.c. */
+interface UsbNatives {
+  /** Plugged in and mounted at /usb. */
+  mounted(): boolean;
+}
+
+// eslint-disable-next-line no-var
+declare var __usb: UsbNatives;

@@ -12,6 +12,7 @@
 #include "nvs_flash.h"
 #include "sqlite_esp.h"
 #include "storage.h"
+#include "usb_drive.h"
 
 static const char *TAG = "hub";
 
@@ -43,6 +44,8 @@ void app_main(void)
     ota_start_trial();
     net_start();
     console_start();
+    // Backups to a RAPTHOOKER USB stick on the OTG port. The hub runs without it.
+    if (usb_drive_start() != ESP_OK) ESP_LOGW(TAG, "USB drives won't be seen");
     // The board's own screen: the Wi-Fi set-up on the first start, then the pills. The hub runs without it.
     if (display_start() != ESP_OK) ESP_LOGW(TAG, "the screen didn't start");
     if (js_host_start(app_js_start, app_js_end - app_js_start - 1) != ESP_OK) ESP_LOGE(TAG, "the JavaScript engine didn't start");

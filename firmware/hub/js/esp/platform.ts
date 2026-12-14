@@ -15,6 +15,7 @@ const BOARDS: Record<string, Partial<Record<HardwareFeatureId, HardwareFeatureNo
     screens: 'coming',
     screenSetup: 'coming',
     ispindelSetup: 'coming',
+    // main/usb_drive.c mounts a RAPTHOOKER stick on the OTG port; on once a backup has been copied to one.
     usbBackups: 'coming',
     remoteAccess: 'coming',
   },
