@@ -9,7 +9,7 @@ screen. Settings > Hardware shows what yours runs on and which of these it has.
 | Bluetooth relays                          |      ✅      |    ✅    |   ✅   |       ✅       |
 | iSpindels sending readings                |      ✅      |    ✅    |   ✅   |       ✅       |
 | Webhooks                                  |      ✅      |    ✅    |   ✅   |       ✅       |
-| MQTT and Home Assistant                   |      ✅      |    ✅    |   ✅   |    not yet     |
+| MQTT and Home Assistant                   |      ✅      |    ✅    |   ✅   |       ✅       |
 | Email notifications                       |      ✅      |    ✅    |   ✅   |    not yet     |
 | Browser notifications (needs HTTPS)       |      ✅      |    ✅    |   ✅   |    not yet     |
 | Pictures for screens                      |      ✅      |    ✅    |   ✅   |    not yet     |

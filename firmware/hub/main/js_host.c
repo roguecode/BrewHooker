@@ -7,6 +7,7 @@
 #include "js_host.h"
 #include "js_ble.h"
 #include "display.h"
+#include "js_mqtt.h"
 #include "js_fetch.h"
 #include "js_http.h"
 #include "js_node.h"
@@ -430,6 +431,7 @@ static void install_natives(JSContext *ctx)
     js_fetch_install(ctx);
     js_ble_install(ctx);
     js_display_install(ctx);
+    js_mqtt_install(ctx);
 }
 
 // ---------------------------------------------------------------- the task

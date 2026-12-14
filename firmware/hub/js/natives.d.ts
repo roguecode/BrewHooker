@@ -194,3 +194,30 @@ interface DisplayNatives {
 
 // eslint-disable-next-line no-var
 declare var __display: DisplayNatives;
+
+/** MQTT on ESP-IDF's client: see ../main/js_mqtt.c. Clients are numbers; what happens to them goes to the handler. */
+interface MqttNatives {
+  connect(opts: {
+    uri: string;
+    clientId: string;
+    username?: string;
+    password?: string;
+    keepalive: number;
+    timeoutMs: number;
+    clean: boolean;
+    will?: { topic: string; payload: string | Uint8Array; qos: number; retain: boolean };
+  }): number;
+  /** The message's id (0 for QoS 0), or -1 when it couldn't be queued. */
+  publish(id: number, topic: string, payload: string | Uint8Array, qos: number, retain: boolean): number;
+  subscribe(id: number, topics: string[], qos: number): number;
+  /** False if it had already ended. An "end" follows. */
+  end(id: number, force: boolean): boolean;
+  /**
+   * what: "connect", "close", "end"; "error" (a: { message, code }); "message" (a: topic, b: payload, c: retained);
+   * "ack" (a: the message's or subscription's id).
+   */
+  setHandler(fn: (id: number, what: string, a?: unknown, b?: unknown, c?: unknown) => void): void;
+}
+
+// eslint-disable-next-line no-var
+declare var __mqtt: MqttNatives;
