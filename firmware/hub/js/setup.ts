@@ -12,7 +12,7 @@ export const CONFIG_FILE = '/sd/rapthooker.config.json';
 export const UPDATER_DIR = '/sd/rapthooker-updater';
 
 const DEFAULT_CONFIG = {
-  // Port 80, so the hub opens at http://rapthooker.local/ without a port.
+  // Port 80, so the hub opens at http://brewhooker.local/ without a port.
   host: '0.0.0.0',
   port: 80,
   dataDir: DATA_DIR,

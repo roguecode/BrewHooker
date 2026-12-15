@@ -19,7 +19,9 @@
 static const char *TAG = "net";
 
 #define NVS_NS "net"
-#define HOSTNAME "rapthooker"
+// The name a board goes by until it's given one. A board set up before the default changed keeps the old one.
+#define HOSTNAME "brewhooker"
+#define OLD_HOSTNAME "rapthooker"
 // Rejoining after the network goes away: 1 s, then twice as long each time, up to this.
 #define RETRY_MAX_MS 30000
 
@@ -91,7 +93,7 @@ static void sntp_start(void)
 }
 
 /**
- * The hub's name on the network (rapthooker.local) and its web app's address, as a Pi announces them (avahi). The
+ * The hub's name on the network (brewhooker.local) and its web app's address, as a Pi announces them (avahi). The
  * name is only taken when nothing else answers to it (a Pi hub, say): otherwise the hub takes `<name>-esp`, then
  * `<name>-esp-2`... so it never takes a name from another device.
  */
@@ -133,6 +135,28 @@ static void mdns_start(void)
 // The name saved, read from NVS once (at start, from net_start): the JavaScript engine asks for it, and its stack is in
 // PSRAM, which reading the flash can take away for a moment.
 static char s_want[48];
+// The board's default name (also its DHCP hostname), decided on its first start with this firmware and kept.
+static char s_default[16] = HOSTNAME;
+
+static bool has_str(nvs_handle_t h, const char *key)
+{
+    size_t n = 0;
+    return nvs_get_str(h, key, NULL, &n) == ESP_OK;
+}
+
+/** Reads the board's default name, or decides it: the old one if it has Wi-Fi or a name saved from before. */
+static void load_default(void)
+{
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
+    size_t n = sizeof(s_default);
+    if (nvs_get_str(h, "default", s_default, &n) != ESP_OK || !s_default[0]) {
+        bool before = has_str(h, "ssid") || has_str(h, "ssid_old") || has_str(h, "name");
+        snprintf(s_default, sizeof(s_default), "%s", before ? OLD_HOSTNAME : HOSTNAME);
+        if (nvs_set_str(h, "default", s_default) == ESP_OK) nvs_commit(h);
+    }
+    nvs_close(h);
+}
 
 void net_get_name(char *out, size_t len)
 {
@@ -143,7 +167,7 @@ void net_get_name(char *out, size_t len)
             if (nvs_get_str(h, "name", s_want, &n) != ESP_OK) s_want[0] = 0;
             nvs_close(h);
         }
-        if (!s_want[0]) snprintf(s_want, sizeof(s_want), "%s", HOSTNAME);
+        if (!s_want[0]) snprintf(s_want, sizeof(s_want), "%s", s_default);
     }
     snprintf(out, len, "%s", s_want);
 }
@@ -318,10 +342,11 @@ esp_err_t net_start(void)
     e = esp_event_loop_create_default();
     if (e != ESP_OK && e != ESP_ERR_INVALID_STATE) return e;
     s_sta = esp_netif_create_default_wifi_sta();
-    esp_netif_set_hostname(s_sta, HOSTNAME);
     // Read now, from this task, so later asks don't touch the flash (net_get_name).
+    load_default();
     char name[48];
     net_get_name(name, sizeof(name));
+    esp_netif_set_hostname(s_sta, s_default);
     const esp_timer_create_args_t t = {.callback = retry, .name = "wifi-retry"};
     ESP_RETURN_ON_ERROR(esp_timer_create(&t, &s_retry), TAG, "retry timer");
     const esp_timer_create_args_t away = {.callback = away_too_long, .name = "wifi-hotspot"};
