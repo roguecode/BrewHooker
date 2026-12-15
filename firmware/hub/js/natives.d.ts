@@ -194,6 +194,8 @@ interface DisplayNatives {
   available(): boolean;
   /** What to show: { hub: {...}, cards: [...] } as JSON (js/esp/screen-feed.ts). */
   update(json: string): void;
+  /** The screen's settings (main/ui.c): serial changes when what it shows needs fetching again. */
+  prefs(): { view: 'focus' | 'grid' | 'list'; rotate: number; range: 'auto' | '24h' | '7d'; serial: number; demo: boolean };
 }
 
 // eslint-disable-next-line no-var

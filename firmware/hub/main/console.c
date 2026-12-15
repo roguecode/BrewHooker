@@ -213,6 +213,13 @@ static int cmd_tap(int argc, char **argv)
     else display_press(x1, y1, atoi(argv[3]), atoi(argv[4]), argc > 5 ? atoi(argv[5]) : 300);
     return 0;
 }
+
+/** fps on|off: how long the screen's frames take to draw, logged each second something moves. */
+static int cmd_fps(int argc, char **argv)
+{
+    display_fps_log(argc < 2 || strcmp(argv[1], "off"));
+    return 0;
+}
 #endif
 
 esp_err_t console_start(void)
@@ -237,6 +244,7 @@ esp_err_t console_start(void)
 #if CONFIG_RH_HAS_SCREEN
         {.command = "shot", .help = "Print what the screen shows (for tools/screen_shot.py)", .func = cmd_shot},
         {.command = "tap", .help = "Touch the screen: tap x y | tap x1 y1 x2 y2 [ms]", .func = cmd_tap},
+        {.command = "fps", .help = "Log how long the screen's frames take to draw: fps [on|off]", .func = cmd_fps},
 #endif
     };
     for (size_t i = 0; i < sizeof(cmds) / sizeof(cmds[0]); i++) esp_console_cmd_register(&cmds[i]);

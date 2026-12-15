@@ -63,8 +63,25 @@ typedef struct {
 } job_t;
 
 static SemaphoreHandle_t s_lock;
+static portMUX_TYPE s_lock_mux = portMUX_INITIALIZER_UNLOCKED;
 static bool s_ready;
 static jpeg_encoder_handle_t s_jpeg;
+
+/** One drawing at a time. Made by whichever comes first: the screen draws its icons before JavaScript starts. */
+static SemaphoreHandle_t picture_lock(void)
+{
+    if (!s_lock) {
+        SemaphoreHandle_t m = xSemaphoreCreateMutex();
+        taskENTER_CRITICAL(&s_lock_mux);
+        if (!s_lock) {
+            s_lock = m;
+            m = NULL;
+        }
+        taskEXIT_CRITICAL(&s_lock_mux);
+        if (m) vSemaphoreDelete(m);
+    }
+    return s_lock;
+}
 
 // ---------------------------------------------------------------- encoders
 
@@ -318,16 +335,75 @@ static void *draw_thread(void *arg)
 {
     job_t *j = arg;
     int64_t t0 = esp_timer_get_time();
-    xSemaphoreTake(s_lock, portMAX_DELAY);
+    xSemaphoreTake(picture_lock(), portMAX_DELAY);
     // ThorVG makes thousands of small allocations, which malloc() puts in internal RAM: drawing would take nearly all of
     // it, and the card's and the network's DMA need some. Every allocation prefers PSRAM while a picture is drawn.
     heap_caps_malloc_extmem_enable(0);
     draw(j);
     heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
-    xSemaphoreGive(s_lock);
+    xSemaphoreGive(picture_lock());
     ESP_LOGD(TAG, "%dx%d in %lld ms", j->width, j->height, (esp_timer_get_time() - t0) / 1000);
     while (!js_host_post(finish, j)) vTaskDelay(pdMS_TO_TICKS(50));
     return NULL;
+}
+
+// ---------------------------------------------------------------- the board's own screen
+
+typedef struct {
+    pictures_svg_t *jobs;
+    int n;
+    bool ok;
+} svg_batch_t;
+
+static bool draw_svg(pictures_svg_t *s)
+{
+    Tvg_Paint pic = tvg_picture_new();
+    if (tvg_picture_load_data(pic, s->svg, strlen(s->svg), "svg", NULL, false) != TVG_RESULT_SUCCESS ||
+        tvg_picture_set_size(pic, s->w, s->h) != TVG_RESULT_SUCCESS) {
+        tvg_paint_rel(pic);
+        return false;
+    }
+    Tvg_Canvas canvas = tvg_swcanvas_create(TVG_ENGINE_OPTION_DEFAULT);
+    if (!canvas) {
+        tvg_paint_rel(pic);
+        return false;
+    }
+    memset(s->out, 0, (size_t)s->w * s->h * 4);
+    // ARGB in a uint32_t is B, G, R, A in memory, as LVGL's ARGB8888; not premultiplied, as LVGL blends it.
+    tvg_swcanvas_set_target(canvas, s->out, s->w, s->w, s->h, TVG_COLORSPACE_ARGB8888S);
+    tvg_canvas_add(canvas, pic);
+    bool ok = tvg_canvas_draw(canvas, true) == TVG_RESULT_SUCCESS && tvg_canvas_sync(canvas) == TVG_RESULT_SUCCESS;
+    tvg_canvas_destroy(canvas);
+    return ok;
+}
+
+static void *svg_thread(void *arg)
+{
+    svg_batch_t *b = arg;
+    xSemaphoreTake(picture_lock(), portMAX_DELAY);
+    heap_caps_malloc_extmem_enable(0);
+    job_t engine = {0};
+    b->ok = start_engine(&engine);
+    for (int i = 0; b->ok && i < b->n; i++) b->ok = draw_svg(&b->jobs[i]);
+    heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
+    xSemaphoreGive(picture_lock());
+    return NULL;
+}
+
+bool pictures_draw_svgs(pictures_svg_t *jobs, int n)
+{
+    svg_batch_t b = {.jobs = jobs, .n = n};
+    // As js_render: a pthread with a big stack in PSRAM.
+    esp_pthread_cfg_t cfg = esp_pthread_get_default_config();
+    cfg.stack_size = 32 * 1024;
+    cfg.stack_alloc_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+    cfg.prio = 3;
+    cfg.thread_name = "icons";
+    esp_pthread_set_cfg(&cfg);
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, svg_thread, &b) != 0) return false;
+    pthread_join(thread, NULL);
+    return b.ok;
 }
 
 // ---------------------------------------------------------------- JavaScript's side
@@ -398,7 +474,7 @@ static const JSCFunctionListEntry FUNCS[] = {
 
 void js_pictures_install(JSContext *ctx)
 {
-    s_lock = xSemaphoreCreateMutex();
+    picture_lock();
     JSValue global = JS_GetGlobalObject(ctx);
     JSValue o = JS_NewObject(ctx);
     JS_SetPropertyFunctionList(ctx, o, FUNCS, sizeof(FUNCS) / sizeof(FUNCS[0]));

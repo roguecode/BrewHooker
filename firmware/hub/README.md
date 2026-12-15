@@ -7,7 +7,7 @@ speed, done in C. Nothing here changes the Pi or Docker builds.
 So far the hub starts and records on the microSD card, and the web app and API work over Wi-Fi (http://<its address>/). Its Bluetooth (through the ESP32-C6) hears pills and thermometers, and its screen sets up the Wi-Fi and shows the pills. MQTT (Home Assistant too), email, backups, updates, pictures for screens and setting screens and iSpindels up over Wi-Fi work as on a Pi. Still to come: setting boards up over USB, and checking USB sticks with one.
 
 - `main/`: the C side: the SD card, Wi-Fi, SQLite, the web server, HTTP requests, the JavaScript engine, the screen
-  (`display.c`, and `ui.c` for what it shows, fed by `js/esp/screen-feed.ts`), and pictures for screens (`pictures.c`,
+  (`display.c`, and `ui*.c` for what it shows, fed by `js/esp/screen-feed.ts`), and pictures for screens (`pictures.c`,
   drawn with ThorVG after `js/esp/pictures.ts` lays the text out as a Pi would).
 - `js/`: Node's modules for the board (`js/node`), and the board's versions of the few parts of the hub that are
   Linux's own (`js/esp`). `js/build.mjs` bundles them with `src/server`. Run `npm ci` in `js/` once.
@@ -66,7 +66,14 @@ set-up, `info`, `js <code>` and `js bench()` for the benchmark. `node js/bench-n
 benchmark on a computer to compare.
 
 `python tools/screen_shot.py COM6 shot.png [--do "tap 240 400"]` saves what the screen shows; `tap x y` and
-`tap x1 y1 x2 y2` (a swipe) on the console touch it.
+`tap x1 y1 x2 y2` (a swipe) on the console touch it, and `fps` logs how long its frames take.
+
+## Its screen
+
+Pages slide as pictures of themselves, copied into the frame by the P4's PPA: drawing them as they move would be too
+slow. What the screen shows (the view, page turns, the charts' range, demo mode, the brightness) is kept on the board,
+not in backups. Demo mode's devices (`js/esp/screen-demo.ts`) are the development seed's, made up as they're shown:
+nothing of them is recorded.
 
 ## Other boards
 

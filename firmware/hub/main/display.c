@@ -5,12 +5,14 @@
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "driver/ledc.h"
+#include "driver/ppa.h"
 #include "esp_check.h"
 #include "esp_cache.h"
 #include "esp_heap_caps.h"
 #include "esp_lcd_mipi_dsi.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
+#include "esp_system.h"
 #include "esp_lcd_touch_gt911.h"
 #include "esp_ldo_regulator.h"
 #include "esp_log.h"
@@ -35,7 +37,6 @@ static const char *TAG = "display";
 #define TOUCH_SDA GPIO_NUM_7
 #define TOUCH_SCL GPIO_NUM_8
 #define TOUCH_RST GPIO_NUM_3
-#define LVGL_LINES 60
 
 // Dims when nobody has touched it for this long (it's always on: a brewery screen).
 #define DIM_AFTER_US (5LL * 60 * 1000 * 1000)
@@ -188,7 +189,8 @@ static esp_err_t panel_init(esp_lcd_panel_io_handle_t *dbi_out)
         .dpi_clock_freq_mhz = 34,
         .in_color_format = LCD_COLOR_FMT_RGB565,
         .out_color_format = LCD_COLOR_FMT_RGB565,
-        .num_fbs = 1,
+        // Two: LVGL draws into one while the panel shows the other, swapped at the panel's refresh (no tearing).
+        .num_fbs = 2,
         .video_timing = {
             .h_size = LCD_H_RES,
             .v_size = LCD_V_RES,
@@ -312,6 +314,153 @@ static esp_err_t touch_init(void)
 
 // ---------------------------------------------------------------- start
 
+// How long frames take, for the console's `fps`: logged each second something was drawn. A frame is LVGL's refresh:
+// drawing what changed, the composer (moving pictures), and waiting for the panel to take it.
+static struct {
+    bool log;
+    int64_t cycle0_us, render0_us, window_us, cycle_us, render_us, compose_us, worst_us;
+    int frames;
+} s_fps;
+
+static void on_render(lv_event_t *e)
+{
+    int64_t now = esp_timer_get_time();
+    lv_event_code_t code = lv_event_get_code(e);
+    if (code == LV_EVENT_REFR_START) s_fps.cycle0_us = now;
+    else if (code == LV_EVENT_RENDER_START) s_fps.render0_us = now;
+    else if (code == LV_EVENT_RENDER_READY && s_fps.render0_us) s_fps.render_us += now - s_fps.render0_us;
+    if (code != LV_EVENT_REFR_READY || !s_fps.log || !s_fps.render0_us) return;
+    // A refresh that drew nothing isn't a frame.
+    s_fps.render0_us = 0;
+    int64_t took = now - s_fps.cycle0_us;
+    s_fps.frames++;
+    s_fps.cycle_us += took;
+    if (took > s_fps.worst_us) s_fps.worst_us = took;
+    if (!s_fps.window_us) s_fps.window_us = now;
+    if (now - s_fps.window_us >= 1000000) {
+        int n = s_fps.frames;
+        ESP_LOGI(TAG, "%d frames in %lld ms: each %lld ms on average (drawing %lld, composing %lld), %lld at most", n,
+                 (now - s_fps.window_us) / 1000, s_fps.cycle_us / n / 1000, s_fps.render_us / n / 1000, s_fps.compose_us / n / 1000,
+                 s_fps.worst_us / 1000);
+        s_fps.window_us = now;
+        s_fps.frames = 0;
+        s_fps.cycle_us = s_fps.render_us = s_fps.compose_us = s_fps.worst_us = 0;
+    }
+}
+
+void display_fps_log(bool on)
+{
+    s_fps.log = on;
+    s_fps.window_us = s_fps.frames = 0;
+    s_fps.cycle_us = s_fps.render_us = s_fps.compose_us = s_fps.worst_us = 0;
+}
+
+int64_t display_touched_us(void) { return s_touched_us; }
+
+// ---------------------------------------------------------------- pictures straight into the frame (the PPA)
+
+static ppa_client_handle_t s_ppa_copy, s_ppa_blend;
+static display_composer_t s_composer;
+static void *s_composer_arg;
+
+bool display_composing(void) { return s_composer != NULL; }
+
+void display_set_composer(display_composer_t cb, void *arg)
+{
+    s_composer_arg = arg;
+    s_composer = cb;
+}
+
+void display_end_composer(display_composer_t cb)
+{
+    if (s_composer == cb) s_composer = NULL;
+}
+
+static void on_flush(lv_event_t *e)
+{
+    // The last part of a frame, about to be shown: the composer draws over it.
+    if (!s_composer || !lv_display_flush_is_last(s_disp)) return;
+    lv_draw_buf_t *buf = lv_display_get_buf_active(s_disp);
+    int64_t t0 = esp_timer_get_time();
+    if (buf) s_composer((uint16_t *)buf->data, s_composer_arg);
+    s_fps.compose_us += esp_timer_get_time() - t0;
+}
+
+/** Clips a block to the frame and to its picture; false when nothing's left. */
+static bool clip(const lv_draw_buf_t *pic, int *sx, int *sy, int *w, int *h, int *dx, int *dy)
+{
+    if (*dx < 0) {
+        *sx -= *dx;
+        *w += *dx;
+        *dx = 0;
+    }
+    if (*dy < 0) {
+        *sy -= *dy;
+        *h += *dy;
+        *dy = 0;
+    }
+    if (*sx < 0) {
+        *dx -= *sx;
+        *w += *sx;
+        *sx = 0;
+    }
+    if (*sy < 0) {
+        *dy -= *sy;
+        *h += *sy;
+        *sy = 0;
+    }
+    if (*dx + *w > LCD_H_RES) *w = LCD_H_RES - *dx;
+    if (*dy + *h > LCD_V_RES) *h = LCD_V_RES - *dy;
+    if (*sx + *w > (int)pic->header.w) *w = pic->header.w - *sx;
+    if (*sy + *h > (int)pic->header.h) *h = pic->header.h - *sy;
+    return *w > 0 && *h > 0;
+}
+
+bool display_copy(uint16_t *frame, const void *picture, int sx, int sy, int w, int h, int dx, int dy)
+{
+    const lv_draw_buf_t *pic = picture;
+    if (!s_ppa_copy || !pic || !clip(pic, &sx, &sy, &w, &h, &dx, &dy)) return false;
+    ppa_srm_oper_config_t c = {
+        .in = {.buffer = pic->data, .pic_w = pic->header.stride / 2, .pic_h = pic->header.h, .block_w = w, .block_h = h,
+               .block_offset_x = sx, .block_offset_y = sy, .srm_cm = PPA_SRM_COLOR_MODE_RGB565},
+        .out = {.buffer = frame, .buffer_size = LCD_H_RES * LCD_V_RES * 2, .pic_w = LCD_H_RES, .pic_h = LCD_V_RES,
+                .block_offset_x = dx, .block_offset_y = dy, .srm_cm = PPA_SRM_COLOR_MODE_RGB565},
+        .rotation_angle = PPA_SRM_ROTATION_ANGLE_0,
+        .scale_x = 1,
+        .scale_y = 1,
+        .mode = PPA_TRANS_MODE_BLOCKING,
+    };
+    return ppa_do_scale_rotate_mirror(s_ppa_copy, &c) == ESP_OK;
+}
+
+bool display_blend(uint16_t *frame, const void *under, const void *picture, int sx, int sy, int w, int h, int dx, int dy, uint8_t alpha)
+{
+    const lv_draw_buf_t *pic = picture, *bg = under;
+    if (!s_ppa_blend || !pic || !bg || !clip(pic, &sx, &sy, &w, &h, &dx, &dy)) return false;
+    if (alpha == 255) return display_copy(frame, picture, sx, sy, w, h, dx, dy);
+    ppa_blend_oper_config_t c = {
+        .in_bg = {.buffer = bg->data, .pic_w = bg->header.stride / 2, .pic_h = bg->header.h, .block_w = w, .block_h = h,
+                  .block_offset_x = dx, .block_offset_y = dy, .blend_cm = PPA_BLEND_COLOR_MODE_RGB565},
+        .in_fg = {.buffer = pic->data, .pic_w = pic->header.stride / 2, .pic_h = pic->header.h, .block_w = w, .block_h = h,
+                  .block_offset_x = sx, .block_offset_y = sy, .blend_cm = PPA_BLEND_COLOR_MODE_RGB565},
+        .out = {.buffer = frame, .buffer_size = LCD_H_RES * LCD_V_RES * 2, .pic_w = LCD_H_RES, .pic_h = LCD_V_RES,
+                .block_offset_x = dx, .block_offset_y = dy, .blend_cm = PPA_BLEND_COLOR_MODE_RGB565},
+        .bg_alpha_update_mode = PPA_ALPHA_FIX_VALUE,
+        .bg_alpha_fix_val = 255,
+        .fg_alpha_update_mode = PPA_ALPHA_FIX_VALUE,
+        .fg_alpha_fix_val = alpha,
+        .mode = PPA_TRANS_MODE_BLOCKING,
+    };
+    return ppa_do_blend(s_ppa_blend, &c) == ESP_OK;
+}
+
+static void ppa_start(void)
+{
+    ppa_client_config_t copy = {.oper_type = PPA_OPERATION_SRM}, blend = {.oper_type = PPA_OPERATION_BLEND};
+    if (ppa_register_client(&copy, &s_ppa_copy) != ESP_OK || ppa_register_client(&blend, &s_ppa_blend) != ESP_OK)
+        ESP_LOGW(TAG, "no PPA: the UI's pictures move as LVGL draws them");
+}
+
 /** On LVGL's task: dims after a while, and hands the UI what JavaScript sent. */
 static void tick(lv_timer_t *t)
 {
@@ -330,6 +479,18 @@ static void tick(lv_timer_t *t)
     }
 }
 
+/**
+ * Before a restart (an update, a restore): the screen goes dark, and the panel's DMA stops reading PSRAM rather than
+ * running on through the reset. LVGL is kept locked from here, so it draws no more.
+ */
+static void stop_panel(void)
+{
+    if (!s_panel || !lvgl_port_lock(200)) return;
+    backlight(0);
+    esp_lcd_panel_del(s_panel);
+    s_panel = NULL;
+}
+
 esp_err_t display_start(void)
 {
     s_lock = xSemaphoreCreateMutex();
@@ -337,29 +498,37 @@ esp_err_t display_start(void)
     ESP_RETURN_ON_ERROR(backlight_init(), TAG, "backlight");
     esp_lcd_panel_io_handle_t dbi;
     ESP_RETURN_ON_ERROR(panel_init(&dbi), TAG, "panel");
+    esp_register_shutdown_handler(stop_panel);
 
     lvgl_port_cfg_t port_cfg = ESP_LVGL_PORT_INIT_CONFIG();
     port_cfg.task_priority = 2;
     port_cfg.task_stack = 12 * 1024;
     port_cfg.task_affinity = 0;
-    port_cfg.timer_period_ms = 10;
+    port_cfg.timer_period_ms = 2;
     ESP_RETURN_ON_ERROR(lvgl_port_init(&port_cfg), TAG, "LVGL");
+    // LVGL draws straight into the panel's frame buffers, only what changed (direct mode).
     lvgl_port_display_cfg_t disp_cfg = {
         .io_handle = dbi,
         .panel_handle = s_panel,
-        .buffer_size = LCD_H_RES * LVGL_LINES,
+        .buffer_size = LCD_H_RES * LCD_V_RES,
         .double_buffer = true,
         .hres = LCD_H_RES,
         .vres = LCD_V_RES,
         .color_format = LV_COLOR_FORMAT_RGB565,
-        .flags = {.buff_dma = true},
+        .flags = {.direct_mode = true},
     };
-    lvgl_port_display_dsi_cfg_t dsi_cfg = {.flags.avoid_tearing = false};
+    lvgl_port_display_dsi_cfg_t dsi_cfg = {.flags.avoid_tearing = true};
     // The port asks the DPI panel for mirroring, which it hasn't got: harmless.
     esp_log_level_set("lcd_panel", ESP_LOG_NONE);
     s_disp = lvgl_port_add_disp_dsi(&disp_cfg, &dsi_cfg);
     esp_log_level_set("lcd_panel", ESP_LOG_INFO);
     ESP_RETURN_ON_FALSE(s_disp, ESP_FAIL, TAG, "LVGL display");
+    lv_display_add_event_cb(s_disp, on_render, LV_EVENT_REFR_START, NULL);
+    lv_display_add_event_cb(s_disp, on_render, LV_EVENT_RENDER_START, NULL);
+    lv_display_add_event_cb(s_disp, on_render, LV_EVENT_RENDER_READY, NULL);
+    lv_display_add_event_cb(s_disp, on_render, LV_EVENT_REFR_READY, NULL);
+    lv_display_add_event_cb(s_disp, on_flush, LV_EVENT_FLUSH_START, NULL);
+    ppa_start();
     if (touch_init() != ESP_OK) ESP_LOGW(TAG, "no touch: the screen only shows");
 
     lvgl_port_lock(0);
@@ -404,8 +573,8 @@ void display_shot(void)
         printf("no screen\n");
         return;
     }
-    void *fb = NULL;
-    if (esp_lcd_dpi_panel_get_frame_buffer(s_panel, 1, &fb) != ESP_OK || !fb) {
+    void *fb = NULL, *fb2 = NULL;
+    if (esp_lcd_dpi_panel_get_frame_buffer(s_panel, 2, &fb, &fb2) != ESP_OK || !fb || !fb2) {
         printf("no frame buffer\n");
         return;
     }
@@ -418,6 +587,9 @@ void display_shot(void)
     }
     size_t n = 0;
     lvgl_port_lock(0);
+    // The one on the panel: LVGL draws the next frame into the other.
+    lv_draw_buf_t *drawing = lv_display_get_buf_active(s_disp);
+    if (drawing && drawing->data == fb) fb = fb2;
     esp_cache_msync(fb, px * 2, ESP_CACHE_MSYNC_FLAG_DIR_M2C | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
     const uint16_t *p = fb;
     for (size_t i = 0; i < px;) {
@@ -459,9 +631,17 @@ static JSValue js_update(JSContext *ctx, JSValueConst this_val, int argc, JSValu
     return JS_UNDEFINED;
 }
 
+static JSValue js_prefs(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    char json[160];
+    ui_prefs_json(json, sizeof(json));
+    return JS_ParseJSON(ctx, json, strlen(json), "<prefs>");
+}
+
 static const JSCFunctionListEntry FUNCS[] = {
     JS_CFUNC_DEF("available", 0, js_available),
     JS_CFUNC_DEF("update", 1, js_update),
+    JS_CFUNC_DEF("prefs", 0, js_prefs),
 };
 
 void js_display_install(JSContext *ctx)

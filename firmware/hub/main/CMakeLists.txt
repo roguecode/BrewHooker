@@ -1,9 +1,9 @@
 idf_component_register(
-    SRCS "main.c" "storage.c" "net.c" "c6.c" "console.c" "js_host.c" "js_sqlite.c" "js_node.c" "js_http.c" "js_fetch.c" "js_ble.c" "js_mqtt.c" "js_net.c" "js_ota.c" "js_wifi.c" "flash_job.c" "tz.c" "usb_drive.c" "pictures.c" "display.c" "ui.c" "scrypt.c"
+    SRCS "main.c" "storage.c" "net.c" "c6.c" "console.c" "js_host.c" "js_sqlite.c" "js_node.c" "js_http.c" "js_fetch.c" "js_ble.c" "js_mqtt.c" "js_net.c" "js_ota.c" "js_wifi.c" "flash_job.c" "tz.c" "usb_drive.c" "pictures.c" "display.c" "ui.c" "ui_theme.c" "ui_chart.c" "ui_card.c" "ui_pager.c" "ui_views.c" "ui_sheet.c" "ui_wifi.c" "ui_shot.c" "lv_mem_psram.c" "scrypt.c"
     INCLUDE_DIRS "."
     LDFRAGMENTS "linker.lf"
     PRIV_REQUIRES nvs_flash esp_netif esp_wifi esp_event esp_timer esp_psram console fatfs sdmmc esp_driver_sdmmc
-                  app_update esp_app_format sqlite3 mbedtls esp_http_server esp_http_client esp-tls lwip bt espressif__esp_hosted espressif__mdns spi_flash esp_lcd esp_driver_i2c esp_driver_ledc esp_driver_gpio esp_mm json mqtt esp_https_ota usb fatfs espressif__usb_host_msc espressif__thorvg esp_driver_jpeg esp_rom pthread
+                  app_update esp_app_format sqlite3 mbedtls esp_http_server esp_http_client esp-tls lwip bt espressif__esp_hosted espressif__mdns spi_flash esp_lcd esp_driver_i2c esp_driver_ledc esp_driver_gpio esp_mm json mqtt esp_https_ota usb fatfs espressif__usb_host_msc espressif__thorvg esp_driver_jpeg esp_driver_ppa esp_rom pthread
 )
 
 if(NOT CMAKE_BUILD_EARLY_EXPANSION)
@@ -42,6 +42,19 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
 
     # The ESP32-C6's firmware (c6/build.py), put on the C6 when it runs an older one (c6.c).
     target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/../c6/network_adapter.rhc6" BINARY)
+
+    # The web app's icons and logo, for the board's own screen (ui_theme.c draws them when it starts).
+    set(UI_ASSETS "${CMAKE_CURRENT_BINARY_DIR}/ui_assets.c")
+    add_custom_command(
+        OUTPUT ${UI_ASSETS}
+        COMMAND ${NODE} "${COMPONENT_DIR}/../js/ui-assets.mjs" "${UI_ASSETS}"
+        DEPENDS "${COMPONENT_DIR}/../js/ui-assets.mjs" "${REPO}/src/web/app/components/Icon.tsx" "${REPO}/src/web/public/icons/icon.svg"
+        COMMENT "Taking the web app's icons for the screen"
+        VERBATIM)
+    target_sources(${COMPONENT_LIB} PRIVATE ${UI_ASSETS})
+
+    # LVGL's memory (lv_mem_psram.c): only LVGL, linked after this, calls it.
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-u lv_malloc_core")
 
     # The fonts screen pictures are drawn with (pictures.c), as on a Pi.
     foreach(font Inter-Regular Inter-SemiBold Inter-Bold Inter-ExtraBold)

@@ -90,16 +90,24 @@ CONFIG_LWIP_UDP_RECVMBOX_SIZE=64
 CONFIG_LWIP_TCPIP_RECVMBOX_SIZE=64
 CONFIG_LWIP_TCP_SACK_OUT=y
 
-# The board's own screen (LVGL): its memory from the heap (PSRAM), Montserrat in the sizes the UI uses, QR codes.
-CONFIG_LV_USE_CLIB_MALLOC=y
+# The board's own screen (LVGL): its memory in PSRAM (main/lv_mem_psram.c); Inter, the web app's font, from the files the
+# firmware has for pictures (Tiny TTF), with Montserrat for LVGL's own symbols; QR codes; a frame each refresh (60 Hz).
+CONFIG_LV_USE_CUSTOM_MALLOC=y
 CONFIG_LV_USE_CLIB_STRING=y
 CONFIG_LV_USE_CLIB_SPRINTF=y
 CONFIG_LV_FONT_MONTSERRAT_14=y
 CONFIG_LV_FONT_MONTSERRAT_20=y
-CONFIG_LV_FONT_MONTSERRAT_28=y
-CONFIG_LV_FONT_MONTSERRAT_48=y
+CONFIG_LV_USE_TINY_TTF=y
 CONFIG_LV_USE_QRCODE=y
-CONFIG_LV_DEF_REFR_PERIOD=33
+# Each frame starts as soon as the panel has taken the last (the flush waits for it), so moving things keep up with
+# its 60 Hz when they can.
+CONFIG_LV_DEF_REFR_PERIOD=1
+# The P4's PPA fills and copies pictures (the background, the pages as they slide); snapshots make those pictures. Its
+# DMA needs LVGL's buffers on cache lines.
+CONFIG_LV_USE_PPA=y
+CONFIG_LV_USE_PPA_IMG=y
+CONFIG_LV_DRAW_BUF_ALIGN=64
+CONFIG_LV_USE_SNAPSHOT=y
 
 # The RAPTHOOKER USB stick is told apart by its label.
 CONFIG_FATFS_USE_LABEL=y
