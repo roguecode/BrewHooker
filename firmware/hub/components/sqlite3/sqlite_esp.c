@@ -114,8 +114,10 @@ typedef struct inode {
     char path[MAX_PATH];
     int refs;
     // One file handle for every connection: FatFs doesn't keep two handles on the same file in step (each has its
-    // own idea of the size and clusters), and pread/pwrite don't depend on a shared position.
+    // own idea of the size and clusters), and pread/pwrite don't depend on a shared position. Opened again when FatFs
+    // fails it (failed()).
     int fd;
+    bool readonly;
     // Database locks (SQLite's SHARED, RESERVED, PENDING and EXCLUSIVE). Only one handle can hold RESERVED or more.
     int shared;
     bool reserved;
@@ -194,20 +196,47 @@ static bool inode_put(inode_t *n)
 
 // ---------------------------------------------------------------- reading and writing
 
+/**
+ * A call on `fd` failed: the card driver couldn't do a read or write, say. FatFs then fails every call on that handle
+ * until it's closed, so the file is opened again for the calls after this one. This one still fails, so SQLite
+ * abandons its transaction: whatever the old handle hadn't written out yet was that transaction's (a commit syncs).
+ */
+static void failed(inode_t *n, int fd, int err)
+{
+    LOCK();
+    // Another connection got there first.
+    if (n->fd == fd) {
+        int again = open(n->path, n->readonly ? O_RDONLY : O_RDWR);
+        if (again >= 0) {
+            n->fd = again;
+            close(fd);
+            ESP_LOGW(TAG, "%s failed (%s): opened it again", n->path, strerror(err));
+        } else {
+            ESP_LOGE(TAG, "%s failed (%s) and couldn't be opened again (%s)", n->path, strerror(err), strerror(errno));
+        }
+    }
+    UNLOCK();
+}
+
 static int x_read(sqlite3_file *f, void *buf, int amt, sqlite3_int64 ofst)
 {
     esp_file_t *p = (esp_file_t *)f;
+    int fd = p->inode->fd;
     // Never past the end: FatFs grows a file opened for writing when a read seeks beyond it (pread is a seek and
     // a read), which would turn a new, empty database into one SQLite takes for damaged.
     struct stat st;
-    if (fstat(p->fd, &st) != 0) return SQLITE_IOERR_READ;
+    if (fstat(fd, &st) != 0) {
+        failed(p->inode, fd, errno);
+        return SQLITE_IOERR_READ;
+    }
     sqlite3_int64 left = st.st_size - ofst;
     int want = left <= 0 ? 0 : left < amt ? (int)left : amt;
     int got = 0;
     while (got < want) {
-        ssize_t r = pread(p->fd, (char *)buf + got, want - got, ofst + got);
+        ssize_t r = pread(fd, (char *)buf + got, want - got, ofst + got);
         if (r < 0) {
             if (errno == EINTR) continue;
+            failed(p->inode, fd, errno);
             return SQLITE_IOERR_READ;
         }
         if (r == 0) break;
@@ -223,12 +252,15 @@ static int x_read(sqlite3_file *f, void *buf, int amt, sqlite3_int64 ofst)
 static int x_write(sqlite3_file *f, const void *buf, int amt, sqlite3_int64 ofst)
 {
     esp_file_t *p = (esp_file_t *)f;
+    int fd = p->inode->fd;
     int done = 0;
     while (done < amt) {
-        ssize_t w = pwrite(p->fd, (const char *)buf + done, amt - done, ofst + done);
+        ssize_t w = pwrite(fd, (const char *)buf + done, amt - done, ofst + done);
         if (w < 0) {
             if (errno == EINTR) continue;
-            return errno == ENOSPC ? SQLITE_FULL : SQLITE_IOERR_WRITE;
+            if (errno == ENOSPC) return SQLITE_FULL;
+            failed(p->inode, fd, errno);
+            return SQLITE_IOERR_WRITE;
         }
         if (w == 0) return SQLITE_FULL;
         done += w;
@@ -239,20 +271,26 @@ static int x_write(sqlite3_file *f, const void *buf, int amt, sqlite3_int64 ofst
 static int x_truncate(sqlite3_file *f, sqlite3_int64 size)
 {
     esp_file_t *p = (esp_file_t *)f;
-    return ftruncate(p->fd, (off_t)size) == 0 ? SQLITE_OK : SQLITE_IOERR_TRUNCATE;
+    int fd = p->inode->fd;
+    if (ftruncate(fd, (off_t)size) == 0) return SQLITE_OK;
+    failed(p->inode, fd, errno);
+    return SQLITE_IOERR_TRUNCATE;
 }
 
 static int x_sync(sqlite3_file *f, int flags)
 {
     esp_file_t *p = (esp_file_t *)f;
-    return fsync(p->fd) == 0 ? SQLITE_OK : SQLITE_IOERR_FSYNC;
+    int fd = p->inode->fd;
+    if (fsync(fd) == 0) return SQLITE_OK;
+    failed(p->inode, fd, errno);
+    return SQLITE_IOERR_FSYNC;
 }
 
 static int x_file_size(sqlite3_file *f, sqlite3_int64 *size)
 {
     esp_file_t *p = (esp_file_t *)f;
     struct stat st;
-    if (fstat(p->fd, &st) != 0) return SQLITE_IOERR_FSTAT;
+    if (fstat(p->inode->fd, &st) != 0) return SQLITE_IOERR_FSTAT;
     *size = st.st_size;
     return SQLITE_OK;
 }
@@ -548,8 +586,10 @@ static int x_open(sqlite3_vfs *vfs, sqlite3_filename name, sqlite3_file *f, int 
         if (flags & SQLITE_OPEN_CREATE) oflags |= O_CREAT;
         if (flags & SQLITE_OPEN_EXCLUSIVE) oflags |= O_EXCL;
         int fd = open(path, oflags, 0644);
+        bool readonly = false;
         if (fd < 0 && errno != ENOENT && errno != EEXIST) {
             fd = open(path, O_RDONLY);
+            readonly = fd >= 0;
             if (fd >= 0) flags = (flags & ~(SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE)) | SQLITE_OPEN_READONLY;
         }
         if (fd < 0) {
@@ -559,6 +599,8 @@ static int x_open(sqlite3_vfs *vfs, sqlite3_filename name, sqlite3_file *f, int 
             if (!n) {
                 close(fd);
                 rc = SQLITE_NOMEM;
+            } else {
+                n->readonly = readonly;
             }
         }
     }

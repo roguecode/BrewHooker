@@ -319,7 +319,11 @@ static void *draw_thread(void *arg)
     job_t *j = arg;
     int64_t t0 = esp_timer_get_time();
     xSemaphoreTake(s_lock, portMAX_DELAY);
+    // ThorVG makes thousands of small allocations, which malloc() puts in internal RAM: drawing would take nearly all of
+    // it, and the card's and the network's DMA need some. Every allocation prefers PSRAM while a picture is drawn.
+    heap_caps_malloc_extmem_enable(0);
     draw(j);
+    heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
     xSemaphoreGive(s_lock);
     ESP_LOGD(TAG, "%dx%d in %lld ms", j->width, j->height, (esp_timer_get_time() - t0) / 1000);
     while (!js_host_post(finish, j)) vTaskDelay(pdMS_TO_TICKS(50));
@@ -349,9 +353,11 @@ static JSValue js_render(JSContext *ctx, JSValueConst this_val, int argc, JSValu
         for (int i = 0; i < 3; i++) j->bg[i] = (uint8_t)(hexval(bg[1 + i * 2]) * 16 + hexval(bg[2 + i * 2]));
     p = JS_NewPromiseCapability(ctx, j->funcs);
     if (JS_IsException(p)) goto out;
-    // A pthread (ThorVG asks which thread it's on), with a good stack in internal RAM: its SVG parser recurses.
+    // A pthread (ThorVG asks which thread it's on), with a good stack: its SVG parser recurses. In PSRAM, leaving the
+    // internal RAM to what needs it (the card's and the network's DMA); drawing never writes the flash.
     esp_pthread_cfg_t cfg = esp_pthread_get_default_config();
     cfg.stack_size = 32 * 1024;
+    cfg.stack_alloc_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
     cfg.prio = 2;
     cfg.thread_name = "picture";
     esp_pthread_set_cfg(&cfg);

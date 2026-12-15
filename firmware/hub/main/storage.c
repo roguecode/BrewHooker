@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include "storage.h"
 #include "esp_check.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_vfs_fat.h"
 #include "driver/sdmmc_host.h"
@@ -23,6 +24,22 @@ static const char *TAG = "storage";
 static sdmmc_card_t *s_card;
 static sd_pwr_ctrl_handle_t s_pwr;
 static sdmmc_host_t s_host;
+
+// The card is read and written through this when a buffer isn't one its DMA can use (FatFs's are in PSRAM).
+// Otherwise the driver takes one from internal RAM for every read and write, and a read fails whenever that's short
+// for a moment (drawing a picture while sending another): FatFs then fails that file until it's closed.
+#define DMA_BUF_LEN (16 * 1024)
+static void *s_dma_buf;
+
+static void host_config(void)
+{
+    s_host = (sdmmc_host_t)SDMMC_HOST_DEFAULT();
+    s_host.slot = SDMMC_HOST_SLOT_0;
+    s_host.max_freq_khz = SDMMC_FREQ_HIGHSPEED;
+    s_host.pwr_ctrl_handle = s_pwr;
+    if (!s_dma_buf) s_dma_buf = heap_caps_aligned_calloc(128, 1, DMA_BUF_LEN, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    s_host.dma_aligned_buffer = s_dma_buf;
+}
 
 static const esp_vfs_fat_sdmmc_mount_config_t MOUNT = {
     .format_if_mount_failed = false,
@@ -118,10 +135,7 @@ esp_err_t storage_mount(void)
 {
     if (s_card) return ESP_OK;
     ESP_RETURN_ON_ERROR(power_up(), TAG, "SD card power");
-    s_host = (sdmmc_host_t)SDMMC_HOST_DEFAULT();
-    s_host.slot = SDMMC_HOST_SLOT_0;
-    s_host.max_freq_khz = SDMMC_FREQ_HIGHSPEED;
-    s_host.pwr_ctrl_handle = s_pwr;
+    host_config();
     sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
     slot.width = 4;
     slot.cd = SDMMC_SLOT_NO_CD;
@@ -167,10 +181,7 @@ esp_err_t storage_format(void)
     if (!s_card) {
         // The card has to be talked to before it can be formatted: mount it with formatting allowed.
         ESP_RETURN_ON_ERROR(power_up(), TAG, "SD card power");
-        s_host = (sdmmc_host_t)SDMMC_HOST_DEFAULT();
-        s_host.slot = SDMMC_HOST_SLOT_0;
-        s_host.max_freq_khz = SDMMC_FREQ_HIGHSPEED;
-        s_host.pwr_ctrl_handle = s_pwr;
+        host_config();
         sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
         slot.width = 4;
         slot.cd = SDMMC_SLOT_NO_CD;
