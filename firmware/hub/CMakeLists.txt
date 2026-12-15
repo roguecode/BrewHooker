@@ -11,3 +11,45 @@ project(rapthooker_hub)
 # this toolchain, so with strict aliasing the compiler can drop those writes: the string iterator never moves on.
 idf_component_get_property(quickjs espressif__quickjs-ng COMPONENT_LIB)
 target_compile_options(${quickjs} PRIVATE -fno-strict-aliasing)
+
+# QuickJS-NG 0.14 hashes a Map's (and Set's) number keys poorly: a small integer as a double has the low 32 bits zero,
+# which the bucket mask keeps, so thousands of keys share one bucket and each Map.set took about 1 ms on the board.
+# Every key's hash has its bits mixed before the mask, in a copy of quickjs.c made here (the managed component stays
+# as downloaded; later QuickJS-NG hashes with wyhash).
+idf_component_get_property(quickjs_dir espressif__quickjs-ng COMPONENT_DIR)
+set(qjs_src "${quickjs_dir}/quickjs-ng/quickjs.c")
+set(qjs_out "${CMAKE_BINARY_DIR}/quickjs-patched/quickjs.c")
+file(READ "${qjs_src}" qjs)
+set(qjs_from "static uint32_t map_hash_key(JSContext *ctx, JSValueConst key)\n{")
+string(FIND "${qjs}" "${qjs_from}" qjs_at)
+if(qjs_at EQUAL -1)
+    message(FATAL_ERROR "QuickJS-NG's map_hash_key has changed: check whether its Map hash still needs mixing (firmware/hub/CMakeLists.txt)")
+endif()
+string(REPLACE "${qjs_from}" "static uint32_t map_hash_key_unmixed(JSContext *ctx, JSValueConst key);
+
+/* RaptHooker (firmware/hub/CMakeLists.txt): the hash with its bits mixed (MurmurHash3's finalizer), so the bucket
+   mask, which keeps the low bits, spreads the keys. */
+static uint32_t map_hash_key(JSContext *ctx, JSValueConst key)
+{
+    uint32_t h = map_hash_key_unmixed(ctx, key);
+    h ^= h >> 16;
+    h *= 0x85ebca6bu;
+    h ^= h >> 13;
+    h *= 0xc2b2ae35u;
+    h ^= h >> 16;
+    return h;
+}
+
+static uint32_t map_hash_key_unmixed(JSContext *ctx, JSValueConst key)
+{" qjs "${qjs}")
+file(WRITE "${qjs_out}.new" "${qjs}")
+# Only touched when it changes, so it isn't compiled again at every build.
+configure_file("${qjs_out}.new" "${qjs_out}" COPYONLY)
+get_source_file_property(qjs_options "${qjs_src}" TARGET_DIRECTORY ${quickjs} COMPILE_OPTIONS)
+set_source_files_properties("${qjs_out}" TARGET_DIRECTORY ${quickjs} PROPERTIES COMPILE_OPTIONS "${qjs_options}")
+get_target_property(qjs_sources ${quickjs} SOURCES)
+list(TRANSFORM qjs_sources REPLACE "(^|.*/)quickjs-ng/quickjs\\.c$" "${qjs_out}")
+if(NOT "${qjs_out}" IN_LIST qjs_sources)
+    message(FATAL_ERROR "Couldn't put the patched quickjs.c in QuickJS-NG's sources (firmware/hub/CMakeLists.txt)")
+endif()
+set_property(TARGET ${quickjs} PROPERTY SOURCES ${qjs_sources})
