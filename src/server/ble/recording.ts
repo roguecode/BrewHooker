@@ -2,7 +2,7 @@ import type { BleStatus, BluetoothRecording, DeviceKind, RecordedDevice, Recordi
 import type { Logger } from '../log.js';
 import { decodeAdvert } from './devices.js';
 import type { Listener, RawAdvert } from './listener.js';
-import type { Advert, Scanner } from './scanner.js';
+import type { Scanner } from './scanner.js';
 
 /** A recording stops by itself after this long. */
 export const RECORDING_MAX_MS = 60 * 60_000;
@@ -65,7 +65,7 @@ interface DeviceLog {
 export interface RecorderOptions {
   /** Starts listening to everything nearby with the hub's own Bluetooth, or says why it can't. */
   listen: () => Listener | string;
-  /** The hub's stream of adverts: relays' adverts are recorded from it. */
+  /** The hub's stream of adverts: its status, and everything its relays post, are recorded. */
   scanner: Scanner;
   log: Logger;
   version: string;
@@ -144,10 +144,8 @@ export class BluetoothRecorder {
     relays: 0,
   };
   private readonly now: () => number;
-  private readonly fromScanner = (a: Advert) => {
-    if (a.source?.startsWith('relay:'))
-      this.take({ address: a.address, at: a.at, rssi: a.rssi, manufacturer: a.manufacturer, source: a.source });
-  };
+  /** Relays' adverts, before the hub leaves out what isn't from a device it knows. */
+  private readonly fromRelay = (a: RawAdvert) => this.take(a);
   private readonly onStatus = (s: BleStatus) => {
     if (s.state === 'off' && this.listener) {
       this.radioError = "The hub's Bluetooth was switched off";
@@ -205,7 +203,7 @@ export class BluetoothRecorder {
     this.endsAt = now + ms;
     const status = this.opts.scanner.status;
     this.bluetooth = { state: status.state, mode: status.mode, adapters: [...status.adapters], relays: status.relays.length };
-    this.opts.scanner.on('advert', this.fromScanner);
+    this.opts.scanner.relays?.on('raw', this.fromRelay);
     this.opts.scanner.on('status', this.onStatus);
     this.timer = setTimeout(() => void this.stop(), ms);
     this.timer.unref();
@@ -305,7 +303,7 @@ export class BluetoothRecorder {
 
   private endListening(): void {
     clearTimeout(this.timer);
-    this.opts.scanner.off('advert', this.fromScanner);
+    this.opts.scanner.relays?.off('raw', this.fromRelay);
     this.opts.scanner.off('status', this.onStatus);
   }
 

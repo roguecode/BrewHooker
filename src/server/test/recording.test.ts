@@ -7,6 +7,7 @@ import type { Dbus } from '../ble/bluez.js';
 import { BluezListener, type Listener, type RawAdvert } from '../ble/listener.js';
 import { KEG_COMPANY_ID, RAPT_COMPANY_ID } from '../ble/rapt.js';
 import { BluetoothRecorder, recordingText, RecordingError, type RecordingFile } from '../ble/recording.js';
+import { RelayHub } from '../ble/relays.js';
 import type { Advert, Scanner } from '../ble/scanner.js';
 import { bluetoothRoutes } from '../routes/bluetooth.js';
 import type { RouteContext } from '../routes/context.js';
@@ -28,6 +29,12 @@ class FakeScanner extends EventEmitter {
     since: START,
     relays: [],
   };
+
+  constructor(readonly relays: RelayHub) {
+    super();
+    // Like the hub's own: relays' adverts, as far as the hub reads them, come in with the radio's.
+    relays.on('advert', (a: Advert) => this.emit('advert', a));
+  }
 }
 
 class FakeListener extends EventEmitter implements Listener {
@@ -37,7 +44,7 @@ class FakeListener extends EventEmitter implements Listener {
 
 function setup(listen: () => Listener | string = () => new FakeListener()) {
   let now = START;
-  const scanner = new FakeScanner();
+  const scanner = new FakeScanner(new RelayHub(silent, () => now));
   const listeners: FakeListener[] = [];
   const recorder = new BluetoothRecorder({
     listen: () => {
@@ -148,30 +155,48 @@ describe('Bluetooth recording', () => {
     expect(text).toContain('\n  "startedAt": "2026-12-03T09:00:00.000Z",\n');
   });
 
-  it("records what relays pass on, and carries on with them alone when the hub's Bluetooth can't record", async () => {
+  it("records everything relays post, and carries on with them alone when the hub's Bluetooth can't record", async () => {
     const { recorder, scanner, at } = setup(() => "The hub's Bluetooth is switched off in Settings");
+    const relays = scanner.relays;
+    expect(relays.recording).toBe(false);
     expect((await recorder.start()).radioError).toBe("The hub's Bluetooth is switched off in Settings");
-    const advert = (source: string): Advert => ({
-      address: PILL,
-      rssi: -66,
-      manufacturer: new Map([[RAPT_COMPANY_ID, bytes(CAPTURED.metricsFalling)]]),
-      at: at(1000),
-      mono: 0,
-      cached: false,
-      source,
-    });
-    scanner.emit('advert', advert('hci0'));
-    expect(recorder.status().devices).toEqual([]);
-    scanner.emit('advert', advert('relay:shed'));
-    expect(recorder.status().devices).toEqual([expect.objectContaining({ address: PILL, known: 'pill', sources: ['relay:shed'] })]);
+    expect(relays.recording).toBe(true);
+    const pill = { address: PILL, rssi: -66, manufacturerData: { [RAPT_COMPANY_ID]: CAPTURED.metricsFalling } };
+    // A device the hub doesn't know, which the hub itself leaves out: only a recording takes all of it.
+    const gadget = {
+      address: GADGET.toLowerCase(),
+      rssi: -50,
+      manufacturerData: { [0xffff]: 'aa' },
+      serviceData: { '0000FE95-0000-1000-8000-00805F9B34FB': '01' },
+      serviceUuids: ['FE95'],
+      name: 'Brew Gadget',
+    };
+
+    at(1000);
+    expect(relays.ingest('shed', [pill, gadget])).toEqual({ accepted: 1, ignored: 1, recording: true });
+    expect(recorder.status().devices).toEqual([
+      expect.objectContaining({
+        address: GADGET,
+        name: 'Brew Gadget',
+        known: null,
+        manufacturer: { '0xffff': 'aa' },
+        serviceData: { '0000fe95-0000-1000-8000-00805f9b34fb': '01' },
+        uuids: ['fe95'],
+        sources: ['relay:shed'],
+      }),
+      // Once, though the hub read it as well.
+      expect.objectContaining({ address: PILL, known: 'pill', heard: 1, sources: ['relay:shed'] }),
+    ]);
     // A relay's batch can hold adverts heard before the recording started.
-    scanner.emit('advert', { ...advert('relay:shed'), address: GADGET, at: START - 5000 });
-    expect(recorder.status().deviceCount).toBe(1);
+    at(2000);
+    relays.ingest('shed', [{ ...pill, address: PHONE, ageMs: 5000 }]);
+    expect(recorder.status().deviceCount).toBe(2);
 
     await recorder.stop();
-    scanner.emit('advert', { ...advert('relay:shed'), address: GADGET });
-    expect(recorder.status().deviceCount).toBe(1);
-    expect(scanner.listenerCount('advert')).toBe(0);
+    expect(relays.recording).toBe(false);
+    relays.ingest('shed', [{ ...pill, address: PHONE }]);
+    expect(recorder.status().deviceCount).toBe(2);
+    expect(relays.listenerCount('raw')).toBe(0);
   });
 
   it("says when it couldn't listen, or stopped hearing, with the hub's Bluetooth", async () => {

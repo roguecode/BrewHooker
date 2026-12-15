@@ -9,7 +9,9 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 - Record what a Bluetooth device RaptHooker doesn't support yet sends (Settings → Bluetooth → Record a new device), to
   share in a GitHub issue so it can be added. It also says how to find a RAPT device's thingName, which newer ones need
-- API: `/api/bluetooth/recording`
+- Recordings keep everything relays post, not just RAPT adverts
+- API: `/api/bluetooth/recording`, and `serviceData`, `serviceUuids`, `name` and `recording` for relays
+  ([relay.md](docs/relay.md#recording-a-new-device))
 
 ## [0.12.1] - 2026-12-11
 

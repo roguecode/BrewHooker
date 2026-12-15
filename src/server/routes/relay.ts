@@ -4,6 +4,8 @@ import type { RouteContext } from './context.js';
 
 /** A relay may post this many adverts a minute (a pill sends a short burst every interval). */
 const ADVERTS_PER_MINUTE = 600;
+/** While a Bluetooth recording runs, when a relay may send everything it hears. */
+const RECORDING_ADVERTS_PER_MINUTE = 3000;
 
 /**
  * Adverts posted by Bluetooth relays (an ESP32 running ESPHome, or anything else that can hear RAPT Pills), fed into
@@ -28,7 +30,7 @@ export function relayRoutes({ app, s }: RouteContext): void {
       use = { since: now, adverts: 0 };
       usage.set(relayToken.id, use);
     }
-    if (use.adverts + body.adverts.length > ADVERTS_PER_MINUTE) {
+    if (use.adverts + body.adverts.length > (hub.recording ? RECORDING_ADVERTS_PER_MINUTE : ADVERTS_PER_MINUTE)) {
       return reply.code(429).send({ error: 'Too many adverts: send only RAPT Pill adverts, and repeats at most every few seconds.' });
     }
     use.adverts += body.adverts.length;

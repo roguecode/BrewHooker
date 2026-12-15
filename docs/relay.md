@@ -79,7 +79,16 @@ curl -X POST http://rapthooker.local:8080/api/relay \
   from [esphome-relay.yaml](esphome-relay.yaml).
 - `ageMs` (optional): how long ago the relay heard the advert, if it collects them before posting. RaptHooker stamps
   readings with the time it receives them otherwise.
+- `serviceData` (service UUID mapped to the data in hex), `serviceUuids` and `name` (optional): only kept by a
+  [Bluetooth recording](#recording-a-new-device).
 
-The answer is `{"accepted": 1, "ignored": 0}`. Requests without a valid relay token get `401`, bodies over 32 KB
-`413`, and a relay posting more than 600 adverts a minute `429`: send each distinct advert once rather than every
-repeat (a pill repeats each advert many times during a transmission).
+The answer is `{"accepted": 1, "ignored": 0, "recording": false}`. Requests without a valid relay token get `401`, bodies
+over 32 KB `413`, and a relay posting more than 600 adverts a minute `429`: send each distinct advert once rather than
+every repeat (a pill repeats each advert many times during a transmission).
+
+### Recording a new device
+
+While a recording runs (**Settings → Bluetooth → Record a new device**), the answer says `"recording": true`. Everything
+a relay posts then goes in the recording, from any device, and it may post up to 3000 adverts a minute. So a relay can
+send all it hears while `recording` is true, and only RAPT adverts otherwise. The ESPHome relay above only ever sends
+RAPT adverts.
