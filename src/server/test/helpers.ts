@@ -1,6 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { closeSync, mkdtempSync, openSync, rmSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import pino from 'pino';
 import { Store } from '../db.js';
 import { IspindelService } from '../ispindel/service.js';
@@ -59,6 +60,49 @@ export function tempStore(): { store: Store; dir: string; cleanup: () => void } 
       rmSync(dir, { recursive: true, force: true });
     },
   };
+}
+
+/** A pill with readings and alert rules, the rules spread over a few pages of their own. */
+export function fillStore(store: Store, readings = 200): void {
+  store.savePill('pill-1', 'F0:0D:5E:ED:00:03', { name: 'Lager' }, 1);
+  for (let i = 0; i < readings; i++) {
+    store.addReading('pill-1', {
+      ts: 1_800_000_000_000 + i * 60_000,
+      sg: 1.05 - i / 1e5,
+      temp: 12,
+      velocity: null,
+      battery: 90,
+      rssi: -60,
+      x: null,
+      y: null,
+      z: null,
+      flags: 0,
+    });
+  }
+  const rule = store.db.prepare('INSERT INTO alert_rules (id, json, created_at) VALUES (?, ?, ?)');
+  for (let i = 0; i < 12; i++) {
+    rule.run(`rule-${i}`, JSON.stringify({ name: `Too warm ${i}`, kind: 'temp_above', threshold: 20 + i, message: 'x'.repeat(400) }), i);
+  }
+}
+
+/** Overwrites the start of a table's first page, as a failing SD card can: reading the table then fails. Close it first. */
+export function damageTable(file: string, table: string): void {
+  const db = new DatabaseSync(file);
+  let at: number;
+  try {
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    const { rootpage } = db.prepare('SELECT rootpage FROM sqlite_master WHERE name = ?').get(table) as { rootpage: number };
+    const { page_size } = db.prepare('PRAGMA page_size').get() as { page_size: number };
+    at = (rootpage - 1) * page_size;
+  } finally {
+    db.close();
+  }
+  const fd = openSync(file, 'r+');
+  try {
+    writeSync(fd, Buffer.alloc(48, 0xa5), 0, 48, at);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 /** Real payloads captured from a RAPT Pill (manufacturer data after the company id). */

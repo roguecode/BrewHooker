@@ -30,7 +30,8 @@ The file is a standard SQLite database, so you can also open it with tools like
 
 Every night at 03:15 (the hub's local time) a backup goes to `backups/` in the data folder
 (`/var/lib/rapthooker/backups` on a Pi installed with `setup.sh`, `./docker-data/backups` with Docker). The newest 7 are
-kept. A backup made again on the same day (with **Back up now**) replaces that day's file.
+kept. A backup made again on the same day (with **Back up now**) replaces that day's file. Each one is checked before
+it's kept: see [A damaged database](#a-damaged-database).
 
 The time, the folder and how many are kept can be changed in the config file:
 
@@ -98,6 +99,23 @@ sudo install -o rapthooker -g rapthooker -m 640 rapthooker-2026-10-24.db /var/li
 sudo systemctl restart rapthooker
 journalctl -u rapthooker -n 20   # "backup restored"
 ```
+
+## A damaged database
+
+A power cut or a failing SD card can damage the database. The hub deals with it itself:
+
+- **Every night** the new backup is checked before it's kept. If it's damaged it isn't kept or copied to the USB stick
+  or S3, and the earlier backups are left alone. If the database itself is damaged, Hub status says so: restart the hub
+  and it repairs it.
+- **When it starts** and finds the database damaged, it repairs it. It rebuilds it from everything SQLite can still
+  read (with `sqlite3`'s `.recover`). If that doesn't work, it goes back to the newest backup that passes the check: on
+  the hub, from before an update, or on the USB stick. Its web page says it's repairing meanwhile.
+
+The damaged database is kept, listed under **From before a restore**, and Hub status says what happened. Rows the
+rebuild couldn't put back in their table are kept in a `lost_and_found` table in the database.
+
+If the hub can't repair it (no `sqlite3` and no good backup), it changes nothing and its page says why. Install
+`sqlite3` (`sudo apt install sqlite3`) and restart it, or restore a backup by hand (above).
 
 ## USB stick
 
@@ -182,5 +200,6 @@ network).
 | Weekly CSV files         | `/var/lib/rapthooker/backups/csv/YYYY-MM-DD/` (last 8 weeks)      |
 | Data from before restore | `/var/lib/rapthooker/pre-restore-YYYY-MM-DDTHH-MM-SS.db` (last 3) |
 | Data from before update  | `/var/lib/rapthooker/pre-update-YYYY-MM-DDTHH-MM-SS.db` (last 3)  |
+| Damaged, to be repaired  | `/var/lib/rapthooker/repair-needed.json` (the next start repairs) |
 | USB stick                | `/mnt/rapthooker/rapthooker-YYYY-MM-DD.db` (last 30) and `csv/`   |
 | S3                       | `<folder>/rapthooker-YYYY-MM-DD.db` (last 30) and `<folder>/csv/` |

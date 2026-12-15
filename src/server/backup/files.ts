@@ -65,9 +65,10 @@ export function keepPreUpdateCopy(dataDir: string, copyTo: (file: string) => voi
 
 /**
  * A consistent copy of the live database (SQLite's online backup, so recording carries on) in `file`. The copy is
- * switched from WAL to a plain rollback journal so it's a single self-contained file that opens anywhere.
+ * switched from WAL to a plain rollback journal so it's a single self-contained file that opens anywhere. `verify`
+ * looks at the finished copy before it takes `file`'s place: if it throws, nothing is replaced.
  */
-export async function snapshot(store: Store, file: string): Promise<void> {
+export async function snapshot(store: Store, file: string, verify?: (copy: string) => Promise<void>): Promise<void> {
   const tmp = `${file}.partial`;
   rmSync(tmp, { force: true });
   removeSideFiles(tmp);
@@ -80,6 +81,7 @@ export async function snapshot(store: Store, file: string): Promise<void> {
       db.close();
     }
     removeSideFiles(tmp);
+    await verify?.(tmp);
     renameSync(tmp, file);
   } catch (err) {
     rmSync(tmp, { force: true });

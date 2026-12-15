@@ -13,7 +13,10 @@ import { AlertService } from './alerts.js';
 import { PushService, loadVapidKeys } from './push.js';
 import { Maintenance } from './maintenance.js';
 import { applyPendingRestore } from './restore.js';
+import { clearRepairMark, LAST_REPAIR_KEY, markForRepair, repairAtStart } from './repair.js';
 import { keepPreUpdateCopy } from './backup/files.js';
+import { isDamageError } from './backup/check.js';
+import { USB_DIR } from './backup/usb.js';
 import { buildServer } from './server.js';
 import { Settings } from './settings.js';
 import { MqttService } from './mqtt.js';
@@ -38,6 +41,9 @@ declare const __RAPTHOOKER_VERSION__: string | undefined;
 declare const __RAPTHOOKER_BUILD__: { commit: string | null; changes: boolean; builtAt: number } | undefined;
 const VERSION = typeof __RAPTHOOKER_VERSION__ === 'string' ? __RAPTHOOKER_VERSION__ : '0.3.0-dev';
 const BUILD = typeof __RAPTHOOKER_BUILD__ === 'object' ? __RAPTHOOKER_BUILD__ : undefined;
+
+/** The data folder, once known: starting on a damaged database leaves a note there to repair it. */
+let dataDir: string | null = null;
 
 // node:sqlite still prints an experimental warning on some Node versions; it's expected.
 const emitWarning = process.emitWarning.bind(process);
@@ -67,8 +73,19 @@ async function main(): Promise<void> {
   const { config, path: configPath } = loadConfig(resolve(here, '..', 'web', 'dist'));
   if (!configPath) log.warn('No rapthooker.config.json: development mode with simulated pills');
   mkdirSync(config.dataDir, { recursive: true });
+  dataDir = config.dataDir;
 
-  applyPendingRestore(config.dataDir, log.child({ svc: 'restore' }));
+  // A backup the owner chose replaces a damaged database just as well.
+  if (applyPendingRestore(config.dataDir, log.child({ svc: 'restore' }))) clearRepairMark(config.dataDir);
+  const repair = await repairAtStart({
+    dataDir: config.dataDir,
+    backupDir: config.backup.dir || join(config.dataDir, 'backups'),
+    usbDir: USB_DIR,
+    host: config.host,
+    port: config.port,
+    version: VERSION,
+    log: log.child({ svc: 'repair' }),
+  });
   // An update that changes how the data is stored keeps a copy of it from before (listed with the backups).
   const store = new Store(join(config.dataDir, 'rapthooker.db'), {
     beforeUpgrade: (copyTo, from, to) => {
@@ -77,6 +94,7 @@ async function main(): Promise<void> {
       return copy;
     },
   });
+  if (repair.repaired) store.setMeta(LAST_REPAIR_KEY, JSON.stringify(repair.repaired));
   const clock = ClockGuard.forPlatform(config.clock.maxSyncWaitMin * 60_000);
   if (!clock.trusted) log.warn("the clock hasn't been synced yet: readings are held until it is");
   const settings = new Settings(store);
@@ -301,6 +319,7 @@ async function main(): Promise<void> {
     'RaptHooker started',
   );
   system.ready();
+  repair.done();
 
   let stopping = false;
   const shutdown = async (signal: string) => {
@@ -331,5 +350,13 @@ async function main(): Promise<void> {
 
 main().catch((err: unknown) => {
   console.error(err);
+  if (dataDir && isDamageError(err)) {
+    try {
+      markForRepair(dataDir, { by: 'start', error: err instanceof Error ? err.message : String(err) });
+      console.error('The database is damaged: RaptHooker repairs it when it next starts (as a service, in a few seconds).');
+    } catch (e) {
+      console.error(`Couldn't note that the database needs repairing: ${(e as Error).message}`);
+    }
+  }
   process.exit(1);
 });

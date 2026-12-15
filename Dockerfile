@@ -11,6 +11,8 @@ RUN npm run build
 
 FROM node:24-bookworm-slim
 WORKDIR /app
+# sqlite3: the hub rebuilds a damaged database with it.
+RUN apt-get update && apt-get install -y --no-install-recommends sqlite3 && rm -rf /var/lib/apt/lists/*
 COPY --from=build /src/src/server/dist/*.cjs server/
 COPY --from=build /src/src/web/dist web/dist
 COPY deploy/docker/rapthooker.config.json /app/rapthooker.config.json

@@ -322,6 +322,8 @@ again` when that happens. It leaves the Wi-Fi alone while it's setting up a scre
   Bluetooth shows the last reset, and `journalctl -u rapthooker-bt-reset` what the helper did. On a
   hub set up before the helper existed, the log suggests doing it by hand (running setup again adds the helper):
   `sudo rfkill block bluetooth && sleep 2 && sudo rfkill unblock bluetooth && sudo systemctl restart rapthooker`
+- **The page says the hub is repairing its database:** a power cut or the SD card damaged it. Give it a few minutes;
+  see [A damaged database](backups.md#a-damaged-database).
 - **Something seems stuck:** **Restart** under **Settings → Restart and diagnostics** stops the hub and systemd starts
   it again a few seconds later (or `sudo systemctl restart rapthooker`).
 

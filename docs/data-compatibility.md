@@ -149,7 +149,8 @@ People's own setups depend on these, and changes break them silently:
 - **The config file** (`rapthooker.config.json`): new keys get defaults. Unknown keys are ignored, so older versions
   cope with newer files.
 - **Backups**: a backup from any version must restore on any other. One from an older version is upgraded like the
-  live database; one from a newer version (taken on a beta, say) is used as it is, as after going back.
+  live database; one from a newer version (taken on a beta, say) is used as it is, as after going back. A database the
+  hub [repaired](./backups.md#a-damaged-database) may have a `lost_and_found` table, which every version ignores.
 - **The web app's saved choices** (`localStorage` keys): renaming one forgets what people picked.
 - **Screens' firmware** ([firmware/screen](../firmware/screen/README.md)): screens in people's homes run whatever
   firmware they last got, and a hub may be put back to an older version. The screens' HTTP API only gains things (a new
