@@ -2,15 +2,15 @@
 # Installs RaptHooker on a Raspberry Pi from a GitHub release, or updates it. Safe to run again: it reinstalls or
 # upgrades, keeping your data and settings.
 #
-#   curl -fsSL https://raw.githubusercontent.com/roguecode/RaptHooker/main/deploy/install.sh | sudo bash
-#   curl -fsSL https://raw.githubusercontent.com/roguecode/RaptHooker/main/deploy/install.sh | sudo bash -s -- --version 0.3.0 --tailscale
+#   curl -fsSL https://raw.githubusercontent.com/roguecode/BrewHooker/main/deploy/install.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/roguecode/BrewHooker/main/deploy/install.sh | sudo bash -s -- --version 0.3.0 --tailscale
 #
 # Supported: Raspberry Pi 3, 4, 5 and Zero 2 W with Raspberry Pi OS (64-bit recommended), or another Debian-based Linux
 # with systemd and Bluetooth (or without it, with --no-bluetooth: in a container, say). Not the original Pi Zero W / Pi 1
 # (ARMv6).
 set -euo pipefail
 
-REPO="${RAPTHOOKER_REPO:-roguecode/RaptHooker}"
+REPO="${RAPTHOOKER_REPO:-roguecode/BrewHooker}"
 APP_DIR="/opt/rapthooker"
 WORK_DIR="/opt/rapthooker.work"
 CONFIG="/etc/rapthooker/rapthooker.config.json"

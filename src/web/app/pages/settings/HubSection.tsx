@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react';
 import {
   ABV_FORMULAS,
   decimalsFrom,
+  DEFAULT_HUB_SETTINGS,
   hubSettingsSchema,
   type Decimals,
   type GravityUnit,
@@ -96,6 +97,11 @@ export function HubSection() {
           />
           <FieldError error={errors.name} />
           <span className="hint">{t('Shown in the top bar and the browser tab.')}</span>
+          {draft.name === DEFAULT_HUB_SETTINGS.name && (
+            <span className="hint">
+              {t("The old default name: it's shown as BrewHooker, and webhooks still send RaptHooker until you change it.")}
+            </span>
+          )}
         </label>
 
         <fieldset className="fieldset">

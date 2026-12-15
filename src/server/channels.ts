@@ -6,6 +6,7 @@ import {
   channelKindInfo,
   channelProblems,
   emailList,
+  NEW_HUB_NAME,
   normalizeChannelConfig,
   type Channel,
   type ChannelInput,
@@ -265,7 +266,7 @@ export class ChannelService extends EventEmitter {
   }
 
   /** Sends a test notification through one channel's settings (saved or not); rejects with a readable error. */
-  async test(input: ChannelInput, id: string | null, hubName = 'RaptHooker'): Promise<void> {
+  async test(input: ChannelInput, id: string | null, hubName = NEW_HUB_NAME): Promise<void> {
     const saved = id ? (this.channels.get(id) ?? null) : null;
     const config = normalizeChannelConfig(input.kind, this.unmask(input, saved));
     const problems = channelProblems({ kind: input.kind, config });

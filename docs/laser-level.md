@@ -11,7 +11,7 @@ BrewHooker reads it the way two community projects found it (see [attribution.md
 [rapt-laser-level-display](https://github.com/YDraig/rapt-laser-level-display) and splitice's
 [homeassistant-rapt-keglaser](https://github.com/splitice/homeassistant-rapt-keglaser), checked against captures from
 thewolf-oz's [rapt-laser-level](https://github.com/thewolf-oz/rapt-laser-level). If you have one, please
-[report back](https://github.com/roguecode/RaptHooker/issues) how it goes, with what it shows next to what the RAPT
+[report back](https://github.com/roguecode/BrewHooker/issues) how it goes, with what it shows next to what the RAPT
 app says.
 
 ## Adding one

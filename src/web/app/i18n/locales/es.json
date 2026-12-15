@@ -2085,7 +2085,7 @@
   "The screen couldn't join the network.": "La pantalla no pudo conectarse a la red.",
   "The screen couldn't join: the Wi-Fi password is wrong.": "La pantalla no pudo conectarse: la contraseña del Wi-Fi es incorrecta.",
   "The screen didn't answer": "La pantalla no respondió",
-  "The screen didn't come back after installing. Give it a minute: if it shows the RaptHooker logo, scan again; if it stays blank, unplug it and plug it back in.": "La pantalla no volvió a encenderse tras la instalación. Espera un minuto: si muestra el logo de RaptHooker, vuelve a escanear; si sigue en blanco, desenchúfala y vuelve a enchufarla.",
+  "The screen didn't come back after installing. Give it a minute: if it shows the BrewHooker logo, scan again; if it stays blank, unplug it and plug it back in.": "La pantalla no volvió a encenderse tras la instalación. Espera un minuto: si muestra el logo de BrewHooker, vuelve a escanear; si sigue en blanco, desenchúfala y vuelve a enchufarla.",
   "The screen is on {name}. Now switch this device back to {name}.": "La pantalla ya está en {name}. Ahora vuelve a conectar este dispositivo a {name}.",
   "The screen is on your network, but the hub can't find it there yet. It may turn up under Found on your network.": "La pantalla está en tu red, pero el hub aún no la encuentra. Puede que aparezca en Encontradas en tu red.",
   "The screen is restarting with BrewHooker. When the network \"{name}\" appears, join it on this device.": "La pantalla se está reiniciando con BrewHooker. Cuando aparezca la red \"{name}\", conéctate a ella desde este dispositivo.",
@@ -2438,5 +2438,6 @@
   "Look there": "Buscar ahí",
   "Nothing answered at {address}.": "Nada respondió en {address}.",
   "That's not a BrewHooker screen.": "Eso no es una pantalla BrewHooker.",
-  "{name} is already on this hub.": "{name} ya es de este hub."
+  "{name} is already on this hub.": "{name} ya es de este hub.",
+  "The old default name: it's shown as BrewHooker, and webhooks still send RaptHooker until you change it.": "El nombre predeterminado anterior: se muestra como BrewHooker, y los webhooks siguen enviando RaptHooker hasta que lo cambies."
 }

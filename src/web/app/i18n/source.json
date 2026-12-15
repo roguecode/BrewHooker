@@ -10362,6 +10362,11 @@
       "pages/webhooks/strings.ts"
     ]
   },
+  "The old default name: it's shown as BrewHooker, and webhooks still send RaptHooker until you change it.": {
+    "files": [
+      "pages/settings/HubSection.tsx"
+    ]
+  },
   "The one it uses now": {
     "files": [
       "pages/devices/IspindelTab.tsx"
@@ -10440,7 +10445,7 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
-  "The screen didn't come back after installing. Give it a minute: if it shows the RaptHooker logo, scan again; if it stays blank, unplug it and plug it back in.": {
+  "The screen didn't come back after installing. Give it a minute: if it shows the BrewHooker logo, scan again; if it stays blank, unplug it and plug it back in.": {
     "files": [
       "pages/screens/strings.ts"
     ]

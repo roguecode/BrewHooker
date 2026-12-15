@@ -1,10 +1,10 @@
 {
   "model": "sdc2-240",
   "chip": "esp32c2",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "api": 1,
   "file": "sdc2-240.bin",
-  "size": 750848,
-  "md5": "30dcd34c8b3b37378c58d2a2525ff90f",
-  "sha256": "f22197e3770bde027d2d9e84cca9081c6bb5f7d3d0e7fbe7be0b52f55f39054c"
+  "size": 756048,
+  "md5": "4a4a3f1874f8d367e7589400162c0c8b",
+  "sha256": "803206d35c40adf85d4ecb2c2de412d22b6a731dec25600d9eedee8c2e5bd074"
 }

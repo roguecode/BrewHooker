@@ -2,7 +2,16 @@ import { EventEmitter } from 'node:events';
 import { hostname } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { connect, type IClientOptions, type MqttClient } from 'mqtt';
-import { measuresGravity, sgToPlato, type Brew, type MqttSettings, type MqttStatus, type Pill, type Reading } from '@rapthooker/shared';
+import {
+  measuresGravity,
+  sgToPlato,
+  shownHubName,
+  type Brew,
+  type MqttSettings,
+  type MqttStatus,
+  type Pill,
+  type Reading,
+} from '@rapthooker/shared';
 import type { Logger } from './log.js';
 import type { PillService } from './pills.js';
 import type { BrewService } from './brews.js';
@@ -27,7 +36,7 @@ export interface MqttOptions {
   clientId?: string;
 }
 
-const SUPPORT_URL = 'https://github.com/roguecode/RaptHooker';
+const SUPPORT_URL = 'https://github.com/roguecode/BrewHooker';
 
 /** One Home Assistant entity per pill, read from the pill's state topic (or its plausible topic). */
 interface EntityDef {
@@ -758,7 +767,7 @@ export class MqttService extends EventEmitter {
       entity_category: 'diagnostic',
       device: {
         identifiers: [this.hubIdentifier],
-        name: this.deps.settings.hub().name,
+        name: shownHubName(this.deps.settings.hub().name),
         manufacturer: 'BrewHooker',
         model: 'BrewHooker hub',
         sw_version: this.deps.version,

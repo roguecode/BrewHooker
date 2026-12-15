@@ -187,7 +187,7 @@ Every preset is marked **Verified** or **Untested**:
 - **Verified** presets have been tried against the real service and work.
 - **Untested** presets are built from the service's documentation and other open-source projects (see
   [attribution.md](../attribution.md)), but haven't been tried against the real service yet. Use **Send a test now**
-  and check the delivery log; please [report back on GitHub](https://github.com/roguecode/RaptHooker/issues) whether
+  and check the delivery log; please [report back on GitHub](https://github.com/roguecode/BrewHooker/issues) whether
   it works, so it can be marked verified (or fixed).
 
 | Preset                | Status      | URL                                                                 | Notes                                                                                                                                                                                                                                                                          |

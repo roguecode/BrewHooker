@@ -21,7 +21,7 @@ import { Modal, OwnerOnly, Switch } from '../../components/ui';
 import { FieldError, useFormCheck } from '../../validation';
 import './BackupSection.css';
 
-const DOCS_URL = 'https://github.com/roguecode/RaptHooker/blob/main/docs/backups.md';
+const DOCS_URL = 'https://github.com/roguecode/BrewHooker/blob/main/docs/backups.md';
 /** The same limit as the server's. */
 const RESTORE_LIMIT = 500 * 1024 * 1024;
 

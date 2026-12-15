@@ -15,9 +15,11 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- RaptHooker is now called BrewHooker, in the app, notifications and Home Assistant's device info. Nothing else
-  changes: a hub keeps its address (`rapthooker.local`), its name under Settings → Hub, its MQTT topics and what
-  webhooks send. New installs are at `brewhooker.local`.
+- RaptHooker is now called BrewHooker, in the app, notifications, Home Assistant's device info and the screens'
+  firmware (offered under Screens → Update). A hub still called RaptHooker, the old default, shows as BrewHooker;
+  webhooks keep sending RaptHooker until you rename it. A hub keeps its address (`rapthooker.local`), MQTT topics and
+  everything else. New installs are at `brewhooker.local`.
+- Updates come from [roguecode/BrewHooker](https://github.com/roguecode/BrewHooker), the project's new home on GitHub
 - Nightly backups are checked before they're kept, so a damaged one never replaces good ones. Hub status says if the
   database itself is damaged.
 - Setup installs `sqlite3`, which the repair uses (so does the Docker image)
@@ -31,7 +33,7 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Hiding or deleting an alert's note on the timeline now takes the alert off the chart
-  ([#46](https://github.com/roguecode/RaptHooker/issues/46))
+  ([#46](https://github.com/roguecode/BrewHooker/issues/46))
 - The Docker image now builds from a fresh copy of the repo
 - Accents no longer show as "?" in some translations
 
@@ -42,7 +44,7 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 - Added support for the Genuine GeekMagic Ultra screens
 - Added support for the SDC2 Smart weather clock (the ESP32-C2 one)
 - Add a screen by its IP address when Find on network can't see it
-- Wide and Full page widths for big screens ([#38](https://github.com/roguecode/RaptHooker/issues/38))
+- Wide and Full page widths for big screens ([#38](https://github.com/roguecode/BrewHooker/issues/38))
 - API: `waitingForGravity` on alerts, `POST /api/screens/find` and `/api/screens/:id/original`
 
 ### Changed
@@ -62,7 +64,7 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Alerts now show in the UI and can be acknowledged to clear
-- Alerts also show on relevant screen UI's ([#36](https://github.com/roguecode/RaptHooker/issues/36))
+- Alerts also show on relevant screen UI's ([#36](https://github.com/roguecode/BrewHooker/issues/36))
 
 ## [0.10.0] - 2026-11-08
 
@@ -226,7 +228,7 @@ Join us on Discord: https://discord.gg/qyaY6QXjdh
   the brew and its progress, a graph of the brew, battery and signal), dark or light in any of the colours, the units,
   and PNG, JPEG or BMP, and watch the preview change as you go. The hub draws a fresh picture in the app's look each
   time the screen loads the link, and everything about it is in the link itself. See
-  [docs/screens.md](https://github.com/roguecode/RaptHooker/blob/main/docs/screens.md).
+  [docs/screens.md](https://github.com/roguecode/BrewHooker/blob/main/docs/screens.md).
 
 ### Changed
 
@@ -339,14 +341,14 @@ The first release.
 - **Translations**: Deutsch, Español, Français, Italiano, Nederlands, Polski and Português (Brasil).
 - **Docker** image for Linux hosts with Bluetooth.
 
-[Unreleased]: https://github.com/roguecode/RaptHooker/compare/v0.10.0...HEAD
-[0.10.0]: https://github.com/roguecode/RaptHooker/compare/v0.9.1...v0.10.0
-[0.9.1]: https://github.com/roguecode/RaptHooker/compare/v0.9.0...v0.9.1
-[0.9.0]: https://github.com/roguecode/RaptHooker/compare/v0.8.0...v0.9.0
-[0.8.0]: https://github.com/roguecode/RaptHooker/compare/v0.7.0...v0.8.0
-[0.7.0]: https://github.com/roguecode/RaptHooker/compare/v0.6.0...v0.7.0
-[0.6.0]: https://github.com/roguecode/RaptHooker/compare/v0.5.0...v0.6.0
-[0.5.0]: https://github.com/roguecode/RaptHooker/compare/v0.4.1...v0.5.0
-[0.4.1]: https://github.com/roguecode/RaptHooker/compare/v0.4.0...v0.4.1
-[0.4.0]: https://github.com/roguecode/RaptHooker/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/roguecode/RaptHooker/releases/tag/v0.3.0
+[Unreleased]: https://github.com/roguecode/BrewHooker/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/roguecode/BrewHooker/compare/v0.9.1...v0.10.0
+[0.9.1]: https://github.com/roguecode/BrewHooker/compare/v0.9.0...v0.9.1
+[0.9.0]: https://github.com/roguecode/BrewHooker/compare/v0.8.0...v0.9.0
+[0.8.0]: https://github.com/roguecode/BrewHooker/compare/v0.7.0...v0.8.0
+[0.7.0]: https://github.com/roguecode/BrewHooker/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/roguecode/BrewHooker/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/roguecode/BrewHooker/compare/v0.4.1...v0.5.0
+[0.4.1]: https://github.com/roguecode/BrewHooker/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/roguecode/BrewHooker/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/roguecode/BrewHooker/releases/tag/v0.3.0

@@ -245,7 +245,7 @@ screen keeps its own size.
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | The picture, filling the screen                             | All is well                                                                                                            |
 | The picture with a line under it                            | Something needs attention: it hasn't had a new picture for a while, it's reconnecting to Wi-Fi, the hub didn't answer… |
-| The RaptHooker logo, its network, IP address, MAC, firmware | Set up but no picture yet, or nothing to show                                                                          |
+| The BrewHooker logo, its network, IP address, MAC, firmware | Set up but no picture yet, or nothing to show                                                                          |
 | Set-up instructions and its network's name                  | Waiting to be set up                                                                                                   |
 | A six-digit code                                            | A hub asked to add it: type the code into the app                                                                      |
 | Its name, big                                               | **Show its name** was pressed                                                                                          |

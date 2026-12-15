@@ -2122,7 +2122,7 @@
   "The screen couldn't join the network.": "A tela não conseguiu se conectar à rede.",
   "The screen couldn't join: the Wi-Fi password is wrong.": "A tela não conseguiu se conectar: a senha do Wi-Fi está errada.",
   "The screen didn't answer": "A tela não respondeu",
-  "The screen didn't come back after installing. Give it a minute: if it shows the RaptHooker logo, scan again; if it stays blank, unplug it and plug it back in.": "A tela não voltou depois da instalação. Espere um minuto: se ela mostrar o logo do RaptHooker, busque de novo; se continuar em branco, tire-a da tomada e ligue de novo.",
+  "The screen didn't come back after installing. Give it a minute: if it shows the BrewHooker logo, scan again; if it stays blank, unplug it and plug it back in.": "A tela não voltou depois da instalação. Espere um minuto: se ela mostrar o logo do BrewHooker, busque de novo; se continuar em branco, tire-a da tomada e ligue de novo.",
   "The screen is on {name}. Now switch this device back to {name}.": "A tela está conectada a {name}. Agora reconecte este dispositivo a {name}.",
   "The screen is on your network, but the hub can't find it there yet. It may turn up under Found on your network.": "A tela está na sua rede, mas o hub ainda não a encontra lá. Ela pode aparecer em Encontradas na sua rede.",
   "The screen is restarting with BrewHooker. When the network \"{name}\" appears, join it on this device.": "A tela está reiniciando com o BrewHooker. Quando a rede \"{name}\" aparecer, conecte este dispositivo a ela.",
@@ -2486,5 +2486,6 @@
   "Look there": "Procurar ali",
   "Nothing answered at {address}.": "Nada respondeu em {address}.",
   "That's not a BrewHooker screen.": "Isso não é uma tela BrewHooker.",
-  "{name} is already on this hub.": "{name} já é deste hub."
+  "{name} is already on this hub.": "{name} já é deste hub.",
+  "The old default name: it's shown as BrewHooker, and webhooks still send RaptHooker until you change it.": "O antigo nome padrão: ele aparece como BrewHooker, e os webhooks continuam enviando RaptHooker até você mudá-lo."
 }

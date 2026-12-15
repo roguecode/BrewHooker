@@ -18,7 +18,7 @@ export const LAST_REPAIR_NAME = 'last-repair.json';
 /** The meta key with how the database was last repaired (a Repaired), for Hub status. */
 export const LAST_REPAIR_KEY = 'lastRepair';
 const RESCUED_NAME = 'repair-rescued.db';
-const DOCS = 'https://github.com/roguecode/RaptHooker/blob/main/docs/backups.md#a-damaged-database';
+const DOCS = 'https://github.com/roguecode/BrewHooker/blob/main/docs/backups.md#a-damaged-database';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

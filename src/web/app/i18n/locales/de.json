@@ -2085,7 +2085,7 @@
   "The screen couldn't join the network.": "Der Bildschirm konnte sich nicht mit dem Netzwerk verbinden.",
   "The screen couldn't join: the Wi-Fi password is wrong.": "Der Bildschirm konnte sich nicht verbinden: Das WLAN-Passwort ist falsch.",
   "The screen didn't answer": "Der Bildschirm hat nicht geantwortet",
-  "The screen didn't come back after installing. Give it a minute: if it shows the RaptHooker logo, scan again; if it stays blank, unplug it and plug it back in.": "Der Bildschirm ist nach der Installation nicht zurückgekommen. Gib ihm eine Minute: Zeigt er das RaptHooker-Logo, scanne erneut; bleibt er leer, zieh den Stecker und steck ihn wieder ein.",
+  "The screen didn't come back after installing. Give it a minute: if it shows the BrewHooker logo, scan again; if it stays blank, unplug it and plug it back in.": "Der Bildschirm ist nach der Installation nicht zurückgekommen. Gib ihm eine Minute: Zeigt er das BrewHooker-Logo, scanne erneut; bleibt er leer, zieh den Stecker und steck ihn wieder ein.",
   "The screen is on {name}. Now switch this device back to {name}.": "Der Bildschirm ist mit {name} verbunden. Verbinde dieses Gerät jetzt wieder mit {name}.",
   "The screen is on your network, but the hub can't find it there yet. It may turn up under Found on your network.": "Der Bildschirm ist in deinem Netzwerk, aber der Hub findet ihn dort noch nicht. Vielleicht taucht er unter „In deinem Netzwerk gefunden“ auf.",
   "The screen is restarting with BrewHooker. When the network \"{name}\" appears, join it on this device.": "Der Bildschirm startet mit BrewHooker neu. Sobald das Netzwerk \"{name}\" erscheint, verbinde dieses Gerät damit.",
@@ -2437,5 +2437,6 @@
   "Look there": "Dort suchen",
   "Nothing answered at {address}.": "Unter {address} hat nichts geantwortet.",
   "That's not a BrewHooker screen.": "Das ist kein BrewHooker-Bildschirm.",
-  "{name} is already on this hub.": "{name} gehört schon zu diesem Hub."
+  "{name} is already on this hub.": "{name} gehört schon zu diesem Hub.",
+  "The old default name: it's shown as BrewHooker, and webhooks still send RaptHooker until you change it.": "Der alte Standardname: Er wird als BrewHooker angezeigt, und Webhooks senden weiter RaptHooker, bis du ihn änderst."
 }

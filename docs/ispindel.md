@@ -7,7 +7,7 @@ calibration, alerts, webhooks, MQTT and Home Assistant, CSV export.
 
 It has been tested with a real iSpindel on firmware 6.5.1, set up both by the hub and by hand. Firmware 7, and other
 firmware that sends the same format (such as GravityMon), should work but haven't been tried: please
-[report back](https://github.com/roguecode/RaptHooker/issues) if you use one.
+[report back](https://github.com/roguecode/BrewHooker/issues) if you use one.
 
 ## What it needs
 

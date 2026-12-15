@@ -20,6 +20,7 @@ describe('Settings: Hub', () => {
   it('lets the owner rename the hub and change its default units', async () => {
     const view = await renderWithHub(<HubSection />, { routes: { 'PUT /api/settings/hub': saved } });
     expect(nameInput().value).toBe('RaptHooker');
+    expect(screen.getByText(/shown as BrewHooker, and webhooks still send RaptHooker/)).toBeTruthy();
     expect(nameInput().disabled).toBe(false);
     expect(save().disabled).toBe(true);
 
@@ -37,6 +38,7 @@ describe('Settings: Hub', () => {
     // The hub tells every browser about the change.
     await view.push({ type: 'hub', hub: body });
     expect(nameInput().value).toBe('Garage brewery');
+    expect(screen.queryByText(/shown as BrewHooker/)).toBeNull();
   });
 
   it('needs a name', async () => {

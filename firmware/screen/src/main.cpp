@@ -124,7 +124,7 @@ static void showDetails() {
   uint16_t color = display::VIOLET;
   if (net::state() == net::State::Setup) {
     title = "Set up";
-    lines[n++] = {"Set up", "RaptHooker > Screens"};
+    lines[n++] = {"Set up", "BrewHooker > Screens"};
     lines[n++] = {"Wi-Fi", net::apName()};
     lines[n++] = {"MAC", app::mac};
     lines[n++] = {"Firmware", FW_VERSION};
@@ -146,7 +146,7 @@ static void showDetails() {
     if (*logBefore()) lines[n++] = {"Before", logBefore()};
 #endif
     switch (net::trial()) {
-      case net::Trial::Idle: status = "Waiting for RaptHooker"; break;
+      case net::Trial::Idle: status = "Waiting for BrewHooker"; break;
       case net::Trial::Testing: status = "Joining Wi-Fi..."; color = display::AMBER; break;
       case net::Trial::Connected:
         status = "Joined: " + net::trialIp().toString();
@@ -173,7 +173,7 @@ static void showDetails() {
       status = "Reconnecting to " + c.ssid + "...";
       color = display::AMBER;
     } else if (!c.imageUrl.length()) {
-      status = "Ready: pick a picture in RaptHooker";
+      status = "Ready: pick a picture in BrewHooker";
       color = display::GREEN;
     } else if (fetch::failures()) {
       status = "Picture: " + fetch::brief();

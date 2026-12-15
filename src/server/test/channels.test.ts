@@ -726,7 +726,7 @@ describe('channel routes', () => {
     const ok = await app.inject({ method: 'POST', url: '/api/channels/test', headers: owner, payload });
     expect(ok.statusCode).toBe(200);
     expect(calls[0]!.url).toContain(TELEGRAM.config.botToken);
-    expect(JSON.parse(calls[0]!.body).text).toContain('BrewHooker test: notifications from RaptHooker work');
+    expect(JSON.parse(calls[0]!.body).text).toContain('BrewHooker test: notifications from BrewHooker work');
 
     status = 401;
     const failed = await app.inject({ method: 'POST', url: '/api/channels/test', headers: owner, payload });

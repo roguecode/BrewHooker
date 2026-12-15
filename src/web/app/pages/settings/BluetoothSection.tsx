@@ -8,7 +8,7 @@ import './BluetoothSection.css';
 
 /** Below this share of the expected readings, the hub is missing too many transmissions. */
 const LOW_CATCH = 0.85;
-const RELAY_GUIDE = 'https://github.com/roguecode/RaptHooker/blob/main/docs/relay.md';
+const RELAY_GUIDE = 'https://github.com/roguecode/BrewHooker/blob/main/docs/relay.md';
 
 function ModeLine({ ble }: { ble: BleStatus }) {
   if (ble.state === 'mock') return <>{t('Simulated pills (development mode)')}</>;

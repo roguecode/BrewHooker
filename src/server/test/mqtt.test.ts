@@ -190,8 +190,10 @@ describe('MQTT', () => {
       payload_off: 'true',
     });
     const hubTopic = [...w.seen.keys()].find((t) => t.endsWith('/connection/config'))!;
-    const hubConfig = w.json(hubTopic) as { device: { identifiers: string[] }; state_topic: string };
+    const hubConfig = w.json(hubTopic) as { device: { identifiers: string[]; name: string; manufacturer: string }; state_topic: string };
     expect(hubConfig.state_topic).toBe('rapthooker/status');
+    // The hub still has the old default name, which is shown as BrewHooker.
+    expect(hubConfig.device).toMatchObject({ name: 'BrewHooker', manufacturer: 'BrewHooker' });
     expect((gravity as { device: { via_device: string } }).device.via_device).toBe(hubConfig.device.identifiers[0]);
 
     h.pills.update(pill.id, { name: 'Stout' });
