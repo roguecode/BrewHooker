@@ -9,22 +9,15 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_vfs_fat.h"
-#include "sdkconfig.h"
-#if CONFIG_RH_STORAGE_SDMMC_LDO
 #include "driver/sdmmc_host.h"
 #include "sdmmc_cmd.h"
 #include "sd_pwr_ctrl_by_on_chip_ldo.h"
-#elif CONFIG_RH_STORAGE_RAM
-#include "diskio_impl.h"
-#include "ff.h"
-#endif
 
 static const char *TAG = "storage";
 
 // FAT names are up to 255 characters; the hub's paths are short. On the stack, for each folder level of recover().
 #define PATH_LEN 300
 
-#if CONFIG_RH_STORAGE_SDMMC_LDO
 // The card's I/O is powered from the P4's on-chip LDO channel 4 on this board; it sits on SDMMC slot 0 (4 bits).
 #define SD_LDO_CHAN 4
 
@@ -61,7 +54,6 @@ static esp_err_t power_up(void)
     sd_pwr_ctrl_ldo_config_t ldo = {.ldo_chan_id = SD_LDO_CHAN};
     return sd_pwr_ctrl_new_on_chip_ldo(&ldo, &s_pwr);
 }
-#endif
 
 static bool exists(const char *path)
 {
@@ -139,7 +131,6 @@ static void clear_tmp(void)
     if (n) ESP_LOGI(TAG, "removed %d temporary file(s) left from before", n);
 }
 
-#if CONFIG_RH_STORAGE_SDMMC_LDO
 esp_err_t storage_mount(void)
 {
     if (s_card) return ESP_OK;
@@ -206,88 +197,3 @@ esp_err_t storage_format(void)
     ESP_LOGW(TAG, "formatting the microSD card");
     return esp_vfs_fat_sdcard_format(STORAGE_ROOT, s_card);
 }
-
-#elif CONFIG_RH_STORAGE_RAM
-// A board with no card (main/Kconfig.projbuild), for trying the hub: a FAT disk in PSRAM, lost when the board restarts.
-#define RAM_SECTOR 512
-#define RAM_BYTES (CONFIG_RH_STORAGE_RAM_KB * 1024)
-
-static uint8_t *s_ram;
-static FATFS *s_fs;
-
-static DSTATUS ram_init(unsigned char pdrv) { return 0; }
-static DSTATUS ram_status(unsigned char pdrv) { return 0; }
-
-static DRESULT ram_read(unsigned char pdrv, unsigned char *buf, uint32_t sector, unsigned count)
-{
-    memcpy(buf, s_ram + (size_t)sector * RAM_SECTOR, (size_t)count * RAM_SECTOR);
-    return RES_OK;
-}
-
-static DRESULT ram_write(unsigned char pdrv, const unsigned char *buf, uint32_t sector, unsigned count)
-{
-    memcpy(s_ram + (size_t)sector * RAM_SECTOR, buf, (size_t)count * RAM_SECTOR);
-    return RES_OK;
-}
-
-static DRESULT ram_ioctl(unsigned char pdrv, unsigned char cmd, void *buf)
-{
-    switch (cmd) {
-        case CTRL_SYNC: return RES_OK;
-        case GET_SECTOR_COUNT: *(LBA_t *)buf = RAM_BYTES / RAM_SECTOR; return RES_OK;
-        case GET_SECTOR_SIZE: *(WORD *)buf = RAM_SECTOR; return RES_OK;
-        case GET_BLOCK_SIZE: *(DWORD *)buf = 1; return RES_OK;
-        default: return RES_PARERR;
-    }
-}
-
-static const ff_diskio_impl_t RAM_DISK = {.init = ram_init, .status = ram_status, .read = ram_read, .write = ram_write, .ioctl = ram_ioctl};
-
-esp_err_t storage_mount(void)
-{
-    if (s_fs) return ESP_OK;
-    s_ram = heap_caps_calloc(1, RAM_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    if (!s_ram) return ESP_ERR_NO_MEM;
-    BYTE pdrv;
-    ESP_RETURN_ON_ERROR(ff_diskio_get_drive(&pdrv), TAG, "no FatFs drive left");
-    ff_diskio_register(pdrv, &RAM_DISK);
-    char drv[3] = {(char)('0' + pdrv), ':', 0};
-    const esp_vfs_fat_conf_t conf = {.base_path = STORAGE_ROOT, .fat_drive = drv, .max_files = 16};
-    FATFS *fs = NULL;
-    ESP_RETURN_ON_ERROR(esp_vfs_fat_register_cfg(&conf, &fs), TAG, "FAT");
-    void *work = heap_caps_malloc(FF_MAX_SS, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    const MKFS_PARM opt = {.fmt = FM_ANY | FM_SFD, .n_fat = 1};
-    FRESULT r = work ? f_mkfs(drv, &opt, work, FF_MAX_SS) : FR_NOT_ENOUGH_CORE;
-    heap_caps_free(work);
-    if (r == FR_OK) r = f_mount(fs, drv, 1);
-    if (r != FR_OK) {
-        ESP_LOGE(TAG, "the disk in PSRAM didn't start (FatFs %d)", r);
-        return ESP_FAIL;
-    }
-    s_fs = fs;
-    ESP_LOGW(TAG, "no card: the hub's data is on a %d KB disk in PSRAM, lost when the board restarts", CONFIG_RH_STORAGE_RAM_KB);
-    recover(STORAGE_ROOT, 0);
-    clear_tmp();
-    return ESP_OK;
-}
-
-bool storage_mounted(void) { return s_fs != NULL; }
-
-esp_err_t storage_space(uint64_t *free_bytes, uint64_t *total_bytes)
-{
-    if (!s_fs) return ESP_ERR_INVALID_STATE;
-    return esp_vfs_fat_info(STORAGE_ROOT, total_bytes, free_bytes);
-}
-
-void storage_describe(char *out, size_t len)
-{
-    uint64_t free_bytes = 0, total = 0;
-    if (!s_fs || storage_space(&free_bytes, &total) != ESP_OK) {
-        snprintf(out, len, "none");
-        return;
-    }
-    snprintf(out, len, "a disk in PSRAM, %llu KB, %llu KB free", (unsigned long long)(total / 1024), (unsigned long long)(free_bytes / 1024));
-}
-
-esp_err_t storage_format(void) { return ESP_ERR_NOT_SUPPORTED; }
-#endif

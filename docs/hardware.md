@@ -42,4 +42,5 @@ It isn't released yet: [firmware/hub](../firmware/hub/README.md) has the work so
 Its screen sets up the Wi-Fi the first time you plug it in, then shows your pills in turn like the app's TV mode. The gear
 button shows the hub's address (with a QR code), its status and the brightness, and changes the Wi-Fi.
 
-Smaller ESP32-S3 boards with fewer of these features are planned.
+Boards come with a v1.3 or a v3 ESP32-P4 chip. Both work, each with its own firmware, which the hub picks itself when
+it updates. Newer boards have v3, which is a little faster.

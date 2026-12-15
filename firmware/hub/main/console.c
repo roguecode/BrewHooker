@@ -221,14 +221,8 @@ esp_err_t console_start(void)
     esp_console_repl_config_t cfg = ESP_CONSOLE_REPL_CONFIG_DEFAULT();
     cfg.prompt = "hub>";
     cfg.max_cmdline_length = 1024;
-    // The port the logs go to: the chip's USB-Serial/JTAG, or a UART (a USB-serial chip on the board).
-#if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
     esp_console_dev_usb_serial_jtag_config_t dev = ESP_CONSOLE_DEV_USB_SERIAL_JTAG_CONFIG_DEFAULT();
     esp_err_t e = esp_console_new_repl_usb_serial_jtag(&dev, &cfg, &repl);
-#else
-    esp_console_dev_uart_config_t dev = ESP_CONSOLE_DEV_UART_CONFIG_DEFAULT();
-    esp_err_t e = esp_console_new_repl_uart(&dev, &cfg, &repl);
-#endif
     if (e != ESP_OK) return e;
     esp_console_register_help_command();
     const esp_console_cmd_t cmds[] = {

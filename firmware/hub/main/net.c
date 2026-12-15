@@ -1,14 +1,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "sdkconfig.h"
 #include "net.h"
 #include "esp_check.h"
 #include "esp_event.h"
-#if CONFIG_RH_HAS_RADIO_C6
 #include "c6.h"
 #include "esp_hosted.h"
-#endif
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_netif_sntp.h"
@@ -134,7 +131,7 @@ static void mdns_start(void)
 }
 
 // The name saved, read from NVS once (at start, from net_start): the JavaScript engine asks for it, and its stack is in
-// PSRAM, which reading the flash takes away for a moment where the code doesn't run from PSRAM (an ESP32-S3).
+// PSRAM, which reading the flash can take away for a moment.
 static char s_want[48];
 
 void net_get_name(char *out, size_t len)
@@ -333,14 +330,9 @@ esp_err_t net_start(void)
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     e = esp_wifi_init(&cfg);
     if (e != ESP_OK) {
-#if CONFIG_RH_HAS_RADIO_C6
         ESP_LOGE(TAG, "Wi-Fi didn't start: %s (is the ESP32-C6 answering?)", esp_err_to_name(e));
-#else
-        ESP_LOGE(TAG, "Wi-Fi didn't start: %s", esp_err_to_name(e));
-#endif
         return e;
     }
-#if CONFIG_RH_HAS_RADIO_C6
     // ESP-Hosted logs every call to the C6 at info level.
     const char *chatty[] = {"rpc_core", "rpc_rsp", "rpc_req", "rpc_evt", "RPC_WRAP", "H_API", "transport", "H_SDIO_DRV", "sdio_wrapper", "os_wrapper_esp"};
     for (size_t i = 0; i < sizeof(chatty) / sizeof(chatty[0]); i++) esp_log_level_set(chatty[i], ESP_LOG_WARN);
@@ -351,7 +343,6 @@ esp_err_t net_start(void)
     }
     // Restarts the board when it updates the C6.
     c6_update_if_older();
-#endif
     ESP_RETURN_ON_ERROR(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, NULL), TAG, "events");
     ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL), TAG, "events");
     esp_wifi_set_storage(WIFI_STORAGE_RAM);

@@ -108,10 +108,8 @@ interface NodeNatives {
     firmware: string;
     psramBytes: number;
     flashBytes: number;
-    /** The ESP32-C6's ESP-Hosted firmware version ("" on a board without one). */
+    /** The ESP32-C6's ESP-Hosted firmware version. */
     radioFirmware: string;
-    /** The chip Wi-Fi and Bluetooth are on: "esp32-c6", or the board's own ("esp32s3"). */
-    radio: string;
   };
   /** The name saved for the hub on the network, the one it asked for when it joined, and the one it has. */
   networkName(): { want: string; asked: string; has: string };

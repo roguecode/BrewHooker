@@ -205,6 +205,6 @@ direct_dependencies:
 - espressif/usb_host_msc
 - idf
 - lvgl/lvgl
-manifest_hash: 0159844fb50de909a6a96b3ac979588f591effdbbf5ccce14ae1dbf2cadf3187
+manifest_hash: 4266dab9f860db4335056ec333c7da779e25d852913e072d4c3a318010e2da77
 target: esp32p4
 version: 2.0.0

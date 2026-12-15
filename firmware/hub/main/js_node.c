@@ -595,12 +595,6 @@ static JSValue js_board(JSContext *ctx, JSValueConst this_val, int argc, JSValue
     esp_flash_get_size(NULL, &flash);
     JS_SetPropertyStr(ctx, o, "flashBytes", JS_NewInt64(ctx, flash));
     JS_SetPropertyStr(ctx, o, "radioFirmware", JS_NewString(ctx, net_radio_firmware()));
-    // The chip Wi-Fi and Bluetooth are on.
-#if CONFIG_RH_HAS_RADIO_C6
-    JS_SetPropertyStr(ctx, o, "radio", JS_NewString(ctx, "esp32-c6"));
-#else
-    JS_SetPropertyStr(ctx, o, "radio", JS_NewString(ctx, CONFIG_IDF_TARGET));
-#endif
     return o;
 }
 

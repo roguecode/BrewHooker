@@ -18,18 +18,9 @@
 
 static const char *TAG = "hub";
 
-// The bundled hub (js/build.mjs), embedded by main/CMakeLists.txt: its source, or on a board that can't compile it,
-// its bytecode (tools/qjs-compile.c).
-#if CONFIG_RH_JS_PRECOMPILED
-extern const char app_start[] asm("_binary_app_qbc_start");
-extern const char app_end[] asm("_binary_app_qbc_end");
-#define APP_LEN ((size_t)(app_end - app_start))
-#else
-extern const char app_start[] asm("_binary_app_js_start");
-extern const char app_end[] asm("_binary_app_js_end");
-// Embedded as text, with a NUL after it.
-#define APP_LEN ((size_t)(app_end - app_start - 1))
-#endif
+// The bundled hub (js/build.mjs), embedded by main/CMakeLists.txt.
+extern const char app_js_start[] asm("_binary_app_js_start");
+extern const char app_js_end[] asm("_binary_app_js_end");
 
 void app_main(void)
 {
@@ -47,7 +38,7 @@ void app_main(void)
     esp_chip_info_t chip;
     esp_chip_info(&chip);
     const esp_app_desc_t *app = esp_app_get_description();
-    ESP_LOGI(TAG, "RaptHooker hub %s on an %s rev v%d.%d with %u MB of PSRAM", app->version, CONFIG_IDF_TARGET, chip.revision / 100,
+    ESP_LOGI(TAG, "RaptHooker hub %s on an ESP32-P4 rev v%d.%d with %u MB of PSRAM", app->version, chip.revision / 100,
              chip.revision % 100, (unsigned)(esp_psram_get_size() / (1024 * 1024)));
 
     storage_mount();
@@ -65,5 +56,5 @@ void app_main(void)
 #if CONFIG_RH_HAS_SCREEN
     if (display_start() != ESP_OK) ESP_LOGW(TAG, "the screen didn't start");
 #endif
-    if (js_host_start(app_start, APP_LEN) != ESP_OK) ESP_LOGE(TAG, "the JavaScript engine didn't start");
+    if (js_host_start(app_js_start, app_js_end - app_js_start - 1) != ESP_OK) ESP_LOGE(TAG, "the JavaScript engine didn't start");
 }

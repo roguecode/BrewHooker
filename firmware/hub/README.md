@@ -70,16 +70,5 @@ benchmark on a computer to compare.
 
 ## Other boards
 
-Each board has its own image: `main/Kconfig.projbuild` says which, and what it has. The ESP32-P4's settings are in
-`sdkconfig.defaults.esp32p4`. An ESP32-S3 (N16R8) can be built to try the hub on, with its data on a small disk in
-PSRAM that a restart loses:
-
-```powershell
-idf.py -B build-s3 -DSDKCONFIG=build-s3/sdkconfig -DSDKCONFIG_DEFAULTS="sdkconfig.defaults" set-target esp32s3 build
-idf.py -B build-s3 -p COM15 flash monitor
-```
-
-An ESP32-S3 can't compile the hub itself (it needs more than the S3's 8 MB of PSRAM at its peak), so the build does,
-with `tools/qjs-compile.c` built for the computer from the board's own `quickjs.c`. That needs a C compiler (gcc).
-On 8 MB the hub runs with little memory to spare: setting or checking the PIN (scrypt, as every release stores it)
-takes minutes there.
+Each board has its own image: `main/Kconfig.projbuild` says which, and what it has (a screen, pictures for screens, a
+USB stick). `js/esp/platform.ts` says which of the hub's features it has, for Settings > Hardware.

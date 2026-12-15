@@ -21,7 +21,6 @@
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
-#include "esp_psram.h"
 #include "esp_rom_crc.h"
 #include "esp_timer.h"
 #include "multi_heap.h"
@@ -75,13 +74,7 @@ static void turn_start(void)
     s_turn_reported = false;
 }
 
-static void fit_gc(void);
-
-static void turn_end(void)
-{
-    s_turn_started_us = 0;
-    fit_gc();
-}
+static void turn_end(void) { s_turn_started_us = 0; }
 
 /** QuickJS calls this every so often while running JavaScript (regular expressions too). */
 static int on_interrupt(JSRuntime *rt, void *opaque)
@@ -106,29 +99,23 @@ static int on_interrupt(JSRuntime *rt, void *opaque)
 
 #define JS_CAPS (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
 // The engine's own heap: a block of PSRAM with an allocator nothing else shares, so allocating takes no lock and
-// doesn't search the system's heaps. When it's full, the system's PSRAM heap takes over. Half that on a board with
-// 8 MB of PSRAM or less (an ESP32-S3), where the rest of the hub needs its share.
+// doesn't search the system's heaps. When it's full, the system's PSRAM heap takes over.
 #define JS_ARENA_BYTES (8 * 1024 * 1024)
-#define JS_ARENA_BYTES_SMALL (4 * 1024 * 1024)
 #define JS_GC_THRESHOLD (2 * 1024 * 1024)
 
 static multi_heap_handle_t s_arena;
 static uint8_t *s_arena_start, *s_arena_end;
 static bool s_use_arena = true;
-// What the engine has allocated, for fit_gc.
-static size_t s_js_bytes;
 
 static inline bool in_arena(const void *ptr) { return (const uint8_t *)ptr >= s_arena_start && (const uint8_t *)ptr < s_arena_end; }
 
-static size_t qjs_usable_size(const void *ptr);
-
 static void *qjs_malloc(void *opaque, size_t size)
 {
-    void *p = NULL;
-    if (s_arena && s_use_arena) p = multi_heap_malloc(s_arena, size);
-    if (!p) p = heap_caps_malloc(size, JS_CAPS);
-    if (p) s_js_bytes += qjs_usable_size(p);
-    return p;
+    if (s_arena && s_use_arena) {
+        void *p = multi_heap_malloc(s_arena, size);
+        if (p) return p;
+    }
+    return heap_caps_malloc(size, JS_CAPS);
 }
 
 static void *qjs_calloc(void *opaque, size_t count, size_t size)
@@ -143,7 +130,6 @@ static void *qjs_calloc(void *opaque, size_t count, size_t size)
 static void qjs_free(void *opaque, void *ptr)
 {
     if (!ptr) return;
-    s_js_bytes -= qjs_usable_size(ptr);
     if (in_arena(ptr)) multi_heap_free(s_arena, ptr);
     else heap_caps_free(ptr);
 }
@@ -161,51 +147,29 @@ static void *qjs_realloc(void *opaque, void *ptr, size_t size)
         qjs_free(opaque, ptr);
         return NULL;
     }
-    size_t was = qjs_usable_size(ptr);
-    void *p;
     if (in_arena(ptr)) {
-        p = multi_heap_realloc(s_arena, ptr, size);
-        if (!p) {
-            // The arena is full: move it to the system's heap.
-            p = heap_caps_malloc(size, JS_CAPS);
-            if (!p) return NULL;
-            memcpy(p, ptr, was < size ? was : size);
-            multi_heap_free(s_arena, ptr);
-        }
-    } else {
-        p = heap_caps_realloc(ptr, size, JS_CAPS);
+        void *p = multi_heap_realloc(s_arena, ptr, size);
+        if (p) return p;
+        // The arena is full: move it to the system's heap.
+        p = heap_caps_malloc(size, JS_CAPS);
         if (!p) return NULL;
+        size_t old = multi_heap_get_allocated_size(s_arena, ptr);
+        memcpy(p, ptr, old < size ? old : size);
+        multi_heap_free(s_arena, ptr);
+        return p;
     }
-    s_js_bytes += qjs_usable_size(p) - was;
-    return p;
-}
-
-// When the engine collects garbage: QuickJS's own rule (at 1.5 times what it held after the last collection) is past
-// what a board with 8 MB of PSRAM has, which runs out before it collects. There, it's kept to what's free, less what
-// the rest of the hub needs (Wi-Fi, TLS, the web server).
-#define JS_OTHERS_RESERVE (768 * 1024)
-#define JS_GC_MIN_ROOM (64 * 1024)
-static bool s_small_psram;
-
-static void fit_gc(void)
-{
-    if (!s_small_psram) return;
-    size_t avail = heap_caps_get_free_size(JS_CAPS) + (s_arena ? multi_heap_free_size(s_arena) : 0);
-    size_t room = avail > JS_OTHERS_RESERVE + JS_GC_MIN_ROOM ? avail - JS_OTHERS_RESERVE : JS_GC_MIN_ROOM;
-    if (JS_GetGCThreshold(s_rt) > s_js_bytes + room) JS_SetGCThreshold(s_rt, s_js_bytes + room);
+    return heap_caps_realloc(ptr, size, JS_CAPS);
 }
 
 static void arena_init(void)
 {
-    s_small_psram = esp_psram_get_size() <= 8 * 1024 * 1024;
-    size_t bytes = s_small_psram ? JS_ARENA_BYTES_SMALL : JS_ARENA_BYTES;
-    s_arena_start = heap_caps_malloc(bytes, JS_CAPS);
+    s_arena_start = heap_caps_malloc(JS_ARENA_BYTES, JS_CAPS);
     if (!s_arena_start) {
         ESP_LOGW(TAG, "no room for the engine's own heap; using the system's");
         return;
     }
-    s_arena_end = s_arena_start + bytes;
-    s_arena = multi_heap_register(s_arena_start, bytes);
+    s_arena_end = s_arena_start + JS_ARENA_BYTES;
+    s_arena = multi_heap_register(s_arena_start, JS_ARENA_BYTES);
     if (!s_arena) {
         heap_caps_free(s_arena_start);
         s_arena_start = s_arena_end = NULL;
@@ -416,7 +380,6 @@ static JSValue js_memory(JSContext *ctx, JSValueConst this_val, int argc, JSValu
     JS_SetPropertyStr(ctx, o, "stackFree", JS_NewInt64(ctx, uxTaskGetStackHighWaterMark(NULL) * sizeof(StackType_t)));
     JS_SetPropertyStr(ctx, o, "arenaFree", JS_NewInt64(ctx, s_arena ? multi_heap_free_size(s_arena) : 0));
     JS_SetPropertyStr(ctx, o, "arenaLowest", JS_NewInt64(ctx, s_arena ? multi_heap_minimum_free_size(s_arena) : 0));
-    JS_SetPropertyStr(ctx, o, "engineBytes", JS_NewInt64(ctx, s_js_bytes));
     JS_SetPropertyStr(ctx, o, "gcThreshold", JS_NewInt64(ctx, JS_GetGCThreshold(s_rt)));
     // What the engine holds, by kind (bytes), for working out where memory goes.
     JSValue d = JS_NewObject(ctx);
@@ -510,7 +473,6 @@ static void install_natives(JSContext *ctx)
 // The app compiled once and kept on the card, for this firmware (its ELF's hash): later starts skip compiling, and
 // it's kept without the functions' source text (which only Function.prototype.toString shows), so the engine holds
 // far less. A file that doesn't check out is compiled again.
-#if !CONFIG_RH_JS_PRECOMPILED
 #define CACHE_DIR "/sd/cache"
 #define CACHE_MAGIC 0x42515852  // "RXQB"
 
@@ -576,16 +538,10 @@ static void write_cache(const char *path, const uint8_t *bc, size_t len)
     fclose(f);
     if (!ok || rename(tmp, path) != 0) unlink(tmp);
 }
-#endif
 
 /** The app as a function to run: from the card's cache, or compiled now (and cached). */
 static JSValue compiled_app(bool *cached)
 {
-#if CONFIG_RH_JS_PRECOMPILED
-    // Compiled when the firmware was built (tools/qjs-compile.c): this board hasn't the memory to compile it.
-    *cached = true;
-    return JS_ReadObject(s_ctx, (const uint8_t *)s_app, s_app_len, JS_READ_OBJ_BYTECODE);
-#else
     char path[64];
     cache_path(path, sizeof(path));
     JSValue fn = read_cache(path);
@@ -601,24 +557,17 @@ static JSValue compiled_app(bool *cached)
         JS_FreeValue(s_ctx, JS_GetException(s_ctx));
         return fn;
     }
-    // This start runs the copy without source text too, so it holds as little as later starts. The copy with the
-    // source goes first: both at once may not fit (an ESP32-S3 has 8 MB of PSRAM).
-    JS_FreeValue(s_ctx, fn);
-    JS_RunGC(s_rt);
-    fn = JS_ReadObject(s_ctx, bc, len, JS_READ_OBJ_BYTECODE);
-    ESP_LOGI(TAG, "compiled: %u KB of bytecode, %u KB of PSRAM free", (unsigned)(len / 1024),
-             (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
-    if (JS_IsException(fn)) {
-        js_free(s_ctx, bc);
-        return fn;
+    // This start runs the copy without source text too, so it holds as little as later starts.
+    JSValue stripped = JS_ReadObject(s_ctx, bc, len, JS_READ_OBJ_BYTECODE);
+    if (JS_IsException(stripped)) {
+        JS_FreeValue(s_ctx, JS_GetException(s_ctx));
+    } else {
+        JS_FreeValue(s_ctx, fn);
+        fn = stripped;
+        write_cache(path, bc, len);
     }
-#if !CONFIG_RH_STORAGE_RAM
-    // Not on a disk in PSRAM: it's lost at the next start, and would take the room the data needs.
-    write_cache(path, bc, len);
-#endif
     js_free(s_ctx, bc);
     return fn;
-#endif
 }
 
 static void eval_and_print(JSContext *ctx, void *arg)
