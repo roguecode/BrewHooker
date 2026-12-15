@@ -1,6 +1,6 @@
 [Unit]
 Description=Update RaptHooker to a new release (asked for in the app)
-Documentation=https://github.com/roguecode/RaptHooker/blob/main/docs/updating.md
+Documentation=https://github.com/roguecode/BrewHooker/blob/main/docs/updating.md
 Wants=network-online.target
 After=network-online.target
 

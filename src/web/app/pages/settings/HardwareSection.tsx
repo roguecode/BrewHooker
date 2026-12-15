@@ -7,7 +7,7 @@ import { Icon } from '../../components/Icon';
 import { browserTimeZone } from '../../components/imageLinkOptions';
 import './HardwareSection.css';
 
-const COMPARE_URL = 'https://github.com/roguecode/RaptHooker/blob/main/docs/hardware.md';
+const COMPARE_URL = 'https://github.com/roguecode/BrewHooker/blob/main/docs/hardware.md';
 
 const PLATFORMS: Record<HubPlatform, string> = {
   'raspberry-pi': 'Raspberry Pi',

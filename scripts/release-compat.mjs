@@ -23,7 +23,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 
 const ROOT = resolve(import.meta.dirname, '..');
-const REPO = 'roguecode/RaptHooker';
+const REPO = 'roguecode/BrewHooker';
 const CURRENT = {
   name: 'this version',
   server: join(ROOT, 'src', 'server', 'dist', 'rapthooker.cjs'),

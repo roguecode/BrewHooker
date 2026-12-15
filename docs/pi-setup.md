@@ -55,7 +55,7 @@ already on it. Then skip step 3.)
 ### The ready-made image (experimental)
 
 Each release also has a Raspberry Pi OS Lite (64-bit) image with RaptHooker installed: `rapthooker-<version>.img.xz`
-under [Releases](https://github.com/roguecode/RaptHooker/releases). Write it with Raspberry Pi Imager (**Choose OS →
+under [Releases](https://github.com/roguecode/BrewHooker/releases). Write it with Raspberry Pi Imager (**Choose OS →
 Use custom**) and, when Imager offers OS customisation, **set a username and password**, Wi-Fi and SSH there: the
 image has no default login. Without that, the first boot asks for a username and password on a screen and keyboard.
 The Pi is called `rapthooker`, so once it's up open `http://rapthooker.local:8080`. The image is built automatically
@@ -80,7 +80,7 @@ and hasn't been tried on every model yet: the one-line installer is the tried an
    Enter:
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/roguecode/RaptHooker/main/deploy/install.sh | sudo bash
+   curl -fsSL https://raw.githubusercontent.com/roguecode/BrewHooker/main/deploy/install.sh | sudo bash
    ```
 
    It may ask for your password again. Installing takes 5 to 15 minutes. When it's finished, it prints the address to
@@ -89,7 +89,7 @@ and hasn't been tried on every model yet: the one-line installer is the tried an
 Something not working? See [Troubleshooting](#troubleshooting).
 
 Options go after `-s --`, for example
-`curl -fsSL https://raw.githubusercontent.com/roguecode/RaptHooker/main/deploy/install.sh | sudo bash -s -- --hostname rapthooker --tailscale`:
+`curl -fsSL https://raw.githubusercontent.com/roguecode/BrewHooker/main/deploy/install.sh | sudo bash -s -- --hostname rapthooker --tailscale`:
 
 - `--hostname NAME` renames the Pi (so it's `NAME.local`); without it the Pi keeps the name you gave it. That's only
   its name on the network: the name the app shows (in the top bar and browser tab, on screens and in Home Assistant) is
@@ -99,7 +99,7 @@ Options go after `-s --`, for example
 - `--no-bluetooth` for a machine [without Bluetooth](#without-bluetooth), like a container (a new install in a
   container has it off already); `--bluetooth` switches it back on
 
-The installer checks the Pi is supported, downloads the latest [release](https://github.com/roguecode/RaptHooker/releases),
+The installer checks the Pi is supported, downloads the latest [release](https://github.com/roguecode/BrewHooker/releases),
 checks it against its published checksums, puts it in `/opt/rapthooker` and runs [setup.sh](../deploy/pi/setup.sh),
 which:
 
@@ -273,7 +273,7 @@ and the hub stops trying, without the _Bluetooth isn't working_ warning. [Relays
 - **In the app:** Settings → Hub → _Listen over Bluetooth_. It takes effect straight away, and switches back on the same
   way.
 - **When installing:** add `--no-bluetooth`, e.g.
-  `curl -fsSL https://raw.githubusercontent.com/roguecode/RaptHooker/main/deploy/install.sh | sudo bash -s -- --no-bluetooth`.
+  `curl -fsSL https://raw.githubusercontent.com/roguecode/BrewHooker/main/deploy/install.sh | sudo bash -s -- --no-bluetooth`.
   It sets `"bluetooth": { "enabled": false }` in `/etc/rapthooker/rapthooker.config.json`, and setup leaves Bluetooth
   alone (BlueZ's experimental features, its restart and reset helpers). Updates keep it that way. The app's switch is
   then locked off; to switch Bluetooth back on, run the installer again with `--bluetooth`.
@@ -302,7 +302,7 @@ working_ until it's switched off or fixed.
   (an LXC on Proxmox, say). Setup carries on without it and prints a warning. Up to 0.9.1 it stopped there instead, and
   an update went back to the version before ("Setting up RaptHooker x.y.z didn't finish"). Either way, on a machine
   without Bluetooth, run the installer once with `--no-bluetooth` (see [Without Bluetooth](#without-bluetooth)):
-  `curl -fsSL https://raw.githubusercontent.com/roguecode/RaptHooker/main/deploy/install.sh | sudo bash -s -- --no-bluetooth`.
+  `curl -fsSL https://raw.githubusercontent.com/roguecode/BrewHooker/main/deploy/install.sh | sudo bash -s -- --no-bluetooth`.
   Updates from the app keep it off from then on.
 - **Wi-Fi slow while the hub runs:** check Settings → Bluetooth says **Passive**. If it says active because BlueZ's
   experimental features are off, run setup again (`sudo bash /opt/rapthooker/deploy/pi/setup.sh --keep-hostname`), or
@@ -346,7 +346,7 @@ again` when that happens. It leaves the Wi-Fi alone while it's setting up a scre
 - **Asking for help:** **Settings → Restart and diagnostics → Download diagnostics** saves a file with the hub's status,
   settings, Bluetooth details, its last 500 log lines and the last 200 Bluetooth broadcasts it heard. Bluetooth and IP
   addresses, names, web addresses, tokens and passwords are taken out, so it's safe to attach to a
-  [GitHub issue](https://github.com/roguecode/RaptHooker/issues), but look it over first.
+  [GitHub issue](https://github.com/roguecode/BrewHooker/issues), but look it over first.
 
 ## How the hub looks after itself
 

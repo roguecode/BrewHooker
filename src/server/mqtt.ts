@@ -27,7 +27,7 @@ export interface MqttOptions {
   clientId?: string;
 }
 
-const SUPPORT_URL = 'https://github.com/roguecode/RaptHooker';
+const SUPPORT_URL = 'https://github.com/roguecode/BrewHooker';
 
 /** One Home Assistant entity per pill, read from the pill's state topic (or its plausible topic). */
 interface EntityDef {

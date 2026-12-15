@@ -12,7 +12,7 @@ import './SystemSection.css';
 
 type Address = HubAddress & { qrSvg: string };
 
-const ISSUES_URL = 'https://github.com/roguecode/RaptHooker/issues';
+const ISSUES_URL = 'https://github.com/roguecode/BrewHooker/issues';
 
 /** The hub as a machine: its addresses with QR codes, the log viewer, restarting and the diagnostics bundle. */
 export function SystemSection() {

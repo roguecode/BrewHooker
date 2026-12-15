@@ -7,7 +7,7 @@ and Home Assistant, CSV export.
 
 Support is **experimental: it hasn't been tried with a real Tilt yet.** What a Tilt sends is well known (Tilt's own apps
 and Home Assistant's Tilt integration read it the same way), so it should work. If you have one, please
-[report back](https://github.com/roguecode/RaptHooker/issues) how it goes.
+[report back](https://github.com/roguecode/BrewHooker/issues) how it goes.
 
 ## Adding one
 

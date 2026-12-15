@@ -38,7 +38,7 @@ test -f /etc/systemd/system/rapthooker.service
 systemctl enable rapthooker.service rapthooker-firstboot.service
 
 # Installed from a release, as install.sh does it, so the app may update itself.
-printf 'version=%s\ninstalled=%s\nrepo=%s\nimage=yes\n' "$version" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "roguecode/RaptHooker" \
+printf 'version=%s\ninstalled=%s\nrepo=%s\nimage=yes\n' "$version" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "roguecode/BrewHooker" \
   >/opt/rapthooker/.installer
 chmod 644 /opt/rapthooker/.installer
 

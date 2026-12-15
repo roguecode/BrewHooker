@@ -35,7 +35,7 @@ const BETA = {
   version: '0.3.0-beta.1',
   name: 'RaptHooker 0.3.0-beta.1',
   notes: '- Tilt support to try',
-  url: 'https://github.com/roguecode/RaptHooker/releases/tag/v0.3.0-beta.1',
+  url: 'https://github.com/roguecode/BrewHooker/releases/tag/v0.3.0-beta.1',
   publishedAt: Date.now() - 2 * HOUR,
 };
 

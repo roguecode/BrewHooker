@@ -12,7 +12,7 @@ import { UPDATER_DIR, dataDir } from '../setup.js';
 declare const __RAPTHOOKER_VERSION__: string | undefined;
 
 const VERSION = typeof __RAPTHOOKER_VERSION__ === 'string' ? __RAPTHOOKER_VERSION__ : '0.0.0';
-const REPO = 'roguecode/RaptHooker';
+const REPO = 'roguecode/BrewHooker';
 const INSTALLING = `${UPDATER_DIR}/installing.json`;
 /** How long the hub has run before a firmware on trial is kept. */
 const SETTLE_MS = 60_000;

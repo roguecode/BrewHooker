@@ -24,7 +24,7 @@ declare const __RAPTHOOKER_VERSION__: string;
 
 const MANIFEST = __RAPTHOOKER_SCREEN_FIRMWARE__;
 const DIR = '/sd/rapthooker-screen-firmware';
-const REPO = 'roguecode/RaptHooker';
+const REPO = 'roguecode/BrewHooker';
 /** After the hub has started, and again after a failure. */
 const FIRST_MS = 30_000;
 const RETRY_MS = 30 * 60_000;

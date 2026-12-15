@@ -1,6 +1,6 @@
 [Unit]
 Description=Finish setting up RaptHooker on the first boot of the image
-Documentation=https://github.com/roguecode/RaptHooker/blob/main/README.md
+Documentation=https://github.com/roguecode/BrewHooker/blob/main/README.md
 Wants=network-online.target
 After=network-online.target
 ConditionPathExists=!/var/lib/rapthooker/.image-setup-done

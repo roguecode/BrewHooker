@@ -67,7 +67,7 @@ can show a picture from a web address can use an [image link](docs/screens.md) i
 ## Integrations
 
 ✅ Verified against the real service. ❔ Untested: built from the service's documentation, so please
-[report back](https://github.com/roguecode/RaptHooker/issues) if you try one.
+[report back](https://github.com/roguecode/BrewHooker/issues) if you try one.
 
 - ✅ **Home Assistant** by webhook: automations, and sensors for your pills ([guide](docs/home-assistant.md#without-mqtt-a-webhook))
 - ✅ **Grainfather**
@@ -88,7 +88,7 @@ notes for each service are in [docs/webhooks.md](docs/webhooks.md#presets).
 ## Experimental
 
 RaptHooker is a Work-In-Progress - features may not all work and may break at any time. Feel free to submit PR's or
-put the details in a [GitHub issue](https://github.com/roguecode/RaptHooker/issues).
+put the details in a [GitHub issue](https://github.com/roguecode/BrewHooker/issues).
 
 ## How it works
 
@@ -115,7 +115,7 @@ of 8 GB or more, and a computer to write the card. It takes about 20 minutes, mo
 2. Start the Pi, connect to it with `ssh pi@rapthooker.local` (with your username) and run:
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/roguecode/RaptHooker/main/deploy/install.sh | sudo bash
+   curl -fsSL https://raw.githubusercontent.com/roguecode/BrewHooker/main/deploy/install.sh | sudo bash
    ```
 
 3. Open **http://rapthooker.local:8080**, create an owner PIN and add your pill (once it's

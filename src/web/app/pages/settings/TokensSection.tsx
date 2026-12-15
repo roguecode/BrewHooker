@@ -11,7 +11,7 @@ import { Confirm, Modal, OwnerOnly } from '../../components/ui';
 import { FieldError, useFormCheck } from '../../validation';
 import './TokensSection.css';
 
-const DOCS = 'https://github.com/roguecode/RaptHooker/blob/main/docs';
+const DOCS = 'https://github.com/roguecode/BrewHooker/blob/main/docs';
 
 const SCOPES: { scope: TokenScope; label: string; hint: string }[] = [
   { scope: 'read', label: tk('Read'), hint: tk('For scripts and dashboards: can read pills, readings and brews, but change nothing.') },

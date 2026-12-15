@@ -6,7 +6,7 @@ import type { Store } from './db.js';
 import type { Logger } from './log.js';
 import type { Settings } from './settings.js';
 
-export const REPO = 'roguecode/RaptHooker';
+export const REPO = 'roguecode/BrewHooker';
 export const RELEASES_URL = `https://github.com/${REPO}/releases`;
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${REPO}/releases/latest`;
 /** Every release, newest first: where the betas (pre-releases) are, as /releases/latest skips them. */
