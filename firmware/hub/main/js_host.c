@@ -10,6 +10,7 @@
 #include "js_mqtt.h"
 #include "js_net.h"
 #include "js_ota.h"
+#include "js_wifi.h"
 #include "usb_drive.h"
 #include "pictures.h"
 #include "js_fetch.h"
@@ -440,6 +441,7 @@ static void install_natives(JSContext *ctx)
     js_ota_install(ctx);
     js_usb_install(ctx);
     js_pictures_install(ctx);
+    js_wifi_install(ctx);
 }
 
 // ---------------------------------------------------------------- the task

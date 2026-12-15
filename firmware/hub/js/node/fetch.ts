@@ -417,7 +417,8 @@ export class ClientRequest extends Writable {
     opts: RequestOptions,
     onResponse?: (res: IncomingMessage) => void,
   ) {
-    super();
+    // Not when the body has gone (a Writable's way): the response still needs the connection. Closed after it instead.
+    super({ autoDestroy: false });
     this.method = (opts.method ?? 'GET').toUpperCase();
     this.path = opts.path ?? '/';
     for (const [k, v] of Object.entries(opts.headers ?? {})) if (v !== undefined) this.setHeader(k, v);
@@ -486,6 +487,8 @@ export class ClientRequest extends Writable {
             closed = true;
             __fetch.close(handle);
             this.finishUp();
+            // As Node's: the request closes once its response has.
+            this.destroy();
           });
           this.emit('response', res);
         });

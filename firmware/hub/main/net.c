@@ -25,15 +25,25 @@ static const char *TAG = "net";
 
 static esp_netif_t *s_sta;
 static esp_timer_handle_t s_retry;
+static esp_timer_handle_t s_away;
 static volatile bool s_connected;
 static volatile bool s_synced;
 static volatile bool s_scanning;  // net_scan: joining waits
+static volatile bool s_hotspot;   // on a device's open hotspot for now (net_join_hotspot)
 static bool s_configured;
 static bool s_sntp_up;
 static uint32_t s_retry_ms = 1000;
 static esp_ip4_addr_t s_ip;
 static char s_ssid[33];
 static char s_cp_fw[16];
+// The saved network, as in NVS (read there only at start and when it changes).
+static char s_saved_ssid[33];
+static char s_saved_pass[65];
+
+// The longest the hub stays on a hotspot before it goes back to its own network by itself.
+#define HOTSPOT_MAX_US (10LL * 60 * 1000 * 1000)
+
+static void away_too_long(void *arg);
 
 static void fill_config(wifi_config_t *cfg, const char *ssid, const char *pass)
 {
@@ -50,6 +60,7 @@ static void fill_config(wifi_config_t *cfg, const char *ssid, const char *pass)
 static bool load_wifi(wifi_config_t *cfg)
 {
     nvs_handle_t h;
+    s_saved_ssid[0] = s_saved_pass[0] = 0;
     if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return false;
     char ssid[33] = "", pass[65] = "";
     size_t n = sizeof(ssid);
@@ -59,6 +70,9 @@ static bool load_wifi(wifi_config_t *cfg)
     nvs_close(h);
     if (!ok) return false;
     fill_config(cfg, ssid, pass);
+    snprintf(s_saved_ssid, sizeof(s_saved_ssid), "%s", ssid);
+    snprintf(s_saved_pass, sizeof(s_saved_pass), "%s", pass);
+    memset(pass, 0, sizeof(pass));
     return true;
 }
 
@@ -140,7 +154,8 @@ int net_rssi(void)
     return s_connected && esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.rssi : 0;
 }
 
-int net_scan(net_ap_t *out, int max)
+/** Scans (a few seconds) and gives every access point seen, in `*out` (free it). -1 when it couldn't. */
+static int scan_records(wifi_ap_record_t **out)
 {
     // Scanning fails while it's trying to join a network: stop trying meanwhile.
     s_scanning = true;
@@ -161,24 +176,21 @@ int net_scan(net_ap_t *out, int max)
         ESP_LOGW(TAG, "couldn't look for networks: %s", esp_err_to_name(e));
         return -1;
     }
-    int count = 0;
-    for (int i = 0; i < n; i++) {
-        const char *ssid = (const char *)aps[i].ssid;
-        if (!ssid[0]) continue;
-        int j = 0;
-        while (j < count && strcmp(out[j].ssid, ssid)) j++;
-        if (j < count) {
-            if (aps[i].rssi > out[j].rssi) out[j].rssi = aps[i].rssi;
-            continue;
-        }
-        if (count == max) continue;
-        snprintf(out[count].ssid, sizeof(out[count].ssid), "%s", ssid);
-        out[count].rssi = aps[i].rssi;
-        out[count].secure = aps[i].authmode != WIFI_AUTH_OPEN;
-        count++;
-    }
-    free(aps);
-    // Strongest first.
+    *out = aps;
+    return n;
+}
+
+static void ap_of(net_ap_t *ap, const wifi_ap_record_t *r)
+{
+    snprintf(ap->ssid, sizeof(ap->ssid), "%s", (const char *)r->ssid);
+    ap->rssi = r->rssi;
+    ap->secure = r->authmode != WIFI_AUTH_OPEN;
+    ap->channel = r->primary;
+    memcpy(ap->bssid, r->bssid, sizeof(ap->bssid));
+}
+
+static void strongest_first(net_ap_t *out, int count)
+{
     for (int a = 1; a < count; a++) {
         net_ap_t key = out[a];
         int b = a - 1;
@@ -188,6 +200,41 @@ int net_scan(net_ap_t *out, int max)
         }
         out[b + 1] = key;
     }
+}
+
+int net_scan(net_ap_t *out, int max)
+{
+    wifi_ap_record_t *aps = NULL;
+    int n = scan_records(&aps);
+    if (n < 0) return -1;
+    int count = 0;
+    for (int i = 0; i < n; i++) {
+        const char *ssid = (const char *)aps[i].ssid;
+        if (!ssid[0]) continue;
+        int j = 0;
+        while (j < count && strcmp(out[j].ssid, ssid)) j++;
+        if (j < count) {
+            if (aps[i].rssi > out[j].rssi) ap_of(&out[j], &aps[i]);
+            continue;
+        }
+        if (count == max) continue;
+        ap_of(&out[count++], &aps[i]);
+    }
+    free(aps);
+    strongest_first(out, count);
+    return count;
+}
+
+int net_scan_all(net_ap_t *out, int max)
+{
+    wifi_ap_record_t *aps = NULL;
+    int n = scan_records(&aps);
+    if (n < 0) return -1;
+    int count = 0;
+    for (int i = 0; i < n && count < max; i++)
+        if (aps[i].ssid[0]) ap_of(&out[count++], &aps[i]);
+    free(aps);
+    strongest_first(out, count);
     return count;
 }
 
@@ -263,6 +310,8 @@ esp_err_t net_start(void)
     esp_netif_set_hostname(s_sta, HOSTNAME);
     const esp_timer_create_args_t t = {.callback = retry, .name = "wifi-retry"};
     ESP_RETURN_ON_ERROR(esp_timer_create(&t, &s_retry), TAG, "retry timer");
+    const esp_timer_create_args_t away = {.callback = away_too_long, .name = "wifi-hotspot"};
+    ESP_RETURN_ON_ERROR(esp_timer_create(&away, &s_away), TAG, "hotspot timer");
 
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     e = esp_wifi_init(&cfg);
@@ -305,6 +354,8 @@ esp_err_t net_set_wifi(const char *ssid, const char *password)
     nvs_close(h);
     ESP_RETURN_ON_ERROR(e, TAG, "saving the Wi-Fi");
     wifi_config_t wc;
+    s_hotspot = false;
+    esp_timer_stop(s_away);
     s_configured = load_wifi(&wc);
     s_retry_ms = 1000;
     esp_timer_stop(s_retry);
@@ -339,7 +390,10 @@ esp_err_t net_forget_wifi(void)
     }
     if (e == ESP_OK) e = nvs_commit(h);
     nvs_close(h);
-    if (e == ESP_OK) s_configured = false;
+    if (e == ESP_OK) {
+        s_configured = false;
+        s_saved_ssid[0] = s_saved_pass[0] = 0;
+    }
     return e;
 }
 
@@ -364,6 +418,8 @@ esp_err_t net_try_wifi(const char *ssid, const char *password, int timeout_ms)
     if (!ssid || !ssid[0] || strlen(ssid) > 32 || strlen(password) > 64) return ESP_ERR_INVALID_ARG;
     wifi_config_t wc;
     fill_config(&wc, ssid, password);
+    s_hotspot = false;
+    esp_timer_stop(s_away);
     s_configured = true;
     s_retry_ms = 1000;
     esp_timer_stop(s_retry);
@@ -382,6 +438,10 @@ esp_err_t net_try_wifi(const char *ssid, const char *password, int timeout_ms)
             nvs_close(h);
         }
         if (e != ESP_OK) ESP_LOGW(TAG, "joined %s but couldn't save it: %s", ssid, esp_err_to_name(e));
+        else {
+            snprintf(s_saved_ssid, sizeof(s_saved_ssid), "%s", ssid);
+            snprintf(s_saved_pass, sizeof(s_saved_pass), "%s", password);
+        }
         return ESP_OK;
     }
     // Back to the network that was saved (if any): a mistyped password mustn't lose the one that works.
@@ -397,6 +457,88 @@ esp_err_t net_try_wifi(const char *ssid, const char *password, int timeout_ms)
 }
 
 bool net_time_synced(void) { return s_synced; }
+
+/** Joins `wc` and waits up to `timeout_ms` for an address on it. */
+static esp_err_t join_and_wait(const wifi_config_t *wc, int timeout_ms)
+{
+    s_retry_ms = 1000;
+    esp_timer_stop(s_retry);
+    if (s_connected) esp_wifi_disconnect();
+    s_connected = false;
+    wifi_config_t c = *wc;
+    esp_err_t e = esp_wifi_set_config(WIFI_IF_STA, &c);
+    if (e != ESP_OK) return e;
+    // An error here (already on its way) still ends in an address or a retry.
+    esp_wifi_connect();
+    for (int ms = 0; !s_connected && ms < timeout_ms; ms += 250) vTaskDelay(pdMS_TO_TICKS(250));
+    return s_connected ? ESP_OK : ESP_ERR_TIMEOUT;
+}
+
+/** Back to the saved network (none: off any network). Waits up to `timeout_ms` when it's more than 0. */
+static esp_err_t back_home(int timeout_ms)
+{
+    s_hotspot = false;
+    esp_timer_stop(s_away);
+    if (!s_saved_ssid[0]) {
+        s_configured = false;
+        s_ssid[0] = 0;
+        esp_timer_stop(s_retry);
+        esp_wifi_disconnect();
+        return ESP_OK;
+    }
+    wifi_config_t wc;
+    fill_config(&wc, s_saved_ssid, s_saved_pass);
+    s_configured = true;
+    ESP_LOGI(TAG, "back to %s", s_saved_ssid);
+    if (timeout_ms > 0) return join_and_wait(&wc, timeout_ms);
+    s_retry_ms = 1000;
+    esp_timer_stop(s_retry);
+    esp_wifi_disconnect();
+    s_connected = false;
+    if (esp_wifi_set_config(WIFI_IF_STA, &wc) == ESP_OK) esp_wifi_connect();
+    return ESP_OK;
+}
+
+static void away_too_long(void *arg)
+{
+    if (!s_hotspot) return;
+    ESP_LOGW(TAG, "on %s's hotspot for too long: back to the hub's own network", s_ssid);
+    back_home(0);
+}
+
+esp_err_t net_join_hotspot(const char *ssid, int timeout_ms)
+{
+    if (!ssid || !ssid[0] || strlen(ssid) > 32) return ESP_ERR_INVALID_ARG;
+    if (!s_hotspot) ESP_LOGI(TAG, "leaving %s for the hotspot %s", s_configured ? s_ssid : "no network", ssid);
+    s_hotspot = true;
+    s_configured = true;
+    esp_timer_stop(s_away);
+    esp_timer_start_once(s_away, HOTSPOT_MAX_US);
+    wifi_config_t wc;
+    fill_config(&wc, ssid, "");
+    return join_and_wait(&wc, timeout_ms);
+}
+
+esp_err_t net_leave_hotspot(int timeout_ms)
+{
+    if (!s_hotspot) return ESP_OK;
+    return back_home(timeout_ms);
+}
+
+bool net_on_hotspot(void) { return s_hotspot; }
+
+bool net_saved_password(const char *ssid, char *out, size_t len)
+{
+    if (!s_saved_ssid[0] || !s_saved_pass[0] || strcmp(ssid, s_saved_ssid)) return false;
+    snprintf(out, len, "%s", s_saved_pass);
+    return true;
+}
+
+int net_channel(void)
+{
+    wifi_ap_record_t ap;
+    return s_connected && esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.primary : 0;
+}
 
 void net_ip(char *out, size_t len)
 {

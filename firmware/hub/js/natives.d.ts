@@ -270,3 +270,19 @@ interface PicturesNatives {
 
 // eslint-disable-next-line no-var
 declare var __pictures: PicturesNatives;
+
+/** Setting screens and iSpindels up over Wi-Fi: see ../main/js_wifi.c. */
+interface WifiNatives {
+  /** Every access point seen, strongest first. */
+  scan(): Promise<{ ssid: string; bssid: string; rssi: number; channel: number; secure: boolean }[]>;
+  /** Onto an open hotspot for now (never saved), with an address on it within timeoutMs. */
+  join(ssid: string, timeoutMs: number): Promise<{ ok: boolean; error?: string; ip: string }>;
+  /** Back on the hub's own network from a hotspot. */
+  leave(timeoutMs: number): Promise<{ ok: boolean; error?: string; ip: string }>;
+  status(): { ssid: string; connected: boolean; channel: number; rssi: number; ip: string; hotspot: boolean; knowsPassword: boolean };
+  /** The saved network's password, when ssid is that network. */
+  password(ssid: string): string | null;
+}
+
+// eslint-disable-next-line no-var
+declare var __wifi: WifiNatives;

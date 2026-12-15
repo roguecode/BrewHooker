@@ -6,9 +6,10 @@
 // ones in node/, and the few parts that are Linux's own (BlueZ, NetworkManager, esptool...) for the ESP32's in esp/.
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { posixZones } from './tz.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -80,6 +81,7 @@ const overrides = {
   'screen/raster.ts': esp('pictures'),
   'screen/assets-files.ts': esp('pictures'),
   'screens/firmware-files.ts': esp('pictures'),
+  'screens/firmware.ts': esp('screen-firmware'),
   'routes/web.ts': esp('web-app'),
   'system/platform.ts': esp('platform'),
 };
@@ -121,6 +123,48 @@ function gitState() {
   }
 }
 
+/**
+ * The screen firmware this build is for: esp/screen-firmware.ts fetches the files from this commit and checks them
+ * against these hashes. The images' details are worked out here, by the hub's own loadFirmware, as walking every byte
+ * of them takes the board's JavaScript half a minute.
+ */
+async function screenFirmware() {
+  const dir = join(repo, 'firmware', 'screen', 'bin');
+  const names = readdirSync(dir)
+    .filter((name) => name.endsWith('.bin'))
+    .sort();
+  const data = new Map(names.map((name) => [name, readFileSync(join(dir, name))]));
+  const sha256 = (d) => createHash('sha256').update(d).digest('hex');
+  const files = names.map((name) => ({ name, size: data.get(name).length, sha256: sha256(data.get(name)) }));
+
+  const bundled = join(dirname(out), 'screen-firmware-check.mjs');
+  await build({
+    entryPoints: [join(server, 'screens', 'firmware.ts')],
+    outfile: bundled,
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    logLevel: 'warning',
+  });
+  const { loadFirmware } = await import(pathToFileURL(bundled).href);
+  const loaded = loadFirmware(names.map((name) => ({ name, data: new Uint8Array(data.get(name)) })));
+  const images = [...loaded.values()].map((fw) => ({
+    model: fw.model,
+    chip: fw.chip,
+    version: fw.version,
+    size: fw.size,
+    md5: fw.md5,
+    file: names.find((name) => sha256(data.get(name)) === sha256(fw.data)),
+    boot: fw.boot ? `${fw.model}.boot.bin` : null,
+  }));
+
+  let commit = process.env.GITHUB_SHA || null;
+  try {
+    commit ??= execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {}
+  return { commit, files, images };
+}
+
 const result = await build({
   entryPoints: [join(here, entry)],
   outfile: out,
@@ -140,6 +184,7 @@ const result = await build({
     __RAPTHOOKER_ESP_RELEASE__: JSON.stringify(process.env.RH_RELEASE === '1'),
     // Time zones for js/node/intl.ts, from this Node's zone data.
     __RAPTHOOKER_TZ__: JSON.stringify(posixZones()),
+    __RAPTHOOKER_SCREEN_FIRMWARE__: JSON.stringify(await screenFirmware()),
   },
   // RH_DEBUG=1 keeps the names, for readable stacks.
   minifyWhitespace: true,

@@ -13,6 +13,7 @@ on:
     branches: ['**']
     paths:
       - 'firmware/hub/**'
+      - 'firmware/screen/bin/**'
       - 'src/server/**'
       - 'src/shared/**'
       - 'src/web/**'
@@ -22,6 +23,7 @@ on:
   pull_request:
     paths:
       - 'firmware/hub/**'
+      - 'firmware/screen/bin/**'
       - 'src/server/**'
       - 'src/shared/**'
       - 'src/web/**'

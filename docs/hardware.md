@@ -13,7 +13,7 @@ screen. Settings > Hardware shows what yours runs on and which of these it has.
 | Email notifications                       |      ✅      |    ✅    |   ✅   |       ✅       |
 | Browser notifications (needs HTTPS)       |      ✅      |    ✅    |   ✅   |    not yet     |
 | Pictures for screens                      |      ✅      |    ✅    |   ✅   |       ✅       |
-| Setting screens and iSpindels up for you  |      ✅      |   ✅²    |   ❌   |    not yet     |
+| Setting screens and iSpindels up for you  |      ✅      |   ✅²    |   ❌   |      ✅⁴       |
 | Backups on the hub and to S3 storage      |      ✅      |    ✅    |   ✅   |       ✅       |
 | Backups to a USB stick                    |      ✅      |    ✅    |   ❌   |    not yet     |
 | Updating itself from the app              |      ✅      |    ✅    |  ❌³   |       ✅       |
@@ -24,6 +24,7 @@ screen. Settings > Hardware shows what yours runs on and which of these it has.
 1. Through the host's Bluetooth (BlueZ): see [docker.md](docker.md).
 2. With NetworkManager, or on Windows.
 3. Pull the new image instead.
+4. Over Wi-Fi. Not over USB yet, which the ESP32-2432S028 board needs the first time.
 
 ## Raspberry Pi
 

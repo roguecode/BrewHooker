@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS "main.c" "storage.c" "net.c" "c6.c" "console.c" "js_host.c" "js_sqlite.c" "js_node.c" "js_http.c" "js_fetch.c" "js_ble.c" "js_mqtt.c" "js_net.c" "js_ota.c" "flash_job.c" "usb_drive.c" "pictures.c" "display.c" "ui.c" "scrypt.c"
+    SRCS "main.c" "storage.c" "net.c" "c6.c" "console.c" "js_host.c" "js_sqlite.c" "js_node.c" "js_http.c" "js_fetch.c" "js_ble.c" "js_mqtt.c" "js_net.c" "js_ota.c" "js_wifi.c" "flash_job.c" "usb_drive.c" "pictures.c" "display.c" "ui.c" "scrypt.c"
     INCLUDE_DIRS "."
     LDFRAGMENTS "linker.lf"
     PRIV_REQUIRES nvs_flash esp_netif esp_wifi esp_event esp_timer esp_psram console fatfs sdmmc esp_driver_sdmmc
@@ -17,7 +17,8 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
         "${COMPONENT_DIR}/../js/*.ts" "${COMPONENT_DIR}/../js/*.mjs")
     list(FILTER JS_SOURCES EXCLUDE REGEX "/node_modules/")
     file(GLOB_RECURSE HUB_SOURCES CONFIGURE_DEPENDS "${REPO}/src/server/*.ts" "${REPO}/src/server/*.json" "${REPO}/src/shared/*.ts")
-    list(APPEND HUB_SOURCES "${REPO}/package.json")
+    file(GLOB SCREEN_FIRMWARE CONFIGURE_DEPENDS "${REPO}/firmware/screen/bin/*.bin")
+    list(APPEND HUB_SOURCES "${REPO}/package.json" ${SCREEN_FIRMWARE})
     add_custom_command(
         OUTPUT ${APP_JS}
         COMMAND ${NODE} "${COMPONENT_DIR}/../js/build.mjs" "${APP_JS}"

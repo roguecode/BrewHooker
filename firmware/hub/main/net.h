@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include "esp_err.h"
 
 /** Starts Wi-Fi (through the ESP32-C6) and joins the network saved with `net_set_wifi`, if any. */
@@ -42,7 +43,25 @@ typedef struct {
     char ssid[33];
     int8_t rssi;
     bool secure;
+    uint8_t channel;
+    uint8_t bssid[6];
 } net_ap_t;
 
 /** Looks for networks (a few seconds): the strongest first, one entry per name. Returns how many, or -1. */
 int net_scan(net_ap_t *out, int max);
+/** As net_scan, with every access point (a mesh's, or several devices' hotspots of the same name). */
+int net_scan_all(net_ap_t *out, int max);
+
+/**
+ * Joins a device's open hotspot for now (to set a screen or an iSpindel up), without saving it: the hub goes back to
+ * its own network with net_leave_hotspot, by itself after 10 minutes, or when it restarts. ESP_OK once it has an
+ * address on the hotspot, within `timeout_ms`.
+ */
+esp_err_t net_join_hotspot(const char *ssid, int timeout_ms);
+/** Back on the saved network from a hotspot: ESP_OK once it's on it (or wasn't on a hotspot). */
+esp_err_t net_leave_hotspot(int timeout_ms);
+bool net_on_hotspot(void);
+/** The saved network's password when `ssid` is the saved network and it has one. */
+bool net_saved_password(const char *ssid, char *out, size_t len);
+/** The channel of the network it's on, 0 when it isn't on one. */
+int net_channel(void);
