@@ -133,16 +133,22 @@ static void mdns_start(void)
     up = true;
 }
 
+// The name saved, read from NVS once (at start, from net_start): the JavaScript engine asks for it, and its stack is in
+// PSRAM, which reading the flash takes away for a moment where the code doesn't run from PSRAM (an ESP32-S3).
+static char s_want[48];
+
 void net_get_name(char *out, size_t len)
 {
-    nvs_handle_t h;
-    out[0] = 0;
-    if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
-        size_t n = len;
-        if (nvs_get_str(h, "name", out, &n) != ESP_OK) out[0] = 0;
-        nvs_close(h);
+    if (!s_want[0]) {
+        nvs_handle_t h;
+        if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
+            size_t n = sizeof(s_want);
+            if (nvs_get_str(h, "name", s_want, &n) != ESP_OK) s_want[0] = 0;
+            nvs_close(h);
+        }
+        if (!s_want[0]) snprintf(s_want, sizeof(s_want), "%s", HOSTNAME);
     }
-    if (!out[0]) snprintf(out, len, "%s", HOSTNAME);
+    snprintf(out, len, "%s", s_want);
 }
 
 const char *net_current_name(void) { return s_name; }
@@ -272,6 +278,7 @@ esp_err_t net_set_name(const char *name)
     e = nvs_set_str(h, "name", name);
     if (e == ESP_OK) e = nvs_commit(h);
     nvs_close(h);
+    if (e == ESP_OK) snprintf(s_want, sizeof(s_want), "%s", name);
     return e;
 }
 
@@ -315,6 +322,9 @@ esp_err_t net_start(void)
     if (e != ESP_OK && e != ESP_ERR_INVALID_STATE) return e;
     s_sta = esp_netif_create_default_wifi_sta();
     esp_netif_set_hostname(s_sta, HOSTNAME);
+    // Read now, from this task, so later asks don't touch the flash (net_get_name).
+    char name[48];
+    net_get_name(name, sizeof(name));
     const esp_timer_create_args_t t = {.callback = retry, .name = "wifi-retry"};
     ESP_RETURN_ON_ERROR(esp_timer_create(&t, &s_retry), TAG, "retry timer");
     const esp_timer_create_args_t away = {.callback = away_too_long, .name = "wifi-hotspot"};
