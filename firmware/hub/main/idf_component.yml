@@ -14,3 +14,4 @@ dependencies:
   espressif/esp_lvgl_port: '^2.9'
   espressif/esp_lcd_touch_gt911: '^1.2'
   espressif/usb_host_msc: '^1.1'
+  espressif/thorvg: '^1.1.2'

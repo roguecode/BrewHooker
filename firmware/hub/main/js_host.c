@@ -11,6 +11,7 @@
 #include "js_net.h"
 #include "js_ota.h"
 #include "usb_drive.h"
+#include "pictures.h"
 #include "js_fetch.h"
 #include "js_http.h"
 #include "js_node.h"
@@ -438,6 +439,7 @@ static void install_natives(JSContext *ctx)
     js_net_install(ctx);
     js_ota_install(ctx);
     js_usb_install(ctx);
+    js_pictures_install(ctx);
 }
 
 // ---------------------------------------------------------------- the task

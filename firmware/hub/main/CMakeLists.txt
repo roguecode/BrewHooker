@@ -1,9 +1,9 @@
 idf_component_register(
-    SRCS "main.c" "storage.c" "net.c" "c6.c" "console.c" "js_host.c" "js_sqlite.c" "js_node.c" "js_http.c" "js_fetch.c" "js_ble.c" "js_mqtt.c" "js_net.c" "js_ota.c" "flash_job.c" "usb_drive.c" "display.c" "ui.c" "scrypt.c"
+    SRCS "main.c" "storage.c" "net.c" "c6.c" "console.c" "js_host.c" "js_sqlite.c" "js_node.c" "js_http.c" "js_fetch.c" "js_ble.c" "js_mqtt.c" "js_net.c" "js_ota.c" "flash_job.c" "usb_drive.c" "pictures.c" "display.c" "ui.c" "scrypt.c"
     INCLUDE_DIRS "."
     LDFRAGMENTS "linker.lf"
     PRIV_REQUIRES nvs_flash esp_netif esp_wifi esp_event esp_timer esp_psram console fatfs sdmmc esp_driver_sdmmc
-                  app_update esp_app_format sqlite3 mbedtls esp_http_server esp_http_client esp-tls lwip bt espressif__esp_hosted espressif__mdns spi_flash esp_lcd esp_driver_i2c esp_driver_ledc esp_driver_gpio esp_mm json mqtt esp_https_ota usb fatfs espressif__usb_host_msc
+                  app_update esp_app_format sqlite3 mbedtls esp_http_server esp_http_client esp-tls lwip bt espressif__esp_hosted espressif__mdns spi_flash esp_lcd esp_driver_i2c esp_driver_ledc esp_driver_gpio esp_mm json mqtt esp_https_ota usb fatfs espressif__usb_host_msc espressif__thorvg esp_driver_jpeg esp_rom pthread
 )
 
 if(NOT CMAKE_BUILD_EARLY_EXPANSION)
@@ -41,4 +41,9 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
 
     # The ESP32-C6's firmware (c6/build.py), put on the C6 when it runs an older one (c6.c).
     target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/../c6/network_adapter.rhc6" BINARY)
+
+    # The fonts screen pictures are drawn with (pictures.c), as on a Pi.
+    foreach(font Inter-Regular Inter-SemiBold Inter-Bold Inter-ExtraBold)
+        target_add_binary_data(${COMPONENT_LIB} "${REPO}/src/server/screen/fonts/${font}.ttf" BINARY)
+    endforeach()
 endif()

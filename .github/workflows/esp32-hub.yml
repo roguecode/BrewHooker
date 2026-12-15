@@ -58,6 +58,8 @@ jobs:
       - run: npm run build -w src/web
       - run: npm ci
         working-directory: firmware/hub/js
+      - name: Intl on the board answers as Node's
+        run: node firmware/hub/js/intl-check.mjs
       - name: Build
         working-directory: firmware/hub
         shell: bash

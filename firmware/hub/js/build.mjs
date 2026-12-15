@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { posixZones } from './tz.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '..', '..', '..');
@@ -137,6 +138,8 @@ const result = await build({
     // RH_RELEASE=1 for the firmware attached to a release (.github/workflows/esp32-hub.yml): the hub updates itself
     // from releases. Anything else is a development build.
     __RAPTHOOKER_ESP_RELEASE__: JSON.stringify(process.env.RH_RELEASE === '1'),
+    // Time zones for js/node/intl.ts, from this Node's zone data.
+    __RAPTHOOKER_TZ__: JSON.stringify(posixZones()),
   },
   // RH_DEBUG=1 keeps the names, for readable stacks.
   minifyWhitespace: true,

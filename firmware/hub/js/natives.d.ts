@@ -259,3 +259,14 @@ interface UsbNatives {
 
 // eslint-disable-next-line no-var
 declare var __usb: UsbNatives;
+
+/** Pictures for screens: see ../main/pictures.c. */
+interface PicturesNatives {
+  /** The SVG drawn and encoded; background is "#rrggbb". */
+  render(svg: string, format: 'png' | 'jpg' | 'bmp', background: string): Promise<Uint8Array>;
+  /** The Inter TrueType files, in src/server/screen/assets.ts FONT_FILES order. */
+  fonts(): Uint8Array[];
+}
+
+// eslint-disable-next-line no-var
+declare var __pictures: PicturesNatives;

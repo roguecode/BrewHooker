@@ -12,7 +12,7 @@ screen. Settings > Hardware shows what yours runs on and which of these it has.
 | MQTT and Home Assistant                   |      ✅      |    ✅    |   ✅   |       ✅       |
 | Email notifications                       |      ✅      |    ✅    |   ✅   |       ✅       |
 | Browser notifications (needs HTTPS)       |      ✅      |    ✅    |   ✅   |    not yet     |
-| Pictures for screens                      |      ✅      |    ✅    |   ✅   |    not yet     |
+| Pictures for screens                      |      ✅      |    ✅    |   ✅   |       ✅       |
 | Setting screens and iSpindels up for you  |      ✅      |   ✅²    |   ❌   |    not yet     |
 | Backups on the hub and to S3 storage      |      ✅      |    ✅    |   ✅   |       ✅       |
 | Backups to a USB stick                    |      ✅      |    ✅    |   ❌   |    not yet     |

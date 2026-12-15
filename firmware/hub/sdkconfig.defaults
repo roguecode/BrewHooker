@@ -103,3 +103,9 @@ CONFIG_LV_DEF_REFR_PERIOD=33
 
 # The RAPTHOOKER USB stick is told apart by its label.
 CONFIG_FATFS_USE_LABEL=y
+
+# Pictures for screens (main/pictures.c): ThorVG with SVG and TrueType, nothing else, and no threads (see CMakeLists.txt).
+CONFIG_THORVG_THREAD_ENABLED=n
+CONFIG_THORVG_LOTTIE_LOADER_SUPPORT=n
+CONFIG_THORVG_SVG_LOADER_SUPPORT=y
+CONFIG_THORVG_TTF_LOADER_SUPPORT=y

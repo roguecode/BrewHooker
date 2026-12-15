@@ -12,7 +12,6 @@ const BOARDS: Record<string, Partial<Record<HardwareFeatureId, HardwareFeatureNo
   jc4880p443c: {
     // Browser notifications need HTTPS, which comes with Tailscale on a Pi.
     notifications: 'coming',
-    screens: 'coming',
     screenSetup: 'coming',
     ispindelSetup: 'coming',
     // main/usb_drive.c mounts a RAPTHOOKER stick on the OTG port; on once a backup has been copied to one.
