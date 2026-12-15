@@ -2975,6 +2975,11 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
+  "Couldn't save the time zone": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Couldn't send a test": {
     "files": [
       "pages/alerts/ChannelEditor.tsx"
@@ -3148,6 +3153,11 @@
   "Custom Stream logging to your batches": {
     "files": [
       "pages/webhooks/strings.ts"
+    ]
+  },
+  "Daily backups go by it.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Dark": {
@@ -11026,6 +11036,16 @@
   "Time range": {
     "files": [
       "components/RangePicker.tsx"
+    ]
+  },
+  "Time zone": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "Time zone saved": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Timeline": {
