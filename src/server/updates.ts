@@ -389,14 +389,14 @@ export class UpdateService extends EventEmitter {
     if (!this.dataDir || !ready) {
       throw new UpdateError("This hub can't install a release by itself. Run the installer on it instead (see the update instructions).");
     }
-    if (!dev && wanted === this.version) throw new UpdateError(`This hub already runs RaptHooker ${wanted}.`);
+    if (!dev && wanted === this.version) throw new UpdateError(`This hub already runs BrewHooker ${wanted}.`);
     if (!this.offers(wanted)) {
       // The list may be out of date: look again before saying no.
       if (isBetaVersion(wanted)) await this.checkBetas();
       else await this.check();
       if (!this.offers(wanted)) {
         throw new UpdateError(
-          `RaptHooker ${wanted} isn't a version this hub can install from here: only the latest release and the betas listed under Settings → Updates.`,
+          `BrewHooker ${wanted} isn't a version this hub can install from here: only the latest release and the betas listed under Settings → Updates.`,
           404,
         );
       }

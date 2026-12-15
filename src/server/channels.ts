@@ -274,7 +274,7 @@ export class ChannelService extends EventEmitter {
     try {
       await this.deliver(channel, {
         title: hubName,
-        message: `RaptHooker test: notifications from ${hubName} work`,
+        message: `BrewHooker test: notifications from ${hubName} work`,
         priority: 'normal',
         kind: 'test',
       });
@@ -400,7 +400,7 @@ export class ChannelService extends EventEmitter {
         if (cfg.device) form.set('device', cfg.device);
         if (url) {
           form.set('url', url);
-          form.set('url_title', 'Open RaptHooker');
+          form.set('url_title', 'Open BrewHooker');
         }
         const text = await this.post('https://api.pushover.net/1/messages.json', { body: form });
         let status: unknown = 1;
@@ -414,7 +414,7 @@ export class ChannelService extends EventEmitter {
       }
       case 'telegram': {
         let text = `<b>${escapeHtml(clip(n.title, 200))}</b>\n${escapeHtml(clip(n.message, 3500))}`;
-        if (url) text += `\n<a href="${escapeHtml(url).replace(/"/g, '&quot;')}">Open RaptHooker</a>`;
+        if (url) text += `\n<a href="${escapeHtml(url).replace(/"/g, '&quot;')}">Open BrewHooker</a>`;
         await this.post(`https://api.telegram.org/bot${cfg.botToken ?? ''}/sendMessage`, {
           json: { chat_id: cfg.chatId, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true } },
         });
@@ -428,7 +428,7 @@ export class ChannelService extends EventEmitter {
           timestamp: new Date(this.now()).toISOString(),
         };
         if (url) embed.url = url;
-        await this.post(cfg.url ?? '', { json: { username: 'RaptHooker', embeds: [embed], allowed_mentions: { parse: [] } } });
+        await this.post(cfg.url ?? '', { json: { username: 'BrewHooker', embeds: [embed], allowed_mentions: { parse: [] } } });
         return;
       }
       case 'email': {
@@ -450,7 +450,7 @@ export class ChannelService extends EventEmitter {
               from: cfg.from ?? '',
               to: emailList(cfg.to ?? ''),
               subject: clip(n.title, 200),
-              text: `${n.message}\n${url ? `\n${url}\n` : ''}\n-- \nSent by RaptHooker\n`,
+              text: `${n.message}\n${url ? `\n${url}\n` : ''}\n-- \nSent by BrewHooker\n`,
               priority: n.priority === 'high' ? 'high' : 'normal',
             }),
             this.timeoutMs,

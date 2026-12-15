@@ -100,7 +100,7 @@ main() {
   copy="/run/rapthooker-install.sh"
   log="/run/rapthooker-update.log"
   cp "$installer" "$copy"
-  echo "Updating RaptHooker from ${from:-an unknown version} to ${version:-the latest release}"
+  echo "Updating BrewHooker from ${from:-an unknown version} to ${version:-the latest release}"
   local args=(--update)
   if [[ -n "$version" ]]; then args+=(--version "$version"); fi
   bash "$copy" "${args[@]}" </dev/null 2>&1 | tee "$log" || code=$?

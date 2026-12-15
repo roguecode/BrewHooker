@@ -497,6 +497,23 @@ describe('diagnostics', () => {
     expect(out).toContain('listening on ::');
   });
 
+  it('keeps the default hostnames, old and new', () => {
+    for (const host of ['brewhooker', 'rapthooker']) {
+      const text = `BrewHooker started on ${host}, at brewhooker.local and rapthooker.local`;
+      expect(makeScrubber([], host)(text)).toBe(text);
+    }
+  });
+
+  it("doesn't hide the app's name when the hub has the default name", () => {
+    const { system, store, config } = setup();
+    const logs = new LogBuffer();
+    logs.write(JSON.stringify({ level: 30, time: Date.now(), svc: 'test', msg: 'BrewHooker started' }));
+    for (const name of ['BrewHooker', 'RaptHooker']) {
+      const s = fakeServices({ system, store, config }, { logs, settings: { hub: () => ({ name }) } });
+      expect(buildDiagnostics(s).logs.map((l) => l.msg)).toContain('BrewHooker started');
+    }
+  });
+
   it('zeroes the MAC address in version 1 RAPT payloads', () => {
     expect(maskPayload(RAPT_COMPANY_ID, '50540108b61f000066aabb')).toBe('505401000000000000aabb');
     expect(maskPayload(RAPT_COMPANY_ID, CAPTURED.metricsFalling)).toBe(CAPTURED.metricsFalling);

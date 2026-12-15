@@ -13,7 +13,7 @@ export interface VariableDef {
 export const VARIABLES: VariableDef[] = [
   { key: 'name', group: 'Pill', description: 'The name you gave the pill' },
   { key: 'name_slug', group: 'Pill', description: 'The name in lower case with dashes (for URLs and device labels)' },
-  { key: 'pill_id', group: 'Pill', description: "RaptHooker's id for the pill" },
+  { key: 'pill_id', group: 'Pill', description: "BrewHooker's id for the pill" },
   { key: 'chip_id', group: 'Pill', description: 'A number from the last 3 bytes of the Bluetooth address (like an iSpindel ID)' },
   { key: 'address', group: 'Pill', description: 'Bluetooth address' },
   { key: 'rapt_id', group: 'Pill', description: 'The MAC address the RAPT app shows' },
@@ -40,7 +40,7 @@ export const VARIABLES: VariableDef[] = [
   {
     key: 'pill_gravity_sg',
     group: 'Reading',
-    description: 'The gravity the pill itself sent (SG), even when RaptHooker works it out from the tilt',
+    description: 'The gravity the pill itself sent (SG), even when BrewHooker works it out from the tilt',
   },
   { key: 'pill_velocity', group: 'Reading', description: 'The velocity the pill itself sent, points per day' },
   { key: 'battery', group: 'Reading', description: 'Battery, %' },
@@ -69,7 +69,7 @@ export const VARIABLES: VariableDef[] = [
   { key: 'brew_started', group: 'Brew', description: 'When the brew started, ISO 8601' },
   { key: 'hub_name', group: 'Other', description: 'The name of this hub' },
   { key: 'app', group: 'Other', description: '"RaptHooker"' },
-  { key: 'app_version', group: 'Other', description: 'RaptHooker version' },
+  { key: 'app_version', group: 'Other', description: 'BrewHooker version' },
 ];
 
 /** Variables for the batch body (and the URL and headers) when every pill goes in one request. */
@@ -82,7 +82,7 @@ export const BATCH_VARIABLES: VariableDef[] = [
   { key: 'interval', group: 'Batch', description: "This webhook's interval, seconds" },
   { key: 'hub_name', group: 'Batch', description: 'The name of this hub' },
   { key: 'app', group: 'Batch', description: '"RaptHooker"' },
-  { key: 'app_version', group: 'Batch', description: 'RaptHooker version' },
+  { key: 'app_version', group: 'Batch', description: 'BrewHooker version' },
 ];
 
 /** Variables for a batch request (everything but `items`, which is inserted as it is). */

@@ -49,7 +49,7 @@ function ImportExport({ onImported }: { onImported: (hooks: Webhook[]) => void }
       try {
         data = JSON.parse(await f.text());
       } catch {
-        throw new Error(t("That file isn't a RaptHooker webhooks export (it isn't JSON)."));
+        throw new Error(t("That file isn't a BrewHooker webhooks export (it isn't JSON)."));
       }
       const created = await webhookApi.import(data);
       onImported(created);

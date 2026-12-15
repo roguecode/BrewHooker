@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to RaptHooker are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+All notable changes to BrewHooker (formerly RaptHooker) are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
@@ -15,6 +15,9 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- RaptHooker is now called BrewHooker, in the app, notifications and Home Assistant's device info. Nothing else
+  changes: a hub keeps its address (`rapthooker.local`), its name under Settings → Hub, its MQTT topics and what
+  webhooks send. New installs are at `brewhooker.local`.
 - Nightly backups are checked before they're kept, so a damaged one never replaces good ones. Hub status says if the
   database itself is damaged.
 - Setup installs `sqlite3`, which the repair uses (so does the Docker image)

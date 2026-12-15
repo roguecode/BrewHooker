@@ -72,7 +72,7 @@ function main() {
     if (!version.includes('-')) fail(`CHANGELOG.md has no section for ${version}: add one before releasing`);
     // A beta without its own section: what's in it is what hasn't been released yet.
     const unreleased = changelogSection(changelog, 'Unreleased');
-    section = `A beta of RaptHooker ${version.replace(/-.*$/, '')}, for trying out what's coming.${unreleased ? `\n\n${unreleased}` : ''}`;
+    section = `A beta of BrewHooker ${version.replace(/-.*$/, '')}, for trying out what's coming.${unreleased ? `\n\n${unreleased}` : ''}`;
   }
 
   const name = `rapthooker-${version}`;
@@ -100,7 +100,7 @@ function main() {
   writeFileSync(join(out, 'SHA256SUMS'), sums);
   if (notes) writeFileSync(resolve(root, notes), `${section}\n`);
 
-  console.log(`Packaged RaptHooker ${version}:`);
+  console.log(`Packaged BrewHooker ${version}:`);
   for (const file of [archive, 'SHA256SUMS', 'install.sh']) console.log(`  ${join(out, file)}`);
   if (notes) console.log(`  ${resolve(root, notes)} (release notes)`);
 }

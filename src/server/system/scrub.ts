@@ -54,9 +54,9 @@ const HOME_RE = /(\/home\/|\/Users\/|\\Users\\)[^/\\\s"']+/gi;
 /** The host in network errors such as "getaddrinfo ENOTFOUND my-server.example". */
 const NET_ERROR_HOST_RE =
   /\b(ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|ECONNRESET|getaddrinfo)\s+([A-Za-z0-9][\w.-]*\.[A-Za-z][\w-]*)/g;
-/** Names only meaningful on someone's own network or tailnet (rapthooker.local is everyone's default, so it stays). */
+/** Names only meaningful on someone's own network or tailnet (brewhooker.local and rapthooker.local, the defaults, stay). */
 const PRIVATE_NAME_RE =
-  /\b(?![Rr]apthooker\.local\b)[A-Za-z0-9][\w-]*(?:\.[\w-]+)*\.(?:local|lan|home|internal|home\.arpa|ts\.net|duckdns\.org)\b/g;
+  /\b(?!(?:[Rr]apt|[Bb]rew)hooker\.local\b)[A-Za-z0-9][\w-]*(?:\.[\w-]+)*\.(?:local|lan|home|internal|home\.arpa|ts\.net|duckdns\.org)\b/g;
 
 function urlHost(url: string): string {
   try {
@@ -99,7 +99,8 @@ export function makeScrubber(replacements: Replacement[] = [], hostname = ''): S
     .sort((a, b) => b.find.length - a.find.length)
     .map((r) => ({ re: new RegExp(`(?<![\\w])${escapeRe(r.find.trim())}(?![\\w])`, 'gi'), label: r.label }));
   const host = hostname.split('.')[0]?.trim() ?? '';
-  const hostRe = host.length >= 3 && !/^(rapthooker|localhost)$/i.test(host) ? new RegExp(`\\b${escapeRe(host)}\\b`, 'gi') : null;
+  const hostRe =
+    host.length >= 3 && !/^(rapthooker|brewhooker|localhost)$/i.test(host) ? new RegExp(`\\b${escapeRe(host)}\\b`, 'gi') : null;
 
   return (input: string): string => {
     let text = input;

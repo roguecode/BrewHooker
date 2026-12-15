@@ -174,7 +174,7 @@ describe('MQTT', () => {
       state_class: 'measurement',
       suggested_display_precision: 4,
       device: { identifiers: [`rapthooker_${pill.id}`], name: 'Pale ale', manufacturer: 'KegLand', model: 'RAPT Pill' },
-      origin: { name: 'RaptHooker', sw_version: '1.2.3' },
+      origin: { name: 'BrewHooker', sw_version: '1.2.3' },
     });
     expect(gravity).not.toHaveProperty('device_class');
     expect(w.json(topic('sensor', 'temperature'))).toMatchObject({ device_class: 'temperature', unit_of_measurement: '°C' });

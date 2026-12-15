@@ -27,7 +27,7 @@ const KIND_LABELS: Record<HotspotKind, () => string> = {
   sdpro: () => t('{name}, as it came', { name: screenStock('sdpro').name }),
   geekmagic: () => t('{name}, as it came', { name: screenStock('geekmagic').name }),
   sdc2: () => t('{name}, as it came', { name: screenStock('sdc2').name }),
-  rapthooker: () => t('RaptHooker screen, waiting to be set up'),
+  rapthooker: () => t('BrewHooker screen, waiting to be set up'),
 };
 
 const WIFI_MODELS = SCREEN_MODELS.filter((m) => m.install === 'hotspot');
@@ -217,7 +217,7 @@ function ScanList({
     <div className="stack">
       <p className="muted">
         {t(
-          'Plug the screen in near the hub. A new one opens its own Wi-Fi network, called "Smart weather clock" ("GIFTV" on a GeekMagic Ultra): the hub joins it for a minute to put RaptHooker on the screen and connect it to your Wi-Fi.',
+          'Plug the screen in near the hub. A new one opens its own Wi-Fi network, called "Smart weather clock" ("GIFTV" on a GeekMagic Ultra): the hub joins it for a minute to put BrewHooker on the screen and connect it to your Wi-Fi.',
         )}
       </p>
       <div className="row">
@@ -256,7 +256,7 @@ function ScanList({
               <summary>{tp(others.length, '{count} other network', '{count} other networks')}</summary>
               <p className="hint">
                 {t(
-                  "If your screen's network has another name, pick it here. RaptHooker checks it's a screen it knows before changing anything.",
+                  "If your screen's network has another name, pick it here. BrewHooker checks it's a screen it knows before changing anything.",
                 )}
               </p>
               <ul className="wifi-list">
@@ -311,7 +311,7 @@ export function ByAddress({ onPick, busy = false, action }: { onPick: (address: 
       >
         <p className="hint">
           {t(
-            'Its own firmware shows its address on the screen, like 192.168.1.50, or your router lists it. RaptHooker checks which screen it is before changing anything.',
+            'Its own firmware shows its address on the screen, like 192.168.1.50, or your router lists it. BrewHooker checks which screen it is before changing anything.',
           )}
         </p>
         <div className="by-address-row">
@@ -364,7 +364,7 @@ function UsbList({
     <div className="stack">
       <p className="muted">
         {t(
-          "Plug the board into one of the hub's USB ports, with a cable that carries data (some only charge). The hub puts RaptHooker on it and connects it to your Wi-Fi, without leaving its own network. It takes about a minute.",
+          "Plug the board into one of the hub's USB ports, with a cable that carries data (some only charge). The hub puts BrewHooker on it and connects it to your Wi-Fi, without leaving its own network. It takes about a minute.",
         )}
       </p>
       <div className="row">
@@ -434,7 +434,7 @@ function UsbList({
             <details className="wifi-others">
               <summary>{tp(others.length, '{count} other port', '{count} other ports')}</summary>
               <p className="hint">
-                {t("If your board isn't listed above, it may be one of these. RaptHooker checks the board before writing anything.")}
+                {t("If your board isn't listed above, it may be one of these. BrewHooker checks the board before writing anything.")}
               </p>
               <ul className="wifi-list">
                 {others.map((p) => (
@@ -468,7 +468,7 @@ function UsbRow({
         <span className="small muted num">
           {port.path}
           {port.vid && port.pid ? ` · ${port.vid}:${port.pid}` : ''}
-          {port.board ? ` · ${t('RaptHooker screen from another hub')}` : ''}
+          {port.board ? ` · ${t('BrewHooker screen from another hub')}` : ''}
         </span>
       </div>
       <button type="button" className={`btn small${highlight ? ' primary' : ''}`} disabled={!can} onClick={() => onPick(port)}>
@@ -562,7 +562,7 @@ function SetupForm({
                 ? t('A GeekMagic Ultra or SDC2 clock on your network')
                 : target.net.kind
                   ? KIND_LABELS[target.net.kind]()
-                  : t("A network RaptHooker doesn't recognise")}
+                  : t("A network BrewHooker doesn't recognise")}
           </div>
         </div>
       </div>
@@ -651,7 +651,7 @@ function SetupForm({
           <Icon name="info" />
           <p>
             {t(
-              "RaptHooker puts its own firmware on the screen in place of the one it came with. Keep the screen plugged in until it's done. You can put the original back later from the screen's details.",
+              "BrewHooker puts its own firmware on the screen in place of the one it came with. Keep the screen plugged in until it's done. You can put the original back later from the screen's details.",
             )}
           </p>
         </div>
@@ -666,7 +666,7 @@ function SetupForm({
                   { name: again.name },
                 )
               : t(
-                  'RaptHooker replaces whatever is on the board with its own firmware, then checks the screen looks right. Keep it plugged in until it says it is done.',
+                  'BrewHooker replaces whatever is on the board with its own firmware, then checks the screen looks right. Keep it plugged in until it says it is done.',
                 )}
           </p>
         </div>

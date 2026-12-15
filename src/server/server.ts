@@ -103,7 +103,7 @@ export async function buildServer(s: Services, opts: { logger?: FastifyBaseLogge
   app.decorateRequest('session', null);
   app.addHook('onRequest', async (req, reply) => {
     if (crossSiteRequest(req)) {
-      return reply.code(403).send({ error: 'Changes can only be made from the RaptHooker app itself, not from another website.' });
+      return reply.code(403).send({ error: 'Changes can only be made from the BrewHooker app itself, not from another website.' });
     }
     (req as FastifyRequest & { session: Session }).session = auth.session(req);
   });

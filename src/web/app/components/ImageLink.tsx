@@ -302,7 +302,7 @@ function ShowOnScreen({ pill, design }: { pill: Pill | null; design: PictureDesi
     return (
       <p className="hint image-link-screens">
         <Icon name="screen" size={14} />{' '}
-        {t('Got a screen RaptHooker supports ({names})? It can set it up to show this by itself.', {
+        {t('Got a screen BrewHooker supports ({names})? It can set it up to show this by itself.', {
           names: SCREEN_MODELS.map((m) => m.name).join(', '),
         })}{' '}
         <a href="#/screens">{t('Set up a screen')}</a>

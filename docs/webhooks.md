@@ -64,7 +64,7 @@ What's sent:
 
 ```json
 {
-  "hub": "RaptHooker",
+  "hub": "BrewHooker",
   "count": 2,
   "readings": [
     { "name": "MyExamplePill", "gravity": 1.0213, "temperature": 19.6, "time": "2026-10-01T12:00:00.000Z" },
@@ -144,7 +144,7 @@ as it will be sent.
 | Variable                                             |                                                                                                                      |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `name`, `name_slug`                                  | The pill's name, and as `lower-case-with-dashes`                                                                     |
-| `pill_id`, `chip_id`                                 | RaptHooker's id; a number from the last 3 bytes of the Bluetooth address (like an iSpindel ID; an iSpindel's own ID) |
+| `pill_id`, `chip_id`                                 | BrewHooker's id; a number from the last 3 bytes of the Bluetooth address (like an iSpindel ID; an iSpindel's own ID) |
 | `address`, `rapt_id`                                 | Bluetooth address (`ISPINDEL:` and its chip id for an iSpindel); the MAC address the RAPT app shows                  |
 | `firmware`, `device_type`                            | e.g. `20250319_055542_b3788ba`, `PillG1`                                                                             |
 | `device`                                             | `pill`, `thermometer` for a RAPT Bluetooth Thermometer, `ispindel`, `tilt` or `laser-level`                          |
@@ -154,7 +154,7 @@ as it will be sent.
 | `temperature_c`, `temperature_f`                     | Always in that unit                                                                                                  |
 | `velocity`                                           | Gravity points per day, negative while fermenting (empty until the pill has enough data)                             |
 | `plausible`                                          | `true` when the pill looks like it's floating, `false` when the reading looks wrong                                  |
-| `pill_gravity_sg`, `pill_velocity`                   | What the pill itself sent, even when RaptHooker works the gravity or velocity out itself                             |
+| `pill_gravity_sg`, `pill_velocity`                   | What the pill itself sent, even when BrewHooker works the gravity or velocity out itself                             |
 | `battery`, `rssi`, `tilt`                            | %, dBm at the hub (an iSpindel's Wi-Fi signal), degrees from vertical                                                |
 | `battery_voltage`                                    | Battery, V: iSpindels send it (their `battery` % is worked out from it); `null` for RAPT devices                     |
 | `volume_l`, `fill_percent`, `distance_mm`            | A RAPT Laser Level's keg: litres in it, how full it is (%), and mm down to the beer; `null` for other devices        |
@@ -174,7 +174,7 @@ accelerometer variables are `null` (empty outside JSON), and it never has a brew
 the service you send to needs a number, or pick only pills for that webhook.
 
 An [iSpindel](ispindel.md) has no accelerometer variables either. Its `pill_gravity_sg` is what its own formula gave,
-`pill_velocity` is empty and RaptHooker works its `velocity` out. A [Tilt](tilt.md) likewise, with no `battery` or
+`pill_velocity` is empty and BrewHooker works its `velocity` out. A [Tilt](tilt.md) likewise, with no `battery` or
 `tilt` either.
 
 A [RAPT Laser Level](laser-level.md) has no gravity (so no brew), and its keg in `volume_l`, `fill_percent` and

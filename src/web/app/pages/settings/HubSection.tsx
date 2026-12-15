@@ -206,7 +206,7 @@ export function HubSection() {
           />
           <div>
             <strong>{t('Check for updates daily')}</strong>
-            <p className="hint">{t("Asks GitHub once a day whether there's a newer RaptHooker. Nothing about your brews is sent.")}</p>
+            <p className="hint">{t("Asks GitHub once a day whether there's a newer BrewHooker. Nothing about your brews is sent.")}</p>
           </div>
         </div>
 

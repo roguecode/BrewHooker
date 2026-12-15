@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Builds RaptHooker and installs it on a Raspberry Pi over SSH (macOS/Linux; Windows users: deploy.ps1).
-#   ./deploy/deploy.sh raspberrypi.local --setup      first time (also runs setup.sh, renaming the Pi to rapthooker)
-#   ./deploy/deploy.sh                                updates (to rapthooker.local)
+# Builds BrewHooker and installs it on a Raspberry Pi over SSH (macOS/Linux; Windows users: deploy.ps1).
+#   ./deploy/deploy.sh raspberrypi.local --setup      first time (also runs setup.sh, renaming the Pi to brewhooker)
+#   ./deploy/deploy.sh brewhooker.local               updates
+#   ./deploy/deploy.sh                                updates a Pi set up before the name changed (rapthooker.local)
 # Options: --user NAME (default pi), --setup, --setup-args "--keep-hostname", --skip-build
 set -euo pipefail
 

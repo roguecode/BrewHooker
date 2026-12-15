@@ -735,7 +735,7 @@ export class MqttService extends EventEmitter {
   // Home Assistant discovery
 
   private origin() {
-    return { name: 'RaptHooker', sw_version: this.deps.version, support_url: SUPPORT_URL };
+    return { name: 'BrewHooker', sw_version: this.deps.version, support_url: SUPPORT_URL };
   }
 
   private hubTopic(s: MqttSettings): string {
@@ -759,8 +759,8 @@ export class MqttService extends EventEmitter {
       device: {
         identifiers: [this.hubIdentifier],
         name: this.deps.settings.hub().name,
-        manufacturer: 'RaptHooker',
-        model: 'RaptHooker hub',
+        manufacturer: 'BrewHooker',
+        model: 'BrewHooker hub',
         sw_version: this.deps.version,
       },
       origin: this.origin(),

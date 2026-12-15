@@ -596,7 +596,7 @@ describe('UpdateService betas', () => {
     await expect(service.install('0.7.0')).rejects.toMatchObject({ statusCode: 404 });
     await expect(service.install('0.8.0-beta.1')).rejects.toThrow(/isn't a version this hub can install/);
     await expect(service.install('0.9.0-beta.3')).rejects.toThrow(/isn't a version this hub can install/);
-    await expect(service.install('0.8.0')).rejects.toThrow(/already runs RaptHooker 0\.8\.0/);
+    await expect(service.install('0.8.0')).rejects.toThrow(/already runs BrewHooker 0\.8\.0/);
     for (const nonsense of ['latest', '0.9', '0.9.0+build', '0.9.0-beta.1; reboot', '../0.9.0']) {
       await expect(service.install(nonsense)).rejects.toMatchObject({ statusCode: 400 });
     }

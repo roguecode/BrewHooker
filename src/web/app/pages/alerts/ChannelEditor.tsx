@@ -186,7 +186,7 @@ export function ChannelEditor({ channel, onClose, onSaved }: { channel: Channel 
     setBusy('test');
     try {
       await channelApi.test(draft, channel?.id ?? null);
-      toast({ tone: 'success', title: t('Test sent'), body: t('Check {service} for a message from RaptHooker.', { service: label }) });
+      toast({ tone: 'success', title: t('Test sent'), body: t('Check {service} for a message from BrewHooker.', { service: label }) });
     } catch (err) {
       toast({ tone: 'error', title: t('Test failed'), body: errorText(err) });
     } finally {

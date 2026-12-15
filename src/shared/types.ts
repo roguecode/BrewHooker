@@ -684,6 +684,12 @@ export const DEFAULT_HUB_SETTINGS: HubSettings = {
   decimals: { ...DEFAULT_DECIMALS },
 };
 
+/**
+ * The name a new hub starts with, saved when its database is created. DEFAULT_HUB_SETTINGS keeps the old one, so hubs
+ * that never saved a name keep it in webhooks, Home Assistant, notifications and screens.
+ */
+export const NEW_HUB_NAME = 'BrewHooker';
+
 export interface MqttSettings {
   enabled: boolean;
   /** mqtt://host:1883 or mqtts://host:8883 */

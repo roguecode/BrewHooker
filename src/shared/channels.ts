@@ -80,7 +80,7 @@ export const CHANNEL_KINDS: ChannelKindInfo[] = [
     tagline: 'Reliable alerts on iPhone, Android and desktop (one-off app purchase)',
     steps: [
       'Sign up at pushover.net and install the Pushover app. Your user key is on the Pushover dashboard.',
-      'Create an application (call it RaptHooker) and copy its API token.',
+      'Create an application (call it BrewHooker) and copy its API token.',
       'Paste both here and send a test.',
     ],
     links: [
@@ -206,7 +206,7 @@ export const CHANNEL_KINDS: ChannelKindInfo[] = [
         label: 'Sender',
         input: 'text',
         required: true,
-        placeholder: 'RaptHooker <you@example.com>',
+        placeholder: 'BrewHooker <you@example.com>',
         help: 'Most providers only accept your own address here.',
       },
       {

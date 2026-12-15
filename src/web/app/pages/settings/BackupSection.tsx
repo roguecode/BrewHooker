@@ -211,7 +211,7 @@ function RestoreModal({ files, initial, onClose }: { files: BackupFile[]; initia
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
               />
               {tooBig ? (
-                <FieldError error={t('That file is bigger than 500 MB, which is more than a RaptHooker backup should ever be')} />
+                <FieldError error={t('That file is bigger than 500 MB, which is more than a BrewHooker backup should ever be')} />
               ) : (
                 <span className="hint">
                   {t('A file from "Download a copy now", the backups list, the USB stick or your S3 bucket.')}
@@ -282,7 +282,7 @@ function RestoreModal({ files, initial, onClose }: { files: BackupFile[]; initia
                 : t('Picking the backup')}
             </li>
             <li className={phase === 'checking' ? 'now' : phase === 'uploading' ? '' : 'done'}>
-              {t("Checking it's a good RaptHooker backup")}
+              {t("Checking it's a good BrewHooker backup")}
             </li>
             <li className={phase === 'restarting' ? 'now' : phase === 'done' || phase === 'manual' ? 'done' : ''}>
               {t('Restarting the hub')}
@@ -301,7 +301,7 @@ function RestoreModal({ files, initial, onClose }: { files: BackupFile[]; initia
               <div className="notice warning">
                 <Icon name="info" />
                 <p className="grow">
-                  <strong>{t('Restart RaptHooker to finish.')}</strong>{' '}
+                  <strong>{t('Restart BrewHooker to finish.')}</strong>{' '}
                   {t(
                     "This hub isn't running as a service (development mode), so it can't restart itself. The backup is swapped in when it next starts.",
                   )}

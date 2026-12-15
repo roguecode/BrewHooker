@@ -24,7 +24,7 @@ last used. Deleting a token stops it working straight away.
 Send it in the `Authorization` header:
 
 ```bash
-HUB=http://rapthooker.local:8080
+HUB=http://brewhooker.local:8080
 TOKEN=rh_read_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 curl -H "Authorization: Bearer $TOKEN" $HUB/api/pills
 ```
@@ -109,7 +109,7 @@ curl -s -H "Authorization: Bearer $TOKEN" -o readings.csv "$HUB/api/pills/<PILL_
 Live updates from the WebSocket (with [websocat](https://github.com/vi/websocat)):
 
 ```bash
-websocat -H "Authorization: Bearer $TOKEN" ws://rapthooker.local:8080/api/live
+websocat -H "Authorization: Bearer $TOKEN" ws://brewhooker.local:8080/api/live
 ```
 
 A Home Assistant REST sensor:
@@ -118,7 +118,7 @@ A Home Assistant REST sensor:
 sensor:
   - platform: rest
     name: Fermenter gravity
-    resource: http://rapthooker.local:8080/api/pills
+    resource: http://brewhooker.local:8080/api/pills
     headers:
       Authorization: Bearer rh_read_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
     value_template: '{{ value_json[0].live.latest.gravity }}'
@@ -186,11 +186,11 @@ there's a reading). Listing them works with a token; the rest needs the owner. T
 | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/screens/wifi`, `POST /api/screens/wifi/scan`            | Whether the hub can switch Wi-Fi networks to set a screen up (`canSetUp`, `reason`, its own `ssid`, `channel` and `band`...), and the networks it can see (a screen's own has a `kind`: `sdpro`, `geekmagic` or `rapthooker`) |
 | `POST /api/screens/setup`, `GET /api/screens/setup`               | `{ hotspot, ssid, password, name, pillId, look }` starts setting a screen up (an empty `password`: the hub's own); then how it's going. A GeekMagic Ultra or SDC2 clock on the hub's network: `{ hotspot: '', address, … }`   |
-| `POST /api/screens/install`                                       | `{ address }`: puts RaptHooker on the GeekMagic Ultra or SDC2 clock at that address on the hub's network, for a browser to finish setting it up (`{ found, firmware, confirmed }`)                                            |
+| `POST /api/screens/install`                                       | `{ address }`: puts BrewHooker on the GeekMagic Ultra or SDC2 clock at that address on the hub's network, for a browser to finish setting it up (`{ found, firmware, confirmed }`)                                            |
 | `GET /api/screens/usb`                                            | Whether the hub can set boards up over USB (`canSetUp`, `reason`, `esptool`), and its serial ports (`path`, `name`, `vid`, `pid`, `likely`)                                                                                   |
 | `POST /api/screens/usb/setup`                                     | `{ port, model, ssid, password, name, pillId, look }` starts setting up a board on the hub's USB; follow it like `/api/screens/setup`                                                                                         |
-| `GET /api/screens/found`, `POST /api/screens/discover`            | RaptHooker screens on the network that the hub doesn't have; `discover` looks again                                                                                                                                           |
-| `POST /api/screens/find`                                          | `{ address }`: the RaptHooker screen at that address, for networks where `discover` can't hear it (`{ found, known }`: a found screen to adopt, or the id of one the hub has, which it now looks for there)                   |
+| `GET /api/screens/found`, `POST /api/screens/discover`            | BrewHooker screens on the network that the hub doesn't have; `discover` looks again                                                                                                                                           |
+| `POST /api/screens/find`                                          | `{ address }`: the BrewHooker screen at that address, for networks where `discover` can't hear it (`{ found, known }`: a found screen to adopt, or the id of one the hub has, which it now looks for there)                   |
 | `POST /api/screens/adopt`                                         | `{ id }` has a found screen show a code; `{ id, code, name }` adds it                                                                                                                                                         |
 | `POST /api/screens/manual`, `POST /api/screens/manual/done`       | Setting a screen up from a browser: a key and picture address for it, then `{ pending, id, model, ip }` once it's on the network                                                                                              |
 | `GET /api/screens/firmware/:model`                                | The firmware the hub has for a model (headers `X-Firmware-Version` and `X-Firmware-Md5`)                                                                                                                                      |

@@ -284,7 +284,7 @@ describe('restoring', () => {
     expect(inspectBackup(newer)).toEqual({ schema: MIGRATIONS.length + 1, pills: 0, brews: 0, readings: 0 });
     // Not if that version said older ones can't use it, though no release may.
     const barred = variant('barred.db', `INSERT INTO meta (key, value) VALUES ('${MIN_SCHEMA_KEY}', '${MIGRATIONS.length + 1}')`);
-    expect(() => inspectBackup(barred)).toThrow(/newer version of RaptHooker that this one can't use/);
+    expect(() => inspectBackup(barred)).toThrow(/newer version of BrewHooker that this one can't use/);
     // Nor if a migration this version has went differently there (a development build's).
     const hashes = JSON.stringify(MIGRATIONS.map((_, i) => (i === 1 ? '0123456789abcdef' : null)));
     const diverged = variant('diverged.db', `INSERT INTO meta (key, value) VALUES ('${MIGRATION_HASHES_KEY}', '${hashes}')`);
@@ -305,7 +305,7 @@ describe('restoring', () => {
       payload: Buffer.from('definitely not a database, but long enough to be read as one'),
     });
     expect(junk.statusCode).toBe(400);
-    expect(junk.json().error).toMatch(/isn't a RaptHooker backup/);
+    expect(junk.json().error).toMatch(/isn't a BrewHooker backup/);
     expect(existsSync(pending)).toBe(false);
 
     const upload = await databaseFile(t.dir, 'upload.db', 'uploaded');

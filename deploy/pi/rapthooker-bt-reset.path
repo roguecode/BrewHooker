@@ -1,5 +1,5 @@
 [Unit]
-Description=Watch for requests from RaptHooker to reset a stuck Bluetooth adapter
+Description=Watch for requests from BrewHooker to reset a stuck Bluetooth adapter
 Documentation=https://github.com/roguecode/RaptHooker/blob/main/docs/pi-setup.md
 
 [Path]

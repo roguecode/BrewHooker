@@ -47,13 +47,13 @@ describe('pill tiles', () => {
     });
     await renderWithHub(<Tiles pill={pill} now={Date.now()} />, { pills: [pill] });
 
-    expect(part('Gravity', '.tile-src')).toBe('RaptHooker');
-    expect(tile('Gravity').title).toBe('Worked out by RaptHooker from the tilt');
+    expect(part('Gravity', '.tile-src')).toBe('BrewHooker');
+    expect(tile('Gravity').title).toBe('Worked out by BrewHooker from the tilt');
     expect(tile('Gravity').textContent).toContain('Pill says 1.0150');
     expect(tile('Gravity').textContent).toContain('Smoothed: 1-hour average');
-    expect(part('Velocity', '.tile-src')).toBe('RaptHooker');
-    expect(tile('Velocity').title).toBe('Worked out by RaptHooker over the last 24 hours');
-    expect(tile('Velocity').textContent).toContain('Pill says −4.2 /day · RaptHooker −3.9 /day');
+    expect(part('Velocity', '.tile-src')).toBe('BrewHooker');
+    expect(tile('Velocity').title).toBe('Worked out by BrewHooker over the last 24 hours');
+    expect(tile('Velocity').textContent).toContain('Pill says −4.2 /day · BrewHooker −3.9 /day');
   });
 
   it('warns when the pill does not seem to be floating', async () => {

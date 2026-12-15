@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync, wri
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { ALERT_NOTE_MS } from '@rapthooker/shared';
+import { ALERT_NOTE_MS, DEFAULT_HUB_SETTINGS } from '@rapthooker/shared';
 import { ClockGuard } from '../clock.js';
 import {
   COMPACT_AFTER_UPGRADE_KEY,
@@ -19,6 +19,7 @@ import {
 import { keepPreUpdateCopy, PRE_UPDATE_KEEP } from '../backup/files.js';
 import { Maintenance } from '../maintenance.js';
 import { PillService } from '../pills.js';
+import { Settings } from '../settings.js';
 import { APPLE_COMPANY_ID, RAPT_COMPANY_ID, encodeRaptLaser, encodeRaptThermometer } from '../ble/rapt.js';
 import { encodeTilt } from '../ble/tilt.js';
 import { CAPTURED, silent } from './helpers.js';
@@ -326,6 +327,34 @@ function addedBookkeeping(row: Record<string, unknown>, before: Record<string, u
 }
 
 describe('upgrading the database', () => {
+  it('names only a hub whose database is created now BrewHooker, saving nothing but the name', () => {
+    const file = join(tempDir(), 'rapthooker.db');
+    const fresh = new Store(file);
+    expect(fresh.created).toBe(true);
+    const settings = new Settings(fresh);
+    settings.nameNewHub();
+    expect(JSON.parse(fresh.getMeta('hub')!)).toEqual({ name: 'BrewHooker' });
+    expect(settings.hub()).toEqual({ ...DEFAULT_HUB_SETTINGS, name: 'BrewHooker' });
+    fresh.close();
+    const reopened = new Store(file);
+    expect(reopened.created).toBe(false);
+    reopened.close();
+
+    const old = join(dir, 'old.db');
+    schema11Database(old);
+    const raw = new DatabaseSync(old);
+    raw.exec("DELETE FROM meta WHERE key = 'hub'");
+    raw.close();
+    const upgraded = new Store(old);
+    try {
+      expect(upgraded.created).toBe(false);
+      expect(new Settings(upgraded).hub().name).toBe('RaptHooker');
+      expect(upgraded.getMeta('hub')).toBeNull();
+    } finally {
+      upgraded.close();
+    }
+  });
+
   it('keeps every row and value a released version stored', () => {
     const file = join(tempDir(), 'rapthooker.db');
     schema3Database(file);
@@ -1084,7 +1113,7 @@ describe('a database from a newer version', () => {
     store.close();
 
     expect(() => new Store(file)).toThrow(IncompatibleDatabaseError);
-    expect(() => new Store(file)).toThrow(/newer version of RaptHooker/);
+    expect(() => new Store(file)).toThrow(/newer version of BrewHooker/);
     const after = new DatabaseSync(file, { readOnly: true });
     expect(after.prepare('SELECT COUNT(*) AS n FROM readings').get()).toEqual({ n: 3 });
     after.close();
