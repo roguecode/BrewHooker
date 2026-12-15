@@ -12,7 +12,7 @@ Setting it up takes about 20 minutes, most of it waiting. No experience needed: 
 ## 1. What you need
 
 - A **Raspberry Pi 3, 4, 5 or Zero 2 W** with a proper power supply (5 V / 2.5 A for a Pi 3). Under-voltage causes
-  random Bluetooth and SD card problems.
+  random Bluetooth and SD card problems; Hub status warns when it happens.
 - A decent **microSD card** (A1/A2), 8 GB or bigger, or a USB SSD.
 - A **computer** (Windows, Mac or Linux) that can write to the card. Most laptops have a slot; otherwise use a cheap
   USB card reader.
@@ -332,8 +332,8 @@ again` when that happens. It leaves the Wi-Fi alone while it's setting up a scre
 - **Logs:** **Settings → Logs** (as the owner) shows the hub's recent log lines, filtered by level, with a Copy button
   and auto-refresh. Everything since boot is in the journal: `journalctl -u rapthooker -f`.
 - **Warnings:** **Settings → Hub status** lists anything that needs attention, each with what to do: storage running
-  low, a big database, the clock not set from the network, Bluetooth not working, a failed backup, or the hub
-  responding slowly. It also shows storage use, MQTT and how each backup went.
+  low, a big database, the clock not set from the network, Bluetooth not working, a failed backup, the power supply
+  dipping too low, or the hub responding slowly. It also shows storage use, MQTT and how each backup went.
 - **Is the pill heard?** `node /opt/rapthooker/server/rapthooker-probe.cjs 300` prints every RAPT advert the Pi hears
   for 5 minutes, decoded, with the adapter that heard it. Nothing at all usually means the pill is in Wi-Fi mode, out of
   range, or between broadcasts (they're only every few minutes). `RAPTHOOKER_SCAN_MODE=active` (or `passive`) in front
@@ -357,3 +357,6 @@ again` when that happens. It leaves the Wi-Fi alone while it's setting up a scre
 - **Storage:** once a week, in the quiet hours after the nightly backup, the hub compacts its database if over a fifth
   of it is unused space (and the disk has room for the copy). If the disk gets nearly full (under 100 MB), it deletes
   webhook delivery logs and alert history older than a week to keep recording. Readings are never deleted that way.
+- **Power:** on a Pi, the hub checks the firmware's under-voltage alarm every second (`rpi_volt` in
+  `/sys/class/hwmon`) and keeps the last week's dips in `power.json` in the data folder. Hub status warns for a day after
+  one, and the diagnostics download has the counts.
