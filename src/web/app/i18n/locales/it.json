@@ -2464,5 +2464,9 @@
   "System": "Sistema",
   "The hub uses it once it restarts.": "L'hub lo userà dopo il riavvio.",
   "Updating itself": "Aggiornarsi da solo",
-  "What the hub runs on, and what it can do there.": "Su cosa funziona l'hub e cosa può fare lì."
+  "What the hub runs on, and what it can do there.": "Su cosa funziona l'hub e cosa può fare lì.",
+  "Time zone": "Fuso orario",
+  "Daily backups go by it.": "I backup giornalieri seguono questo fuso.",
+  "Time zone saved": "Fuso orario salvato",
+  "Couldn't save the time zone": "Impossibile salvare il fuso orario"
 }

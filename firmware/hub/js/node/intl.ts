@@ -9,6 +9,9 @@ declare const __RAPTHOOKER_TZ__: Record<string, string>;
 const ZONES: Record<string, string> = typeof __RAPTHOOKER_TZ__ === 'object' ? __RAPTHOOKER_TZ__ : { UTC: 'UTC0' };
 const ZONE_NAMES = new Map(Object.keys(ZONES).map((z) => [z.toLowerCase(), z]));
 
+/** A zone's POSIX rule ("CET-1CEST,M3.5.0,M10.5.0/3"), for the C library's local time; null for a zone it hasn't. */
+export const posixRule = (zone: string): string | null => ZONES[ZONE_NAMES.get(zone.toLowerCase()) ?? ''] ?? null;
+
 function canonical(tag: string): string {
   if (typeof tag !== 'string' || !/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(tag))
     throw new RangeError(`Incorrect locale information provided`);

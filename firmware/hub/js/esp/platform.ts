@@ -5,6 +5,7 @@
  */
 import type { HardwareFeatureId, HardwareFeatureNote } from '@rapthooker/shared';
 import type { Platform } from '../../../../src/server/system/platform.js';
+import { posixRule } from '../node/intl.js';
 
 const BOARDS: Record<string, Partial<Record<HardwareFeatureId, HardwareFeatureNote>>> = {
   // Guition JC4880P443C: ESP32-P4 with 32 MB of PSRAM, an ESP32-C6 for Wi-Fi and Bluetooth, a microSD card, USB and a
@@ -33,6 +34,13 @@ export function detectPlatform(): Platform {
     // Saved since it joined the network: it's used from the next start.
     networkNamePending: name.asked && name.want !== name.asked ? name.want : null,
     setNetworkName: (n) => __node.setNetworkName(n),
+    timeZone: __node.timeZone() || 'UTC',
+    setTimeZone: (zone) => {
+      const rule = posixRule(zone);
+      if (!rule) throw new RangeError(`Invalid time zone specified: ${zone}`);
+      __node.setTimeZone(zone, rule);
+      process.env.TZ = zone;
+    },
     missing: BOARDS[b.id] ?? {},
   };
 }

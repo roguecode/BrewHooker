@@ -93,14 +93,19 @@ describe('hardware', () => {
       return app;
     }
 
-    it("shows everyone the hardware, and won't rename a computer", async () => {
+    it("shows everyone the hardware, and won't rename a computer or change its time zone", async () => {
       const a = await routes();
       const info = (await a.inject({ url: '/api/system/hardware' })).json() as HardwareInfo;
       expect(info.features).toHaveLength(14);
       expect(info.networkNameEditable).toBe(false);
+      expect(info.timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+      expect(info.timeZoneEditable).toBe(false);
       const put = { method: 'PUT' as const, url: '/api/system/hardware/name', payload: { name: 'cellar' } };
       expect((await a.inject(put)).statusCode).toBe(403);
       expect((await a.inject({ ...put, headers: { 'x-owner': '1' } })).statusCode).toBe(409);
+      const zone = { method: 'PUT' as const, url: '/api/system/hardware/time-zone', payload: { timeZone: 'Europe/Berlin' } };
+      expect((await a.inject(zone)).statusCode).toBe(403);
+      expect((await a.inject({ ...zone, headers: { 'x-owner': '1' } })).statusCode).toBe(409);
     });
   });
 });

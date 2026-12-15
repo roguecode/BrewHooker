@@ -2464,5 +2464,9 @@
   "System": "Systeem",
   "The hub uses it once it restarts.": "De hub gebruikt hem na de volgende herstart.",
   "Updating itself": "Zichzelf bijwerken",
-  "What the hub runs on, and what it can do there.": "Waar de hub op draait en wat hij daar kan."
+  "What the hub runs on, and what it can do there.": "Waar de hub op draait en wat hij daar kan.",
+  "Time zone": "Tijdzone",
+  "Daily backups go by it.": "De dagelijkse back-ups gaan hiervan uit.",
+  "Time zone saved": "Tijdzone opgeslagen",
+  "Couldn't save the time zone": "De tijdzone kon niet worden opgeslagen"
 }

@@ -2464,5 +2464,9 @@
   "System": "System",
   "The hub uses it once it restarts.": "Der Hub verwendet ihn nach dem nächsten Neustart.",
   "Updating itself": "Sich selbst aktualisieren",
-  "What the hub runs on, and what it can do there.": "Worauf der Hub läuft und was er dort kann."
+  "What the hub runs on, and what it can do there.": "Worauf der Hub läuft und was er dort kann.",
+  "Time zone": "Zeitzone",
+  "Daily backups go by it.": "Die täglichen Backups richten sich danach.",
+  "Time zone saved": "Zeitzone gespeichert",
+  "Couldn't save the time zone": "Die Zeitzone konnte nicht gespeichert werden"
 }

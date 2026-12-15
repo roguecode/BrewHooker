@@ -22,6 +22,8 @@ mkdirSync(DATA_DIR, { recursive: true });
 mkdirSync('/sd/tmp', { recursive: true });
 if (!existsSync(CONFIG_FILE)) writeFileSync(CONFIG_FILE, `${JSON.stringify(DEFAULT_CONFIG, null, 2)}\n`);
 process.env.RAPTHOOKER_CONFIG = CONFIG_FILE;
+// The time zone set in Settings → Hardware (main/tz.c), for Intl as the C library has it.
+process.env.TZ = __node.timeZone() || 'UTC';
 
 /** The data folder the config names. */
 export function dataDir(): string {

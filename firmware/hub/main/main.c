@@ -12,6 +12,7 @@
 #include "nvs_flash.h"
 #include "sqlite_esp.h"
 #include "storage.h"
+#include "tz.h"
 #include "usb_drive.h"
 
 static const char *TAG = "hub";
@@ -30,6 +31,8 @@ void app_main(void)
         e = nvs_flash_init();
     }
     ESP_ERROR_CHECK(e);
+    // Local time, before anything uses it.
+    tz_start();
 
     esp_chip_info_t chip;
     esp_chip_info(&chip);

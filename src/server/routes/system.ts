@@ -1,6 +1,6 @@
 import QRCode from 'qrcode';
 import { z } from 'zod';
-import type { HardwareInfo, HubAddress, LogEntry } from '@rapthooker/shared';
+import { screenTimeZone, type HardwareInfo, type HubAddress, type LogEntry } from '@rapthooker/shared';
 import { buildDiagnostics } from '../system/diagnostics.js';
 import { hardwareInfo } from '../system/hardware.js';
 import { detectPlatform, type Platform } from '../system/platform.js';
@@ -25,6 +25,8 @@ const networkNameSchema = z.object({
     .regex(/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/, 'Use lower-case letters, digits and hyphens (up to 40)'),
 });
 
+const timeZoneSchema = z.object({ timeZone: z.string().max(64) });
+
 /** Hub addresses with QR codes, the hardware, the log viewer, restarting and the diagnostics bundle. */
 export function systemRoutes({ app, s, owner, isOwner }: RouteContext): void {
   let platform: Platform | null = null;
@@ -43,6 +45,16 @@ export function systemRoutes({ app, s, owner, isOwner }: RouteContext): void {
     const set = machine().setNetworkName;
     if (!set) return reply.code(409).send({ error: "This hub's name is its computer's name: change it there." });
     set(networkNameSchema.parse(req.body).name);
+    platform = null;
+    return hardware();
+  });
+
+  app.put('/api/system/hardware/time-zone', owner, async (req, reply) => {
+    const set = machine().setTimeZone;
+    if (!set) return reply.code(409).send({ error: "This hub's time zone is its computer's: change it there." });
+    const zone = screenTimeZone(timeZoneSchema.parse(req.body).timeZone);
+    if (!zone) return reply.code(400).send({ error: "That isn't a time zone" });
+    set(zone);
     platform = null;
     return hardware();
   });

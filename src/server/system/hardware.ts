@@ -38,6 +38,8 @@ export function hardwareInfo(p: Platform, state: HardwareState): HardwareInfo {
     networkName: p.networkName,
     networkNameEditable: p.setNetworkName !== null,
     networkNamePending: p.networkNamePending,
+    timeZone: p.timeZone,
+    timeZoneEditable: p.setTimeZone !== null,
     // What the machine can't do comes first; then what its services say.
     features: HARDWARE_FEATURES.map((id) => feature(id, p.missing[id] ?? live[id] ?? null)),
   };

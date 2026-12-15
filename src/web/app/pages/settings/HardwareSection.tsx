@@ -1,9 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { HardwareFeatureId, HardwareFeatureNote, HardwareInfo, HubPlatform } from '@rapthooker/shared';
 import { errorText, http } from '../../api';
 import { useLive } from '../../live';
 import { t, tk } from '../../i18n';
 import { Icon } from '../../components/Icon';
+import { browserTimeZone } from '../../components/imageLinkOptions';
 import './HardwareSection.css';
 
 const COMPARE_URL = 'https://github.com/roguecode/RaptHooker/blob/main/docs/hardware.md';
@@ -43,12 +44,25 @@ const NOTES: Record<HardwareFeatureNote, string> = {
 
 const gb = (bytes: number) => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`);
 
+/** The time zones this browser knows, with the hub's own among them. */
+function zoneList(current: string | null): string[] {
+  let zones: string[] = [];
+  try {
+    zones = Intl.supportedValuesOf('timeZone');
+  } catch {
+    // An older browser: the hub's and this one's are offered.
+  }
+  return [...new Set([...zones, 'UTC', ...(current ? [current] : []), ...(browserTimeZone() ? [browserTimeZone()!] : [])])].sort();
+}
+
 /** What the hub runs on, its name on the network, and which features that hardware has. */
 export function HardwareSection() {
   const { isOwner, toast } = useLive();
   const [info, setInfo] = useState<HardwareInfo | null>(null);
   const [name, setName] = useState('');
+  const [zone, setZone] = useState('');
   const [busy, setBusy] = useState(false);
+  const zones = useMemo(() => zoneList(info?.timeZone ?? null), [info?.timeZone]);
 
   useEffect(() => {
     let live = true;
@@ -57,6 +71,8 @@ export function HardwareSection() {
         if (!live) return;
         setInfo(h);
         setName(h.networkNamePending ?? h.networkName ?? '');
+        // A hub still on UTC is offered this browser's time zone.
+        setZone((h.timeZone === 'UTC' && h.timeZoneEditable ? browserTimeZone() : null) ?? h.timeZone ?? '');
       },
       () => undefined,
     );
@@ -75,6 +91,21 @@ export function HardwareSection() {
       toast({ tone: 'success', title: t('Name saved'), body: t('The hub uses it once it restarts.') });
     } catch (err) {
       toast({ tone: 'error', title: t("Couldn't save the name"), body: errorText(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveZone = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const next = await http.put<HardwareInfo>('/api/system/hardware/time-zone', { timeZone: zone });
+      setInfo(next);
+      setZone(next.timeZone ?? zone);
+      toast({ tone: 'success', title: t('Time zone saved') });
+    } catch (err) {
+      toast({ tone: 'error', title: t("Couldn't save the time zone"), body: errorText(err) });
     } finally {
       setBusy(false);
     }
@@ -117,6 +148,12 @@ export function HardwareSection() {
             <dd>{current}</dd>
           </div>
         )}
+        {!info.timeZoneEditable && info.timeZone && (
+          <div>
+            <dt>{t('Time zone')}</dt>
+            <dd>{info.timeZone}</dd>
+          </div>
+        )}
       </dl>
 
       {info.networkNameEditable && (
@@ -141,6 +178,27 @@ export function HardwareSection() {
           </label>
           {isOwner && (
             <button type="submit" className="btn" disabled={busy || !name || name === (info.networkNamePending ?? info.networkName)}>
+              {t('Save')}
+            </button>
+          )}
+        </form>
+      )}
+
+      {info.timeZoneEditable && (
+        <form className="row hw-name" onSubmit={saveZone}>
+          <label className="field">
+            <span>{t('Time zone')}</span>
+            <select className="input" value={zone} disabled={!isOwner || busy} onChange={(e) => setZone(e.target.value)}>
+              {zones.map((z) => (
+                <option key={z} value={z}>
+                  {z}
+                </option>
+              ))}
+            </select>
+            <span className="hint">{t('Daily backups go by it.')}</span>
+          </label>
+          {isOwner && (
+            <button type="submit" className="btn" disabled={busy || !zone || zone === info.timeZone}>
               {t('Save')}
             </button>
           )}

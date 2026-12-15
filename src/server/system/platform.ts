@@ -18,6 +18,10 @@ export interface Platform {
   setNetworkName: ((name: string) => void) | null;
   /** A name saved that's used from the next start. */
   networkNamePending: string | null;
+  /** Its time zone ("Europe/Berlin"): a computer's own, which its owner sets there. */
+  timeZone: string | null;
+  /** Sets the time zone from now on, where the hub can (an ESP32 board); null where it can't (a computer). */
+  setTimeZone: ((zone: string) => void) | null;
   /** Features this kind of machine hasn't got, whatever the settings. */
   missing: Partial<Record<HardwareFeatureId, HardwareFeatureNote>>;
 }
@@ -79,6 +83,14 @@ export function detectPlatform(probe: Probe = { exists: existsSync, read: readTe
     })(),
     setNetworkName: null,
     networkNamePending: null,
+    timeZone: (() => {
+      try {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+      } catch {
+        return null;
+      }
+    })(),
+    setTimeZone: null,
     missing,
   };
 }

@@ -12,8 +12,8 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
   See [docs/backups.md](docs/backups.md#a-damaged-database).
 - API: while the hub repairs its database, `GET /api/status` answers with `version`, `repairing`, `failed` and
   `message` only
-- Settings > Hardware: what the hub runs on and which features it has there. [docs/hardware.md](docs/hardware.md)
-  compares a Raspberry Pi, Linux, Docker and the ESP32-P4 board.
+- Settings > Hardware: what the hub runs on, its time zone and which features it has there.
+  [docs/hardware.md](docs/hardware.md) compares a Raspberry Pi, Linux, Docker and the ESP32-P4 board.
 - API: `GET /api/system/hardware`
 - Firmware for running the hub on an ESP32-P4 board with a touch screen (Guition JC4880P443C), attached to each
   release. Backups move between it and a Pi either way. See [firmware/hub](firmware/hub/README.md).

@@ -2513,5 +2513,9 @@
   "System": "Système",
   "The hub uses it once it restarts.": "Le hub l'utilisera après son redémarrage.",
   "Updating itself": "Mises à jour automatiques",
-  "What the hub runs on, and what it can do there.": "Ce sur quoi tourne le hub, et ce qu'il peut y faire."
+  "What the hub runs on, and what it can do there.": "Ce sur quoi tourne le hub, et ce qu'il peut y faire.",
+  "Time zone": "Fuseau horaire",
+  "Daily backups go by it.": "Les sauvegardes quotidiennes suivent ce fuseau.",
+  "Time zone saved": "Fuseau horaire enregistré",
+  "Couldn't save the time zone": "Impossible d'enregistrer le fuseau horaire"
 }

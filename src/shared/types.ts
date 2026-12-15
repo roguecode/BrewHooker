@@ -993,5 +993,9 @@ export interface HardwareInfo {
   networkNameEditable: boolean;
   /** A new name saved that takes effect when the hub next starts. */
   networkNamePending: string | null;
+  /** The hub's time zone ("Europe/Berlin"), which daily backups and its clock go by, when it can say. */
+  timeZone: string | null;
+  /** The time zone can be set in Settings (an ESP32 hub); on a computer it's the computer's own. */
+  timeZoneEditable: boolean;
   features: HardwareFeature[];
 }

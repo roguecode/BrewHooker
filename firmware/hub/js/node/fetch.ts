@@ -408,6 +408,7 @@ export class ClientRequest extends Writable {
   private release: (() => void) | null = null;
   private readonly started: Promise<void>;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private timeoutMs = 0;
   private readonly outgoing: Record<string, string> = {};
   readonly method: string;
   readonly path: string;
@@ -444,12 +445,18 @@ export class ClientRequest extends Writable {
     delete this.outgoing[name.toLowerCase()];
   }
 
-  /** As Node: 'timeout' when nothing has happened for `ms` (the caller decides what to do about it). */
+  /** As Node's (the socket's idle timeout): 'timeout' when nothing has happened for `ms`, the caller decides what then. */
   setTimeout(ms: number, cb?: () => void): this {
     if (cb) this.on('timeout', cb);
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = ms > 0 ? setTimeout(() => this.emit('timeout'), ms) : null;
+    this.timeoutMs = ms;
+    this.touch();
     return this;
+  }
+
+  /** Something happened: the idle timeout starts again. */
+  private touch(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = this.timeoutMs > 0 ? setTimeout(() => this.emit('timeout'), this.timeoutMs) : null;
   }
 
   /** Connects, with the body's length: its Content-Length, or none (a body in chunks) unless there's no body. */
@@ -468,7 +475,12 @@ export class ClientRequest extends Writable {
   }
 
   override _write(chunk: Uint8Array | string, _enc: string, cb: (err?: Error | null) => void): void {
-    this.started.then(() => __fetch.write(this.open(true), chunk)).then(() => cb(), cb);
+    this.started
+      .then(() => __fetch.write(this.open(true), chunk))
+      .then(() => {
+        this.touch();
+        cb();
+      }, cb);
   }
 
   override _final(cb: (err?: Error | null) => void): void {
@@ -477,6 +489,7 @@ export class ClientRequest extends Writable {
         const handle = this.open(false);
         cb();
         return __fetch.response(handle).then((head) => {
+          this.timeoutMs = 0;
           if (this.timer) clearTimeout(this.timer);
           this.timer = null;
           // The response has the connection from now on, and closes it when it's read or dropped.

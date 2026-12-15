@@ -115,6 +115,10 @@ interface NodeNatives {
   networkName(): { want: string; asked: string; has: string };
   /** Saves the name for the next start; throws a RangeError for a name that isn't one. */
   setNetworkName(name: string): void;
+  /** The time zone saved ("Europe/Berlin"), or "" (UTC). */
+  timeZone(): string;
+  /** Saves the time zone with its POSIX rule, and uses it for local time from now on. */
+  setTimeZone(name: string, rule: string): void;
   scrypt(password: Bytes, salt: Bytes, keylen: number, N: number, r: number, p: number): Uint8Array;
   /** A new P-256 key pair: the uncompressed public point (65 bytes) and the private key (32 bytes). */
   ecKeys(): { publicKey: Uint8Array; privateKey: Uint8Array };

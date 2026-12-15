@@ -24,6 +24,7 @@
 #include "scrypt.h"
 #include "sdkconfig.h"
 #include "storage.h"
+#include "tz.h"
 
 // ---------------------------------------------------------------- errors, like Node's (code, errno, syscall, path)
 
@@ -624,6 +625,25 @@ static JSValue js_set_network_name(JSContext *ctx, JSValueConst this_val, int ar
     return JS_UNDEFINED;
 }
 
+/** timeZone(): the time zone saved ("Europe/Berlin"), or "" (the hub runs on UTC). */
+static JSValue js_time_zone(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    return JS_NewString(ctx, tz_name());
+}
+
+/** setTimeZone(name, rule): saved, and local time from now on; rule is its POSIX TZ ("CET-1CEST,M3.5.0,M10.5.0/3"). */
+static JSValue js_set_time_zone(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const char *name = argc > 1 ? JS_ToCString(ctx, argv[0]) : NULL;
+    const char *rule = name ? JS_ToCString(ctx, argv[1]) : NULL;
+    esp_err_t e = name && rule ? tz_set(name, rule) : ESP_ERR_INVALID_ARG;
+    JS_FreeCString(ctx, name);
+    JS_FreeCString(ctx, rule);
+    if (e == ESP_ERR_INVALID_ARG) return JS_ThrowTypeError(ctx, "setTimeZone(name, rule)");
+    if (e != ESP_OK) return JS_ThrowInternalError(ctx, "Couldn't save the time zone: %s", esp_err_to_name(e));
+    return JS_UNDEFINED;
+}
+
 static const JSCFunctionListEntry FUNCS[] = {
     JS_CFUNC_DEF("hash", 2, js_hash),
     JS_CFUNC_DEF("hmac", 3, js_hmac),
@@ -650,6 +670,8 @@ static const JSCFunctionListEntry FUNCS[] = {
     JS_CFUNC_DEF("board", 0, js_board),
     JS_CFUNC_DEF("networkName", 0, js_network_name),
     JS_CFUNC_DEF("setNetworkName", 1, js_set_network_name),
+    JS_CFUNC_DEF("timeZone", 0, js_time_zone),
+    JS_CFUNC_DEF("setTimeZone", 2, js_set_time_zone),
 };
 
 void js_node_install(JSContext *ctx)
