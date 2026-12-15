@@ -9,7 +9,7 @@
 import type { FirmwareFile } from '../../../../src/server/screens/firmware-files.js';
 import { loadFirmware as fromFiles, type FirmwareImage } from '../../../../src/server/screens/firmware.js';
 import { createHash } from '../node/crypto.js';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '../node/fs.js';
+import { existsSync, mkdirSync, readFileSync, renameSync, statfsSync, writeFileSync } from '../node/fs.js';
 
 export * from '../../../../src/server/screens/firmware.js';
 
@@ -35,28 +35,41 @@ let started = false;
 const sha256 = (data: Uint8Array): string => createHash('sha256').update(data).digest('hex');
 
 /** This build's files that are on the card, checked. */
-function onCard(): Map<string, Buffer> {
-  const out = new Map<string, Buffer>();
+function onCard(): Set<string> {
+  const out = new Set<string>();
   for (const f of MANIFEST.files) {
     const path = `${DIR}/${f.name}`;
     try {
       if (!existsSync(path)) continue;
       const data = readFileSync(path) as Buffer;
-      if (data.length === f.size && sha256(data) === f.sha256) out.set(f.name, data);
+      if (data.length === f.size && sha256(data) === f.sha256) out.add(f.name);
     } catch {}
   }
   return out;
 }
 
+/** A file from the card when it's needed (setting a screen up, updating one), rather than kept in memory. */
+const read = (name: string): Buffer => readFileSync(`${DIR}/${name}`) as Buffer;
+
 function refresh(): Set<string> {
   const files = onCard();
   live.clear();
   for (const { file, boot, ...image } of MANIFEST.images) {
-    const data = files.get(file);
-    if (data) live.set(image.model, { ...image, data, boot: (boot && files.get(boot)) || null });
+    if (!files.has(file)) continue;
+    const bootFile = boot && files.has(boot) ? boot : null;
+    live.set(
+      image.model,
+      Object.defineProperties({ ...image } as FirmwareImage, {
+        data: { get: () => read(file), enumerable: true },
+        boot: { get: () => (bootFile ? read(bootFile) : null), enumerable: true },
+      }),
+    );
   }
-  return new Set(files.keys());
+  return files;
 }
+
+/** Room left on the card after the screen firmware: the hub's data comes first. */
+const RESERVE_BYTES = 64 * 1024 * 1024;
 
 async function fetchMissing(): Promise<void> {
   const have = refresh();
@@ -64,6 +77,12 @@ async function fetchMissing(): Promise<void> {
   if (!missing.length) return;
   if (!MANIFEST.commit) {
     console.warn('[screens] no screen firmware on the card, and this build has no commit to fetch it from');
+    return;
+  }
+  const fs = statfsSync('/sd');
+  const needed = missing.reduce((a, f) => a + f.size, 0);
+  if (fs.bavail * fs.bsize < needed + RESERVE_BYTES) {
+    console.warn('[screens] not enough room on the card for the screen firmware');
     return;
   }
   mkdirSync(DIR, { recursive: true });

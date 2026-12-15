@@ -10,8 +10,24 @@ dependencies:
       - if: 'target in [esp32p4]'
   espressif/quickjs-ng: '~0.14'
   espressif/mdns: '~1.8'
-  lvgl/lvgl: '^9.6'
-  espressif/esp_lvgl_port: '^2.9'
-  espressif/esp_lcd_touch_gt911: '^1.2'
-  espressif/usb_host_msc: '^1.1'
-  espressif/thorvg: '^1.1.2'
+  # The ESP32-P4 board's screen, USB stick and pictures for screens (main/CMakeLists.txt).
+  lvgl/lvgl:
+    version: '^9.6'
+    rules:
+      - if: 'target in [esp32p4]'
+  espressif/esp_lvgl_port:
+    version: '^2.9'
+    rules:
+      - if: 'target in [esp32p4]'
+  espressif/esp_lcd_touch_gt911:
+    version: '^1.2'
+    rules:
+      - if: 'target in [esp32p4]'
+  espressif/usb_host_msc:
+    version: '^1.1'
+    rules:
+      - if: 'target in [esp32p4]'
+  espressif/thorvg:
+    version: '^1.1.2'
+    rules:
+      - if: 'target in [esp32p4]'

@@ -1,7 +1,8 @@
 /**
  * The hub's own Bluetooth on the ESP32, in place of BlueZ (src/server/ble/bluez.ts) when it's bundled for the board:
- * NimBLE on the board, with the ESP32-C6's radio (../../main/js_ble.c). Like BlueZ's advertisement monitor, the board
- * only passes on adverts from the devices the hub knows (RAPT's, and the thermometer's and Tilts' iBeacons).
+ * NimBLE on the board, with the ESP32-C6's radio or the chip's own (../../main/js_ble.c). Like BlueZ's advertisement
+ * monitor, the board only passes on adverts from the devices the hub knows (RAPT's, and the thermometer's and Tilts'
+ * iBeacons).
  */
 import { EventEmitter } from 'events';
 import type { BleStatus, ScanMode } from '@rapthooker/shared';
@@ -19,7 +20,7 @@ const PATTERNS: Uint8Array[] = [
   Uint8Array.of(APPLE_COMPANY_ID & 0xff, APPLE_COMPANY_ID >> 8, ...TILT_PREFIX),
 ];
 
-const ADAPTER = 'esp32-c6';
+const ADAPTER = __node.board().radio || 'esp32-c6';
 
 /** What's been heard, for the console (`js __bleHeard`): address → adverts, last signal and data. */
 const heard = new Map<string, { adverts: number; rssi: number; at: number; data: string }>();

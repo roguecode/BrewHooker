@@ -173,7 +173,8 @@ async function tick(): Promise<void> {
   );
 }
 
-if (__display.available()) {
+// Only on a board with a screen (main/Kconfig.projbuild).
+if (typeof __display !== 'undefined' && __display.available()) {
   let running = false;
   setInterval(() => {
     if (running) return;

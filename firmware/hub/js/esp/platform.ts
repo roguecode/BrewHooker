@@ -17,6 +17,15 @@ const BOARDS: Record<string, Partial<Record<HardwareFeatureId, HardwareFeatureNo
     usbBackups: 'coming',
     remoteAccess: 'coming',
   },
+  // A plain ESP32-S3 board (N16R8: 8 MB of PSRAM), for trying the hub on one: no card (its data is lost when it
+  // restarts), no screen, and too little memory to draw pictures for screens.
+  's3-devkit': {
+    notifications: 'coming',
+    screens: 'hardware',
+    usbBackups: 'hardware',
+    remoteAccess: 'coming',
+    ownScreen: 'hardware',
+  },
 };
 
 const mb = (n: number) => `${Math.round(n / (1024 * 1024))} MB`;

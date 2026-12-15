@@ -265,18 +265,24 @@ function hexColor(css: string): string {
   return '#000000';
 }
 
+/** A board without pictures for screens (main/Kconfig.projbuild): too little memory to draw them. */
+function pictures(): PicturesNatives {
+  if (typeof __pictures === 'undefined') throw new Error("This hub's hardware can't draw pictures for screens");
+  return __pictures;
+}
+
 export async function rasterize(svg: string, format: ScreenFormat, assets: ScreenAssets, background: string): Promise<Buffer> {
   measure ??= new TextMeasure(assets.fonts);
   const drawn = layoutSvgText(svg, measure);
   // For comparing with a Pi's from the console: js globalThis.__keepPictures = true
   const debug = globalThis as { __keepPictures?: boolean; __lastPicture?: { svg: string; drawn: string } };
   if (debug.__keepPictures) debug.__lastPicture = { svg, drawn };
-  const bytes = await __pictures.render(drawn, format, hexColor(background));
+  const bytes = await pictures().render(drawn, format, hexColor(background));
   return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 }
 
 export function loadScreenAssets(): ScreenAssets {
-  return { wasm: new Uint8Array(0), fonts: __pictures.fonts() };
+  return { wasm: new Uint8Array(0), fonts: pictures().fonts() };
 }
 
 export interface FirmwareFile {

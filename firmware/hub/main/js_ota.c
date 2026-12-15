@@ -26,10 +26,12 @@ static const char *TAG = "ota";
 // A new firmware that hasn't confirmed itself by then is given up on.
 #define TRIAL_US (10LL * 60 * 1000 * 1000)
 
-#if CONFIG_ESP32P4_SELECTS_REV_LESS_V3
+#if CONFIG_IDF_TARGET_ESP32P4 && CONFIG_ESP32P4_SELECTS_REV_LESS_V3
 #define CHIP_BUILD "p4rev1"
-#else
+#elif CONFIG_IDF_TARGET_ESP32P4
 #define CHIP_BUILD "p4rev3"
+#else
+#define CHIP_BUILD CONFIG_IDF_TARGET
 #endif
 
 typedef struct {

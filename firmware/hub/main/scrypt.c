@@ -1,6 +1,7 @@
 #include <stdbool.h>
 #include <string.h>
 #include "esp_heap_caps.h"
+#include "esp_log.h"
 #include "mbedtls/pkcs5.h"
 #include "scrypt.h"
 
@@ -88,7 +89,8 @@ static bool v_alloc(vtable_t *t, uint64_t n, uint32_t r, uint32_t min_skip)
 {
     t->words = 32 * r;
     size_t entry = t->words * 4;
-    for (t->skip = min_skip; t->skip <= 64 && t->skip <= n; t->skip *= 2) {
+    // Down to 1/1024 of the table (16 KB for the PIN's): an ESP32-S3 has little PSRAM to spare, and slower beats none.
+    for (t->skip = min_skip; t->skip <= 1024 && t->skip <= n; t->skip *= 2) {
         size_t kept = n / t->skip;
         t->per_piece = PIECE_BYTES / entry ? PIECE_BYTES / entry : 1;
         size_t count = (kept + t->per_piece - 1) / t->per_piece;
@@ -167,6 +169,7 @@ int scrypt_derive_kept(const uint8_t *pass, size_t pass_len, const uint8_t *salt
     if (mbedtls_pkcs5_pbkdf2_hmac_ext(MBEDTLS_MD_SHA256, pass, pass_len, salt, salt_len, 1, block * p, b)) goto out;
     for (uint32_t i = 0; i < p; i++) ro_mix(b + i * block, r, n, &v, work);
     if (mbedtls_pkcs5_pbkdf2_hmac_ext(MBEDTLS_MD_SHA256, pass, pass_len, b, block * p, 1, out_len, out)) goto out;
+    if (v.skip > 1) ESP_LOGI("scrypt", "kept 1/%lu of its memory", (unsigned long)v.skip);
     rc = 0;
 out:
     v_free(&v);

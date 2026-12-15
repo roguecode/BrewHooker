@@ -1,0 +1,12 @@
+# ESP32-S3 boards with 8 MB of octal PSRAM in the chip (N16R8 and N8R8 modules), Wi-Fi and Bluetooth on the chip. The
+# board (main/Kconfig.projbuild) says what else it has.
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions-s3.csv"
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+
+# Bluetooth's controller is the chip's own.
+CONFIG_BT_CONTROLLER_ENABLED=y

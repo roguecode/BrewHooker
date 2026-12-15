@@ -1,0 +1,45 @@
+# Guition JC4880P443C_I_W: ESP32-P4, 16 MB flash, 32 MB PSRAM, ESP32-C6 for Wi-Fi and Bluetooth. The chip
+# revision (v1.x or v3.x, which need different builds) is set by sdkconfig.rev1 or sdkconfig.rev3.
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_SPI_FLASH_SUPPORT_BOYA_CHIP=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+# Run from PSRAM, so writing the flash (an update) doesn't stall the cache and the screen with it.
+CONFIG_SPIRAM_XIP_FROM_PSRAM=y
+
+# Logs and the console on the USB-Serial/JTAG port
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+
+# Wi-Fi through the on-board ESP32-C6 (ESP-Hosted over SDIO)
+CONFIG_ESP_HOSTED_ENABLED=y
+CONFIG_ESP_WIFI_REMOTE_ENABLED=y
+CONFIG_ESP_WIFI_REMOTE_LIBRARY_HOSTED=y
+CONFIG_SLAVE_IDF_TARGET_ESP32C6=y
+CONFIG_ESP_HOSTED_SDIO_HOST_INTERFACE=y
+# The link's buffers in PSRAM (the P4's DMA reaches it), leaving the internal RAM for the JavaScript engine.
+CONFIG_ESP_HOSTED_MEMPOOL_PREFER_SPIRAM=y
+
+# Bluetooth's controller is on the ESP32-C6 (through ESP-Hosted); the central role stays, as ESP-Hosted's HCI driver
+# needs NimBLE's connection data path.
+CONFIG_BT_CONTROLLER_DISABLED=y
+CONFIG_BT_NIMBLE_TRANSPORT_UART=n
+CONFIG_ESP_HOSTED_ENABLE_BT_NIMBLE=y
+CONFIG_ESP_HOSTED_NIMBLE_HCI_VHCI=y
+
+# The board's own screen (LVGL): its memory from the heap (PSRAM), Montserrat in the sizes the UI uses, QR codes.
+CONFIG_LV_USE_CLIB_MALLOC=y
+CONFIG_LV_USE_CLIB_STRING=y
+CONFIG_LV_USE_CLIB_SPRINTF=y
+CONFIG_LV_FONT_MONTSERRAT_14=y
+CONFIG_LV_FONT_MONTSERRAT_20=y
+CONFIG_LV_FONT_MONTSERRAT_28=y
+CONFIG_LV_FONT_MONTSERRAT_48=y
+CONFIG_LV_USE_QRCODE=y
+CONFIG_LV_DEF_REFR_PERIOD=33
+
+# Pictures for screens (main/pictures.c): ThorVG with SVG and TrueType, nothing else, and no threads (see CMakeLists.txt).
+CONFIG_THORVG_THREAD_ENABLED=n
+CONFIG_THORVG_LOTTIE_LOADER_SUPPORT=n
+CONFIG_THORVG_SVG_LOADER_SUPPORT=y
+CONFIG_THORVG_TTF_LOADER_SUPPORT=y

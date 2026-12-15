@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "sdkconfig.h"
 #include "console.h"
 #include "display.h"
 #include "esp_app_desc.h"
@@ -193,6 +194,7 @@ static int cmd_scrypt_check(int argc, char **argv)
     return 0;
 }
 
+#if CONFIG_RH_HAS_SCREEN
 static int cmd_shot(int argc, char **argv)
 {
     display_shot();
@@ -211,6 +213,7 @@ static int cmd_tap(int argc, char **argv)
     else display_press(x1, y1, atoi(argv[3]), atoi(argv[4]), argc > 5 ? atoi(argv[5]) : 300);
     return 0;
 }
+#endif
 
 esp_err_t console_start(void)
 {
@@ -218,8 +221,14 @@ esp_err_t console_start(void)
     esp_console_repl_config_t cfg = ESP_CONSOLE_REPL_CONFIG_DEFAULT();
     cfg.prompt = "hub>";
     cfg.max_cmdline_length = 1024;
+    // The port the logs go to: the chip's USB-Serial/JTAG, or a UART (a USB-serial chip on the board).
+#if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
     esp_console_dev_usb_serial_jtag_config_t dev = ESP_CONSOLE_DEV_USB_SERIAL_JTAG_CONFIG_DEFAULT();
     esp_err_t e = esp_console_new_repl_usb_serial_jtag(&dev, &cfg, &repl);
+#else
+    esp_console_dev_uart_config_t dev = ESP_CONSOLE_DEV_UART_CONFIG_DEFAULT();
+    esp_err_t e = esp_console_new_repl_uart(&dev, &cfg, &repl);
+#endif
     if (e != ESP_OK) return e;
     esp_console_register_help_command();
     const esp_console_cmd_t cmds[] = {
@@ -231,8 +240,10 @@ esp_err_t console_start(void)
         {.command = "scrypt-check", .help = "Check scrypt with less memory gives the same result", .func = cmd_scrypt_check},
         {.command = "lookup", .help = "Ask the network who <name>.local is: lookup <name>", .func = cmd_lookup},
         {.command = "name", .help = "The hub's name on the network: name [new-name]", .func = cmd_name},
+#if CONFIG_RH_HAS_SCREEN
         {.command = "shot", .help = "Print what the screen shows (for tools/screen_shot.py)", .func = cmd_shot},
         {.command = "tap", .help = "Touch the screen: tap x y | tap x1 y1 x2 y2 [ms]", .func = cmd_tap},
+#endif
     };
     for (size_t i = 0; i < sizeof(cmds) / sizeof(cmds[0]); i++) esp_console_cmd_register(&cmds[i]);
     return esp_console_start_repl(repl);

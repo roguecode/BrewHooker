@@ -3,8 +3,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "sdkconfig.h"
 #include "esp_heap_caps.h"
+#if CONFIG_RH_HAS_RADIO_C6
 #include "esp_hosted.h"
+#endif
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -22,7 +25,8 @@ static const char *TAG = "ble";
 #define MAX_PATTERNS 8
 #define MAX_PATTERN_LEN 16
 #define MAX_MFR 4
-// Scanning shares the ESP32-C6's radio with Wi-Fi: listen 30 ms in every 60 (as BlueZ does by default).
+// Scanning shares the radio with Wi-Fi (the ESP32-C6's, or the chip's own): listen 30 ms in every 60 (as BlueZ does by
+// default).
 #define SCAN_INTERVAL 0x60  // 0.625 ms units
 #define SCAN_WINDOW 0x30
 
@@ -255,7 +259,9 @@ static void host_task(void *param)
 /** Brings Bluetooth up, away from the engine's task (the ESP32-C6 takes a moment to answer). */
 static void init_task(void *arg)
 {
-    esp_err_t err = esp_hosted_bt_controller_init();
+    esp_err_t err;
+#if CONFIG_RH_HAS_RADIO_C6
+    err = esp_hosted_bt_controller_init();
     if (err == ESP_OK) err = esp_hosted_bt_controller_enable();
     // Older ESP-Hosted firmware on the ESP32-C6 has no call for it: its controller starts by itself.
     if (err == ESP_ERR_NOT_SUPPORTED) {
@@ -269,6 +275,8 @@ static void init_task(void *arg)
         vTaskDelete(NULL);
         return;
     }
+#endif
+    // On a chip with its own Bluetooth (an ESP32-S3), this starts the controller too.
     err = nimble_port_init();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "NimBLE didn't start: %s", esp_err_to_name(err));

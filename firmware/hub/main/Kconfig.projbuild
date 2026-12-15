@@ -1,0 +1,59 @@
+menu "RaptHooker board"
+
+    choice RH_BOARD
+        prompt "Board"
+        default RH_BOARD_JC4880P443C if IDF_TARGET_ESP32P4
+        default RH_BOARD_S3_DEVKIT if IDF_TARGET_ESP32S3
+        help
+            The board the image is built for: what it has (a screen, a microSD card, an ESP32-C6 for the radio) and
+            what it's called. Each board has its own image.
+
+        config RH_BOARD_JC4880P443C
+            bool "Guition JC4880P443C: ESP32-P4, ESP32-C6, microSD, 4.3\" touch screen"
+            depends on IDF_TARGET_ESP32P4
+
+        config RH_BOARD_S3_DEVKIT
+            bool "ESP32-S3 DevKit (N16R8): no card or screen, for measuring only"
+            depends on IDF_TARGET_ESP32S3
+            help
+                The hub's data on a small disk in PSRAM, lost when the board restarts: for trying the hub on an
+                ESP32-S3 (memory, speed). A board for real use has a microSD card.
+    endchoice
+
+    # What the board has, from the choice above.
+    config RH_HAS_SCREEN
+        bool
+        default y if RH_BOARD_JC4880P443C
+
+    config RH_HAS_RADIO_C6
+        bool
+        default y if RH_BOARD_JC4880P443C
+
+    config RH_HAS_PICTURES
+        bool
+        default y if RH_BOARD_JC4880P443C
+
+    config RH_HAS_USB_DRIVE
+        bool
+        default y if RH_BOARD_JC4880P443C
+
+    config RH_STORAGE_SDMMC_LDO
+        bool
+        default y if RH_BOARD_JC4880P443C
+
+    config RH_STORAGE_RAM
+        bool
+        default y if RH_BOARD_S3_DEVKIT
+
+    config RH_STORAGE_RAM_KB
+        int
+        depends on RH_STORAGE_RAM
+        default 1024
+
+    # Too little PSRAM to compile the hub on the board (it needs more than an ESP32-S3's 8 MB at its peak): the build
+    # compiles it to bytecode instead (tools/qjs-compile.c), which the board reads at start.
+    config RH_JS_PRECOMPILED
+        bool
+        default y if RH_BOARD_S3_DEVKIT
+
+endmenu
