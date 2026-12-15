@@ -12,6 +12,8 @@ import { tidyNetworks, type HotspotLink, type WifiController } from '../../../..
 const SCREEN_ADDRESS = '192.168.4.1';
 /** A scan takes the radio for a few seconds: a "cached" one uses one this recent, as NetworkManager scans by itself. */
 const CACHED_MS = 2 * 60_000;
+/** How long the hub stays on its network after it's asked to join a hotspot. */
+const LEAVE_AFTER_MS = 1500;
 
 /** Signal strength in percent from dBm, as NetworkManager gives it. */
 const percent = (dbm: number): number => Math.max(0, Math.min(100, 2 * (dbm + 100)));
@@ -67,7 +69,12 @@ export class NetworkManagerWifi implements WifiController {
   }
 
   async join(ssid: string, timeoutMs: number): Promise<HotspotLink> {
-    if (!__wifi.status().hotspot) this.log.info({ ssid }, 'leaving the Wi-Fi network for a hotspot');
+    if (!__wifi.status().hotspot) {
+      this.log.info({ ssid }, 'leaving the Wi-Fi network for a hotspot');
+      // The answer to the request that started this (the app's "Set it up") goes out first: the board switches
+      // networks at once, where NetworkManager takes a few seconds.
+      await new Promise((r) => setTimeout(r, LEAVE_AFTER_MS));
+    }
     const r = await __wifi.join(ssid, timeoutMs);
     if (!r.ok) throw new Error(r.error === 'ESP_ERR_TIMEOUT' ? 'Timed out joining the network' : "Couldn't join the network");
     return { address: r.ip || null, screen: SCREEN_ADDRESS };
