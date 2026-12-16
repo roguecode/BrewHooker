@@ -6,7 +6,7 @@
  *   node scripts/screenshots.mjs              every picture
  *   node scripts/screenshots.mjs kiosk pill   just these
  */
-/* global document -- used in the functions that run in the browser */
+/* global document, window -- used in the functions that run in the browser */
 import { execSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
