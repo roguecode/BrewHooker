@@ -120,6 +120,7 @@ export function buildDiagnostics(s: Services, now = Date.now()) {
       loadAvg: loadavg().map((n) => Math.round(n * 100) / 100),
       memory: { totalBytes: totalmem(), freeBytes: freemem(), rssBytes: mem.rss, heapUsedBytes: mem.heapUsed },
       eventLoop: system.loopStats(),
+      power: system.power(),
     },
     status: {
       clockSynced: s.clock.trusted,
