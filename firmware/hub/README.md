@@ -33,7 +33,8 @@ Its screen then asks for the Wi-Fi. The ESP32-C6 is updated by the board itself 
 
 Every commit is synced to the card before it's acknowledged, and a file that replaces another (backups, settings) is
 moved in so a cut leaves the old one or the new one: the next start finishes or undoes it. Temporary files are removed
-at each start.
+at each start. If the card doesn't answer after a restart (one in the middle of a transfer can leave the card's
+controller stuck), the whole board is reset, as its reset button would; without a card the screen says so.
 
 ## Screens
 

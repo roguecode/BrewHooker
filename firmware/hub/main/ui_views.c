@@ -4,7 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include "esp_heap_caps.h"
+#include "esp_system.h"
 #include "esp_timer.h"
+#include "storage.h"
 #include "ui_internal.h"
 
 #define GRID_MAX 6
@@ -21,7 +23,7 @@ typedef struct {
 } slotc_t;
 
 static struct {
-    lv_obj_t *area, *dots, *empty, *empty_title, *empty_qr, *empty_url, *empty_hint;
+    lv_obj_t *area, *dots, *empty, *empty_title, *empty_qr, *empty_url, *empty_hint, *empty_restart;
     int w, h;
     ui_view_t view;
     int per, cols, rows, pages;
@@ -148,6 +150,8 @@ static void fill(lv_obj_t *slot, int page, bool rebuild)
 
 // ---------------------------------------------------------------- with no devices
 
+static void restart_clicked(lv_event_t *e) { esp_restart(); }
+
 static void empty_build(lv_obj_t *parent)
 {
     V.empty = ui_box(parent);
@@ -173,11 +177,24 @@ static void empty_build(lv_obj_t *parent)
     lv_qrcode_set_dark_color(V.empty_qr, C(COL_BG));
     lv_qrcode_set_light_color(V.empty_qr, lv_color_white());
     V.empty_url = ui_label(V.empty, F_BODY_L, COL_VIOLET_LIGHT, "");
+    V.empty_restart = ui_button(V.empty, IC_REFRESH, "Restart", true, restart_clicked, NULL);
+    lv_obj_set_style_margin_top(V.empty_restart, 10, 0);
     ui_hide(V.empty, true);
 }
 
 static void empty_fill(void)
 {
+    // The hub keeps everything on the card: without one it can't start (the card's looked for before the screen starts).
+    bool card = storage_mounted();
+    ui_hide(V.empty_restart, card);
+    ui_hide(V.empty_url, !card);
+    if (!card) {
+        ui_label_text(V.empty_title, "No microSD card");
+        ui_label_text(V.empty_hint, "The hub keeps its data on one. Put in a microSD card formatted as FAT32, then restart.");
+        ui_hide(V.empty_hint, false);
+        ui_hide(lv_obj_get_parent(V.empty_qr), true);
+        return;
+    }
     // Until the hub's first word (JavaScript starts a little after the screen), it's starting, not empty.
     ui_label_text(V.empty_title, g_hub.known ? "No devices yet" : "Starting...");
     ui_hide(V.empty_hint, !g_hub.known);

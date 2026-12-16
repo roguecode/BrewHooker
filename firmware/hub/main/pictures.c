@@ -1,8 +1,8 @@
 /*
  * Pictures for screens on the ESP32 (`__pictures`), in place of resvg on a Pi: the hub's SVG (js/esp/pictures.ts
  * evens out the text first) drawn by ThorVG with the same Inter fonts, then encoded as the screen asked: PNG, baseline
- * JPEG (the P4's JPEG encoder, as ESP8266 screens decode) or 24-bit BMP. Drawing takes a moment, so it runs on a task
- * of its own and JavaScript gets a promise.
+ * JPEG (the P4's JPEG encoder, as ESP8266 screens decode) or 24-bit BMP. Drawing takes a moment, so it's done on a
+ * thread of its own and JavaScript gets a promise.
  */
 #include <math.h>
 #include <pthread.h>
@@ -16,6 +16,7 @@
 #include "esp_rom_crc.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "js_host.h"
@@ -62,26 +63,8 @@ typedef struct {
     int width, height;
 } job_t;
 
-static SemaphoreHandle_t s_lock;
-static portMUX_TYPE s_lock_mux = portMUX_INITIALIZER_UNLOCKED;
 static bool s_ready;
 static jpeg_encoder_handle_t s_jpeg;
-
-/** One drawing at a time. Made by whichever comes first: the screen draws its icons before JavaScript starts. */
-static SemaphoreHandle_t picture_lock(void)
-{
-    if (!s_lock) {
-        SemaphoreHandle_t m = xSemaphoreCreateMutex();
-        taskENTER_CRITICAL(&s_lock_mux);
-        if (!s_lock) {
-            s_lock = m;
-            m = NULL;
-        }
-        taskEXIT_CRITICAL(&s_lock_mux);
-        if (m) vSemaphoreDelete(m);
-    }
-    return s_lock;
-}
 
 // ---------------------------------------------------------------- encoders
 
@@ -331,20 +314,70 @@ static void draw(job_t *j)
     heap_caps_free(buf);
 }
 
-static void *draw_thread(void *arg)
+static void render_job(void *arg)
 {
     job_t *j = arg;
     int64_t t0 = esp_timer_get_time();
-    xSemaphoreTake(picture_lock(), portMAX_DELAY);
-    // ThorVG makes thousands of small allocations, which malloc() puts in internal RAM: drawing would take nearly all of
-    // it, and the card's and the network's DMA need some. Every allocation prefers PSRAM while a picture is drawn.
-    heap_caps_malloc_extmem_enable(0);
     draw(j);
-    heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
-    xSemaphoreGive(picture_lock());
     ESP_LOGD(TAG, "%dx%d in %lld ms", j->width, j->height, (esp_timer_get_time() - t0) / 1000);
     while (!js_host_post(finish, j)) vTaskDelay(pdMS_TO_TICKS(50));
+}
+
+// Every picture is drawn on one thread that stays. ThorVG keeps a memory pool for each thread it draws on until it's
+// shut down, so a new thread for each picture left one behind every time (a screen's picture a minute ran the board
+// out of memory in hours). A pthread, with a good stack (its SVG parser recurses), in PSRAM: drawing never writes the
+// flash, and the internal RAM is for what needs it (the card's and the network's DMA).
+#define WORK_MAX 16
+
+typedef struct {
+    void (*run)(void *arg);
+    void *arg;
+} work_t;
+
+static QueueHandle_t s_work;
+static pthread_once_t s_work_once = PTHREAD_ONCE_INIT;
+
+static void *worker(void *arg)
+{
+    work_t w;
+    for (;;) {
+        if (xQueueReceive(s_work, &w, portMAX_DELAY) != pdTRUE) continue;
+        // ThorVG makes thousands of small allocations, which malloc() puts in internal RAM: drawing would take nearly
+        // all of it. Every allocation prefers PSRAM while a picture is drawn.
+        heap_caps_malloc_extmem_enable(0);
+        w.run(w.arg);
+        heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
+    }
     return NULL;
+}
+
+static void start_worker(void)
+{
+    QueueHandle_t q = xQueueCreate(WORK_MAX, sizeof(work_t));
+    if (!q) return;
+    s_work = q;
+    esp_pthread_cfg_t cfg = esp_pthread_get_default_config();
+    cfg.stack_size = 32 * 1024;
+    cfg.stack_alloc_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+    cfg.prio = 2;
+    cfg.thread_name = "pictures";
+    esp_pthread_set_cfg(&cfg);
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, worker, NULL) != 0) {
+        ESP_LOGE(TAG, "no thread to draw pictures on");
+        s_work = NULL;
+        vQueueDelete(q);
+        return;
+    }
+    pthread_detach(thread);
+}
+
+/** Hands `run` to the drawing thread (started by whichever needs it first: the screen draws its icons before JavaScript starts). */
+static bool post_work(void (*run)(void *), void *arg, TickType_t wait)
+{
+    pthread_once(&s_work_once, start_worker);
+    work_t w = {run, arg};
+    return s_work && xQueueSend(s_work, &w, wait) == pdTRUE;
 }
 
 // ---------------------------------------------------------------- the board's own screen
@@ -353,6 +386,7 @@ typedef struct {
     pictures_svg_t *jobs;
     int n;
     bool ok;
+    SemaphoreHandle_t done;
 } svg_batch_t;
 
 static bool draw_svg(pictures_svg_t *s)
@@ -377,33 +411,22 @@ static bool draw_svg(pictures_svg_t *s)
     return ok;
 }
 
-static void *svg_thread(void *arg)
+static void svg_job(void *arg)
 {
     svg_batch_t *b = arg;
-    xSemaphoreTake(picture_lock(), portMAX_DELAY);
-    heap_caps_malloc_extmem_enable(0);
     job_t engine = {0};
     b->ok = start_engine(&engine);
     for (int i = 0; b->ok && i < b->n; i++) b->ok = draw_svg(&b->jobs[i]);
-    heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
-    xSemaphoreGive(picture_lock());
-    return NULL;
+    xSemaphoreGive(b->done);
 }
 
 bool pictures_draw_svgs(pictures_svg_t *jobs, int n)
 {
-    svg_batch_t b = {.jobs = jobs, .n = n};
-    // As js_render: a pthread with a big stack in PSRAM.
-    esp_pthread_cfg_t cfg = esp_pthread_get_default_config();
-    cfg.stack_size = 32 * 1024;
-    cfg.stack_alloc_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
-    cfg.prio = 3;
-    cfg.thread_name = "icons";
-    esp_pthread_set_cfg(&cfg);
-    pthread_t thread;
-    if (pthread_create(&thread, NULL, svg_thread, &b) != 0) return false;
-    pthread_join(thread, NULL);
-    return b.ok;
+    svg_batch_t b = {.jobs = jobs, .n = n, .done = xSemaphoreCreateBinary()};
+    if (!b.done) return false;
+    bool ok = post_work(svg_job, &b, portMAX_DELAY) && xSemaphoreTake(b.done, portMAX_DELAY) == pdTRUE && b.ok;
+    vSemaphoreDelete(b.done);
+    return ok;
 }
 
 // ---------------------------------------------------------------- JavaScript's side
@@ -429,23 +452,13 @@ static JSValue js_render(JSContext *ctx, JSValueConst this_val, int argc, JSValu
         for (int i = 0; i < 3; i++) j->bg[i] = (uint8_t)(hexval(bg[1 + i * 2]) * 16 + hexval(bg[2 + i * 2]));
     p = JS_NewPromiseCapability(ctx, j->funcs);
     if (JS_IsException(p)) goto out;
-    // A pthread (ThorVG asks which thread it's on), with a good stack: its SVG parser recurses. In PSRAM, leaving the
-    // internal RAM to what needs it (the card's and the network's DMA); drawing never writes the flash.
-    esp_pthread_cfg_t cfg = esp_pthread_get_default_config();
-    cfg.stack_size = 32 * 1024;
-    cfg.stack_alloc_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
-    cfg.prio = 2;
-    cfg.thread_name = "picture";
-    esp_pthread_set_cfg(&cfg);
-    pthread_t thread;
-    if (pthread_create(&thread, NULL, draw_thread, j) != 0) {
+    if (!post_work(render_job, j, 0)) {
         JS_FreeValue(ctx, j->funcs[0]);
         JS_FreeValue(ctx, j->funcs[1]);
         JS_FreeValue(ctx, p);
-        p = JS_ThrowInternalError(ctx, "no memory to draw the picture");
+        p = JS_ThrowInternalError(ctx, "too many pictures being drawn: try again in a moment");
         goto out;
     }
-    pthread_detach(thread);
     j = NULL;
 out:
     if (j) {
@@ -474,7 +487,6 @@ static const JSCFunctionListEntry FUNCS[] = {
 
 void js_pictures_install(JSContext *ctx)
 {
-    picture_lock();
     JSValue global = JS_GetGlobalObject(ctx);
     JSValue o = JS_NewObject(ctx);
     JS_SetPropertyFunctionList(ctx, o, FUNCS, sizeof(FUNCS) / sizeof(FUNCS[0]));

@@ -12,13 +12,18 @@
 #include "driver/sdmmc_host.h"
 #include "sdmmc_cmd.h"
 #include "sd_pwr_ctrl_by_on_chip_ldo.h"
+#include "esp_system.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "hal/wdt_hal.h"
+#include "soc/rtc.h"
 
 static const char *TAG = "storage";
 
 // FAT names are up to 255 characters; the hub's paths are short. On the stack, for each folder level of recover().
 #define PATH_LEN 300
 
-// The card's I/O is powered from the P4's on-chip LDO channel 4 on this board; it sits on SDMMC slot 0 (4 bits).
+// The card is powered from the P4's on-chip LDO channel 4 on this board; it sits on SDMMC slot 0 (4 bits).
 #define SD_LDO_CHAN 4
 
 static sdmmc_card_t *s_card;
@@ -31,12 +36,18 @@ static sdmmc_host_t s_host;
 #define DMA_BUF_LEN (16 * 1024)
 static void *s_dma_buf;
 
+// A mount that fails would put the card's slot away and, with no other slot set up yet, the whole SDMMC host. The
+// ESP32-C6's link uses it too: ESP-Hosted set it up before the card is mounted and claims its slot later (net.c). The
+// host is left as it is.
+static esp_err_t keep_host(int slot) { return ESP_OK; }
+
 static void host_config(void)
 {
     s_host = (sdmmc_host_t)SDMMC_HOST_DEFAULT();
     s_host.slot = SDMMC_HOST_SLOT_0;
     s_host.max_freq_khz = SDMMC_FREQ_HIGHSPEED;
     s_host.pwr_ctrl_handle = s_pwr;
+    s_host.deinit_p = keep_host;
     if (!s_dma_buf) s_dma_buf = heap_caps_aligned_calloc(128, 1, DMA_BUF_LEN, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     s_host.dma_aligned_buffer = s_dma_buf;
 }
@@ -53,6 +64,40 @@ static esp_err_t power_up(void)
     if (s_pwr) return ESP_OK;
     sd_pwr_ctrl_ldo_config_t ldo = {.ldo_chan_id = SD_LDO_CHAN};
     return sd_pwr_ctrl_new_on_chip_ldo(&ldo, &s_pwr);
+}
+
+/** The last start was a restart (esp_restart, a crash, a watchdog), which only resets the cores and some peripherals. */
+static bool restarted(void)
+{
+    esp_reset_reason_t r = esp_reset_reason();
+    return r == ESP_RST_SW || r == ESP_RST_PANIC || r == ESP_RST_INT_WDT || r == ESP_RST_TASK_WDT || r == ESP_RST_CPU_LOCKUP ||
+           r == ESP_RST_USB || r == ESP_RST_JTAG;
+}
+
+/** The whole chip reset, as its reset button does (and the card's power with it), by the RTC watchdog. */
+static void __attribute__((noreturn)) reset_chip(void)
+{
+    wdt_hal_context_t rtc;
+    wdt_hal_init(&rtc, WDT_RWDT, 0, false);
+    wdt_hal_write_protect_disable(&rtc);
+    wdt_hal_config_stage(&rtc, WDT_STAGE0, rtc_clk_slow_freq_get_hz() / 20, WDT_STAGE_ACTION_RESET_RTC);
+    wdt_hal_enable(&rtc);
+    wdt_hal_write_protect_enable(&rtc);
+    for (;;) vTaskDelay(1);
+}
+
+static esp_err_t mount(bool format)
+{
+    host_config();
+    sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
+    slot.width = 4;
+    slot.cd = SDMMC_SLOT_NO_CD;
+    slot.wp = SDMMC_SLOT_NO_WP;
+    esp_vfs_fat_sdmmc_mount_config_t m = MOUNT;
+    m.format_if_mount_failed = format;
+    esp_err_t e = esp_vfs_fat_sdmmc_mount(STORAGE_ROOT, &s_host, &slot, &m, &s_card);
+    if (e != ESP_OK) s_card = NULL;
+    return e;
 }
 
 static bool exists(const char *path)
@@ -133,16 +178,21 @@ static void clear_tmp(void)
 
 esp_err_t storage_mount(void)
 {
+    static bool started;
     if (s_card) return ESP_OK;
     ESP_RETURN_ON_ERROR(power_up(), TAG, "SD card power");
-    host_config();
-    sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
-    slot.width = 4;
-    slot.cd = SDMMC_SLOT_NO_CD;
-    slot.wp = SDMMC_SLOT_NO_WP;
-    esp_err_t e = esp_vfs_fat_sdmmc_mount(STORAGE_ROOT, &s_host, &slot, &MOUNT, &s_card);
+    esp_err_t e = mount(false);
+    // A restart in the middle of a transfer (the card's or the C6's) can leave the SDMMC controller's DMA stuck: every
+    // transfer then times out, though commands still work, restart after restart, as the cores' restart doesn't clear
+    // it (ESP-IDF waits for the other DMAs to finish first, not this one). The whole chip's reset does. Once: after it
+    // the start isn't a restart.
+    if (e != ESP_OK && e != ESP_FAIL && !started && restarted()) {
+        ESP_LOGW(TAG, "the microSD card didn't answer after a restart (%s): resetting the whole board", esp_err_to_name(e));
+        vTaskDelay(pdMS_TO_TICKS(50));
+        reset_chip();
+    }
+    started = true;
     if (e != ESP_OK) {
-        s_card = NULL;
         if (e == ESP_FAIL) ESP_LOGE(TAG, "the microSD card has no FAT file system the hub can read (format it with `sd format yes`)");
         else ESP_LOGE(TAG, "no microSD card (%s)", esp_err_to_name(e));
         return e;
@@ -181,18 +231,7 @@ esp_err_t storage_format(void)
     if (!s_card) {
         // The card has to be talked to before it can be formatted: mount it with formatting allowed.
         ESP_RETURN_ON_ERROR(power_up(), TAG, "SD card power");
-        host_config();
-        sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
-        slot.width = 4;
-        slot.cd = SDMMC_SLOT_NO_CD;
-        slot.wp = SDMMC_SLOT_NO_WP;
-        esp_vfs_fat_sdmmc_mount_config_t m = MOUNT;
-        m.format_if_mount_failed = true;
-        esp_err_t e = esp_vfs_fat_sdmmc_mount(STORAGE_ROOT, &s_host, &slot, &m, &s_card);
-        if (e != ESP_OK) {
-            s_card = NULL;
-            return e;
-        }
+        ESP_RETURN_ON_ERROR(mount(true), TAG, "SD card");
     }
     ESP_LOGW(TAG, "formatting the microSD card");
     return esp_vfs_fat_sdcard_format(STORAGE_ROOT, s_card);
