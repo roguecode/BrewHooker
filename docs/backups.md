@@ -90,6 +90,9 @@ If anything goes wrong at start-up, the hub carries on with the current database
 In development (no config file, not running as a service) the hub can't restart itself: restart it and the backup is
 swapped in then.
 
+Restoring onto a new SD card or another Pi? Give it the old hub's hostname (`rapthooker` for hubs set up before the
+rename to BrewHooker). Bookmarks, relays and Home Assistant's hub device go by that name.
+
 ### Restoring by hand
 
 On the Pi, put the backup in the data folder as `restore-pending.db` and restart; the hub swaps it in as above:
