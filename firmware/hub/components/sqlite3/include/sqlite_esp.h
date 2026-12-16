@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdint.h>
 #include "sqlite3.h"
 
 /**
@@ -7,3 +8,6 @@
  * VACUUM can need far more than memory), and the "esp" VFS. Call once, before SQLite is used.
  */
 int sqlite_esp_init(const char *temp_dir);
+
+/** Bytes SQLite holds now (most of it the databases' page caches, up to their size as pages are read). */
+int64_t sqlite_esp_memory(void);

@@ -17,6 +17,7 @@
 #include "mbedtls/base64.h"
 #include "net.h"
 #include "scrypt.h"
+#include "sqlite_esp.h"
 #include "storage.h"
 
 static int cmd_wifi(int argc, char **argv)
@@ -58,6 +59,7 @@ static int cmd_info(int argc, char **argv)
     printf("memory: internal %u free (lowest %u), PSRAM %u free of %u\n",
            (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
            (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM), (unsigned)heap_caps_get_total_size(MALLOC_CAP_SPIRAM));
+    printf("SQLite: %lld KB\n", (long long)(sqlite_esp_memory() / 1024));
     storage_describe(line, sizeof(line));
     printf("microSD: %s\n", line);
     net_describe(line, sizeof(line));

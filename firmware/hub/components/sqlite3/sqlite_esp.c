@@ -29,10 +29,33 @@ static const char *TAG = "sqlite";
 
 // ---------------------------------------------------------------- memory: SQLite's in PSRAM
 
-static void *mem_malloc(int n) { return heap_caps_malloc(n, PSRAM); }
-static void mem_free(void *p) { heap_caps_free(p); }
-static void *mem_realloc(void *p, int n) { return heap_caps_realloc(p, n, PSRAM); }
+// What SQLite holds, for the console's `info` (its own count is off: SQLITE_DEFAULT_MEMSTATUS).
+static int64_t s_used;
+
 static int mem_size(void *p) { return p ? (int)heap_caps_get_allocated_size(p) : 0; }
+
+static void *mem_malloc(int n)
+{
+    void *p = heap_caps_malloc(n, PSRAM);
+    if (p) __atomic_add_fetch(&s_used, mem_size(p), __ATOMIC_RELAXED);
+    return p;
+}
+
+static void mem_free(void *p)
+{
+    if (p) __atomic_sub_fetch(&s_used, mem_size(p), __ATOMIC_RELAXED);
+    heap_caps_free(p);
+}
+
+static void *mem_realloc(void *p, int n)
+{
+    int was = mem_size(p);
+    void *q = heap_caps_realloc(p, n, PSRAM);
+    if (q) __atomic_add_fetch(&s_used, mem_size(q) - was, __ATOMIC_RELAXED);
+    return q;
+}
+
+int64_t sqlite_esp_memory(void) { return __atomic_load_n(&s_used, __ATOMIC_RELAXED); }
 static int mem_roundup(int n) { return (n + 7) & ~7; }
 static int mem_init(void *x) { return SQLITE_OK; }
 static void mem_shutdown(void *x) {}
