@@ -21,6 +21,7 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
   webhooks keep sending RaptHooker until you rename it. A hub keeps its address (`rapthooker.local`), MQTT topics and
   everything else. New installs are at `brewhooker.local`.
 - Updates come from [roguecode/BrewHooker](https://github.com/roguecode/BrewHooker), the project's new home on GitHub
+- Up to 1360 px wide, the units are in the ⋮ menu instead of the top bar, so the hub's name fits at 1280 px
 - Nightly backups are checked before they're kept, so a damaged one never replaces good ones. Hub status says if the
   database itself is damaged.
 - Setup installs `sqlite3`, which the repair uses (so does the Docker image)
