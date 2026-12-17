@@ -35,6 +35,7 @@ static volatile bool s_hotspot;   // on a device's open hotspot for now (net_joi
 static bool s_configured;
 static bool s_sntp_up;
 static uint32_t s_retry_ms = 1000;
+static volatile int s_last_reason;
 static esp_ip4_addr_t s_ip;
 static char s_ssid[33];
 static char s_cp_fw[16];
@@ -303,6 +304,36 @@ esp_err_t net_set_name(const char *name)
     return e;
 }
 
+const char *net_reason_text(int reason)
+{
+    switch (reason) {
+    case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT:
+    case WIFI_REASON_HANDSHAKE_TIMEOUT:
+    case WIFI_REASON_AUTH_FAIL:
+    case WIFI_REASON_MIC_FAILURE:
+        return "the password looks wrong";
+    case WIFI_REASON_NO_AP_FOUND:
+        return "the network wasn't found (out of range, switched off, or 5 GHz only)";
+    case WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY:
+    case WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD:
+        return "the network's security isn't one the hub can use";
+    case WIFI_REASON_NO_AP_FOUND_IN_RSSI_THRESHOLD:
+        return "the network's signal is too weak";
+    case WIFI_REASON_BEACON_TIMEOUT:
+        return "the signal was lost";
+    case WIFI_REASON_ASSOC_TOOMANY:
+        return "the router has too many devices on it";
+    case WIFI_REASON_CONNECTION_FAIL:
+    case WIFI_REASON_AUTH_EXPIRE:
+    case WIFI_REASON_ASSOC_EXPIRE:
+        return "the router didn't answer";
+    default:
+        return "the router turned it away";
+    }
+}
+
+int net_last_failure(void) { return s_last_reason; }
+
 static void retry(void *arg)
 {
     if (!s_connected && s_configured) esp_wifi_connect();
@@ -314,8 +345,11 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         if (s_configured) esp_wifi_connect();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         const wifi_event_sta_disconnected_t *e = data;
-        if (s_connected) ESP_LOGW(TAG, "lost the Wi-Fi (reason %d)", e->reason);
-        else ESP_LOGW(TAG, "couldn't join %s (reason %d); trying again in %lu s", s_ssid, e->reason, (unsigned long)(s_retry_ms / 1000));
+        s_last_reason = e->reason;
+        if (s_connected) ESP_LOGW(TAG, "lost the Wi-Fi: %s (reason %d)", net_reason_text(e->reason), e->reason);
+        else
+            ESP_LOGW(TAG, "couldn't join %s: %s (reason %d); trying again in %lu s", s_ssid, net_reason_text(e->reason), e->reason,
+                     (unsigned long)(s_retry_ms / 1000));
         s_connected = false;
         if (s_configured && !s_scanning) {
             esp_timer_stop(s_retry);
@@ -327,6 +361,7 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         s_ip = e->ip_info.ip;
         s_connected = true;
         s_retry_ms = 1000;
+        s_last_reason = 0;
         ESP_LOGI(TAG, "on %s as " IPSTR, s_ssid, IP2STR(&s_ip));
         sntp_start();
         // Checking the name is free takes a moment: not on the event loop.

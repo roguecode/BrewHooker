@@ -9,6 +9,7 @@
 #include "esp_psram.h"
 #include "js_host.h"
 #include "js_ota.h"
+#include "log_file.h"
 #include "net.h"
 #include "nvs_flash.h"
 #include "sqlite_esp.h"
@@ -24,6 +25,8 @@ extern const char app_js_end[] asm("_binary_app_js_end");
 
 void app_main(void)
 {
+    // Everything logged from here is kept for the card (/sd/logs), for when someone sends their log in.
+    log_file_start();
     esp_err_t e = nvs_flash_init();
     if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         // Only the Wi-Fi is kept in NVS (the data is on the card), so starting it afresh loses nothing else.
@@ -42,6 +45,7 @@ void app_main(void)
              chip.revision % 100, (unsigned)(esp_psram_get_size() / (1024 * 1024)));
 
     storage_mount();
+    log_file_started();
     // SQLite's temporary files (big sorts, VACUUM) on the card, outside the hub's data folder.
     sqlite_esp_init(STORAGE_ROOT "/tmp");
     // A firmware just installed is kept only once the hub runs on it (js/esp/updater.ts confirms it).

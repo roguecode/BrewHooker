@@ -15,6 +15,9 @@ esp_err_t net_try_wifi(const char *ssid, const char *password, int timeout_ms);
 esp_err_t net_forget_wifi(void);
 esp_err_t net_restore_wifi(void);
 bool net_connected(void);
+/** Why it last couldn't join or lost the network (a wifi_err_reason_t), 0 since it joined; and that in words. */
+int net_last_failure(void);
+const char *net_reason_text(int reason);
 /** The hub's IPv4 address on the network, or "" when it isn't on one. */
 void net_ip(char *out, size_t len);
 /** The network's name, the signal (dBm) and the ESP32-C6's ESP-Hosted version, for the log and diagnostics. */

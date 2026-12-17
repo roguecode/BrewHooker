@@ -36,6 +36,12 @@ moved in so a cut leaves the old one or the new one: the next start finishes or 
 at each start. If the card doesn't answer after a restart (one in the middle of a transfer can leave the card's
 controller stuck), the whole board is reset, as its reset button would; without a card the screen says so.
 
+## Logs
+
+The hub keeps its log on the card, in `logs/hub.log` (older lines in `hub.1.log` to `hub.7.log`, 8 MB in all): why it
+started, Wi-Fi it couldn't join and why, errors, and a summary of any crash. When something's wrong, the card can be
+taken out and those files sent in.
+
 ## Screens
 
 The firmware the hub puts on screens doesn't fit in its image, so the board fetches it from GitHub (the commit it was
