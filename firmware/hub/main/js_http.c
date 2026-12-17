@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "sdkconfig.h"
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
@@ -569,17 +570,25 @@ static void deliver_ws_close(JSContext *ctx, void *arg)
     call_js(ctx, s_on_ws_close, 1, &fd);
 }
 
+// ESP-IDF 5.5 no longer calls a WebSocket's handler after the handshake: it says so here.
+#if !CONFIG_HTTPD_WS_POST_HANDSHAKE_CB_SUPPORT
+#error "the live updates need CONFIG_HTTPD_WS_POST_HANDSHAKE_CB_SUPPORT (sdkconfig.defaults)"
+#endif
+
+/** The handshake is done: the socket is the hub's to send to. */
+static esp_err_t ws_opened(httpd_req_t *req)
+{
+    // The hotspot's page has no live updates.
+    if (hotspot_owns(req) || !s_listening) return ESP_FAIL;
+    incoming_t *in = capture(req);
+    if (in && !js_host_post(deliver_ws_open, in)) incoming_free(in);
+    return ESP_OK;
+}
+
+/** Whatever the app sends on it (nothing, so far) is read and dropped. */
 static esp_err_t ws_handler(httpd_req_t *req)
 {
-    // The hotspot's page has no live updates; a phone there gets the page whatever it asks for.
     if (hotspot_owns(req) || !s_listening) return ESP_FAIL;
-    if (req->method == HTTP_GET) {
-        // The handshake is done: the socket is the hub's to send to.
-        incoming_t *in = capture(req);
-        if (in && !js_host_post(deliver_ws_open, in)) incoming_free(in);
-        return ESP_OK;
-    }
-    // Whatever the app sends (nothing, so far) is read and dropped.
     httpd_ws_frame_t f = {0};
     if (httpd_ws_recv_frame(req, &f, 0) != ESP_OK) return ESP_FAIL;
     if (f.len) {
@@ -868,7 +877,8 @@ static esp_err_t server_start(int port)
         s_server = NULL;
         return e;
     }
-    const httpd_uri_t ws = {.uri = "/api/live", .method = HTTP_GET, .handler = ws_handler, .is_websocket = true};
+    const httpd_uri_t ws = {
+        .uri = "/api/live", .method = HTTP_GET, .handler = ws_handler, .is_websocket = true, .ws_post_handshake_cb = ws_opened};
     httpd_register_uri_handler(s_server, &ws);
     const httpd_method_t methods[] = {HTTP_GET, HTTP_POST, HTTP_PUT, HTTP_PATCH, HTTP_DELETE, HTTP_HEAD, HTTP_OPTIONS};
     for (size_t i = 0; i < sizeof(methods) / sizeof(methods[0]); i++) {
