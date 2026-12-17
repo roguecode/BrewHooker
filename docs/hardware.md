@@ -39,11 +39,13 @@ through power cuts. It's being built for the
 the data, Wi-Fi and Bluetooth through an ESP32-C6, and a 4.3" touch screen). Backups move between it and a Pi either way.
 It isn't released yet: [firmware/hub](../firmware/hub/README.md) has the work so far.
 
-Its screen sets up the Wi-Fi the first time you plug it in. Then it shows your pills one to a page, as a grid or as a
+The first time you plug it in, its screen sets it up: its name, the Wi-Fi, the time zone and the units. A phone can do
+that instead, on the board's own Wi-Fi. Then it shows your pills one to a page, as a grid or as a
 list: swipe between pages, or tap a pill for its chart and readings. The sliders button shows the hub's address (with a
 QR code) and its status, and sets what the screen shows, how often it turns the page, the charts' range and the
 brightness. It also changes the Wi-Fi, and has a demo mode: made-up brews to show the screen off, while your own
-devices keep recording.
+devices keep recording. Settings > Danger zone, or a button held down on its screen, puts it back as it came, for when
+it goes to someone else.
 
 Boards come with a v1.3 or a v3 ESP32-P4 chip. Both work, each with its own firmware, which the hub picks itself when
 it updates. Newer boards have v3, which is a little faster.

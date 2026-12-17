@@ -1,10 +1,10 @@
-# RaptHooker on an ESP32-P4 (work in progress)
+# BrewHooker on an ESP32-P4 (work in progress)
 
 The hub running on an ESP32-P4 board instead of a Raspberry Pi. It runs the same TypeScript as the Pi
 (`src/server`, `src/shared`) in a JavaScript engine (QuickJS) on the board, with the parts that need the hardware, or
 speed, done in C. Nothing here changes the Pi or Docker builds.
 
-So far the hub starts and records on the microSD card, and the web app and API work over Wi-Fi (http://<its address>/). Its Bluetooth (through the ESP32-C6) hears pills and thermometers, and its screen sets up the Wi-Fi and shows the pills. MQTT (Home Assistant too), email, backups, updates, pictures for screens and setting screens and iSpindels up over Wi-Fi work as on a Pi. Still to come: setting boards up over USB, and checking USB sticks with one.
+So far the hub starts and records on the microSD card, and the web app and API work over Wi-Fi (http://<its address>/). Its Bluetooth (through the ESP32-C6) hears pills and thermometers, and its screen sets it up and shows the pills. MQTT (Home Assistant too), email, backups, updates, pictures for screens and setting screens and iSpindels up over Wi-Fi work as on a Pi. Setting screens up over USB is written but not yet tried with a board. Still to come: checking USB sticks with one.
 
 - `main/`: the C side: the SD card, Wi-Fi, SQLite, the web server, HTTP requests, the JavaScript engine, the screen
   (`display.c`, and `ui*.c` for what it shows, fed by `js/esp/screen-feed.ts`), and pictures for screens (`pictures.c`,
@@ -27,7 +27,18 @@ computer and flash the release's full image for its chip, `p4rev1` or `p4rev3`:
 esptool.py --chip esp32p4 write_flash 0x0 rapthooker-<version>-jc4880p443c-p4rev1-full.bin
 ```
 
-Its screen then asks for the Wi-Fi. The ESP32-C6 is updated by the board itself the first time.
+Its screen then sets it up. The ESP32-C6 is updated by the board itself the first time.
+
+## Setting it up
+
+A new board (or one after a factory reset) welcomes you on its screen, and is set up there or from a phone: its name
+(and so its address, `name.local`), the Wi-Fi, the time zone and the units, then a QR code for the app. From a phone,
+the board starts its own Wi-Fi (`BrewHooker-XXXX`, with a new password each time, both on the screen) and the phone
+gets a page that asks for the same (`main/hotspot.c`, `hotspot.html`). The same page, from the screen's sheet (Phone
+access), changes the Wi-Fi, takes a firmware file and gives the logs, for when the app can't reach the board.
+
+Settings > Danger zone in the app, and a button held down on the screen, put the board back as it came: the card is
+emptied and every setting goes, at the next start (`main/factory_reset.c`). The firmware stays.
 
 ## Power cuts
 
@@ -47,7 +58,8 @@ taken out and those files sent in.
 The firmware the hub puts on screens doesn't fit in its image, so the board fetches it from GitHub (the commit it was
 built from) onto the card a little after it starts, and checks it against the hashes it was built with
 (`js/esp/screen-firmware.ts`). To set a screen or an iSpindel up, the board joins its hotspot for a while and comes
-back to its own network (by itself after 10 minutes at the most).
+back to its own network (by itself after 10 minutes at the most). A screen that needs USB (a CYD) goes in the board's
+other USB-C port, which powers it too (`main/usb_serial.c`).
 
 ## Updates
 
@@ -69,8 +81,11 @@ idf.py -p COM6 flash monitor
 
 Use the USB-C port that shows up as "USB Serial Device" (USB-Serial/JTAG). On its console, `help` lists the commands:
 `wifi <name> <password>` to join a network (or use the screen), `wifi forget` and `wifi restore` to try the first-start
-set-up, `info`, `js <code>` and `js bench()` for the benchmark. `node js/bench-node.mjs [--jitless]` runs the same
-benchmark on a computer to compare.
+set-up, `hotspot [setup|off]` for the phone page, `info`, `js <code>` and `js bench()` for the benchmark.
+`node js/bench-node.mjs [--jitless]` runs the same benchmark on a computer to compare.
+
+After an update (or firmware from a phone) the board starts the other app slot: `idf.py -p COM6 erase-otadata` makes it
+start the one `flash` wrote.
 
 `python tools/screen_shot.py COM6 shot.png [--do "tap 240 400"]` saves what the screen shows; `tap x y` and
 `tap x1 y1 x2 y2` (a swipe) on the console touch it, and `fps` logs how long its frames take.

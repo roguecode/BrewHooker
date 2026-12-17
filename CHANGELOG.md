@@ -18,6 +18,8 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 - API: `GET /api/system/hardware`
 - Firmware for running the hub on an ESP32-P4 board with a touch screen (Guition JC4880P443C), attached to each
   release. Backups move between it and a Pi either way. See [firmware/hub](firmware/hub/README.md).
+- API: `POST /api/system/factory-reset` and `factoryResettable` in `GET /api/system/hardware`, for the ESP32 board's
+  factory reset (Settings > Danger zone). A computer's hub answers 409 and never empties itself.
 
 ### Changed
 
