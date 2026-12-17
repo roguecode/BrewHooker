@@ -2486,5 +2486,11 @@
   "Type {word} to confirm": "Typ {word} om te bevestigen",
   "The hub is emptying its microSD card and restarting as new. It forgets your Wi-Fi: on a network cable it's back at brewhooker.local, otherwise it opens its set-up hotspot.": "De hub maakt zijn microSD-kaart leeg en start opnieuw als nieuw. Hij vergeet je wifi: met een netwerkkabel is hij terug op brewhooker.local, anders opent hij zijn installatie-hotspot.",
   "The hub's Wi-Fi, name and time zone go too: it starts its set-up, as when it was new. The firmware stays.": "De wifi, naam en tijdzone van de hub gaan ook weg: hij start de installatie, zoals toen hij nieuw was. De firmware blijft.",
-  "Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up, as when it was new.": "Wist alles op de microSD-kaart en zet elke instelling terug zoals hij was. Daarna start de hub de installatie, zoals toen hij nieuw was."
+  "Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up, as when it was new.": "Wist alles op de microSD-kaart en zet elke instelling terug zoals hij was. Daarna start de hub de installatie, zoals toen hij nieuw was.",
+  "{ssid}, the hub's own Wi-Fi, still has the password anyone can look up ({password}): anyone nearby can join it when it comes on. Give it your own.": "{ssid}, de eigen wifi van de hub, heeft nog het wachtwoord dat iedereen kan opzoeken ({password}): iedereen in de buurt kan erop als hij aangaat. Geef hem je eigen wachtwoord.",
+  "Hotspot password": "Hotspot-wachtwoord",
+  "For {ssid}, the hub's own Wi-Fi, which comes on when it's off its network so a phone can set it up. 8 to 63 characters. It's also on the microSD card, in hotspot-password.txt.": "Voor {ssid}, de eigen wifi van de hub, die aangaat als hij niet op zijn netwerk is, zodat een telefoon hem kan instellen. 8 tot 63 tekens. Het staat ook op de microSD-kaart, in hotspot-password.txt.",
+  "Password saved": "Wachtwoord opgeslagen",
+  "{ssid} uses it from now on.": "{ssid} gebruikt het vanaf nu.",
+  "Couldn't save the password": "Kon het wachtwoord niet opslaan"
 }

@@ -2535,5 +2535,11 @@
   "Type {word} to confirm": "Tapez {word} pour confirmer",
   "The hub is emptying its microSD card and restarting as new. It forgets your Wi-Fi: on a network cable it's back at brewhooker.local, otherwise it opens its set-up hotspot.": "Le hub vide sa carte microSD et redémarre comme neuf. Il oublie votre Wi-Fi : avec un câble réseau, il revient sur brewhooker.local, sinon il ouvre son point d'accès de configuration.",
   "The hub's Wi-Fi, name and time zone go too: it starts its set-up, as when it was new. The firmware stays.": "Le Wi-Fi, le nom et le fuseau horaire du hub sont aussi effacés : il lance sa configuration, comme à l'état neuf. Le firmware est conservé.",
-  "Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up, as when it was new.": "Efface tout le contenu de la carte microSD et remet tous les réglages d'origine. Le hub lance ensuite sa configuration, comme à l'état neuf."
+  "Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up, as when it was new.": "Efface tout le contenu de la carte microSD et remet tous les réglages d'origine. Le hub lance ensuite sa configuration, comme à l'état neuf.",
+  "{ssid}, the hub's own Wi-Fi, still has the password anyone can look up ({password}): anyone nearby can join it when it comes on. Give it your own.": "{ssid}, le Wi-Fi du hub, a toujours le mot de passe que tout le monde peut trouver ({password}) : n'importe qui à proximité peut s'y connecter quand il s'allume. Donnez-lui le vôtre.",
+  "Hotspot password": "Mot de passe du point d'accès",
+  "For {ssid}, the hub's own Wi-Fi, which comes on when it's off its network so a phone can set it up. 8 to 63 characters. It's also on the microSD card, in hotspot-password.txt.": "Pour {ssid}, le Wi-Fi du hub, qui s'allume quand il est hors de son réseau pour qu'un téléphone le configure. 8 à 63 caractères. Il est aussi sur la carte microSD, dans hotspot-password.txt.",
+  "Password saved": "Mot de passe enregistré",
+  "{ssid} uses it from now on.": "{ssid} l'utilise désormais.",
+  "Couldn't save the password": "Impossible d'enregistrer le mot de passe"
 }

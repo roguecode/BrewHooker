@@ -15,6 +15,7 @@
         --violet: #c4b5fd;
         --danger: #fb7185;
         --ok: #34d399;
+        --warn: #fbbf24;
       }
       * {
         box-sizing: border-box;
@@ -73,6 +74,13 @@
         border-radius: 1.1rem;
         padding: 1rem;
         margin: 1rem 0;
+      }
+      .card.warn {
+        border-color: var(--warn);
+      }
+      .card.warn h2 {
+        margin-top: 0;
+        color: var(--warn);
       }
       label {
         display: block;
@@ -211,6 +219,18 @@
       <div class="brand"><i></i>BrewHooker</div>
       <h1 id="title">Set up your hub</h1>
       <p class="muted" id="intro"></p>
+
+      <div class="card warn" id="pw" hidden>
+        <h2>Anyone can look up this password</h2>
+        <p class="hint">
+          This hotspot still has the password in BrewHooker's instructions, so anyone nearby can join it when it's on. Give it your own:
+          this phone then joins it again with that.
+        </p>
+        <label for="newPass">New password</label>
+        <input id="newPass" maxlength="63" autocomplete="off" spellcheck="false" placeholder="8 to 63 characters" />
+        <button type="button" id="setPass" style="margin-top: 0.75rem">Change it</button>
+        <p id="passText"></p>
+      </div>
 
       <form id="form" class="card" autocomplete="off">
         <div data-setup>
@@ -453,6 +473,30 @@
         x.send(file);
       });
 
+      $('setPass').addEventListener('click', async () => {
+        const password = $('newPass').value;
+        $('passText').className = 'error';
+        if (password.trim().length < 8) {
+          $('passText').textContent = 'At least 8 characters.';
+          return;
+        }
+        $('setPass').disabled = true;
+        try {
+          const r = await fetch('/setup/password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password }),
+          });
+          if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+          $('passText').className = 'ok';
+          $('passText').textContent =
+            `Saved. In a moment ${info.ssid} comes back with it: join it again with the new password (this phone may need to forget it first).`;
+        } catch (err) {
+          $('passText').textContent = err.message;
+          $('setPass').disabled = false;
+        }
+      });
+
       $('name').addEventListener('input', showAddress);
       $('net').addEventListener('change', pick);
       $('rescan').addEventListener('click', scan);
@@ -467,6 +511,7 @@
         }
         for (const el of document.querySelectorAll('[data-setup]')) el.hidden = !info.setup;
         $('asset').textContent = info.asset;
+        $('pw').hidden = !info.defaultPassword;
         if (info.setup) {
           $('intro').textContent = 'Fill this in and the hub joins your Wi-Fi.';
           $('name').value = info.name || 'BrewHooker';

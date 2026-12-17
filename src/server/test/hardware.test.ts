@@ -1,10 +1,21 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
-import type { BleStatus, HardwareInfo } from '@rapthooker/shared';
-import { detectPlatform } from '../system/platform.js';
-import { hardwareInfo, type HardwareState } from '../system/hardware.js';
+import { DEFAULT_HOTSPOT_PASSWORD, type BleStatus, type HardwareInfo } from '@rapthooker/shared';
+import { detectPlatform, type Platform } from '../system/platform.js';
+import type * as platformModule from '../system/platform.js';
+import { hardwareInfo, hotspotWarning, type HardwareState } from '../system/hardware.js';
 import { systemRoutes } from '../routes/system.js';
 import type { RouteContext } from '../routes/context.js';
+
+// A computer's platform, with an ESP32 board's hotspot when a test gives it one.
+const esp = vi.hoisted(() => ({ hotspot: null as Platform['hotspot'] }));
+vi.mock('../system/platform.js', async (importOriginal) => {
+  const real = await importOriginal<typeof platformModule>();
+  return {
+    ...real,
+    detectPlatform: (...args: Parameters<typeof real.detectPlatform>) => ({ ...real.detectPlatform(...args), hotspot: esp.hotspot }),
+  };
+});
 
 const ble = (state: BleStatus['state']): BleStatus => ({
   state,
@@ -65,11 +76,21 @@ describe('hardware', () => {
     expect(note(hardwareInfo(pi, state({ wifi: { canSetUp: false, reason: 'off' } })), 'screenSetup')).toBeNull();
   });
 
+  it("warns while an ESP32 board's hotspot has the password anyone can look up", () => {
+    const pi = detectPlatform(probe({}));
+    expect(hotspotWarning(pi)).toBeNull();
+    const hotspot = { ssid: 'BrewHooker-1A2B', defaultPassword: true, setPassword: () => undefined };
+    expect(hotspotWarning({ ...pi, hotspot })).toMatchObject({ id: 'hotspot-password', level: 'warn' });
+    expect(hotspotWarning({ ...pi, hotspot })!.message).toContain('BrewHooker-1A2B');
+    expect(hotspotWarning({ ...pi, hotspot: { ...hotspot, defaultPassword: false } })).toBeNull();
+  });
+
   describe('routes', () => {
     let app: ReturnType<typeof Fastify> | null = null;
     afterEach(async () => {
       await app?.close();
       app = null;
+      esp.hotspot = null;
     });
 
     async function routes() {
@@ -106,6 +127,36 @@ describe('hardware', () => {
       const zone = { method: 'PUT' as const, url: '/api/system/hardware/time-zone', payload: { timeZone: 'Europe/Berlin' } };
       expect((await a.inject(zone)).statusCode).toBe(403);
       expect((await a.inject({ ...zone, headers: { 'x-owner': '1' } })).statusCode).toBe(409);
+      // No hotspot of its own.
+      expect(((await a.inject({ url: '/api/system/hardware', headers: { 'x-owner': '1' } })).json() as HardwareInfo).hotspot).toBeNull();
+      const pass = { method: 'PUT' as const, url: '/api/system/hardware/hotspot-password', payload: { password: 'cellar-door' } };
+      expect((await a.inject(pass)).statusCode).toBe(403);
+      expect((await a.inject({ ...pass, headers: { 'x-owner': '1' } })).statusCode).toBe(409);
+    });
+
+    it("shows only the owner an ESP32 board's hotspot, and sets its password", async () => {
+      const setPassword = vi.fn((p: string) => {
+        esp.hotspot!.defaultPassword = p === DEFAULT_HOTSPOT_PASSWORD;
+      });
+      esp.hotspot = { ssid: 'BrewHooker-1A2B', defaultPassword: true, setPassword };
+      const a = await routes();
+      const owner = { 'x-owner': '1' };
+      expect(((await a.inject({ url: '/api/system/hardware' })).json() as HardwareInfo).hotspot).toBeNull();
+      expect(((await a.inject({ url: '/api/system/hardware', headers: owner })).json() as HardwareInfo).hotspot).toEqual({
+        ssid: 'BrewHooker-1A2B',
+        defaultPassword: true,
+      });
+      const put = (password: string, headers: Record<string, string> = owner) =>
+        a.inject({ method: 'PUT', url: '/api/system/hardware/hotspot-password', payload: { password }, headers });
+      expect((await put('cellar-door', {})).statusCode).toBe(403);
+      // What WPA2 won't take, or a phone couldn't type.
+      for (const bad of ['seven77', ' cellar-door', 'cellar-door ', 'x'.repeat(64), 'cellar\ndoor', 'café-door'])
+        expect((await put(bad)).statusCode).toBeGreaterThanOrEqual(400);
+      expect(setPassword).not.toHaveBeenCalled();
+      const res = await put('cellar door 42');
+      expect(res.statusCode).toBe(200);
+      expect(setPassword).toHaveBeenCalledWith('cellar door 42');
+      expect((res.json() as HardwareInfo).hotspot).toEqual({ ssid: 'BrewHooker-1A2B', defaultPassword: false });
     });
 
     it('never empties a hub on a computer, even when the owner asks', async () => {

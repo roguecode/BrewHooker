@@ -21,6 +21,8 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
   [firmware/hub](firmware/hub/README.md).
 - API: `POST /api/system/factory-reset` and `factoryResettable` in `GET /api/system/hardware`, for the ESP32 board's
   factory reset (Settings > Danger zone). A computer's hub answers 409 and never empties itself.
+- API: `PUT /api/system/hardware/hotspot-password` and `hotspot` in `GET /api/system/hardware` (the owner's only), for
+  the hotspot password of an ESP32 board without a screen. A computer's hub answers 409; `hotspot` is null.
 
 ### Changed
 

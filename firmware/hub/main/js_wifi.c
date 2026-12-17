@@ -5,10 +5,12 @@
  */
 #include <stdio.h>
 #include <string.h>
+#include "sdkconfig.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "hotspot.h"
 #include "js_host.h"
 #include "js_wifi.h"
 #include "net.h"
@@ -174,12 +176,40 @@ static JSValue js_password(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return r;
 }
 
+/** hotspot(): the hub's own Wi-Fi, where its password can be set (a board without a screen); otherwise null. */
+static JSValue js_hotspot(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+#if CONFIG_RH_HAS_SCREEN
+    return JS_NULL;
+#else
+    JSValue o = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, o, "ssid", JS_NewString(ctx, hotspot_ssid()));
+    JS_SetPropertyStr(ctx, o, "defaultPassword", JS_NewBool(ctx, hotspot_password_default()));
+    return o;
+#endif
+}
+
+/** setHotspotPassword(password): kept on the card and used from now on. */
+static JSValue js_set_hotspot_password(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    const char *password = JS_ToCString(ctx, argv[0]);
+    if (!password) return JS_EXCEPTION;
+    esp_err_t e = hotspot_set_password(password);
+    JS_FreeCString(ctx, password);
+    if (e == ESP_ERR_INVALID_ARG) return JS_ThrowRangeError(ctx, "Use 8 to 63 letters, digits or symbols (no space at either end)");
+    if (e == ESP_ERR_NOT_SUPPORTED) return JS_ThrowTypeError(ctx, "This board shows a new password on its screen each time");
+    if (e != ESP_OK) return JS_ThrowInternalError(ctx, "Couldn't keep the password on the microSD card (%s)", esp_err_to_name(e));
+    return JS_UNDEFINED;
+}
+
 static const JSCFunctionListEntry FUNCS[] = {
     JS_CFUNC_DEF("scan", 0, js_scan),
     JS_CFUNC_DEF("join", 2, js_join),
     JS_CFUNC_DEF("leave", 1, js_leave),
     JS_CFUNC_DEF("status", 0, js_status),
     JS_CFUNC_DEF("password", 1, js_password),
+    JS_CFUNC_DEF("hotspot", 0, js_hotspot),
+    JS_CFUNC_DEF("setHotspotPassword", 1, js_set_hotspot_password),
 };
 
 void js_wifi_install(JSContext *ctx)

@@ -18,6 +18,7 @@ const info = (patch: Partial<HardwareInfo> = {}): HardwareInfo => ({
   timeZone: 'Europe/Berlin',
   timeZoneEditable: false,
   factoryResettable: false,
+  hotspot: null,
   features: HARDWARE_FEATURES.map((id) => ({ id, available: id !== 'ownScreen', note: id === 'ownScreen' ? 'hardware' : null })),
   ...patch,
 });
@@ -64,6 +65,25 @@ describe('Settings: Hardware', () => {
     await waitFor(() => expect(toastTexts().some((t) => t.startsWith('Time zone saved'))).toBe(true));
     expect(view.calls('PUT /api/system/hardware/time-zone')[0]!.body).toEqual({ timeZone: 'Pacific/Auckland' });
     expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("warns while an ESP32 board's hotspot has the password anyone can look up, and changes it", async () => {
+    const esp = info({ platform: 'esp32', model: 'Waveshare ESP32-P4-NANO', hotspot: { ssid: 'BrewHooker-1A2B', defaultPassword: true } });
+    const view = await renderWithHub(<HardwareSection />, {
+      routes: {
+        'GET /api/system/hardware': esp,
+        'PUT /api/system/hardware/hotspot-password': { ...esp, hotspot: { ssid: 'BrewHooker-1A2B', defaultPassword: false } },
+      },
+    });
+    expect(await screen.findByText(/still has the password anyone can look up \(brewhooker\)/)).toBeTruthy();
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'cellar' } });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'cellar-door' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(toastTexts().some((t) => t.startsWith('Password saved'))).toBe(true));
+    expect(view.calls('PUT /api/system/hardware/hotspot-password')[0]!.body).toEqual({ password: 'cellar-door' });
+    expect(screen.queryByText(/anyone can look up/)).toBeNull();
   });
 });
 

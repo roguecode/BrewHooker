@@ -18,7 +18,7 @@ static struct {
     lv_obj_t *done_view, *done_qr, *done_url, *done_ip;
     lv_obj_t *on;  // the step showing
     char region[16];
-    char qr[96];
+    char qr[128];
     hotspot_state_t phone_state;
     bool open, access;  // access: the phone step from the sheet (firmware, logs, Wi-Fi), not the set-up
 } Z;
@@ -411,7 +411,7 @@ static void show_phone(bool setup)
         snprintf(Z.qr, sizeof(Z.qr), "WIFI:T:WPA;S:%s;P:%s;;", h.ssid, h.pass);
         lv_qrcode_update(Z.phone_qr, Z.qr, strlen(Z.qr));
         ui_label_text(Z.phone_ssid, h.ssid);
-        char pass[40];
+        char pass[80];
         snprintf(pass, sizeof(pass), "Password: %s", h.pass);
         ui_label_text(Z.phone_pass, pass);
     }

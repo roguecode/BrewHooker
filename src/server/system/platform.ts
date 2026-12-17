@@ -35,6 +35,11 @@ export interface Platform {
    */
   factoryReset: (() => void) | null;
   /**
+   * The hub's own Wi-Fi hotspot, where its password can be set (an ESP32 board without a screen, whose hotspot comes on
+   * when it's off its network); null where there's none (a computer) or it shows a new password each time (a screen).
+   */
+  hotspot: { ssid: string; defaultPassword: boolean; setPassword: (password: string) => void } | null;
+  /**
    * Hands over the hub's name and units as they're chosen when it's set up on its own screen or from a phone (an ESP32
    * board), now and whenever they're chosen again; null on a computer.
    */
@@ -109,6 +114,7 @@ export function detectPlatform(probe: Probe = { exists: existsSync, read: readTe
     })(),
     setTimeZone: null,
     factoryReset: null,
+    hotspot: null,
     onSetupChoices: null,
     missing,
   };

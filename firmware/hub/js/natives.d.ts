@@ -324,6 +324,10 @@ interface WifiNatives {
   };
   /** The saved network's password, when ssid is that network. */
   password(ssid: string): string | null;
+  /** The hub's own Wi-Fi, where its password can be set (a board without a screen); otherwise null. */
+  hotspot(): { ssid: string; defaultPassword: boolean } | null;
+  /** Keeps a new password for it on the card and uses it from now on; throws for one WPA2 won't take. */
+  setHotspotPassword(password: string): void;
 }
 
 // eslint-disable-next-line no-var

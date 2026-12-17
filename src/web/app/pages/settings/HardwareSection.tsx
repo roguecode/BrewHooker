@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import type { HardwareFeatureId, HardwareFeatureNote, HardwareInfo, HubPlatform } from '@rapthooker/shared';
+import {
+  DEFAULT_HOTSPOT_PASSWORD,
+  type HardwareFeatureId,
+  type HardwareFeatureNote,
+  type HardwareInfo,
+  type HubPlatform,
+} from '@rapthooker/shared';
 import { errorText, http } from '../../api';
 import { bytes } from '../../format';
 import { useLive } from '../../live';
@@ -60,6 +66,7 @@ export function HardwareSection() {
   const [info, setInfo] = useState<HardwareInfo | null>(null);
   const [name, setName] = useState('');
   const [zone, setZone] = useState('');
+  const [hotspotPass, setHotspotPass] = useState('');
   const [busy, setBusy] = useState(false);
   const zones = useMemo(() => zoneList(info?.timeZone ?? null), [info?.timeZone]);
 
@@ -105,6 +112,21 @@ export function HardwareSection() {
       toast({ tone: 'success', title: t('Time zone saved') });
     } catch (err) {
       toast({ tone: 'error', title: t("Couldn't save the time zone"), body: errorText(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveHotspot = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const next = await http.put<HardwareInfo>('/api/system/hardware/hotspot-password', { password: hotspotPass });
+      setInfo(next);
+      setHotspotPass('');
+      toast({ tone: 'success', title: t('Password saved'), body: t('{ssid} uses it from now on.', { ssid: info.hotspot?.ssid ?? '' }) });
+    } catch (err) {
+      toast({ tone: 'error', title: t("Couldn't save the password"), body: errorText(err) });
     } finally {
       setBusy(false);
     }
@@ -202,6 +224,46 @@ export function HardwareSection() {
             </button>
           )}
         </form>
+      )}
+
+      {info.hotspot && (
+        <>
+          {info.hotspot.defaultPassword && (
+            <div className="notice warning">
+              <Icon name="alert" />
+              <p className="grow">
+                {t(
+                  "{ssid}, the hub's own Wi-Fi, still has the password anyone can look up ({password}): anyone nearby can join it when it comes on. Give it your own.",
+                  { ssid: info.hotspot.ssid, password: DEFAULT_HOTSPOT_PASSWORD },
+                )}
+              </p>
+            </div>
+          )}
+          <form className="row hw-name" onSubmit={saveHotspot}>
+            <label className="field">
+              <span>{t('Hotspot password')}</span>
+              <input
+                className="input"
+                value={hotspotPass}
+                minLength={8}
+                maxLength={63}
+                autoComplete="off"
+                spellCheck={false}
+                disabled={busy}
+                onChange={(e) => setHotspotPass(e.target.value)}
+              />
+              <span className="hint">
+                {t(
+                  "For {ssid}, the hub's own Wi-Fi, which comes on when it's off its network so a phone can set it up. 8 to 63 characters. It's also on the microSD card, in hotspot-password.txt.",
+                  { ssid: info.hotspot.ssid },
+                )}
+              </span>
+            </label>
+            <button type="submit" className="btn" disabled={busy || hotspotPass.trim().length < 8}>
+              {t('Save')}
+            </button>
+          </form>
+        </>
       )}
 
       <h3 className="hw-title">{t('Features')}</h3>

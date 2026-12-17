@@ -6,13 +6,18 @@
  * request that comes over the hotspot to this file. The page (hotspot.html) is in the firmware, so it works whatever
  * JavaScript is doing.
  *
- * A board without a screen has nowhere to show a password, so its hotspot's password is always HOTSPOT_FIXED_PASS (in
- * its docs). It comes on by itself (hotspot_auto): on a new board that's on no network (no Ethernet cable either)
- * after a little while, and on one that's been off its network for a long while; and goes off once the hub's on a
- * network again.
+ * A board without a screen has nowhere to show a password, so its hotspot's password is HOTSPOT_FIXED_PASS (in its docs)
+ * until it's given its own: in Settings > Hardware, or on the page here, which warns while it's the one in the docs.
+ * It's kept on the card (HOTSPOT_PASS_FILE), where it can be read on a computer if it's forgotten; without the file it's
+ * HOTSPOT_FIXED_PASS again. The hotspot comes on by itself (hotspot_auto): on a new board that's on no network (no
+ * Ethernet cable either) after a little while, and on one that's been off its network for a long while; and goes off
+ * once the hub's on a network again.
  */
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
+#include <unistd.h>
 #include "sdkconfig.h"
 #include "cJSON.h"
 #include "dhcpserver/dhcpserver.h"
@@ -27,6 +32,7 @@
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "hotspot.h"
 #include "js_ble.h"
@@ -59,7 +65,7 @@ static struct {
     volatile hotspot_state_t state;
     bool setup;
     bool automatic;  // put on by hotspot_auto, which takes it off
-    char ssid[33], pass[17], network[33], error[96];
+    char ssid[33], pass[64], network[33], error[96];
     int phones;
     esp_netif_t *ap;
     esp_timer_handle_t off;
@@ -157,6 +163,149 @@ static void make_password(char *out, size_t n)
 }
 #endif
 
+static void ssid_of(char *out, size_t len)
+{
+    uint8_t mac[6] = {0};
+    esp_wifi_get_mac(WIFI_IF_STA, mac);
+    snprintf(out, len, "BrewHooker-%02X%02X", mac[4], mac[5]);
+}
+
+// ---------------------------------------------------------------- a board without a screen: its own password
+
+#if !CONFIG_RH_HAS_SCREEN
+static char s_ssid[33];
+static char s_pass[64] = HOTSPOT_FIXED_PASS;
+static SemaphoreHandle_t s_pass_lock;
+
+/** One WPA2 takes, typed on a phone and in a text file: 8 to 63 printable characters, no space at either end. */
+static bool password_ok(const char *p)
+{
+    size_t n = p ? strlen(p) : 0;
+    if (n < 8 || n > 63 || p[0] == ' ' || p[n - 1] == ' ') return false;
+    for (size_t i = 0; i < n; i++)
+        if ((unsigned char)p[i] < 0x20 || (unsigned char)p[i] > 0x7e) return false;
+    return true;
+}
+
+/** The password in the card's file: 1, or 0 when there's no file, -1 when it can't be read, -2 when it has none usable. */
+static int read_password(char *out, size_t len)
+{
+    FILE *f = fopen(HOTSPOT_PASS_FILE, "r");
+    if (!f) return errno == ENOENT ? 0 : -1;
+    char line[160];
+    int r = -2;
+    while (r == -2 && fgets(line, sizeof(line), f)) {
+        char *p = line;
+        // A byte-order mark (Notepad's), then the "Password:" line, whatever its case.
+        if (!memcmp(p, "\xef\xbb\xbf", 3)) p += 3;
+        p += strspn(p, " \t");
+        if (strncasecmp(p, "password:", 9)) continue;
+        p += 9;
+        p += strspn(p, " \t");
+        size_t n = strcspn(p, "\r\n");
+        while (n && (p[n - 1] == ' ' || p[n - 1] == '\t')) n--;
+        p[n] = 0;
+        if (!password_ok(p)) break;
+        snprintf(out, len, "%s", p);
+        r = 1;
+    }
+    if (ferror(f)) r = -1;
+    fclose(f);
+    return r;
+}
+
+static esp_err_t write_password(const char *pass)
+{
+    if (!storage_mounted()) return ESP_ERR_INVALID_STATE;
+    static const char TMP[] = HOTSPOT_PASS_FILE ".partial";
+    FILE *f = fopen(TMP, "w");
+    if (!f) return ESP_FAIL;
+    // For reading on any computer (so \r\n).
+    fprintf(f,
+            "%s is the hub's own Wi-Fi. It comes on when the hub is off its network, for a phone to set it up.\r\n\r\n"
+            "Password: %s\r\n\r\n"
+            "Change it in the app (Settings > Hardware) or on the hotspot's page. Without this file it's " HOTSPOT_FIXED_PASS ".\r\n",
+            s_ssid, pass);
+    bool ok = fflush(f) == 0 && fsync(fileno(f)) == 0;
+    ok = fclose(f) == 0 && ok;
+    if (!ok || storage_replace(TMP, HOTSPOT_PASS_FILE) != 0) {
+        storage_unlink(TMP);
+        return ESP_FAIL;
+    }
+    return ESP_OK;
+}
+
+/** At the start: the card's password, or HOTSPOT_FIXED_PASS (written down, when there's no file or nothing usable in it). */
+static void load_password(void)
+{
+    char p[64];
+    int r = storage_mounted() ? read_password(p, sizeof(p)) : -1;
+    if (r == 1) {
+        snprintf(s_pass, sizeof(s_pass), "%s", p);
+        return;
+    }
+    snprintf(s_pass, sizeof(s_pass), "%s", HOTSPOT_FIXED_PASS);
+    if (r == -1 && storage_mounted()) ESP_LOGW(TAG, HOTSPOT_PASS_FILE " can't be read: the hotspot's password is " HOTSPOT_FIXED_PASS " for now");
+    if (r == -2) ESP_LOGW(TAG, HOTSPOT_PASS_FILE " has no password the hotspot can use (8 to 63 characters): it's " HOTSPOT_FIXED_PASS);
+    if (r == 0 || r == -2) write_password(s_pass);
+}
+
+/** The hotspot, on: back with its new password, a moment from now (once whoever changed it has heard). */
+static void repass_task(void *arg)
+{
+    vTaskDelay(pdMS_TO_TICKS(2000));
+    wifi_config_t ap;
+    if (H.state != HOTSPOT_OFF && esp_wifi_get_config(WIFI_IF_AP, &ap) == ESP_OK) {
+        xSemaphoreTake(s_pass_lock, portMAX_DELAY);
+        snprintf(H.pass, sizeof(H.pass), "%s", s_pass);
+        xSemaphoreGive(s_pass_lock);
+        memset(ap.ap.password, 0, sizeof(ap.ap.password));
+        memcpy(ap.ap.password, H.pass, strlen(H.pass));
+        esp_err_t e = esp_wifi_set_config(WIFI_IF_AP, &ap);
+        if (e == ESP_OK) ESP_LOGI(TAG, "%s has its new password", H.ssid);
+        else ESP_LOGW(TAG, "%s keeps its old password until it next comes on: %s", H.ssid, esp_err_to_name(e));
+    }
+    vTaskDelete(NULL);
+}
+#endif
+
+const char *hotspot_ssid(void)
+{
+#if CONFIG_RH_HAS_SCREEN
+    return "";
+#else
+    return s_ssid;
+#endif
+}
+
+bool hotspot_password_default(void)
+{
+#if CONFIG_RH_HAS_SCREEN
+    return false;
+#else
+    return !strcmp(s_pass, HOTSPOT_FIXED_PASS);
+#endif
+}
+
+esp_err_t hotspot_set_password(const char *password)
+{
+#if CONFIG_RH_HAS_SCREEN
+    return ESP_ERR_NOT_SUPPORTED;
+#else
+    if (!password_ok(password)) return ESP_ERR_INVALID_ARG;
+    if (!s_pass_lock) return ESP_ERR_INVALID_STATE;
+    xSemaphoreTake(s_pass_lock, portMAX_DELAY);
+    esp_err_t e = write_password(password);
+    if (e == ESP_OK) snprintf(s_pass, sizeof(s_pass), "%s", password);
+    xSemaphoreGive(s_pass_lock);
+    if (e != ESP_OK) return e;
+    ESP_LOGI(TAG, "the hotspot has a new password (in " HOTSPOT_PASS_FILE ")");
+    if (H.state != HOTSPOT_OFF && xTaskCreate(repass_task, "hotspot-pass", 3072, NULL, 4, NULL) != pdPASS)
+        ESP_LOGW(TAG, "the hotspot keeps its old password until it next comes on");
+    return ESP_OK;
+#endif
+}
+
 static esp_err_t start(bool setup, bool automatic)
 {
     if (H.state != HOTSPOT_OFF) {
@@ -178,13 +327,14 @@ static esp_err_t start(bool setup, bool automatic)
         esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_AP_STADISCONNECTED, on_event, NULL);
         H.events = true;
     }
-    uint8_t mac[6] = {0};
-    esp_wifi_get_mac(WIFI_IF_STA, mac);
-    snprintf(H.ssid, sizeof(H.ssid), "BrewHooker-%02X%02X", mac[4], mac[5]);
+    ssid_of(H.ssid, sizeof(H.ssid));
 #if CONFIG_RH_HAS_SCREEN
     make_password(H.pass, 11);
 #else
-    snprintf(H.pass, sizeof(H.pass), "%s", HOTSPOT_FIXED_PASS);
+    // (The console can start it before hotspot_auto has read the card: it's HOTSPOT_FIXED_PASS then.)
+    if (s_pass_lock) xSemaphoreTake(s_pass_lock, portMAX_DELAY);
+    snprintf(H.pass, sizeof(H.pass), "%s", s_pass);
+    if (s_pass_lock) xSemaphoreGive(s_pass_lock);
 #endif
     H.setup = setup;
     H.automatic = automatic;
@@ -333,6 +483,8 @@ static esp_err_t get_info(httpd_req_t *req)
 #else
     cJSON_AddBoolToObject(o, "screen", false);
 #endif
+    cJSON_AddStringToObject(o, "ssid", H.ssid);
+    cJSON_AddBoolToObject(o, "defaultPassword", hotspot_password_default());
     cJSON_AddStringToObject(o, "state", state_name(H.state));
     cJSON_AddStringToObject(o, "name", name[0] ? name : "BrewHooker");
     cJSON_AddStringToObject(o, "zone", tz_name()[0] ? tz_name() : "UTC");
@@ -405,18 +557,43 @@ static const char *str_of(const cJSON *o, const char *key)
     return cJSON_IsString(v) ? v->valuestring : NULL;
 }
 
+/** The request's body into `body` (room for content_len and its end), whole. */
+static bool read_body(httpd_req_t *req, char *body)
+{
+    int got = 0;
+    while (got < (int)req->content_len) {
+        int n = httpd_req_recv(req, body + got, req->content_len - got);
+        if (n <= 0) return false;
+        got += n;
+    }
+    body[got] = 0;
+    return true;
+}
+
+static esp_err_t post_password(httpd_req_t *req)
+{
+    if (req->content_len > 256) return send_error(req, "413 Payload Too Large", "That's too much.");
+    char body[257];
+    if (!read_body(req, body)) return send_error(req, "400 Bad Request", "The page's request didn't arrive whole.");
+    cJSON *o = cJSON_Parse(body);
+    const char *password = str_of(o, "password");
+    esp_err_t e = password ? hotspot_set_password(password) : ESP_ERR_INVALID_ARG;
+    cJSON_Delete(o);
+    memset(body, 0, sizeof(body));
+    if (e == ESP_ERR_NOT_SUPPORTED) return send_error(req, "404 Not Found", "Not here.");
+    if (e == ESP_ERR_INVALID_ARG) return send_error(req, "400 Bad Request", "Use 8 to 63 letters, digits or symbols (no space at either end).");
+    if (e != ESP_OK) return send_error(req, "500 Internal Server Error", "Couldn't keep it on the microSD card.");
+    cJSON *r = cJSON_CreateObject();
+    cJSON_AddBoolToObject(r, "ok", true);
+    return send_json(req, r);
+}
+
 static esp_err_t post_save(httpd_req_t *req)
 {
     if (H.state == HOTSPOT_JOINING) return send_error(req, "409 Conflict", "It's joining a network already.");
     if (req->content_len > 2048) return send_error(req, "413 Payload Too Large", "That's too much.");
     char body[2049];
-    int got = 0;
-    while (got < (int)req->content_len) {
-        int n = httpd_req_recv(req, body + got, req->content_len - got);
-        if (n <= 0) return send_error(req, "400 Bad Request", "The page's request didn't arrive whole.");
-        got += n;
-    }
-    body[got] = 0;
+    if (!read_body(req, body)) return send_error(req, "400 Bad Request", "The page's request didn't arrive whole.");
     cJSON *o = cJSON_Parse(body);
     memset(body, 0, sizeof(body));
     if (!o) return send_error(req, "400 Bad Request", "The page's request didn't make sense.");
@@ -587,6 +764,7 @@ esp_err_t hotspot_handle(httpd_req_t *req)
             strcmp(origin, "http://" HOTSPOT_IP))
             return send_error(req, "403 Forbidden", "Not from another page.");
         if (!strcmp(path, "/setup/save")) return post_save(req);
+        if (!strcmp(path, "/setup/password")) return post_password(req);
         if (!strcmp(path, "/setup/firmware")) return post_firmware(req);
         return send_error(req, "404 Not Found", "Not here.");
     }
@@ -625,5 +803,11 @@ static void auto_task(void *arg)
 
 void hotspot_auto(void)
 {
+#if !CONFIG_RH_HAS_SCREEN
+    ssid_of(s_ssid, sizeof(s_ssid));
+    s_pass_lock = xSemaphoreCreateMutex();
+    load_password();
+    if (!s_pass_lock) ESP_LOGE(TAG, "no memory: the hotspot's password can't be changed");
+#endif
     if (xTaskCreate(auto_task, "hotspot-auto", 3072, NULL, 3, NULL) != pdPASS) ESP_LOGE(TAG, "the hotspot won't come on by itself");
 }

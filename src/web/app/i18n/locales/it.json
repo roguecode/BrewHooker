@@ -2486,5 +2486,11 @@
   "Type {word} to confirm": "Digita {word} per confermare",
   "The hub is emptying its microSD card and restarting as new. It forgets your Wi-Fi: on a network cable it's back at brewhooker.local, otherwise it opens its set-up hotspot.": "L'hub sta svuotando la scheda microSD e si riavvia come nuovo. Dimentica il tuo Wi-Fi: con un cavo di rete torna su brewhooker.local, altrimenti apre il suo hotspot di configurazione.",
   "The hub's Wi-Fi, name and time zone go too: it starts its set-up, as when it was new. The firmware stays.": "Anche il Wi-Fi, il nome e il fuso orario dell'hub vengono cancellati: avvia la configurazione, come da nuovo. Il firmware resta.",
-  "Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up, as when it was new.": "Cancella tutto sulla scheda microSD e riporta ogni impostazione com'era in origine. Poi l'hub avvia la configurazione, come da nuovo."
+  "Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up, as when it was new.": "Cancella tutto sulla scheda microSD e riporta ogni impostazione com'era in origine. Poi l'hub avvia la configurazione, come da nuovo.",
+  "{ssid}, the hub's own Wi-Fi, still has the password anyone can look up ({password}): anyone nearby can join it when it comes on. Give it your own.": "{ssid}, il Wi-Fi dell'hub, ha ancora la password che chiunque può trovare ({password}): chiunque nelle vicinanze può collegarsi quando si accende. Dagliene una tua.",
+  "Hotspot password": "Password dell'hotspot",
+  "For {ssid}, the hub's own Wi-Fi, which comes on when it's off its network so a phone can set it up. 8 to 63 characters. It's also on the microSD card, in hotspot-password.txt.": "Per {ssid}, il Wi-Fi dell'hub, che si accende quando è fuori dalla sua rete perché un telefono lo configuri. Da 8 a 63 caratteri. È anche sulla scheda microSD, in hotspot-password.txt.",
+  "Password saved": "Password salvata",
+  "{ssid} uses it from now on.": "{ssid} la usa da adesso.",
+  "Couldn't save the password": "Impossibile salvare la password"
 }

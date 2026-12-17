@@ -2486,5 +2486,11 @@
   "Type {word} to confirm": "Zur Bestätigung {word} eingeben",
   "The hub is emptying its microSD card and restarting as new. It forgets your Wi-Fi: on a network cable it's back at brewhooker.local, otherwise it opens its set-up hotspot.": "Der Hub leert seine microSD-Karte und startet wie neu. Er vergisst dein WLAN: Mit Netzwerkkabel ist er wieder unter brewhooker.local erreichbar, sonst öffnet er seinen Einrichtungs-Hotspot.",
   "The hub's Wi-Fi, name and time zone go too: it starts its set-up, as when it was new. The firmware stays.": "WLAN, Name und Zeitzone des Hubs werden ebenfalls gelöscht: Er startet die Einrichtung wie im Neuzustand. Die Firmware bleibt.",
-  "Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up, as when it was new.": "Löscht alles auf der microSD-Karte und setzt alle Einstellungen auf den Auslieferungszustand zurück. Danach startet der Hub die Einrichtung, wie im Neuzustand."
+  "Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up, as when it was new.": "Löscht alles auf der microSD-Karte und setzt alle Einstellungen auf den Auslieferungszustand zurück. Danach startet der Hub die Einrichtung, wie im Neuzustand.",
+  "{ssid}, the hub's own Wi-Fi, still has the password anyone can look up ({password}): anyone nearby can join it when it comes on. Give it your own.": "{ssid}, das eigene WLAN des Hubs, hat noch das Passwort, das jeder nachlesen kann ({password}): Wer in der Nähe ist, kann sich verbinden, sobald es an ist. Gib ihm ein eigenes.",
+  "Hotspot password": "Hotspot-Passwort",
+  "For {ssid}, the hub's own Wi-Fi, which comes on when it's off its network so a phone can set it up. 8 to 63 characters. It's also on the microSD card, in hotspot-password.txt.": "Für {ssid}, das eigene WLAN des Hubs, das angeht, wenn er nicht in seinem Netzwerk ist, damit ein Handy ihn einrichten kann. 8 bis 63 Zeichen. Es steht auch auf der microSD-Karte, in hotspot-password.txt.",
+  "Password saved": "Passwort gespeichert",
+  "{ssid} uses it from now on.": "{ssid} verwendet es ab jetzt.",
+  "Couldn't save the password": "Das Passwort konnte nicht gespeichert werden"
 }

@@ -660,6 +660,16 @@
       "components/ui.tsx"
     ]
   },
+  "{ssid} uses it from now on.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "{ssid}, the hub's own Wi-Fi, still has the password anyone can look up ({password}): anyone nearby can join it when it comes on. Give it your own.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "{start} to follow its gravity, ABV and when it's finished.": {
     "files": [
       "pages/dashboard/FirstRunGuide.tsx"
@@ -3057,6 +3067,11 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
+  "Couldn't save the password": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Couldn't save the screen": {
     "files": [
       "pages/screens/ScreenEditor.tsx"
@@ -4374,6 +4389,11 @@
       "units.tsx"
     ]
   },
+  "For {ssid}, the hub's own Wi-Fi, which comes on when it's off its network so a phone can set it up. 8 to 63 characters. It's also on the microSD card, in hotspot-password.txt.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "For 1 day": {
     "files": [
       "pages/webhooks/PauseButton.tsx"
@@ -5000,6 +5020,11 @@
   "Hops": {
     "files": [
       "theme.ts"
+    ]
+  },
+  "Hotspot password": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Hours of readings BrewHooker uses": {
@@ -7707,6 +7732,11 @@
     "files": [
       "pages/alerts/strings.ts",
       "pages/settings/MqttSection.tsx"
+    ]
+  },
+  "Password saved": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Paste both here and send a test.": {

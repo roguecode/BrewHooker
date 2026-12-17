@@ -57,6 +57,11 @@ export function detectPlatform(): Platform {
       process.env.TZ = zone;
     },
     factoryReset: () => __node.factoryReset(),
+    // A board without a screen: its password is on the card (main/hotspot.c).
+    get hotspot() {
+      const h = __wifi.hotspot();
+      return h && { ...h, setPassword: (p: string) => __wifi.setHotspotPassword(p) };
+    },
     onSetupChoices: (apply) => {
       const take = () => {
         // A time zone chosen there is the board's own already: Intl's follows it.

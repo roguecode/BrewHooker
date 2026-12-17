@@ -1010,5 +1010,13 @@ export interface HardwareInfo {
   timeZoneEditable: boolean;
   /** It can be emptied and put back as it came, from Settings (an ESP32 hub). */
   factoryResettable: boolean;
+  /**
+   * The hub's own Wi-Fi hotspot, whose password is set in Settings (an ESP32 board without a screen: it comes on when the
+   * hub is off its network), for the owner; otherwise null. `defaultPassword`: it still has DEFAULT_HOTSPOT_PASSWORD.
+   */
+  hotspot: { ssid: string; defaultPassword: boolean } | null;
   features: HardwareFeature[];
 }
+
+/** An ESP32 board's hotspot password until it's given its own (firmware/hub/main/hotspot.h): in the docs, for anyone. */
+export const DEFAULT_HOTSPOT_PASSWORD = 'brewhooker';

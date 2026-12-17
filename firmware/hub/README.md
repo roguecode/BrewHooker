@@ -48,7 +48,9 @@ access), changes the Wi-Fi, takes a firmware file and gives the logs, for when t
 Settings > Danger zone in the app, and a button held down on the screen, put the board back as it came: the card is
 emptied and every setting goes, at the next start (`main/factory_reset.c`). The firmware stays.
 
-A board without a screen (the ESP32-P4-NANO) can't show the hotspot's password, so it's always `brewhooker`. With an
+A board without a screen (the ESP32-P4-NANO) can't show the hotspot's password, so it's `brewhooker` until you give it
+your own: in the app (Settings > Hardware), or on the hotspot's page, which warns until you do. It's kept on the card in
+`hotspot-password.txt`, to read on a computer if it's forgotten; without that file it's `brewhooker` again. With an
 Ethernet cable in, it's on the network straight away (at `brewhooker.local`) and is set up in the app. Otherwise its
 hotspot comes on by itself: on a new board after 30 seconds on no network, and on one that's been off its network for
 10 minutes; it goes off once the hub's on a network again (`hotspot_auto` in `main/hotspot.c`).

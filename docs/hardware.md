@@ -53,5 +53,6 @@ it updates. Newer boards have v3, which is a little faster.
 
 The [Waveshare ESP32-P4-NANO](https://www.waveshare.com/wiki/ESP32-P4-NANO) is the same without a screen, with an
 Ethernet port. With a cable in it's on your network straight away: open `brewhooker.local` and set it up in the app.
-Without one, its own Wi-Fi (`BrewHooker-XXXX`, password `brewhooker`) comes on after half a minute for a phone to set it
-up, and again if it's been off its network for 10 minutes.
+Without one, its own Wi-Fi (`BrewHooker-XXXX`, password `brewhooker` until you change it in Settings > Hardware) comes
+on after half a minute for a phone to set it up, and again if it's been off its network for 10 minutes. The password is
+also in `hotspot-password.txt` on its microSD card.

@@ -1,4 +1,12 @@
-import { HARDWARE_FEATURES, type BleStatus, type HardwareFeature, type HardwareFeatureNote, type HardwareInfo } from '@rapthooker/shared';
+import {
+  DEFAULT_HOTSPOT_PASSWORD,
+  HARDWARE_FEATURES,
+  type BleStatus,
+  type HardwareFeature,
+  type HardwareFeatureNote,
+  type HardwareInfo,
+  type HubWarning,
+} from '@rapthooker/shared';
 import type { Platform } from './platform.js';
 
 /** What the hub's services can say about the machine, now. */
@@ -29,6 +37,7 @@ export function hardwareInfo(p: Platform, state: HardwareState): HardwareInfo {
     ispindelSetup: wifiNote,
     selfUpdate: state.selfUpdate ? null : 'setup',
   };
+  const hotspot = p.hotspot;
   return {
     platform: p.platform,
     model: p.model,
@@ -41,7 +50,21 @@ export function hardwareInfo(p: Platform, state: HardwareState): HardwareInfo {
     timeZone: p.timeZone,
     timeZoneEditable: p.setTimeZone !== null,
     factoryResettable: p.factoryReset !== null,
+    hotspot: hotspot ? { ssid: hotspot.ssid, defaultPassword: hotspot.defaultPassword } : null,
     // What the machine can't do comes first; then what its services say.
     features: HARDWARE_FEATURES.map((id) => feature(id, p.missing[id] ?? live[id] ?? null)),
+  };
+}
+
+/** For the owner: the hub's hotspot still has the password anyone can look up. */
+export function hotspotWarning(p: Platform): HubWarning | null {
+  const h = p.hotspot;
+  if (!h?.defaultPassword) return null;
+  return {
+    id: 'hotspot-password',
+    level: 'warn',
+    message:
+      `The hub's own Wi-Fi (${h.ssid}), which comes on when it's off its network, still has the password anyone can look ` +
+      `up (${DEFAULT_HOTSPOT_PASSWORD}). Give it your own in Settings > Hardware.`,
   };
 }

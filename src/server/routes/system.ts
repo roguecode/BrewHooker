@@ -1,4 +1,5 @@
 import QRCode from 'qrcode';
+import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { screenTimeZone, type HardwareInfo, type HubAddress, type LogEntry } from '@rapthooker/shared';
 import { buildDiagnostics } from '../system/diagnostics.js';
@@ -29,26 +30,33 @@ const timeZoneSchema = z.object({ timeZone: z.string().max(64) });
 
 const factoryResetSchema = z.object({ confirm: z.literal('wipe') });
 
+/** A password WPA2 takes, typed on a phone: 8 to 63 printable characters, no space at either end. */
+const hotspotPasswordSchema = z.object({
+  password: z.string().regex(/^[!-~][ -~]{6,61}[!-~]$/, 'Use 8 to 63 letters, digits or symbols (no space at either end)'),
+});
+
 /** Hub addresses with QR codes, the hardware, the log viewer, restarting and the diagnostics bundle. */
 export function systemRoutes({ app, s, owner, isOwner }: RouteContext): void {
   let platform: Platform | null = null;
   const machine = () => (platform ??= detectPlatform());
-  const hardware = async (): Promise<HardwareInfo> => {
+  const hardware = async (req: FastifyRequest): Promise<HardwareInfo> => {
     const [wifi, usb] = await Promise.all([
       s.screens.wifiStatus().catch(() => ({ canSetUp: false, reason: null })),
       s.screens.usbAvailable().catch(() => false),
     ]);
-    return hardwareInfo(machine(), { ble: s.scanner.status, wifi, usb, selfUpdate: s.updates.info().canSelfUpdate });
+    const info = hardwareInfo(machine(), { ble: s.scanner.status, wifi, usb, selfUpdate: s.updates.info().canSelfUpdate });
+    // Whether its hotspot still has the password anyone can look up is the owner's business.
+    return isOwner(req) ? info : { ...info, hotspot: null };
   };
 
-  app.get('/api/system/hardware', async (): Promise<HardwareInfo> => hardware());
+  app.get('/api/system/hardware', async (req): Promise<HardwareInfo> => hardware(req));
 
   app.put('/api/system/hardware/name', owner, async (req, reply) => {
     const set = machine().setNetworkName;
     if (!set) return reply.code(409).send({ error: "This hub's name is its computer's name: change it there." });
     set(networkNameSchema.parse(req.body).name);
     platform = null;
-    return hardware();
+    return hardware(req);
   });
 
   app.put('/api/system/hardware/time-zone', owner, async (req, reply) => {
@@ -58,7 +66,19 @@ export function systemRoutes({ app, s, owner, isOwner }: RouteContext): void {
     if (!zone) return reply.code(400).send({ error: "That isn't a time zone" });
     set(zone);
     platform = null;
-    return hardware();
+    return hardware(req);
+  });
+
+  app.put('/api/system/hardware/hotspot-password', owner, async (req, reply) => {
+    const hotspot = machine().hotspot;
+    if (!hotspot) return reply.code(409).send({ error: 'This hub has no hotspot whose password is set here.' });
+    const { password } = hotspotPasswordSchema.parse(req.body);
+    try {
+      hotspot.setPassword(password);
+    } catch (err) {
+      return reply.code(500).send({ error: (err as Error).message });
+    }
+    return hardware(req);
   });
 
   // Everything goes: the body has to say so.
