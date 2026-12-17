@@ -266,6 +266,28 @@ interface UsbNatives {
 // eslint-disable-next-line no-var
 declare var __usb: UsbNatives;
 
+/** Boards plugged into the USB port, set up as esptool does on a Pi: see ../main/usb_serial.c. One job at a time. */
+interface UsbSerialNatives {
+  /** The serial ports of the boards plugged in: "usb1"..., with the USB ids in hex. */
+  ports(): { path: string; name: string; vid: string; pid: string }[];
+  /** A job is running or waiting. */
+  busy(): boolean;
+  /** The chip, through its boot loader; it restarts after. Rejects with an Error that has a code: 'busy', 'no-board', 'failed'. */
+  identify(path: string): Promise<{ description: string; mac: string; flashMb: number | null }>;
+  /** Writes the regions and checks them; leaves the board in its boot loader. Rejects as identify. */
+  write(path: string, regions: { at: number; data: Uint8Array }[], onProgress: (percent: number) => void): Promise<void>;
+  /**
+   * Restarts the board and passes what it prints, whole lines joined by "\n", until onLines returns true or ms runs
+   * out. False if the port couldn't be opened.
+   */
+  watch(path: string, ms: number, onLines: (text: string) => boolean): Promise<boolean>;
+  /** Asks the boards "?RHSCREEN" without restarting them: "<path>\t<json>\n" for each that answered. */
+  whois(paths: string[], ms: number): Promise<string>;
+}
+
+// eslint-disable-next-line no-var
+declare var __usbSerial: UsbSerialNatives;
+
 /** Pictures for screens: see ../main/pictures.c. */
 interface PicturesNatives {
   /** The SVG drawn and encoded; background is "#rrggbb". */

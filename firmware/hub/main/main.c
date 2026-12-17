@@ -16,6 +16,7 @@
 #include "storage.h"
 #include "tz.h"
 #include "usb_drive.h"
+#include "usb_serial.h"
 
 static const char *TAG = "hub";
 
@@ -55,6 +56,8 @@ void app_main(void)
     // Backups to a RAPTHOOKER USB stick on the OTG port. The hub runs without it.
 #if CONFIG_RH_HAS_USB_DRIVE
     if (usb_drive_start() != ESP_OK) ESP_LOGW(TAG, "USB drives won't be seen");
+    // Screens set up over the same port, as esptool does on a Pi.
+    else if (usb_serial_start() != ESP_OK) ESP_LOGW(TAG, "screens can't be set up over USB");
 #endif
     // The board's own screen: the Wi-Fi set-up on the first start, then the pills. The hub runs without it.
 #if CONFIG_RH_HAS_SCREEN

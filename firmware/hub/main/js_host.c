@@ -13,6 +13,7 @@
 #include "js_ota.h"
 #include "js_wifi.h"
 #include "usb_drive.h"
+#include "usb_serial.h"
 #include "pictures.h"
 #include "js_fetch.h"
 #include "js_http.h"
@@ -461,6 +462,7 @@ static void install_natives(JSContext *ctx)
     js_ota_install(ctx);
 #if CONFIG_RH_HAS_USB_DRIVE
     js_usb_install(ctx);
+    js_usb_serial_install(ctx);
 #endif
 #if CONFIG_RH_HAS_PICTURES
     js_pictures_install(ctx);
