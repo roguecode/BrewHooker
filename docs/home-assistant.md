@@ -1,6 +1,6 @@
 # Home Assistant and MQTT
 
-RaptHooker can publish every reading to an MQTT broker. With **Home Assistant discovery** switched on, each pill shows
+BrewHooker can publish every reading to an MQTT broker. With **Home Assistant discovery** switched on, each pill shows
 up in Home Assistant as a device with gravity, temperature, battery and brew sensors: nothing to write in YAML.
 
 There's also a [webhook option](#without-mqtt-a-webhook) that needs no broker: for automations, or for sensors you
@@ -10,13 +10,13 @@ define yourself in YAML.
 
 ### 1. A broker
 
-RaptHooker and Home Assistant both connect to an MQTT broker, which passes the readings on. If you already have one
+BrewHooker and Home Assistant both connect to an MQTT broker, which passes the readings on. If you already have one
 (Mosquitto, EMQX, one on a NAS…), skip to [step 2](#2-home-assistant). Otherwise, how to get one depends on how Home
 Assistant is installed. Look in Home Assistant's **Settings** menu for **Apps** (called **Add-ons** before 2026):
 
 - **There's an Apps (or Add-ons) menu:** you have Home Assistant OS. Use [the Mosquitto app](#a-the-mosquitto-app).
 - **There isn't:** you have Home Assistant Container (Docker) or Core, which can't install apps. Run Mosquitto
-  yourself: [on the RaptHooker Pi](#b-mosquitto-on-the-rapthooker-pi) is the simplest, or
+  yourself: [on the BrewHooker Pi](#b-mosquitto-on-the-brewhooker-pi) is the simplest, or
   [in Docker](#c-mosquitto-in-docker) next to Home Assistant. (To be sure which you have: **Settings → System →
   Repairs**, then **⋮ → System information** shows the **Installation type**.)
 
@@ -24,19 +24,19 @@ Assistant is installed. Look in Home Assistant's **Settings** menu for **Apps** 
 
 1. In Home Assistant open **Settings → Apps → Install app** (**Settings → Add-ons → Add-on store** on older versions),
    find **Mosquitto broker**, install it and start it.
-2. Make a login for RaptHooker: **Settings → People → Add person**, turn on **Allow login**, and give it a username
+2. Make a login for BrewHooker: **Settings → People → Add person**, turn on **Allow login**, and give it a username
    such as `rapthooker` and a good password. The Mosquitto app accepts Home Assistant logins. Don't use the names
    `homeassistant` or `addons`; they're reserved.
-3. Carry on with [step 2](#2-home-assistant). The broker's address for RaptHooker is your Home Assistant's, e.g.
+3. Carry on with [step 2](#2-home-assistant). The broker's address for BrewHooker is your Home Assistant's, e.g.
    `mqtt://homeassistant.local:1883`.
 
-#### b. Mosquitto on the RaptHooker Pi
+#### b. Mosquitto on the BrewHooker Pi
 
-Mosquitto is small and runs happily next to RaptHooker. On the Pi:
+Mosquitto is small and runs happily next to BrewHooker. On the Pi:
 
 ```bash
 sudo apt install -y mosquitto
-# A login for both RaptHooker and Home Assistant (it asks for a password):
+# A login for both BrewHooker and Home Assistant (it asks for a password):
 sudo mosquitto_passwd -c /etc/mosquitto/passwd rapthooker
 sudo chown root:mosquitto /etc/mosquitto/passwd
 sudo chmod 640 /etc/mosquitto/passwd
@@ -45,7 +45,7 @@ printf 'listener 1883\nallow_anonymous false\npassword_file /etc/mosquitto/passw
 sudo systemctl restart mosquitto
 ```
 
-The broker's address is then `mqtt://localhost:1883` for RaptHooker and `rapthooker.local`, port `1883` (or the Pi's
+The broker's address is then `mqtt://localhost:1883` for BrewHooker and `brewhooker.local`, port `1883` (or the Pi's
 IP address), for Home Assistant.
 
 #### c. Mosquitto in Docker
@@ -92,7 +92,7 @@ docker run -d --name mosquitto --restart unless-stopped -p 1883:1883 \
   -v "$PWD/config:/mosquitto/config" -v "$PWD/data:/mosquitto/data" eclipse-mosquitto:2
 ```
 
-`docker logs mosquitto` should end with `mosquitto version 2… running`. The broker's address for RaptHooker is the
+`docker logs mosquitto` should end with `mosquitto version 2… running`. The broker's address for BrewHooker is the
 Docker machine's, port `1883`. For Home Assistant it's the same; if Home Assistant runs with `network_mode: host` on
 the same machine (the usual way), `localhost` works too.
 
@@ -102,9 +102,9 @@ Open **Settings → Devices & services**. With the Mosquitto app, Home Assistant
 **Configure** on the discovered MQTT integration and **Submit**. Otherwise select **Add integration**, choose **MQTT**,
 and enter the broker's address, port `1883` and the login from step 1.
 
-### 3. RaptHooker
+### 3. BrewHooker
 
-Open **Settings → MQTT and Home Assistant** in RaptHooker (you need to be the owner):
+Open **Settings → MQTT and Home Assistant** in BrewHooker (you need to be the owner):
 
 | Setting                               | What to enter                                                                                               |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -118,7 +118,7 @@ Open **Settings → MQTT and Home Assistant** in RaptHooker (you need to be the 
 
 Select **Test connection**, then **Save**. The chip next to the title turns green (**Connected**) and the latest
 reading of every pill is published straight away. If something's wrong, the chip says what (wrong password, address
-not found, port refused, TLS problem); RaptHooker keeps trying in the background, waiting a little longer each time.
+not found, port refused, TLS problem); BrewHooker keeps trying in the background, waiting a little longer each time.
 
 Addresses: `mqtt://` is plain MQTT (usually port 1883), `mqtts://` is MQTT over TLS (usually 8883), and `ws://` /
 `wss://` are MQTT over WebSockets. With `mqtts://` the broker's certificate must be trusted by the Pi (self-signed
@@ -128,13 +128,13 @@ MQTT problems never affect recording: readings are stored whether or not the bro
 
 ### 4. In Home Assistant
 
-Each pill appears under **Settings → Devices & services → MQTT → Devices**, named like the pill in RaptHooker, made by
-KegLand (an iSpindel by _iSpindel_, a Tilt by _Tilt Hydrometer_), and connected through a **RaptHooker** hub device
+Each pill appears under **Settings → Devices & services → MQTT → Devices**, named like the pill in BrewHooker, made by
+KegLand (an iSpindel by _iSpindel_, a Tilt by _Tilt Hydrometer_), and connected through a hub device named like the hub
 (whose _Connection_ sensor shows whether the hub is online).
 
 | Entity                              | Unit       | Notes                                                                                               |
 | ----------------------------------- | ---------- | --------------------------------------------------------------------------------------------------- |
-| Gravity                             | (SG)       | The gravity RaptHooker uses (the pill's, or worked out from the tilt if you chose that), 4 decimals |
+| Gravity                             | (SG)       | The gravity BrewHooker uses (the pill's, or worked out from the tilt if you chose that), 4 decimals |
 | Temperature                         | °C         | Home Assistant converts it if you use °F                                                            |
 | Gravity velocity                    | points/day | Negative while fermenting                                                                           |
 | Battery                             | %          |                                                                                                     |
@@ -144,17 +144,17 @@ KegLand (an iSpindel by _iSpindel_, a Tilt by _Tilt Hydrometer_), and connected 
 | Original gravity                    | (SG)       | The brew's OG                                                                                       |
 | ABV                                 | %          | The brew's ABV so far                                                                               |
 | Attenuation                         | %          | Apparent attenuation so far                                                                         |
-| Fermentation stage                  |            | `lag`, `active`, `finishing` or `done`, once RaptHooker can tell                                    |
+| Fermentation stage                  |            | `lag`, `active`, `finishing` or `done`, once BrewHooker can tell                                    |
 | Implausible reading                 |            | A _problem_ sensor: on when the pill doesn't look like it's floating                                |
 | Signal strength                     | dBm        | Diagnostic                                                                                          |
 | Tilt                                | °          | Diagnostic                                                                                          |
 | Last reading                        |            | Diagnostic: when the pill last reported                                                             |
 | Gravity (Plato)                     | °P         | Off at first: turn it on in the entity's settings if you brew in Plato                              |
-| Gravity / velocity sent by the pill |            | Diagnostic and off at first: the pill's own values, when RaptHooker works out its own               |
+| Gravity / velocity sent by the pill |            | Diagnostic and off at first: the pill's own values, when BrewHooker works out its own               |
 
-All entities show as _unavailable_ while the hub is offline. Renaming a pill in RaptHooker renames the device in Home
+All entities show as _unavailable_ while the hub is offline. Renaming a pill in BrewHooker renames the device in Home
 Assistant (unless you've renamed it there yourself); archiving or removing a pill removes the device. When Home
-Assistant restarts, RaptHooker announces everything again as soon as Home Assistant says it's back.
+Assistant restarts, BrewHooker announces everything again as soon as Home Assistant says it's back.
 
 A RAPT Bluetooth Thermometer appears as a _RAPT Bluetooth Thermometer_ device with only **Temperature**, **Signal
 strength** and **Last reading**. In its state the gravity, velocity, battery, tilt and brew fields are `null`.
@@ -198,7 +198,7 @@ shows each pill's id).
 | `<prefix>/sensor/rapthooker_<pill id>/<object>/config`           | Yes             | Home Assistant discovery for each sensor (and `binary_sensor/…/implausible/config`) |
 | `<prefix>/binary_sensor/rapthooker_hub_<host>/connection/config` | Yes             | Home Assistant discovery for the hub device                                         |
 
-RaptHooker listens to `<prefix>/status` for Home Assistant's _birth_ message, and publishes everything again when it
+BrewHooker listens to `<prefix>/status` for Home Assistant's _birth_ message, and publishes everything again when it
 arrives.
 
 An example state:
@@ -233,12 +233,12 @@ An example state:
 | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
 | `gravity`, `gravity_plato`                       | The gravity in use (SG, 4 decimals) and in °Plato, calibration offsets applied                            |
 | `temperature`                                    | °C, offset applied                                                                                        |
-| `velocity`                                       | Gravity points per day (from the pill, or RaptHooker's own if you chose that), or `null`                  |
+| `velocity`                                       | Gravity points per day (from the pill, or BrewHooker's own if you chose that), or `null`                  |
 | `battery`, `rssi`, `tilt`                        | Battery %, signal strength at the hub (dBm), angle from vertical (°)                                      |
 | `battery_voltage`                                | Battery volts, from iSpindels; `null` for RAPT devices                                                    |
 | `volume`, `fill`, `distance`                     | A RAPT Laser Level's keg: litres, % full, mm down to the beer; `null` for other devices                   |
 | `plausible`                                      | `false` when the pill doesn't look like it's floating                                                     |
-| `pill_gravity`, `pill_velocity`                  | What the pill itself sent (they differ from the above if RaptHooker works out gravity or velocity itself) |
+| `pill_gravity`, `pill_velocity`                  | What the pill itself sent (they differ from the above if BrewHooker works out gravity or velocity itself) |
 | `timestamp`                                      | When the reading was taken (UTC)                                                                          |
 | `brew_name`, `og`, `abv`, `attenuation`, `stage` | The running brew, or `null` when there's none                                                             |
 
@@ -257,15 +257,15 @@ The same topics work with anything else that speaks MQTT: Node-RED, Telegraf int
 ## Troubleshooting
 
 - **"The broker turned down the username or password"**: check the login, and that it isn't one of the reserved
-  names. After changing it in Home Assistant, save it again in RaptHooker.
+  names. After changing it in Home Assistant, save it again in BrewHooker.
 - **"Couldn't find …"**: the Pi can't look up that name. Try the IP address of the broker instead.
 - **"… refused the connection"**: the broker isn't running, or the port is wrong (1883 for `mqtt://`). A Mosquitto you
   run yourself only accepts other machines with a `listener 1883` line in its config (see step 1).
 - **"… closed the connection"** or a TLS message: the port may expect TLS (`mqtts://`), or the other way round.
 - **No devices in Home Assistant**: check that _Add pills to Home Assistant_ is on, that MQTT discovery is enabled in
-  Home Assistant's MQTT options, and that the discovery prefix matches. Each pill added in RaptHooker (and not
+  Home Assistant's MQTT options, and that the discovery prefix matches. Each pill added in BrewHooker (and not
   archived) gets a device as soon as the hub connects.
-- **Brew sensors are "unknown"**: no brew is running on that pill. Start one in RaptHooker.
+- **Brew sensors are "unknown"**: no brew is running on that pill. Start one in BrewHooker.
 
 ## Without MQTT: a webhook
 
@@ -285,7 +285,7 @@ The webhook id goes in the URL, and anyone who knows it can post readings, so ma
   **Add trigger → Other triggers → Webhook**. Copy the id it shows, and discard the automation (or keep it, to run an
   automation on every reading as well).
 
-### 2. RaptHooker
+### 2. BrewHooker
 
 Under **Webhooks**, choose **Home Assistant** and set the URL to:
 
@@ -317,7 +317,7 @@ Each request carries one pill's reading:
 
 `pill_id` is the pill's Bluetooth address without the colons, in lower case (`ispindel-` and its chip id for an
 iSpindel). It's at the end of the pill page's
-address in RaptHooker (`…/#/pill/08b61f452f66`) and never changes, unlike the name. `velocity` and `abv` are `null`
+address in BrewHooker (`…/#/pill/08b61f452f66`) and never changes, unlike the name. `velocity` and `abv` are `null`
 until there's one and `brew` is empty while no brew is running. A RAPT Bluetooth Thermometer only has `temperature`
 and `rssi`: its other numbers are `null`.
 
@@ -380,7 +380,7 @@ and `rssi`: its other numbers are `null`.
    The same pattern works for `tilt` (`°`), `rssi` (`dBm`, `device_class: signal_strength`) and `brew` (text: leave out
    the unit and `state_class`). For a thermometer, keep only the temperature (and signal) sensors.
 
-3. Reload the template entities. The sensors fill in with the next reading (or **Send a test now** in RaptHooker).
+3. Reload the template entities. The sensors fill in with the next reading (or **Send a test now** in BrewHooker).
 
 An automation can use the same webhook id at the same time: give it a **Webhook** trigger with that id, and its
 conditions and actions can use `trigger.json.temperature` and so on. Or trigger it from the sensors, with a plain
@@ -392,10 +392,10 @@ conditions and actions can use `trigger.json.temperature` and so on. Or trigger 
   and Tailscale's (`100.x.y.z`) aren't, so readings sent to a Tailscale name are dropped and Home Assistant's log says
   _Received remote request for local webhook_. Use Home Assistant's local IP address in the URL, or set
   `local_only: false` (then the webhook id is all that keeps others out).
-- **A delivery that worked in RaptHooker may still have gone nowhere.** Home Assistant answers every webhook request
+- **A delivery that worked in BrewHooker may still have gone nowhere.** Home Assistant answers every webhook request
   with success, even when the id is wrong or no block matched the pill. If the sensors don't update, check the id and
   `pill_id`, and Home Assistant's log.
-- **Keep the `rapthooker_webhook_` start to the unique ids.** RaptHooker's MQTT sensors use `rapthooker_<pill id>_…`,
+- **Keep the `rapthooker_webhook_` start to the unique ids.** BrewHooker's MQTT sensors use `rapthooker_<pill id>_…`,
   so the same ids would clash if you ever use both.
 - **Entities, not a device.** Template sensors aren't grouped under a device. If you want one per pill, use
   [MQTT](#set-up-mqtt) instead.

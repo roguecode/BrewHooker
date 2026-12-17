@@ -6,7 +6,7 @@ import type { Store } from './db.js';
 import type { Logger } from './log.js';
 import type { Settings } from './settings.js';
 
-export const REPO = 'roguecode/RaptHooker';
+export const REPO = 'roguecode/BrewHooker';
 export const RELEASES_URL = `https://github.com/${REPO}/releases`;
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${REPO}/releases/latest`;
 /** Every release, newest first: where the betas (pre-releases) are, as /releases/latest skips them. */
@@ -389,14 +389,14 @@ export class UpdateService extends EventEmitter {
     if (!this.dataDir || !ready) {
       throw new UpdateError("This hub can't install a release by itself. Run the installer on it instead (see the update instructions).");
     }
-    if (!dev && wanted === this.version) throw new UpdateError(`This hub already runs RaptHooker ${wanted}.`);
+    if (!dev && wanted === this.version) throw new UpdateError(`This hub already runs BrewHooker ${wanted}.`);
     if (!this.offers(wanted)) {
       // The list may be out of date: look again before saying no.
       if (isBetaVersion(wanted)) await this.checkBetas();
       else await this.check();
       if (!this.offers(wanted)) {
         throw new UpdateError(
-          `RaptHooker ${wanted} isn't a version this hub can install from here: only the latest release and the betas listed under Settings → Updates.`,
+          `BrewHooker ${wanted} isn't a version this hub can install from here: only the latest release and the betas listed under Settings → Updates.`,
           404,
         );
       }

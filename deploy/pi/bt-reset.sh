@@ -67,7 +67,7 @@ main() {
     # Taken. Removing it straight away means the path unit can't start this again and again.
     as_service rm -f "$REQUEST"
   fi
-  echo "Resetting the Bluetooth adapter${reason:+ (RaptHooker: $reason)}"
+  echo "Resetting the Bluetooth adapter${reason:+ (BrewHooker: $reason)}"
 
   echo "rfkill block bluetooth"
   rfkill block bluetooth || fail "rfkill couldn't switch Bluetooth off"

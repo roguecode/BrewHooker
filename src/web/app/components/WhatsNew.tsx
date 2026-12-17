@@ -8,8 +8,8 @@ import { Icon } from './Icon';
 import { t } from '../i18n';
 import './WhatsNew.css';
 
-export const RELEASES_URL = 'https://github.com/roguecode/RaptHooker/releases';
-export const UPDATE_DOCS_URL = 'https://github.com/roguecode/RaptHooker/blob/main/docs/updating.md';
+export const RELEASES_URL = 'https://github.com/roguecode/BrewHooker/releases';
+export const UPDATE_DOCS_URL = 'https://github.com/roguecode/BrewHooker/blob/main/docs/updating.md';
 
 const SECTIONS = changelogSections(changelog);
 const SEEN_KEY = 'lastSeenVersion';
@@ -94,7 +94,7 @@ export function WhatsNew() {
       onClose={close}
       title={
         <span className="whats-new-title">
-          <Icon name="sparkles" /> {t("What's new in RaptHooker {version}", { version: shown.version.replace(/-.*$/, '') })}
+          <Icon name="sparkles" /> {t("What's new in BrewHooker {version}", { version: shown.version.replace(/-.*$/, '') })}
         </span>
       }
     >

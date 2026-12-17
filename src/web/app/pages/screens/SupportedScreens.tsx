@@ -23,7 +23,7 @@ const ABOUT: Record<string, { how: string; note: string }> = {
   'esp32-2432s028': {
     how: tk('Set up plugged into the hub (USB)'),
     note: tk(
-      'An ESP32 with a 2.8" touch screen and one micro USB socket, sold as ESP32-2432S028 or "Cheap Yellow Display". The display chip differs between batches: RaptHooker knows the ones it has seen, and can turn, mirror or recolour the picture.',
+      'An ESP32 with a 2.8" touch screen and one micro USB socket, sold as ESP32-2432S028 or "Cheap Yellow Display". The display chip differs between batches: BrewHooker knows the ones it has seen, and can turn, mirror or recolour the picture.',
     ),
   },
 };
@@ -87,14 +87,14 @@ export function SupportedScreens() {
           <h2 id="supported-screens-title">
             <Icon name="screen" /> {t('Supported screens')} <span className="chip warning">{t('Experimental')}</span>
           </h2>
-          <p>{t('These have been confirmed working. RaptHooker puts its own firmware on them and looks after them from here.')}</p>
+          <p>{t('These have been confirmed working. BrewHooker puts its own firmware on them and looks after them from here.')}</p>
         </div>
       </div>
       <ul className="supported-models">{confirmedCards()}</ul>
       <p className="small muted supported-disclaimer">
         <Icon name="info" size={13} />{' '}
         {t(
-          "The links only show where users bought a screen that then worked. They aren't endorsements: RaptHooker has nothing to do with the sellers, and a listing can change what it sends, so check the model in its pictures before you buy.",
+          "The links only show where users bought a screen that then worked. They aren't endorsements: BrewHooker has nothing to do with the sellers, and a listing can change what it sends, so check the model in its pictures before you buy.",
         )}
       </p>
 
@@ -104,7 +104,7 @@ export function SupportedScreens() {
           <span className="chip">{t('Might work')}</span>
           <span>
             {t(
-              'ESP32-2432S028 boards with two USB sockets (USB-C and micro USB) are untested. They usually have another display chip, which RaptHooker tries: check it with "Does the screen look right?" after setting one up.',
+              'ESP32-2432S028 boards with two USB sockets (USB-C and micro USB) are untested. They usually have another display chip, which BrewHooker tries: check it with "Does the screen look right?" after setting one up.',
             )}
           </span>
         </li>
@@ -112,7 +112,7 @@ export function SupportedScreens() {
           <span className="chip danger">{t("Won't work")}</span>
           <span>
             {t(
-              'Other GeekMagic models (the Pro is an ESP32), and weather clocks on other firmware. RaptHooker checks a screen before changing anything, so trying one does no harm.',
+              'Other GeekMagic models (the Pro is an ESP32), and weather clocks on other firmware. BrewHooker checks a screen before changing anything, so trying one does no harm.',
             )}
           </span>
         </li>

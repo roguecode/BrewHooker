@@ -26,7 +26,7 @@ computer treated as the owner.
 | [src/shared](../src/shared)           | Types, units, webhook template engine, variables and presets (used by both sides)                                   |
 | [src/server](../src/server)           | Bluetooth (BlueZ over D-Bus) and the RAPT decoder, SQLite store, pills, brews, webhooks, alerts, MQTT, screens, API |
 | [src/web](../src/web)                 | React + Vite web app (uPlot charts, PWA)                                                                            |
-| [firmware/screen](../firmware/screen) | Firmware for the screens RaptHooker sets up (PlatformIO); its built image ships in the hub                          |
+| [firmware/screen](../firmware/screen) | Firmware for the screens BrewHooker sets up (PlatformIO); its built image ships in the hub                          |
 | [deploy](../deploy)                   | Installer and updater, Pi setup script, systemd units, deploy and packaging scripts, Pi image stage, Docker config  |
 | [docs](.)                             | Guides: the list is in [docs/README.md](./README.md)                                                                |
 
@@ -55,7 +55,7 @@ column, reading, device, brew and hub setting must still be there, unchanged. CI
 workflow won't publish anything (a beta included) that fails it. See [Keeping people's data](./data-compatibility.md).
 
 Screens are simulated in tests and development (`src/server/screens/simulator.ts`: a stock screen that becomes a
-RaptHooker one, and pretend Wi-Fi). To try a real one from a Windows PC with a Wi-Fi adapter, run the built server with
+BrewHooker one, and pretend Wi-Fi). To try a real one from a Windows PC with a Wi-Fi adapter, run the built server with
 a config that has `"screens": { "wifi": "netsh" }`: the PC joins the screen's hotspot while its wired connection keeps
 the hub reachable.
 
@@ -65,14 +65,14 @@ From this repository on your PC (Node.js 22.13+ and the OpenSSH client):
 
 ```powershell
 npm install
-.\deploy\deploy.ps1 -PiHost raspberrypi.local -Setup   # first time (Windows); renames the Pi to "rapthooker"
-.\deploy\deploy.ps1                                    # updates
+.\deploy\deploy.ps1 -PiHost raspberrypi.local -Setup   # first time (Windows); renames the Pi to "brewhooker"
+.\deploy\deploy.ps1 -PiHost brewhooker.local           # updates (without -PiHost: rapthooker.local)
 ```
 
 ```bash
 npm install
 ./deploy/deploy.sh raspberrypi.local --setup           # first time (macOS/Linux)
-./deploy/deploy.sh                                     # updates
+./deploy/deploy.sh brewhooker.local                    # updates (without a host: rapthooker.local)
 ```
 
 A hub deployed this way runs your own build, so it doesn't update itself from the app. The app says it's a

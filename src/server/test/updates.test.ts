@@ -28,7 +28,7 @@ const release = (tag: string, extra: Record<string, unknown> = {}) => ({
   tag_name: tag,
   name: tag,
   body: `## What's new in ${tag}\n\n- Things`,
-  html_url: `https://github.com/roguecode/RaptHooker/releases/tag/${tag}`,
+  html_url: `https://github.com/roguecode/BrewHooker/releases/tag/${tag}`,
   draft: false,
   prerelease: false,
   ...extra,
@@ -123,7 +123,7 @@ describe('UpdateService.check', () => {
       current: '0.2.0',
       latest: '0.3.0',
       available: true,
-      url: 'https://github.com/roguecode/RaptHooker/releases/tag/v0.3.0',
+      url: 'https://github.com/roguecode/BrewHooker/releases/tag/v0.3.0',
       checkedAt: 1000,
       error: null,
       state: 'idle',
@@ -482,7 +482,7 @@ describe('UpdateService betas', () => {
       version: '0.9.0-beta.2',
       name: 'v0.9.0-beta.2',
       notes: "## What's new in v0.9.0-beta.2\n\n- Things",
-      url: 'https://github.com/roguecode/RaptHooker/releases/tag/v0.9.0-beta.2',
+      url: 'https://github.com/roguecode/BrewHooker/releases/tag/v0.9.0-beta.2',
       publishedAt: Date.parse('2026-11-05T00:00:00Z'),
     });
     expect(info).toMatchObject({ betasCheckedAt: 4000, betasError: null, prerelease: false, newerBeta: null });
@@ -596,7 +596,7 @@ describe('UpdateService betas', () => {
     await expect(service.install('0.7.0')).rejects.toMatchObject({ statusCode: 404 });
     await expect(service.install('0.8.0-beta.1')).rejects.toThrow(/isn't a version this hub can install/);
     await expect(service.install('0.9.0-beta.3')).rejects.toThrow(/isn't a version this hub can install/);
-    await expect(service.install('0.8.0')).rejects.toThrow(/already runs RaptHooker 0\.8\.0/);
+    await expect(service.install('0.8.0')).rejects.toThrow(/already runs BrewHooker 0\.8\.0/);
     for (const nonsense of ['latest', '0.9', '0.9.0+build', '0.9.0-beta.1; reboot', '../0.9.0']) {
       await expect(service.install(nonsense)).rejects.toMatchObject({ statusCode: 400 });
     }

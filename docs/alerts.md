@@ -23,7 +23,7 @@ gravity, fermentation starts, slows down or looks finished, a pill's battery is 
 
 A gravity point is 0.001: 1.012 is 12 points above water (1.000), and 1.050 to 1.038 is a drop of 12 points.
 "Fermentation slows" and "Fermentation speeds up" go by the pill's velocity, the one its page shows (the pill's own, or
-RaptHooker's if you've picked that: see [calibration](./calibration.md)). The threshold is how many points a day the
+BrewHooker's if you've picked that: see [calibration](./calibration.md)). The threshold is how many points a day the
 gravity is dropping, so a velocity of −12 /day is 12 points (0.012) a day, and it has to be more than 0. For example,
 "Fermentation slows" at 10 tells you fermentation is nearing its end, so you can plan the next step. A gravity that
 isn't dropping at all, or is rising, counts as slower than any threshold. Right after pitching the gravity isn't
@@ -127,7 +127,7 @@ Every alert has a **Send to** choice:
 
 Alerts made before services existed send everywhere. Deleting a service takes it out of the alerts that used it.
 
-Each service shows its last result (**Sent** or **Failed**, when, and why). **Test** sends _"RaptHooker test:
+Each service shows its last result (**Sent** or **Failed**, when, and why). **Test** sends _"BrewHooker test:
 notifications from (your hub's name) work"_. Sends to different services happen at the same time, and one failing
 doesn't hold up the others. A service that doesn't answer within 10 seconds counts as failed; failed notifications
 aren't retried.
@@ -139,7 +139,7 @@ How urgent each notification is:
 | ntfy     | Priority **high**, ⚠️ tag     | Default priority             |
 | Pushover | Priority **1** (high)         | Priority 0 (normal)          |
 | Telegram | A message (bold title)        | The same                     |
-| Discord  | An amber card from RaptHooker | A green (tests: purple) card |
+| Discord  | An amber card from BrewHooker | A green (tests: purple) card |
 | Email    | Marked high priority          | Normal                       |
 
 ### Browser notifications
@@ -153,12 +153,12 @@ The other services work without HTTPS.
 [ntfy](https://ntfy.sh) is free and needs no account.
 
 1. Install the ntfy app on your phone (or open ntfy.sh in a browser).
-2. Pick a topic name that's hard to guess (**Make one up** in RaptHooker does this) and subscribe to it in the app.
+2. Pick a topic name that's hard to guess (**Make one up** in BrewHooker does this) and subscribe to it in the app.
    Anyone who knows the topic can read your alerts.
 3. Under **Where alerts go → Add → ntfy**, type the same topic and send a test.
 
 Running your own ntfy server? Change **Server**, and fill in an **access token** (or a username and password) for a
-protected topic. RaptHooker posts the text to `<server>/<topic>` with the `X-Title`, `X-Priority` and `X-Tags` headers
+protected topic. BrewHooker posts the text to `<server>/<topic>` with the `X-Title`, `X-Priority` and `X-Tags` headers
 ([ntfy publishing docs](https://docs.ntfy.sh/publish/)).
 
 ### Pushover
@@ -166,8 +166,8 @@ protected topic. RaptHooker posts the text to `<server>/<topic>` with the `X-Tit
 [Pushover](https://pushover.net) is a reliable paid app (a one-off purchase per platform after a free trial).
 
 1. Sign up at pushover.net and install the app. Your **user key** is on the dashboard.
-2. [Create an application](https://pushover.net/apps/build) (call it RaptHooker) and copy its **API token**.
-3. Paste both into RaptHooker and send a test. Fill in **Device** only to send to one of your devices.
+2. [Create an application](https://pushover.net/apps/build) (call it BrewHooker) and copy its **API token**.
+3. Paste both into BrewHooker and send a test. Fill in **Device** only to send to one of your devices.
 
 High priority (alerts firing) gets past Pushover's quiet hours.
 
@@ -179,26 +179,26 @@ High priority (alerts firing) gets past Pushover's quiet hours.
 3. In a browser, open `https://api.telegram.org/bot<your token>/getUpdates` and copy the number after
    `"chat":{"id":`. That's the **chat ID** (group chat IDs start with `-`). For a public channel, use `@channelname`
    and make the bot an admin of the channel.
-4. Paste the token and chat ID into RaptHooker and send a test.
+4. Paste the token and chat ID into BrewHooker and send a test.
 
 ### Discord
 
 1. In Discord: **Server Settings → Integrations → Webhooks → New Webhook**.
 2. Pick the channel it posts to, then **Copy Webhook URL**.
-3. Paste it into RaptHooker and send a test.
+3. Paste it into BrewHooker and send a test.
 
-Alerts are posted as a card from "RaptHooker". They never ping anyone (`@everyone` and mentions are switched off).
+Alerts are posted as a card from "BrewHooker". They never ping anyone (`@everyone` and mentions are switched off).
 
 ### Email
 
-RaptHooker sends email through your mail provider's SMTP server. Look up its settings; for example Gmail uses
+BrewHooker sends email through your mail provider's SMTP server. Look up its settings; for example Gmail uses
 `smtp.gmail.com`, port 587 with STARTTLS (or 465 with TLS), your address as the username and an
 [app password](https://support.google.com/accounts/answer/185833).
 
 - **Security**: STARTTLS (usually port 587) or TLS (usually port 465). "None" is only for a mail server on your own
   network.
 - **Username** and **password**: leave both empty if the server needs no login.
-- **From**: most providers only accept your own address. `RaptHooker <you@example.com>` shows a nicer name.
+- **From**: most providers only accept your own address. `BrewHooker <you@example.com>` shows a nicer name.
 - **To**: one or more addresses, separated by commas.
 
 ## Privacy

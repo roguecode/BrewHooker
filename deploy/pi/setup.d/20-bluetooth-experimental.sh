@@ -49,7 +49,7 @@ rapthooker_restart_bluetooth() {
   state="$(systemctl is-active rapthooker 2>/dev/null || true)"
   if [[ "$state" == "active" || "$state" == "activating" || "$state" == "reloading" ]]; then
     was_running=1
-    echo "Stopping RaptHooker while Bluetooth restarts"
+    echo "Stopping BrewHooker while Bluetooth restarts"
     systemctl stop rapthooker || true
   fi
   rfkill block bluetooth 2>/dev/null || true
@@ -70,7 +70,7 @@ rapthooker_restart_bluetooth() {
   if [[ $was_running -eq 1 ]]; then
     systemctl daemon-reload || true
     systemctl start --no-block rapthooker || true
-    echo "Started RaptHooker again"
+    echo "Started BrewHooker again"
   fi
 }
 
@@ -86,7 +86,7 @@ rapthooker_bluez_experimental() {
     done
   fi
   if [[ -z "$bluetoothd" || ! -x "$bluetoothd" ]]; then
-    echo "bluetoothd not found: skipped (RaptHooker will scan actively)"
+    echo "bluetoothd not found: skipped (BrewHooker will scan actively)"
     return 0
   fi
   version="$("$bluetoothd" --version 2>/dev/null | head -n 1 | tr -d '[:space:]' || true)"
@@ -168,7 +168,7 @@ rapthooker_bluez_experimental() {
     if [[ "$members" == *org.bluez.AdvertisementMonitorManager1* ]]; then
       echo "${adapter##*/}: passive scanning available"
     else
-      echo "${adapter##*/}: no passive scanning (RaptHooker scans actively there; see the Bluetooth section of docs/pi-setup.md)"
+      echo "${adapter##*/}: no passive scanning (BrewHooker scans actively there; see the Bluetooth section of docs/pi-setup.md)"
     fi
   done
 }

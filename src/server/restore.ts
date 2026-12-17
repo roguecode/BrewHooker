@@ -70,16 +70,16 @@ export function inspectBackup(file: string): BackupSummary {
       const rows = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as unknown as { name: string }[];
       tables = new Set(rows.map((r) => r.name));
     } catch {
-      throw new RestoreError("That file isn't a RaptHooker backup (it isn't an SQLite database)");
+      throw new RestoreError("That file isn't a BrewHooker backup (it isn't an SQLite database)");
     }
     const missing = ['meta', 'pills', 'readings'].filter((t) => !tables.has(t));
     if (missing.length) {
       throw new RestoreError(
-        `That database isn't a RaptHooker backup (it has no ${missing.join(', ')} table${missing.length > 1 ? 's' : ''})`,
+        `That database isn't a BrewHooker backup (it has no ${missing.join(', ')} table${missing.length > 1 ? 's' : ''})`,
       );
     }
     const schema = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
-    if (schema < 1) throw new RestoreError("That database isn't a RaptHooker backup (it has no schema version)");
+    if (schema < 1) throw new RestoreError("That database isn't a BrewHooker backup (it has no schema version)");
     // A backup from a newer version (a beta, before going back from it) restores like the database it was taken
     // from: this version keeps working on it. Not if that version said older ones can't, or it went differently.
     try {
@@ -88,7 +88,7 @@ export function inspectBackup(file: string): BackupSummary {
       if (!(err instanceof IncompatibleDatabaseError)) throw err;
       throw new RestoreError(
         err.reason === 'newer'
-          ? "That backup is from a newer version of RaptHooker that this one can't use. Update the hub first, then restore it."
+          ? "That backup is from a newer version of BrewHooker that this one can't use. Update the hub first, then restore it."
           : "That backup was made by a development build whose database changes this version doesn't have, so it can't use it safely.",
       );
     }
@@ -204,7 +204,7 @@ export function applyPendingRestore(dataDir: string, log: Logger, now = new Date
 export function restartForRestore(log: Logger): boolean {
   const supervised = Boolean(process.env.INVOCATION_ID) || process.env.NODE_ENV === 'production';
   if (!supervised) {
-    log.warn('a backup is waiting to be restored: restart RaptHooker to finish');
+    log.warn('a backup is waiting to be restored: restart BrewHooker to finish');
     return false;
   }
   log.warn('restarting to restore a backup');

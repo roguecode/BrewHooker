@@ -34,7 +34,7 @@ export function PredictionStats({ brew, now }: { brew: Brew; now: number }) {
     return (
       <div className="stat prediction-wait">
         <div className="k">{t('Prediction')}</div>
-        <div className="small muted">{t('After 12 hours of readings and a start to the drop, RaptHooker predicts the FG and finish.')}</div>
+        <div className="small muted">{t('After 12 hours of readings and a start to the drop, BrewHooker predicts the FG and finish.')}</div>
       </div>
     );
   }

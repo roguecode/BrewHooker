@@ -4,7 +4,7 @@ import { Trans } from '../../i18n/Trans';
 import { Icon } from '../../components/Icon';
 import './webhooks.css';
 
-const ISSUES_URL = 'https://github.com/roguecode/RaptHooker/issues';
+const ISSUES_URL = 'https://github.com/roguecode/BrewHooker/issues';
 const VERIFIED_NOTE = tk('Tried against the real service and working.');
 
 /** "Verified" or "Untested" (nothing for presets that go to your own server). */

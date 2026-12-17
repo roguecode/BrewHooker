@@ -26,7 +26,7 @@ const CHIPS: Record<MqttStatus['state'], { className: string; text: string }> = 
   error: { className: 'chip danger', text: tk('Not connected') },
 };
 
-const DOCS_URL = 'https://github.com/roguecode/RaptHooker/blob/main/docs/home-assistant.md';
+const DOCS_URL = 'https://github.com/roguecode/BrewHooker/blob/main/docs/home-assistant.md';
 
 /** The fields of each reading's JSON, shown as code in "What gets published". */
 const STATE_FIELDS = [

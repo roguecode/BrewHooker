@@ -143,6 +143,6 @@ export function summaryText(
     }
   }
   if (brew.notes.trim()) lines.push('', t('Notes:'), brew.notes.trim());
-  lines.push('', t('Recorded with RaptHooker'));
+  lines.push('', t('Recorded with BrewHooker'));
   return lines.join('\n');
 }

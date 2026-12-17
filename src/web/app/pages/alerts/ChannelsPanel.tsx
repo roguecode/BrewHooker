@@ -50,7 +50,7 @@ export function ChannelsPanel({ channels, rules, reload }: { channels: Channel[]
       toast({
         tone: 'success',
         title: t('Test sent'),
-        body: t('Check {service} for a message from RaptHooker.', { service: channelKindLabel(c.kind) }),
+        body: t('Check {service} for a message from BrewHooker.', { service: channelKindLabel(c.kind) }),
       });
     } catch (err) {
       toast({ tone: 'error', title: t('Test failed'), body: errorText(err) });

@@ -371,7 +371,7 @@ export class SystemService {
         id: 'ble-error',
         level: 'error',
         message:
-          `Bluetooth isn't working${ble.error ? ` (${ble.error})` : ''}. RaptHooker keeps trying; if it doesn't recover, ` +
+          `Bluetooth isn't working${ble.error ? ` (${ble.error})` : ''}. BrewHooker keeps trying; if it doesn't recover, ` +
           'restart Bluetooth (`sudo systemctl restart bluetooth`) or the Pi.',
       });
     } else if (ble?.state === 'unavailable') {

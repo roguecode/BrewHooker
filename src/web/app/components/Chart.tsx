@@ -459,7 +459,7 @@ export function Chart({
         }
         case 'velocity': {
           const color = cssVar('--series-velocity');
-          const name = has('pillVelocity') ? t('Velocity (RaptHooker)') : t('Velocity');
+          const name = has('pillVelocity') ? t('Velocity (BrewHooker)') : t('Velocity');
           return {
             s: { ...base, label: name, scale: 'velocity', stroke: color, width: 1.4, dash: [5, 4] },
             png: { label: name, color, dash: true },

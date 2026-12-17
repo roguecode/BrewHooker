@@ -501,10 +501,10 @@ static void handleScan() {
 }
 
 static void handleRoot() {
-  String h = F("<!doctype html><meta name=viewport content='width=device-width'><title>RaptHooker screen</title>"
-               "<body style='font:16px system-ui;margin:2em;background:#111;color:#eee'><h1>RaptHooker screen</h1><p>");
+  String h = F("<!doctype html><meta name=viewport content='width=device-width'><title>BrewHooker screen</title>"
+               "<body style='font:16px system-ui;margin:2em;background:#111;color:#eee'><h1>BrewHooker screen</h1><p>");
   h += app::mac;
-  h += F("</p><p>Set it up and change it from RaptHooker, under <b>Screens</b>.</p><p><a style='color:#a78bfa' "
+  h += F("</p><p>Set it up and change it from BrewHooker, under <b>Screens</b>.</p><p><a style='color:#a78bfa' "
          "href='/api/info'>Details</a></p>");
   server.send(200, "text/html", h);
 }
@@ -655,7 +655,7 @@ static bool install() {
   }
 #endif
   if (!ota.force && !ota.found) {
-    otaFail("not RaptHooker firmware for this screen");
+    otaFail("not BrewHooker firmware for this screen");
     return false;
   }
 #if defined(ESP8266)

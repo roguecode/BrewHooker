@@ -61,7 +61,7 @@ jobs:
             echo "version=${tag#v}"
             echo "attach=$attach"
           } >> "$GITHUB_OUTPUT"
-          echo "Building an image with RaptHooker $tag"
+          echo "Building an image with BrewHooker $tag"
 
       - name: Download the release
         env:
@@ -84,7 +84,7 @@ jobs:
           image-name: rapthooker-${{ steps.release.outputs.version }}
           stage-list: stage0 stage1 stage2 ./deploy/pi-image/stage-rapthooker
           pi-gen-version: arm64
-          hostname: rapthooker
+          hostname: brewhooker
           enable-ssh: 1
           # No password: the account is locked until you set one up with Raspberry Pi Imager's OS customisation (or
           # the first-boot wizard, with a screen and keyboard). There's never a shared default login.

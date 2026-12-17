@@ -1,9 +1,9 @@
-# RaptHooker Bluetooth relay: an ESP32 running ESPHome that passes on the RAPT Pill adverts it hears.
+# BrewHooker Bluetooth relay: an ESP32 running ESPHome that passes on the RAPT Pill adverts it hears.
 # UNTESTED on real hardware so far: see docs/relay.md for the set-up, and please report how it goes.
 #
 # It listens (passively) for adverts with RAPT manufacturer data, company id 0x4152 ("RA", the readings of pills and
 # Laser Levels) or 0x454B ("KE", the firmware version), and for the RAPT Bluetooth Thermometer's and Tilts' iBeacons
-# (Apple's company id 0x004C, with a UUID starting "Keg" or A4 95 BB), and posts them to RaptHooker's /api/relay every
+# (Apple's company id 0x004C, with a UUID starting "Keg" or A4 95 BB), and posts them to BrewHooker's /api/relay every
 # couple of seconds. Everything else it hears is ignored.
 #
 # secrets.yaml, next to this file:
@@ -12,10 +12,10 @@
 #   rapthooker_relay_auth: "Bearer rh_relay_..."   # "Bearer " and then the relay token from Settings > API tokens
 
 substitutions:
-  # Shown in RaptHooker under Settings > Bluetooth > Relays (letters, digits and dashes).
+  # Shown in BrewHooker under Settings > Bluetooth > Relays (letters, digits and dashes).
   name: rapt-relay
-  # Where RaptHooker is. If the ESP32 can't find rapthooker.local, use the Pi's IP address, e.g. http://192.0.2.10:8080/api/relay
-  rapthooker_url: http://rapthooker.local:8080/api/relay
+  # Where BrewHooker is (rapthooker.local for a hub set up before the rename). If the ESP32 can't find it, use the Pi's IP address, e.g. http://192.0.2.10:8080/api/relay
+  rapthooker_url: http://brewhooker.local:8080/api/relay
 
 esphome:
   name: ${name}
@@ -88,7 +88,7 @@ esp32_ble_tracker:
             if (seen.first == entries && millis() - seen.second < 30000) return;
             seen = {entries, millis()};
 
-            // RaptHooker takes up to 50 adverts per post.
+            // BrewHooker takes up to 50 adverts per post.
             if (id(rapt_queued) >= 40) return;
             if (id(rapt_queued) > 0) id(rapt_queue) += ",";
             id(rapt_queue) += std::string("{\"address\":\"") + addr + "\",\"rssi\":" + std::to_string(x.get_rssi()) +
@@ -123,7 +123,7 @@ interval:
                         lambda: 'return response->status_code != 200;'
                       then:
                         - logger.log:
-                            format: 'RaptHooker answered %d (401: check the token in secrets.yaml)'
+                            format: 'BrewHooker answered %d (401: check the token in secrets.yaml)'
                             args: ['response->status_code']
                 on_error:
-                  - logger.log: "Couldn't reach RaptHooker: check rapthooker_url"
+                  - logger.log: "Couldn't reach BrewHooker: check rapthooker_url"

@@ -84,7 +84,7 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" 
   <text x="${pi.x + 62}" y="${pi.y + 41}" class="pi">RASPBERRY PI</text>
 
   ${card({ x: 432, y: 162, w: 456, h: 108, title: 'BlueZ', lines: ['Listens quietly for RAPT broadcasts'], iconName: 'bluetooth' })}
-  ${card({ ...core, title: 'RaptHooker', lines: ['Records every reading around the clock,', 'tracks brews, predicts, forwards'], iconName: 'gauge', accent: true })}
+  ${card({ ...core, title: 'BrewHooker', lines: ['Records every reading around the clock,', 'tracks brews, predicts, forwards'], iconName: 'gauge', accent: true })}
   ${card({ x: 432, y: 590, w: 456, h: 108, title: 'Database', lines: ['Every reading, on your own SD card'], iconName: 'hardDrive' })}
 
   <!-- Inputs -->

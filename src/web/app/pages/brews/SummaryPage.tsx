@@ -206,7 +206,7 @@ export function BrewSummaryPage({ id }: { id: string }) {
 
         <footer className="summary-foot">
           {t('ABV by the {formula}: {math}.', { formula: formulaWords(formula), math: formula.formula })}{' '}
-          {tp(s.readings, '{count} reading.', '{count} readings.')} {t('Recorded with RaptHooker.')}
+          {tp(s.readings, '{count} reading.', '{count} readings.')} {t('Recorded with BrewHooker.')}
         </footer>
       </article>
     </div>

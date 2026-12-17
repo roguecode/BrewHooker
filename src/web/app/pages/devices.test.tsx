@@ -196,7 +196,7 @@ describe('Tilt', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tilt settings' }));
     expect(screen.getByLabelText(/^Gravity offset/)).toBeTruthy();
     expect(screen.getByText(/A Tilt's own calibration/)).toBeTruthy();
-    expect(screen.queryByText('Worked out by RaptHooker from the tilt')).toBeNull();
+    expect(screen.queryByText('Worked out by BrewHooker from the tilt')).toBeNull();
     expect(screen.getByRole('button', { name: 'Remove Tilt' })).toBeTruthy();
   });
 });

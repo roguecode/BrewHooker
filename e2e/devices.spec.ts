@@ -73,8 +73,8 @@ test('a RAPT Laser Level and a Tilt heard nearby are added from their tabs, mark
   await kegUp.getByRole('button', { name: 'Keg up' }).click();
   await expect(page.getByRole('button', { name: 'E2E pale', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Since it was kegged' })).toHaveAttribute('aria-pressed', 'true');
-  // On a phone the units are in the display menu rather than the top bar.
-  if (test.info().project.name === 'phone') await page.getByRole('button', { name: 'Display options' }).click();
+  // Up to 1360 px wide (a phone, or the desktop project's 1280) the units are in the display menu rather than the top bar.
+  if (page.viewportSize()!.width <= 1360) await page.getByRole('button', { name: 'Display options' }).click();
   await page.getByRole('combobox', { name: 'Volume unit' }).filter({ visible: true }).selectOption('pint-uk');
   await expect(page.locator('.hero').getByText('of 33 pints')).toBeVisible();
   await page.goto('/#/');

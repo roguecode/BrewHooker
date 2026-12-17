@@ -190,7 +190,7 @@ export function ScreensPage() {
           <h2>{t('No screens yet')}</h2>
           <p>
             {t(
-              'RaptHooker can turn a small Wi-Fi screen into a display for your pills. Plug one in and add it here: the hub does the rest, including its updates.',
+              'BrewHooker can turn a small Wi-Fi screen into a display for your pills. Plug one in and add it here: the hub does the rest, including its updates.',
             )}
           </p>
           {isOwner ? (

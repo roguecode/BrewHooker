@@ -85,7 +85,7 @@ export async function exportChartPng(
   ctx.fillStyle = muted;
   ctx.font = font(11);
   ctx.textAlign = 'right';
-  ctx.fillText(`RaptHooker · ${new Date().toLocaleString(intlLocale())}`, out.width - layout.pad, layout.footerY);
+  ctx.fillText(`BrewHooker · ${new Date().toLocaleString(intlLocale())}`, out.width - layout.pad, layout.footerY);
 
   const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, 'image/png'));
   if (!blob) throw new Error(t("Couldn't make the image"));
