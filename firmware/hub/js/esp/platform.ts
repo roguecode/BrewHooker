@@ -17,6 +17,13 @@ const BOARDS: Record<string, Partial<Record<HardwareFeatureId, HardwareFeatureNo
     usbBackups: 'coming',
     remoteAccess: 'coming',
   },
+  // Waveshare ESP32-P4-NANO: the same with Ethernet and a USB-A port, and no screen.
+  'esp32-p4-nano': {
+    notifications: 'coming',
+    usbBackups: 'coming',
+    remoteAccess: 'coming',
+    ownScreen: 'hardware',
+  },
 };
 
 const mb = (n: number) => `${Math.round(n / (1024 * 1024))} MB`;

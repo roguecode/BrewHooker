@@ -35,8 +35,8 @@ export class NetworkManagerWifi implements WifiController {
       channel: ssid && s.channel ? s.channel : null,
       // The ESP32-C6 has 2.4 GHz only.
       band: ssid ? 2.4 : null,
-      // It has no other way onto the network.
-      goesOffline: ssid !== null,
+      // On a cable too, the hub stays on the network while its Wi-Fi is on a device's hotspot.
+      goesOffline: ssid !== null && !s.ethernet,
       knowsPassword: ssid !== null && s.knowsPassword,
     };
   }

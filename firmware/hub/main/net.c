@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "net.h"
+#include "board.h"
 #include "esp_check.h"
 #include "esp_event.h"
 #include "c6.h"
@@ -15,6 +16,11 @@
 #include "freertos/task.h"
 #include "mdns.h"
 #include "nvs.h"
+#include "sdkconfig.h"
+#if CONFIG_RH_HAS_ETHERNET
+#include "esp_eth.h"
+#include "esp_eth_mac_esp.h"
+#endif
 
 static const char *TAG = "net";
 
@@ -42,6 +48,9 @@ static char s_cp_fw[16];
 // The saved network, as in NVS (read there only at start and when it changes).
 static char s_saved_ssid[33];
 static char s_saved_pass[65];
+// Ethernet (a board with it): an address on it, and the cable's link.
+static volatile bool s_eth_up, s_eth_link;
+static esp_ip4_addr_t s_eth_ip;
 
 // The longest the hub stays on a hotspot before it goes back to its own network by itself.
 #define HOTSPOT_MAX_US (10LL * 60 * 1000 * 1000)
@@ -107,7 +116,7 @@ static bool name_taken(const char *name)
     for (int i = 0; i < 2; i++) {
         esp_ip4_addr_t addr = {0};
         esp_err_t e = mdns_query_a(name, 2000, &addr);
-        if (e == ESP_OK && addr.addr != 0 && addr.addr != s_ip.addr) return true;
+        if (e == ESP_OK && addr.addr != 0 && addr.addr != s_ip.addr && addr.addr != s_eth_ip.addr) return true;
     }
     return false;
 }
@@ -334,6 +343,15 @@ const char *net_reason_text(int reason)
 
 int net_last_failure(void) { return s_last_reason; }
 
+/** On a network (either): the clock, and the hub's name on it. */
+static void on_network(void)
+{
+    sntp_start();
+    // Checking the name is free takes a moment: not on the event loop.
+    static bool named;
+    if (!named) named = xTaskCreate(mdns_task, "mdns-name", 4096, NULL, 4, NULL) == pdPASS;
+}
+
 static void retry(void *arg)
 {
     if (!s_connected && s_configured) esp_wifi_connect();
@@ -364,12 +382,99 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         s_retry_ms = 1000;
         s_last_reason = 0;
         ESP_LOGI(TAG, "on %s as " IPSTR, s_ssid, IP2STR(&s_ip));
-        sntp_start();
-        // Checking the name is free takes a moment: not on the event loop.
-        static bool named;
-        if (!named) named = xTaskCreate(mdns_task, "mdns-name", 4096, NULL, 4, NULL) == pdPASS;
+        on_network();
     }
 }
+
+// ---------------------------------------------------------------- Ethernet (a board with it)
+
+#if CONFIG_RH_HAS_ETHERNET
+static esp_netif_t *s_eth;
+static esp_eth_handle_t s_eth_handle;
+
+static void on_eth(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    if (base == ETH_EVENT && id == ETHERNET_EVENT_CONNECTED) {
+        s_eth_link = true;
+        ESP_LOGI(TAG, "Ethernet cable in");
+    } else if (base == ETH_EVENT && id == ETHERNET_EVENT_DISCONNECTED) {
+        if (s_eth_link) ESP_LOGW(TAG, "Ethernet cable out");
+        s_eth_link = false;
+        s_eth_up = false;
+    } else if (base == IP_EVENT && id == IP_EVENT_ETH_GOT_IP) {
+        const ip_event_got_ip_t *e = data;
+        s_eth_ip = e->ip_info.ip;
+        s_eth_up = true;
+        ESP_LOGI(TAG, "on Ethernet as " IPSTR, IP2STR(&s_eth_ip));
+        on_network();
+    } else if (base == IP_EVENT && id == IP_EVENT_ETH_LOST_IP) {
+        s_eth_up = false;
+    }
+}
+
+/** The board's Ethernet port: with a cable in, that's the network, whatever the Wi-Fi does. */
+static esp_err_t eth_start(void)
+{
+    eth_esp32_emac_config_t emac = ETH_ESP32_EMAC_DEFAULT_CONFIG();
+    emac.smi_gpio.mdc_num = BOARD_ETH_MDC;
+    emac.smi_gpio.mdio_num = BOARD_ETH_MDIO;
+    emac.interface = EMAC_DATA_INTERFACE_RMII;
+    emac.clock_config.rmii.clock_mode = EMAC_CLK_EXT_IN;
+    emac.clock_config.rmii.clock_gpio = (emac_rmii_clock_gpio_t)BOARD_ETH_CLK_IN;
+    emac.emac_dataif_gpio.rmii.tx_en_num = BOARD_ETH_TX_EN;
+    emac.emac_dataif_gpio.rmii.txd0_num = BOARD_ETH_TXD0;
+    emac.emac_dataif_gpio.rmii.txd1_num = BOARD_ETH_TXD1;
+    emac.emac_dataif_gpio.rmii.crs_dv_num = BOARD_ETH_CRS_DV;
+    emac.emac_dataif_gpio.rmii.rxd0_num = BOARD_ETH_RXD0;
+    emac.emac_dataif_gpio.rmii.rxd1_num = BOARD_ETH_RXD1;
+    eth_mac_config_t mac_cfg = ETH_MAC_DEFAULT_CONFIG();
+    eth_phy_config_t phy_cfg = ETH_PHY_DEFAULT_CONFIG();
+    phy_cfg.phy_addr = BOARD_ETH_PHY_ADDR;
+    phy_cfg.reset_gpio_num = BOARD_ETH_PHY_RESET;
+    esp_eth_mac_t *mac = esp_eth_mac_new_esp32(&emac, &mac_cfg);
+    esp_eth_phy_t *phy = esp_eth_phy_new_ip101(&phy_cfg);
+    esp_eth_config_t cfg = ETH_DEFAULT_CONFIG(mac, phy);
+    esp_err_t e = mac && phy ? esp_eth_driver_install(&cfg, &s_eth_handle) : ESP_ERR_NO_MEM;
+    if (e != ESP_OK) {
+        if (mac) mac->del(mac);
+        if (phy) phy->del(phy);
+        return e;
+    }
+    // The cable first: the way out stays on it while the Wi-Fi's up too (or on a device's hotspot, setting it up).
+    esp_netif_inherent_config_t base = ESP_NETIF_INHERENT_DEFAULT_ETH();
+    base.route_prio = 150;
+    esp_netif_config_t ncfg = {.base = &base, .stack = ESP_NETIF_NETSTACK_DEFAULT_ETH};
+    s_eth = esp_netif_new(&ncfg);
+    if (!s_eth) return ESP_ERR_NO_MEM;
+    ESP_RETURN_ON_ERROR(esp_netif_attach(s_eth, esp_eth_new_netif_glue(s_eth_handle)), TAG, "Ethernet's netif");
+    esp_netif_set_hostname(s_eth, s_default);
+    ESP_RETURN_ON_ERROR(esp_event_handler_register(ETH_EVENT, ESP_EVENT_ANY_ID, on_eth, NULL), TAG, "events");
+    ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_GOT_IP, on_eth, NULL), TAG, "events");
+    ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_LOST_IP, on_eth, NULL), TAG, "events");
+    return esp_eth_start(s_eth_handle);
+}
+
+void net_describe_ethernet(char *out, size_t len)
+{
+    if (!s_eth_handle) {
+        snprintf(out, len, "didn't start");
+        return;
+    }
+    if (!s_eth_link) {
+        snprintf(out, len, "no cable");
+        return;
+    }
+    eth_speed_t speed = ETH_SPEED_100M;
+    eth_duplex_t duplex = ETH_DUPLEX_FULL;
+    esp_eth_ioctl(s_eth_handle, ETH_CMD_G_SPEED, &speed);
+    esp_eth_ioctl(s_eth_handle, ETH_CMD_G_DUPLEX_MODE, &duplex);
+    char ip[16] = "no address yet";
+    if (s_eth_up) snprintf(ip, sizeof(ip), IPSTR, IP2STR(&s_eth_ip));
+    snprintf(out, len, "%s, %s Mbit/s %s duplex", ip, speed == ETH_SPEED_100M ? "100" : "10", duplex == ETH_DUPLEX_FULL ? "full" : "half");
+}
+#endif
+
+bool net_ethernet(void) { return s_eth_up; }
 
 esp_err_t net_start(void)
 {
@@ -383,6 +488,11 @@ esp_err_t net_start(void)
     char name[48];
     net_get_name(name, sizeof(name));
     esp_netif_set_hostname(s_sta, s_default);
+#if CONFIG_RH_HAS_ETHERNET
+    // First: the cable works whatever the ESP32-C6 does.
+    e = eth_start();
+    if (e != ESP_OK) ESP_LOGE(TAG, "Ethernet didn't start: %s", esp_err_to_name(e));
+#endif
     const esp_timer_create_args_t t = {.callback = retry, .name = "wifi-retry"};
     ESP_RETURN_ON_ERROR(esp_timer_create(&t, &s_retry), TAG, "retry timer");
     const esp_timer_create_args_t away = {.callback = away_too_long, .name = "wifi-hotspot"};
@@ -440,7 +550,9 @@ esp_err_t net_set_wifi(const char *ssid, const char *password)
     return esp_wifi_connect();
 }
 
-bool net_connected(void) { return s_connected; }
+bool net_connected(void) { return s_connected || s_eth_up; }
+
+bool net_wifi_connected(void) { return s_connected; }
 
 /** Copies one NVS string from `from` to `to` (removing `from`). */
 static esp_err_t move_str(nvs_handle_t h, const char *from, const char *to)
@@ -616,7 +728,7 @@ int net_channel(void)
     return s_connected && esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.primary : 0;
 }
 
-void net_ip(char *out, size_t len)
+void net_wifi_ip(char *out, size_t len)
 {
     if (!s_connected) {
         if (len) out[0] = 0;
@@ -625,11 +737,18 @@ void net_ip(char *out, size_t len)
     snprintf(out, len, IPSTR, IP2STR(&s_ip));
 }
 
+void net_ip(char *out, size_t len)
+{
+    // The cable's first: it's there whatever the Wi-Fi's doing (on a device's hotspot, say).
+    if (s_eth_up) snprintf(out, len, IPSTR, IP2STR(&s_eth_ip));
+    else net_wifi_ip(out, len);
+}
+
 void net_describe(char *out, size_t len)
 {
     wifi_ap_record_t ap;
     char ip[16];
-    net_ip(ip, sizeof(ip));
+    net_wifi_ip(ip, sizeof(ip));
     if (s_connected && esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
         snprintf(out, len, "%s, %s, %d dBm, channel %d, C6 ESP-Hosted %s", s_ssid, ip, ap.rssi, ap.primary, s_cp_fw[0] ? s_cp_fw : "?");
     } else {

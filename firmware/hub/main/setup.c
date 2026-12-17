@@ -24,7 +24,7 @@ static const char *TAG = "setup";
 #define CHOSE_UNITS 2
 
 static struct {
-    bool loaded, active, plato, fahrenheit;
+    bool loaded, active, plato, fahrenheit, online;
     // What JavaScript hasn't taken yet: CHOSE_*.
     uint8_t pending;
     char name[41];
@@ -49,6 +49,7 @@ static esp_err_t load(void *arg)
     if (nvs_get_u8(h, "pending", &v) == ESP_OK) S.pending = v;
     if (nvs_get_u8(h, "plato", &v) == ESP_OK) S.plato = v;
     if (nvs_get_u8(h, "fahr", &v) == ESP_OK) S.fahrenheit = v;
+    if (nvs_get_u8(h, "online", &v) == ESP_OK) S.online = v;
     size_t n = sizeof(S.name);
     if (nvs_get_str(h, "name", S.name, &n) != ESP_OK) S.name[0] = 0;
     nvs_close(h);
@@ -72,6 +73,7 @@ static esp_err_t save(void *arg)
     if (e == ESP_OK) e = nvs_set_u8(h, "pending", S.pending);
     if (e == ESP_OK) e = nvs_set_u8(h, "plato", S.plato);
     if (e == ESP_OK) e = nvs_set_u8(h, "fahr", S.fahrenheit);
+    if (e == ESP_OK) e = nvs_set_u8(h, "online", S.online);
     if (e == ESP_OK) e = nvs_set_str(h, "name", S.name);
     if (e == ESP_OK) e = nvs_commit(h);
     nvs_close(h);
@@ -108,6 +110,26 @@ static void set_active(bool on)
 
 void setup_begin(void) { set_active(true); }
 void setup_finish(void) { set_active(false); }
+
+bool setup_was_online(void)
+{
+    lock();
+    ensure_loaded();
+    bool online = S.online;
+    unlock();
+    return online;
+}
+
+void setup_online(void)
+{
+    lock();
+    ensure_loaded();
+    if (!S.online) {
+        S.online = true;
+        store();
+    }
+    unlock();
+}
 
 void setup_network_name(const char *name, char *out, size_t len)
 {

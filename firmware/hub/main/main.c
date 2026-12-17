@@ -8,6 +8,7 @@
 #include "esp_ota_ops.h"
 #include "esp_psram.h"
 #include "factory_reset.h"
+#include "hotspot.h"
 #include "js_host.h"
 #include "js_ota.h"
 #include "log_file.h"
@@ -65,6 +66,9 @@ void app_main(void)
     // The board's own screen: the Wi-Fi set-up on the first start, then the pills. The hub runs without it.
 #if CONFIG_RH_HAS_SCREEN
     if (display_start() != ESP_OK) ESP_LOGW(TAG, "the screen didn't start");
+#else
+    // Without one, a phone sets it up (or gives it a Wi-Fi network) on its hotspot, which comes on by itself.
+    hotspot_auto();
 #endif
     if (js_host_start(app_js_start, app_js_end - app_js_start - 1) != ESP_OK) ESP_LOGE(TAG, "the JavaScript engine didn't start");
 }

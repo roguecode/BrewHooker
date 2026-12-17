@@ -20,6 +20,9 @@ bool setup_needed(void);
 /** Started: the hub's set-up shows again after a restart until setup_finish. */
 void setup_begin(void);
 void setup_finish(void);
+/** It's been on a network (since it was new, or reset): kept, for a board without a screen (hotspot.c). */
+bool setup_was_online(void);
+void setup_online(void);
 
 /** The hub's name ("Garage brewery"), and its name on the network from it (garage-brewery.local, used at once). */
 esp_err_t setup_set_name(const char *name);

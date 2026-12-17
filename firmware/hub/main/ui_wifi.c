@@ -248,5 +248,5 @@ lv_obj_t *wifi_leave(void)
 void wifi_poll(void)
 {
     // Joined some other way meanwhile (the console, say).
-    if (W.open && W.setup && net_connected() && W.join_state == 0) joined();
+    if (W.open && W.setup && net_wifi_connected() && W.join_state == 0) joined();
 }

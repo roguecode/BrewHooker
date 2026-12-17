@@ -25,6 +25,7 @@ firmware/screen/CMakeLists.txt
 firmware/screen/test/host/*.exe
 firmware/screen/test/host/*.pdb
 firmware/hub/build/
+firmware/hub/build-*/
 firmware/hub/managed_components/
 firmware/hub/sdkconfig
 firmware/hub/sdkconfig.old

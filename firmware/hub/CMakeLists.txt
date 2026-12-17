@@ -3,7 +3,7 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
 # ThorVG (pictures for screens) is built without threads, whose tasks each hold a mutex and a condition variable in
 # internal RAM. Its build still asks the linker for a pthread library: an empty one, made here.
-file(WRITE "${CMAKE_BINARY_DIR}/no-pthread/libpthread.a" "!<arch>\n")
+file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/no-pthread/libpthread.a" CONTENT "!<arch>\n" NEWLINE_STYLE UNIX)
 string(APPEND CMAKE_EXE_LINKER_FLAGS " -L${CMAKE_BINARY_DIR}/no-pthread")
 project(rapthooker_hub)
 

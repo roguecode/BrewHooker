@@ -1,25 +1,25 @@
 # What to run RaptHooker on
 
-RaptHooker runs on a Raspberry Pi, any Linux machine or Docker, and (in progress) an ESP32-P4 board with a touch
-screen. Settings > Hardware shows what yours runs on and which of these it has.
+RaptHooker runs on a Raspberry Pi, any Linux machine or Docker, and (in progress) an ESP32-P4 board, with a touch
+screen or with Ethernet. Settings > Hardware shows what yours runs on and which of these it has.
 
-| Feature                                   | Raspberry Pi | Linux PC | Docker | ESP32-P4 board |
-| ----------------------------------------- | :----------: | :------: | :----: | :------------: |
-| Bluetooth: pills, thermometers, Tilts     |      ✅      |    ✅    |  ✅¹   |       ✅       |
-| Bluetooth relays                          |      ✅      |    ✅    |   ✅   |       ✅       |
-| iSpindels sending readings                |      ✅      |    ✅    |   ✅   |       ✅       |
-| Webhooks                                  |      ✅      |    ✅    |   ✅   |       ✅       |
-| MQTT and Home Assistant                   |      ✅      |    ✅    |   ✅   |       ✅       |
-| Email notifications                       |      ✅      |    ✅    |   ✅   |       ✅       |
-| Browser notifications (needs HTTPS)       |      ✅      |    ✅    |   ✅   |    not yet     |
-| Pictures for screens                      |      ✅      |    ✅    |   ✅   |       ✅       |
-| Setting screens and iSpindels up for you  |      ✅      |   ✅²    |   ❌   |      ✅⁴       |
-| Backups on the hub and to S3 storage      |      ✅      |    ✅    |   ✅   |       ✅       |
-| Backups to a USB stick                    |      ✅      |    ✅    |   ❌   |    not yet     |
-| Updating itself from the app              |      ✅      |    ✅    |  ❌³   |       ✅       |
-| Access away from home (Tailscale)         |      ✅      |    ✅    |   ✅   |    not yet     |
-| Its own screen                            |      ❌      |    ❌    |   ❌   |       ✅       |
-| Moving your data to another of these hubs |      ✅      |    ✅    |   ✅   |       ✅       |
+| Feature                                   | Raspberry Pi | Linux PC | Docker | ESP32-P4, screen | ESP32-P4-NANO |
+| ----------------------------------------- | :----------: | :------: | :----: | :--------------: | :-----------: |
+| Bluetooth: pills, thermometers, Tilts     |      ✅      |    ✅    |  ✅¹   |        ✅        |      ✅       |
+| Bluetooth relays                          |      ✅      |    ✅    |   ✅   |        ✅        |      ✅       |
+| iSpindels sending readings                |      ✅      |    ✅    |   ✅   |        ✅        |      ✅       |
+| Webhooks                                  |      ✅      |    ✅    |   ✅   |        ✅        |      ✅       |
+| MQTT and Home Assistant                   |      ✅      |    ✅    |   ✅   |        ✅        |      ✅       |
+| Email notifications                       |      ✅      |    ✅    |   ✅   |        ✅        |      ✅       |
+| Browser notifications (needs HTTPS)       |      ✅      |    ✅    |   ✅   |     not yet      |    not yet    |
+| Pictures for screens                      |      ✅      |    ✅    |   ✅   |        ✅        |      ✅       |
+| Setting screens and iSpindels up for you  |      ✅      |   ✅²    |   ❌   |       ✅⁴        |      ✅⁴      |
+| Backups on the hub and to S3 storage      |      ✅      |    ✅    |   ✅   |        ✅        |      ✅       |
+| Backups to a USB stick                    |      ✅      |    ✅    |   ❌   |     not yet      |    not yet    |
+| Updating itself from the app              |      ✅      |    ✅    |  ❌³   |        ✅        |      ✅       |
+| Access away from home (Tailscale)         |      ✅      |    ✅    |   ✅   |     not yet      |    not yet    |
+| Its own screen                            |      ❌      |    ❌    |   ❌   |        ✅        |      ❌       |
+| Moving your data to another of these hubs |      ✅      |    ✅    |   ✅   |        ✅        |      ✅       |
 
 1. Through the host's Bluetooth (BlueZ): see [docker.md](docker.md).
 2. With NetworkManager, or on Windows.
@@ -50,3 +50,8 @@ it goes to someone else.
 
 Boards come with a v1.3 or a v3 ESP32-P4 chip. Both work, each with its own firmware, which the hub picks itself when
 it updates. Newer boards have v3, which is a little faster.
+
+The [Waveshare ESP32-P4-NANO](https://www.waveshare.com/wiki/ESP32-P4-NANO) is the same without a screen, with an
+Ethernet port. With a cable in it's on your network straight away: open `brewhooker.local` and set it up in the app.
+Without one, its own Wi-Fi (`BrewHooker-XXXX`, open, as there's no screen to show a password on) comes on after half a
+minute for a phone to set it up, and again if it's been off its network for 10 minutes.

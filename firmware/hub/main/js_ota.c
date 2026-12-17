@@ -5,6 +5,7 @@
  * board restarts before it does) the bootloader goes back to the firmware that was running.
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "board.h"
 #include "esp_app_desc.h"
@@ -44,6 +45,43 @@ static volatile bool s_busy;
 static volatile bool s_on_trial;
 static char s_slot[17] = "";
 static esp_timer_handle_t s_trial;
+
+// This board's mark (board.h): in its image, so firmware put on a board can be checked against it.
+static const char s_mark[] = BOARD_MARK;
+#define MARK_HEAD 9  // "\x01RHBOARD=": the same in every board's
+
+bool ota_image_for_board(const esp_partition_t *part, size_t len)
+{
+    const size_t chunk = 4096, keep = sizeof(s_mark) + 48;
+    uint8_t *buf = malloc(chunk + keep);
+    if (!part || !buf) {
+        free(buf);
+        return false;
+    }
+    size_t have = 0;
+    int found = -1;  // 1: this board's mark, 0: another's
+    for (size_t at = 0; at < len && found < 0;) {
+        size_t n = len - at < chunk ? len - at : chunk;
+        if (esp_partition_read(part, at, buf + have, n) != ESP_OK) break;
+        at += n;
+        have += n;
+        for (size_t i = 0; i + MARK_HEAD <= have && found < 0; i++) {
+            if (buf[i] != 0x01 || memcmp(buf + i, s_mark, MARK_HEAD)) continue;
+            // Read on for the rest of it first, unless the image ends here.
+            if (have - i < sizeof(s_mark) - 1 && at < len) break;
+            found = have - i >= sizeof(s_mark) - 1 && !memcmp(buf + i, s_mark, sizeof(s_mark) - 1);
+        }
+        // What might be the start of a mark is kept for the next chunk.
+        if (have > keep) {
+            memmove(buf, buf + have - keep, keep);
+            have = keep;
+        }
+    }
+    free(buf);
+    // Firmware from before marks was only ever for the first board.
+    if (found < 0) return !strcmp(BOARD_ID, "jc4880p443c");
+    return found == 1;
+}
 
 static void done(JSContext *ctx, void *arg)
 {
@@ -96,6 +134,10 @@ static void install_task(void *arg)
         if (e == ESP_OK && !esp_https_ota_is_complete_data_received(h)) {
             snprintf(j->error, sizeof(j->error), "the download stopped part way");
             e = ESP_FAIL;
+        }
+        if (e == ESP_OK && !ota_image_for_board(esp_ota_get_next_update_partition(NULL), esp_https_ota_get_image_len_read(h))) {
+            snprintf(j->error, sizeof(j->error), "that file is BrewHooker's firmware for another board");
+            e = ESP_ERR_INVALID_VERSION;
         }
         if (e == ESP_OK) {
             // Checks the image (chip, revision, hash) and makes it the one to start next.

@@ -30,6 +30,8 @@ typedef struct {
 esp_err_t hotspot_start(bool setup);
 void hotspot_stop(void);
 void hotspot_info(hotspot_info_t *out);
+/** A board without a screen: the hotspot comes on by itself (open) when it's on no network, and goes off after. */
+void hotspot_auto(void);
 
 /** For the web server (js_http.c): requests that come over the hotspot are its page's, whatever they ask for. */
 bool hotspot_owns(httpd_req_t *req);

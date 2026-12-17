@@ -5,9 +5,15 @@
  * for, as hotel Wi-Fi does: a DNS server answers every name with the hub, and the web server (js_http.c) hands every
  * request that comes over the hotspot to this file. The page (hotspot.html) is in the firmware, so it works whatever
  * JavaScript is doing.
+ *
+ * A board without a screen has nowhere to show a password, so its hotspot is open, and only sets the hub up or gives it
+ * a Wi-Fi network (no firmware, no logs). It comes on by itself (hotspot_auto): on a new board that's on no network
+ * (no Ethernet cable either) after a little while, and on one that's been off its network for a long while; and goes
+ * off once the hub's on a network again.
  */
 #include <stdio.h>
 #include <string.h>
+#include "sdkconfig.h"
 #include "cJSON.h"
 #include "dhcpserver/dhcpserver.h"
 #include "esp_app_desc.h"
@@ -41,6 +47,10 @@ static const char *TAG = "hotspot";
 #define IDLE_OFF_US (15LL * 60 * 1000 * 1000)
 /** After a phone has set the hub up, long enough for its page to say so. */
 #define DONE_OFF_US (90LL * 1000 * 1000)
+/** A board without a screen: on by itself when it's new and on no network for this long... */
+#define AUTO_NEW_US (30LL * 1000 * 1000)
+/** ...or has been off its network this long. */
+#define AUTO_LOST_US (10LL * 60 * 1000 * 1000)
 
 extern const char page_start[] asm("_binary_hotspot_html_start");
 extern const char page_end[] asm("_binary_hotspot_html_end");
@@ -48,6 +58,8 @@ extern const char page_end[] asm("_binary_hotspot_html_end");
 static struct {
     volatile hotspot_state_t state;
     bool setup;
+    bool open;       // no password (a board without a screen): no firmware or logs over it
+    bool automatic;  // put on by hotspot_auto, which takes it off
     char ssid[33], pass[17], network[33], error[96];
     int phones;
     esp_netif_t *ap;
@@ -144,11 +156,12 @@ static void make_password(char *out, size_t n)
     out[n - 1] = 0;
 }
 
-esp_err_t hotspot_start(bool setup)
+static esp_err_t start(bool setup, bool open, bool automatic)
 {
     if (H.state != HOTSPOT_OFF) {
         H.setup = setup;
-        stay_on(setup ? 0 : IDLE_OFF_US);
+        H.automatic = H.automatic && automatic;
+        stay_on(setup || H.automatic ? 0 : IDLE_OFF_US);
         return ESP_OK;
     }
     if (!H.off) {
@@ -167,8 +180,11 @@ esp_err_t hotspot_start(bool setup)
     uint8_t mac[6] = {0};
     esp_wifi_get_mac(WIFI_IF_STA, mac);
     snprintf(H.ssid, sizeof(H.ssid), "BrewHooker-%02X%02X", mac[4], mac[5]);
-    make_password(H.pass, 11);
+    if (open) H.pass[0] = 0;
+    else make_password(H.pass, 11);
     H.setup = setup;
+    H.open = open;
+    H.automatic = automatic;
     H.phones = 0;
     H.network[0] = H.error[0] = 0;
 
@@ -187,7 +203,7 @@ esp_err_t hotspot_start(bool setup)
     memcpy(ap.ap.ssid, H.ssid, strlen(H.ssid));
     ap.ap.ssid_len = strlen(H.ssid);
     memcpy(ap.ap.password, H.pass, strlen(H.pass));
-    ap.ap.authmode = WIFI_AUTH_WPA2_PSK;
+    ap.ap.authmode = open ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
     ap.ap.max_connection = 4;
     // On the hub's network's channel, which a hotspot beside it has to share.
     ap.ap.channel = net_channel() ? net_channel() : 6;
@@ -202,15 +218,18 @@ esp_err_t hotspot_start(bool setup)
     if (xTaskCreate(dns_task, "hotspot-dns", 3072, NULL, 4, NULL) != pdPASS) ESP_LOGW(TAG, "no DNS server");
     e = js_http_start();
     if (e != ESP_OK) ESP_LOGW(TAG, "the web server didn't start: %s", esp_err_to_name(e));
-    stay_on(setup ? 0 : IDLE_OFF_US);
-    ESP_LOGI(TAG, "%s is on, for %s", H.ssid, setup ? "setting the hub up" : "firmware, logs and Wi-Fi");
+    stay_on(setup || automatic ? 0 : IDLE_OFF_US);
+    ESP_LOGI(TAG, "%s is on%s, for %s", H.ssid, open ? " (open)" : "", setup ? "setting the hub up" : open ? "its Wi-Fi" : "firmware, logs and Wi-Fi");
     return ESP_OK;
 }
+
+esp_err_t hotspot_start(bool setup) { return start(setup, false, false); }
 
 void hotspot_stop(void)
 {
     if (H.state == HOTSPOT_OFF) return;
     H.state = HOTSPOT_OFF;
+    H.automatic = H.open = false;
     esp_timer_stop(H.off);
     esp_wifi_set_mode(WIFI_MODE_STA);
     ESP_LOGI(TAG, "%s is off", H.ssid);
@@ -235,7 +254,7 @@ static void join_task(void *arg)
     if (e == ESP_OK) {
         H.state = HOTSPOT_JOINED;
         ESP_LOGI(TAG, "the phone put the hub on %s", H.network);
-        stay_on(H.setup ? DONE_OFF_US : IDLE_OFF_US);
+        stay_on(H.setup || H.automatic ? DONE_OFF_US : IDLE_OFF_US);
     } else {
         int why = net_last_failure();
         snprintf(H.error, sizeof(H.error), "Couldn't join %s: %s.", H.network, why ? net_reason_text(why) : "it didn't answer");
@@ -301,6 +320,13 @@ static esp_err_t get_info(httpd_req_t *req)
     bool plato, fahrenheit;
     setup_units(&plato, &fahrenheit);
     cJSON_AddBoolToObject(o, "setup", H.setup);
+    // Open (no screen to show a password): no firmware or logs over it.
+    cJSON_AddBoolToObject(o, "open", H.open);
+#if CONFIG_RH_HAS_SCREEN
+    cJSON_AddBoolToObject(o, "screen", true);
+#else
+    cJSON_AddBoolToObject(o, "screen", false);
+#endif
     cJSON_AddStringToObject(o, "state", state_name(H.state));
     cJSON_AddStringToObject(o, "name", name[0] ? name : "BrewHooker");
     cJSON_AddStringToObject(o, "zone", tz_name()[0] ? tz_name() : "UTC");
@@ -358,12 +384,12 @@ static esp_err_t get_status(httpd_req_t *req)
     net_get_name(name, sizeof(name));
     const char *has = net_current_name();
     snprintf(url, sizeof(url), "http://%s.local", has[0] ? has : name);
-    net_ip(ip, sizeof(ip));
+    net_wifi_ip(ip, sizeof(ip));
     cJSON_AddStringToObject(o, "state", state_name(H.state));
     cJSON_AddStringToObject(o, "network", H.network);
     cJSON_AddStringToObject(o, "error", H.error);
     cJSON_AddStringToObject(o, "url", url);
-    cJSON_AddStringToObject(o, "ip", net_connected() ? ip : "");
+    cJSON_AddStringToObject(o, "ip", ip);
     return send_json(req, o);
 }
 
@@ -511,6 +537,7 @@ static esp_err_t post_firmware(httpd_req_t *req)
             esp_err_t e = esp_ota_end(ota);
             if (e == ESP_ERR_OTA_VALIDATE_FAILED) problem = "It didn't check out: is it for this board and chip?";
             else if (e != ESP_OK) problem = "Couldn't finish writing it.";
+            else if (!ota_image_for_board(slot, done)) problem = "That's BrewHooker's firmware for another board.";
             else if (esp_ota_set_boot_partition(slot) != ESP_OK) problem = "Couldn't make it the one to start.";
         }
     }
@@ -532,7 +559,7 @@ static esp_err_t post_firmware(httpd_req_t *req)
 
 esp_err_t hotspot_handle(httpd_req_t *req)
 {
-    if (!H.setup) stay_on(IDLE_OFF_US);
+    if (!H.setup && !H.automatic) stay_on(IDLE_OFF_US);
     char host[64] = "";
     httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host));
     char path[48];
@@ -544,6 +571,9 @@ esp_err_t hotspot_handle(httpd_req_t *req)
         httpd_resp_set_hdr(req, "Cache-Control", "no-store");
         return httpd_resp_send(req, NULL, 0);
     }
+    // Anyone nearby can join an open hotspot: it only sets the hub up or gives it a Wi-Fi network.
+    bool closed = H.open && (!strcmp(path, "/setup/firmware") || !strcmp(path, "/setup/logs"));
+    if (closed) return send_error(req, "403 Forbidden", "Not over the hub's open hotspot: from the app, once it's on your network.");
     if (req->method == HTTP_POST) {
         if (!strcmp(path, "/setup/save")) return post_save(req);
         if (!strcmp(path, "/setup/firmware")) return post_firmware(req);
@@ -557,4 +587,32 @@ esp_err_t hotspot_handle(httpd_req_t *req)
     httpd_resp_set_type(req, "text/html; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_send(req, page_start, page_end - page_start - 1);
+}
+
+// ---------------------------------------------------------------- a board without a screen
+
+static void auto_task(void *arg)
+{
+    int64_t offline_since = esp_timer_get_time();
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(2000));
+        int64_t now = esp_timer_get_time();
+        if (net_connected()) {
+            offline_since = now;
+            setup_online();
+            // On a network again (a cable, the router back): off, unless a phone's on it.
+            if (H.automatic && H.state == HOTSPOT_WAITING) hotspot_stop();
+            continue;
+        }
+        if (H.state != HOTSPOT_OFF) continue;
+        bool fresh = !setup_was_online();
+        if (now - offline_since < (fresh ? AUTO_NEW_US : AUTO_LOST_US)) continue;
+        ESP_LOGW(TAG, "%s: the hotspot's on, for a phone", fresh ? "new and on no network" : "off its network for a while");
+        start(fresh, true, true);
+    }
+}
+
+void hotspot_auto(void)
+{
+    if (xTaskCreate(auto_task, "hotspot-auto", 3072, NULL, 3, NULL) != pdPASS) ESP_LOGE(TAG, "the hotspot won't come on by itself");
 }

@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include "esp_err.h"
 
-/** Starts Wi-Fi (through the ESP32-C6) and joins the network saved with `net_set_wifi`, if any. */
+/** Starts Ethernet (a board with it) and Wi-Fi (through the ESP32-C6), joining the network saved with `net_set_wifi`. */
 esp_err_t net_start(void);
 /** Saves the network to join and joins it. An empty password is an open network. */
 esp_err_t net_set_wifi(const char *ssid, const char *password);
@@ -14,14 +14,23 @@ esp_err_t net_try_wifi(const char *ssid, const char *password, int timeout_ms);
 /** Puts the saved network aside (as on a new board) and back, joining it through net_try_wifi. */
 esp_err_t net_forget_wifi(void);
 esp_err_t net_restore_wifi(void);
+/** On a network: Wi-Fi or Ethernet. */
 bool net_connected(void);
+/** On Wi-Fi (its saved network, or a device's hotspot). */
+bool net_wifi_connected(void);
+/** An address on Ethernet (a board with it, and a cable in). */
+bool net_ethernet(void);
 /** Why it last couldn't join or lost the network (a wifi_err_reason_t), 0 since it joined; and that in words. */
 int net_last_failure(void);
 const char *net_reason_text(int reason);
-/** The hub's IPv4 address on the network, or "" when it isn't on one. */
+/** The hub's IPv4 address on the network (Ethernet's when it's on both), or "" when it isn't on one. */
 void net_ip(char *out, size_t len);
+/** Its address on Wi-Fi, or "". */
+void net_wifi_ip(char *out, size_t len);
 /** The network's name, the signal (dBm) and the ESP32-C6's ESP-Hosted version, for the log and diagnostics. */
 void net_describe(char *out, size_t len);
+/** Ethernet's address, speed and duplex (or "no cable"), the same way. */
+void net_describe_ethernet(char *out, size_t len);
 /** True once the clock has been set from the network. */
 bool net_time_synced(void);
 /** The name the hub wants on the network (net_set_name, or the board's default: brewhooker, rapthooker on older ones). */

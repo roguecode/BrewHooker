@@ -12,22 +12,30 @@ So far the hub starts and records on the microSD card, and the web app and API w
 - `js/`: Node's modules for the board (`js/node`), and the board's versions of the few parts of the hub that are
   Linux's own (`js/esp`). `js/build.mjs` bundles them with `src/server`. Run `npm ci` in `js/` once.
 
-## Board
+## Boards
 
-[Guition JC4880P443C](https://github.com/bigbag/JC4880P443C-examples/blob/main/docs/device-specs.md): ESP32-P4, 32 MB
-PSRAM, 16 MB flash, ESP32-C6 for Wi-Fi and Bluetooth, microSD, 4.3" touch screen. P4 chips of revision v1.x and v3.x
-need different builds: `sdkconfig.rev1` or `sdkconfig.rev3` (esptool prints the revision).
+- [Guition JC4880P443C](https://github.com/bigbag/JC4880P443C-examples/blob/main/docs/device-specs.md): ESP32-P4, 32 MB
+  PSRAM, 16 MB flash, ESP32-C6 for Wi-Fi and Bluetooth, microSD, 4.3" touch screen.
+- [Waveshare ESP32-P4-NANO](https://www.waveshare.com/wiki/ESP32-P4-NANO): the same without a screen, with Ethernet
+  (IP101) and a USB-A port. Its USB-C port is a USB-UART (CH343P), and the console is on it.
+
+P4 chips of revision v1.x and v3.x need different builds: `sdkconfig.rev1` or `sdkconfig.rev3` (esptool prints the
+revision).
 
 ## Installing
 
-Put a microSD card in (FAT32), plug the board's console port (the one that shows up as "USB Serial Device") into a
-computer and flash the release's full image for its chip, `p4rev1` or `p4rev3`:
+Put a microSD card in (FAT32), plug the board's console port (on the JC4880P443C the one that shows up as "USB Serial
+Device", on the ESP32-P4-NANO its USB-C port) into a computer and flash the release's full image for the board and its
+chip, `p4rev1` or `p4rev3`:
 
 ```sh
 esptool.py --chip esp32p4 write_flash 0x0 rapthooker-<version>-jc4880p443c-p4rev1-full.bin
+esptool.py --chip esp32p4 write_flash 0x0 rapthooker-<version>-esp32-p4-nano-p4rev3-full.bin
 ```
 
-Its screen then sets it up. The ESP32-C6 is updated by the board itself the first time.
+Its screen then sets it up (one without a screen: see below). The ESP32-C6 is updated by the board itself the first
+time. Firmware put on a board, by an update or by hand, has to be that board's (`ota_image_for_board` in
+`main/js_ota.c`).
 
 ## Setting it up
 
@@ -39,6 +47,12 @@ access), changes the Wi-Fi, takes a firmware file and gives the logs, for when t
 
 Settings > Danger zone in the app, and a button held down on the screen, put the board back as it came: the card is
 emptied and every setting goes, at the next start (`main/factory_reset.c`). The firmware stays.
+
+A board without a screen (the ESP32-P4-NANO) can't show the hotspot's password, so its hotspot is open and only sets
+the hub up or gives it a Wi-Fi network: no firmware and no logs over it. With an Ethernet cable in, it's on the network
+straight away (at `brewhooker.local`) and is set up in the app. Otherwise its hotspot comes on by itself: on a new
+board after 30 seconds on no network, and on one that's been off its network for 10 minutes; it goes off once the hub's
+on a network again (`hotspot_auto` in `main/hotspot.c`).
 
 ## Power cuts
 
@@ -63,7 +77,7 @@ other USB-C port, which powers it too (`main/usb_serial.c`).
 
 ## Updates
 
-Each release has the firmware for both chip revisions (`.github/workflows/esp32-hub.yml`): `-full.bin` for flashing a
+Each release has the firmware for each board and both chip revisions (`.github/workflows/esp32-hub.yml`): `-full.bin` for flashing a
 new board, the other for updates. Settings > Updates works as on a Pi. The new firmware goes in the other app slot and
 is kept once the hub runs on it; if it doesn't start, the board goes back to the one before. A build made here is a
 development build, which can switch to the latest release.
@@ -79,7 +93,13 @@ idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.rev1" set-target esp32
 idf.py -p COM6 flash monitor
 ```
 
-Use the USB-C port that shows up as "USB Serial Device" (USB-Serial/JTAG). On its console, `help` lists the commands:
+That's the JC4880P443C. Another board builds into a folder of its own, with its `sdkconfig.<board>`:
+
+```powershell
+idf.py -B build-nano -DSDKCONFIG=build-nano/sdkconfig -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.esp32-p4-nano;sdkconfig.rev3" set-target esp32p4 build
+```
+
+Use the console port (see Installing). On its console, `help` lists the commands:
 `wifi <name> <password>` to join a network (or use the screen), `wifi forget` and `wifi restore` to try the first-start
 set-up, `hotspot [setup|off]` for the phone page, `usb` for what's plugged into the other USB-C port, `info`,
 `js <code>` and `js bench()` for the benchmark.
@@ -104,4 +124,5 @@ built (`js/ui-palettes.mjs`). Changing the theme builds the whole UI again in it
 ## Other boards
 
 Each board has its own image: `main/Kconfig.projbuild` says which, and what it has (a screen, pictures for screens, a
-USB stick). `js/esp/platform.ts` says which of the hub's features it has, for Settings > Hardware.
+USB stick, Ethernet), `sdkconfig.<board>` picks it, and `main/board.h` has its name and pins. `js/esp/platform.ts` says
+which of the hub's features it has, for Settings > Hardware, and `.github/workflows/esp32-hub.yml` builds it.

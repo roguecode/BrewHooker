@@ -543,7 +543,7 @@ void sheet_refresh(void)
     else text[0] = 0;
     changed |= ui_label_text(S.ip, text);
     net_ssid(ssid, sizeof(ssid));
-    if (net_connected()) {
+    if (net_wifi_connected()) {
         int rssi = net_rssi();
         snprintf(text, sizeof(text), "%s \xc2\xb7 %s", ssid, rssi >= -60 ? "strong" : rssi >= -72 ? "good" : "weak");
     } else snprintf(text, sizeof(text), "%s", ssid[0] ? "Not connected" : "None yet");

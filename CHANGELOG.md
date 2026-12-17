@@ -16,8 +16,9 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 - Settings > Hardware: what the hub runs on, its time zone and which features it has there.
   [docs/hardware.md](docs/hardware.md) compares a Raspberry Pi, Linux, Docker and the ESP32-P4 board.
 - API: `GET /api/system/hardware`
-- Firmware for running the hub on an ESP32-P4 board with a touch screen (Guition JC4880P443C), attached to each
-  release. Backups move between it and a Pi either way. See [firmware/hub](firmware/hub/README.md).
+- Firmware for running the hub on an ESP32-P4 board with a touch screen (Guition JC4880P443C), or with Ethernet and no
+  screen (Waveshare ESP32-P4-NANO), attached to each release. Backups move between it and a Pi either way. See
+  [firmware/hub](firmware/hub/README.md).
 - API: `POST /api/system/factory-reset` and `factoryResettable` in `GET /api/system/hardware`, for the ESP32 board's
   factory reset (Settings > Danger zone). A computer's hub answers 409 and never empties itself.
 

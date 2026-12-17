@@ -1,7 +1,8 @@
 CONFIG_IDF_TARGET="esp32p4"
 
-# Guition JC4880P443C_I_W: ESP32-P4, 16 MB flash, 32 MB PSRAM, ESP32-C6 for Wi-Fi and Bluetooth. The chip
-# revision (v1.x or v3.x, which need different builds) is set by sdkconfig.rev1 or sdkconfig.rev3.
+# The boards (sdkconfig.<board> picks one: main/Kconfig.projbuild): ESP32-P4, 16 MB flash, 32 MB PSRAM, ESP32-C6 for
+# Wi-Fi and Bluetooth. The chip revision (v1.x or v3.x, which need different builds) is set by sdkconfig.rev1 or
+# sdkconfig.rev3.
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_SPI_FLASH_SUPPORT_BOYA_CHIP=y
@@ -20,7 +21,7 @@ CONFIG_SPIRAM_XIP_FROM_PSRAM=y
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 CONFIG_APP_REPRODUCIBLE_BUILD=y
 
-# Logs and the console on the USB-Serial/JTAG port
+# Logs and the console on the USB-Serial/JTAG port (a board without one has its own: sdkconfig.<board>)
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
 CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=4096

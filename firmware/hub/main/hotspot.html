@@ -346,6 +346,7 @@
         $('form').hidden = true;
         $('progress').hidden = false;
         let lost = 0;
+        let url = '';
         for (;;) {
           await wait(1500);
           let s;
@@ -355,10 +356,14 @@
           } catch {
             // Joining can move the hotspot to the network's channel: the phone may drop off for a moment.
             if (++lost > 3)
-              $('progressText').innerHTML =
-                '<span class="spin"></span>Lost touch with the hub. If it joined your Wi-Fi, its screen says so.';
+              $('progressText').innerHTML = `<span class="spin"></span>Lost touch with the hub. ${
+                info.screen || !url
+                  ? 'If it joined your Wi-Fi, its screen says so.'
+                  : `If it joined your Wi-Fi, put this phone back on it and open ${escape(url.replace('http://', ''))}.`
+              }`;
             continue;
           }
+          url = s.url;
           if (s.state === 'joining') {
             $('progressText').innerHTML = `<span class="spin"></span>Joining ${escape(s.network)}...`;
           } else if (s.state === 'joined') {
@@ -461,6 +466,8 @@
           return;
         }
         for (const el of document.querySelectorAll('[data-setup]')) el.hidden = !info.setup;
+        // An open hotspot (a board without a screen): no firmware or logs over it.
+        $('advanced').hidden = info.open;
         $('asset').textContent = info.asset;
         if (info.setup) {
           $('intro').textContent = 'Fill this in and the hub joins your Wi-Fi.';
@@ -473,9 +480,11 @@
           }
         } else {
           $('title').textContent = info.name || 'BrewHooker';
-          $('intro').textContent = info.network
-            ? `On ${info.network}. Change its Wi-Fi here, or put firmware on it and take its logs under Advanced.`
-            : 'Not on Wi-Fi.';
+          $('intro').textContent = info.open
+            ? "It can't reach its network. Pick a Wi-Fi network for it here."
+            : info.network
+              ? `On ${info.network}. Change its Wi-Fi here, or put firmware on it and take its logs under Advanced.`
+              : 'Not on Wi-Fi.';
           $('go').textContent = 'Join this network';
         }
         if (info.state === 'joining') follow();

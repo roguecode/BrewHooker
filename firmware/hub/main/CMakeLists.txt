@@ -2,7 +2,7 @@ idf_component_register(
     SRCS "main.c" "storage.c" "net.c" "c6.c" "console.c" "js_host.c" "js_sqlite.c" "js_node.c" "js_http.c" "js_fetch.c" "js_ble.c" "js_mqtt.c" "js_net.c" "js_ota.c" "js_wifi.c" "flash_job.c" "tz.c" "usb_drive.c" "usb_serial.c" "pictures.c" "display.c" "ui.c" "ui_theme.c" "ui_chart.c" "ui_card.c" "ui_pager.c" "ui_views.c" "ui_sheet.c" "ui_wifi.c" "ui_setup.c" "ui_shot.c" "lv_mem_psram.c" "log_file.c" "factory_reset.c" "setup.c" "hotspot.c" "scrypt.c"
     INCLUDE_DIRS "."
     LDFRAGMENTS "linker.lf"
-    PRIV_REQUIRES nvs_flash esp_netif esp_wifi esp_event esp_timer esp_psram console fatfs sdmmc esp_driver_sdmmc
+    PRIV_REQUIRES nvs_flash esp_netif esp_wifi esp_eth esp_event esp_timer esp_psram console fatfs sdmmc esp_driver_sdmmc
                   app_update esp_app_format sqlite3 mbedtls esp_http_server esp_http_client esp-tls lwip bt espressif__esp_hosted espressif__mdns spi_flash esp_lcd esp_driver_i2c esp_driver_ledc esp_driver_gpio esp_mm json mqtt esp_https_ota usb fatfs espressif__usb_host_msc espressif__usb_host_cdc_acm espressif__usb_host_ch34x_vcp espressif__usb_host_cp210x_vcp espressif__esp-serial-flasher espressif__thorvg esp_driver_jpeg esp_driver_ppa esp_rom pthread espcoredump
 )
 

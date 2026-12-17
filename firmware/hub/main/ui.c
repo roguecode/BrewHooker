@@ -155,7 +155,7 @@ static void every_second(lv_timer_t *t)
     // Not until the clock's been set from the network.
     if (tm.tm_year >= 120) strftime(hhmm, sizeof(hhmm), "%H:%M", &tm);
     ui_label_text(T.clock, hhmm);
-    bool on = net_connected();
+    bool on = net_wifi_connected();
     ui_icon_set(T.wifi, on ? IC_WIFI : IC_WIFI_OFF, IS_20);
     lv_obj_set_style_image_recolor(T.wifi, C(on ? COL_MUTED : COL_WARNING), 0);
     lv_obj_set_style_image_recolor(T.bt, C(g_hub.known && g_hub.ble_on ? COL_MUTED : COL_FAINT), 0);

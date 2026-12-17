@@ -87,7 +87,7 @@ static void worker(void *arg)
                 j->err = net_leave_hotspot(j->timeout_ms);
                 break;
         }
-        net_ip(j->ip, sizeof(j->ip));
+        net_wifi_ip(j->ip, sizeof(j->ip));
         while (!js_host_post(done, j)) vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
@@ -140,23 +140,24 @@ static JSValue js_leave(JSContext *ctx, JSValueConst this_val, int argc, JSValue
     return queue(ctx, JOB_LEAVE, NULL, ms);
 }
 
-/** status(): the network it's on (or trying), and whether that's a device's hotspot. */
+/** status(): the Wi-Fi network it's on (or trying), whether that's a device's hotspot, and whether Ethernet's up. */
 static JSValue js_status(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     char ssid[33], ip[16];
     net_ssid(ssid, sizeof(ssid));
-    net_ip(ip, sizeof(ip));
+    net_wifi_ip(ip, sizeof(ip));
     char pass[65];
     bool knows = ssid[0] && net_saved_password(ssid, pass, sizeof(pass));
     memset(pass, 0, sizeof(pass));
     JSValue o = JS_NewObject(ctx);
     JS_SetPropertyStr(ctx, o, "ssid", JS_NewString(ctx, ssid));
-    JS_SetPropertyStr(ctx, o, "connected", JS_NewBool(ctx, net_connected()));
+    JS_SetPropertyStr(ctx, o, "connected", JS_NewBool(ctx, net_wifi_connected()));
     JS_SetPropertyStr(ctx, o, "channel", JS_NewInt32(ctx, net_channel()));
     JS_SetPropertyStr(ctx, o, "rssi", JS_NewInt32(ctx, net_rssi()));
     JS_SetPropertyStr(ctx, o, "ip", JS_NewString(ctx, ip));
     JS_SetPropertyStr(ctx, o, "hotspot", JS_NewBool(ctx, net_on_hotspot()));
     JS_SetPropertyStr(ctx, o, "knowsPassword", JS_NewBool(ctx, knows));
+    JS_SetPropertyStr(ctx, o, "ethernet", JS_NewBool(ctx, net_ethernet()));
     return o;
 }
 

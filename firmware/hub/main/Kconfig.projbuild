@@ -9,6 +9,9 @@ menu "RaptHooker board"
 
         config RH_BOARD_JC4880P443C
             bool "Guition JC4880P443C: ESP32-P4, ESP32-C6, microSD, 4.3\" touch screen"
+
+        config RH_BOARD_ESP32_P4_NANO
+            bool "Waveshare ESP32-P4-NANO: ESP32-P4, ESP32-C6, microSD, Ethernet, USB-A"
     endchoice
 
     # What the board has, from the choice above.
@@ -18,10 +21,14 @@ menu "RaptHooker board"
 
     config RH_HAS_PICTURES
         bool
-        default y if RH_BOARD_JC4880P443C
+        default y
 
     config RH_HAS_USB_DRIVE
         bool
-        default y if RH_BOARD_JC4880P443C
+        default y
+
+    config RH_HAS_ETHERNET
+        bool
+        default y if RH_BOARD_ESP32_P4_NANO
 
 endmenu

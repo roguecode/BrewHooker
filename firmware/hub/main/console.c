@@ -97,6 +97,10 @@ static int cmd_info(int argc, char **argv)
     printf("microSD: %s\n", line);
     net_describe(line, sizeof(line));
     printf("Wi-Fi: %s\n", line);
+#if CONFIG_RH_HAS_ETHERNET
+    net_describe_ethernet(line, sizeof(line));
+    printf("Ethernet: %s\n", line);
+#endif
     printf("clock: %s\n", net_time_synced() ? "set from the network" : "not set yet");
     return 0;
 }
@@ -263,8 +267,14 @@ esp_err_t console_start(void)
     esp_console_repl_config_t cfg = ESP_CONSOLE_REPL_CONFIG_DEFAULT();
     cfg.prompt = "hub>";
     cfg.max_cmdline_length = 1024;
+#if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
     esp_console_dev_usb_serial_jtag_config_t dev = ESP_CONSOLE_DEV_USB_SERIAL_JTAG_CONFIG_DEFAULT();
     esp_err_t e = esp_console_new_repl_usb_serial_jtag(&dev, &cfg, &repl);
+#else
+    // A board whose USB port is a USB-UART (sdkconfig.<board>).
+    esp_console_dev_uart_config_t dev = ESP_CONSOLE_DEV_UART_CONFIG_DEFAULT();
+    esp_err_t e = esp_console_new_repl_uart(&dev, &cfg, &repl);
+#endif
     if (e != ESP_OK) return e;
     esp_console_register_help_command();
     const esp_console_cmd_t cmds[] = {
@@ -278,7 +288,7 @@ esp_err_t console_start(void)
         {.command = "name", .help = "The hub's name on the network: name [new-name]", .func = cmd_name},
         {.command = "hotspot", .help = "The hub's own Wi-Fi, for a phone: hotspot [setup|off]", .func = cmd_hotspot},
 #if CONFIG_RH_HAS_USB_DRIVE
-        {.command = "usb", .help = "What's plugged into the USB-C host port", .func = cmd_usb},
+        {.command = "usb", .help = "What's plugged into the USB host port", .func = cmd_usb},
 #endif
 #if CONFIG_RH_HAS_SCREEN
         {.command = "shot", .help = "Print what the screen shows (for tools/screen_shot.py)", .func = cmd_shot},

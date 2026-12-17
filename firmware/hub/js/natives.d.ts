@@ -311,7 +311,17 @@ interface WifiNatives {
   join(ssid: string, timeoutMs: number): Promise<{ ok: boolean; error?: string; ip: string }>;
   /** Back on the hub's own network from a hotspot. */
   leave(timeoutMs: number): Promise<{ ok: boolean; error?: string; ip: string }>;
-  status(): { ssid: string; connected: boolean; channel: number; rssi: number; ip: string; hotspot: boolean; knowsPassword: boolean };
+  /** The Wi-Fi network it's on (or trying); `ethernet`: on the network by cable too (a board with Ethernet). */
+  status(): {
+    ssid: string;
+    connected: boolean;
+    channel: number;
+    rssi: number;
+    ip: string;
+    hotspot: boolean;
+    knowsPassword: boolean;
+    ethernet: boolean;
+  };
   /** The saved network's password, when ssid is that network. */
   password(ssid: string): string | null;
 }

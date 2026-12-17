@@ -1,8 +1,8 @@
 name: ESP32 hub firmware
 
-# The hub's firmware for the Guition JC4880P443C (ESP32-P4) board, from firmware/hub: built for both chip revisions
-# when anything it's made of changes, and attached to each release by release.yml (the image the hubs update to, and
-# a full one for flashing a new board). The Pi's release files aren't touched.
+# The hub's firmware for the ESP32-P4 boards (firmware/hub/sdkconfig.<board>), from firmware/hub: built for each board
+# and both chip revisions when anything it's made of changes, and attached to each release by release.yml (the image
+# the hubs update to, and a full one for flashing a new board). The Pi's release files aren't touched.
 on:
   workflow_call:
     inputs:
@@ -40,7 +40,7 @@ concurrency:
 
 jobs:
   firmware:
-    name: Firmware (P4 ${{ matrix.chip }})
+    name: Firmware (${{ matrix.board }}, P4 ${{ matrix.chip }})
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.6
     permissions:
@@ -48,7 +48,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # P4 chips of revision v1.x and v3.x take different images (firmware/hub/sdkconfig.rev1 and .rev3).
+        # Each board has its own image (firmware/hub/sdkconfig.<board>), and P4 chips of revision v1.x and v3.x take
+        # different ones (firmware/hub/sdkconfig.rev1 and .rev3).
+        board: [jc4880p443c, esp32-p4-nano]
         chip: [rev1, rev3]
     steps:
       - uses: actions/checkout@v5
@@ -71,8 +73,8 @@ jobs:
           VERSION: ${{ inputs.version || 'dev' }}
         run: |
           . "$IDF_PATH/export.sh"
-          idf.py -B build -DSDKCONFIG=build/sdkconfig -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.${{ matrix.chip }}" set-target esp32p4 build
-          name="rapthooker-$VERSION-jc4880p443c-p4${{ matrix.chip }}"
+          idf.py -B build -DSDKCONFIG=build/sdkconfig -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.${{ matrix.board }};sdkconfig.${{ matrix.chip }}" set-target esp32p4 build
+          name="rapthooker-$VERSION-${{ matrix.board }}-p4${{ matrix.chip }}"
           mkdir -p ../../release
           cp build/rapthooker_hub.bin "../../release/$name.bin"
           (cd build && python -m esptool --chip esp32p4 merge_bin -o "../../../release/$name-full.bin" @flash_args)
@@ -81,7 +83,7 @@ jobs:
         if: ${{ !inputs.version }}
         uses: actions/upload-artifact@v5
         with:
-          name: firmware-p4${{ matrix.chip }}
+          name: firmware-${{ matrix.board }}-p4${{ matrix.chip }}
           path: release/*.bin
           retention-days: 14
       - name: Attach to the release
