@@ -60,12 +60,12 @@ async function firmwareUrl(version: string): Promise<string> {
     },
     signal: AbortSignal.timeout(30_000),
   });
-  if (res.status === 404) throw new Error(`There's no RaptHooker ${version} on GitHub.`);
+  if (res.status === 404) throw new Error(`There's no BrewHooker ${version} on GitHub.`);
   if (!res.ok) throw new Error(`GitHub answered ${res.status}. Try again later.`);
   const release = (await res.json()) as { assets?: { name?: string; browser_download_url?: string }[] };
   const name = `rapthooker-${version}-${__ota.asset()}.bin`;
   const asset = release.assets?.find((a) => a.name === name);
-  if (!asset?.browser_download_url) throw new Error(`RaptHooker ${version} has no firmware for this board (${name}).`);
+  if (!asset?.browser_download_url) throw new Error(`BrewHooker ${version} has no firmware for this board (${name}).`);
   return asset.browser_download_url;
 }
 
@@ -84,7 +84,7 @@ async function install(version: string, requestedAt: number): Promise<void> {
         false,
         version,
         VERSION,
-        `Couldn't install RaptHooker ${version}: ${r.error ?? 'unknown problem'}. The hub is still on ${VERSION}.`,
+        `Couldn't install BrewHooker ${version}: ${r.error ?? 'unknown problem'}. The hub is still on ${VERSION}.`,
       );
       return;
     }
@@ -121,7 +121,7 @@ function settle(): void {
       false,
       installing.version,
       installing.from,
-      `RaptHooker ${installing.version} didn't start, so the hub went back to ${VERSION}.`,
+      `BrewHooker ${installing.version} didn't start, so the hub went back to ${VERSION}.`,
     );
     return;
   }

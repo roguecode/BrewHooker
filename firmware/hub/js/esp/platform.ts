@@ -23,18 +23,26 @@ const mb = (n: number) => `${Math.round(n / (1024 * 1024))} MB`;
 
 export function detectPlatform(): Platform {
   const b = __node.board();
-  const name = __node.networkName();
+  const name = () => __node.networkName();
   return {
     platform: 'esp32',
     model: b.name,
     os: `ESP-IDF ${b.idf}${b.radioFirmware ? `, ESP32-C6 ESP-Hosted ${b.radioFirmware}` : ''}`,
     cpu: `${b.cores} × ${b.chip.toUpperCase()} rev ${Math.floor(b.revision / 100)}.${b.revision % 100} at ${b.mhz} MHz, ${mb(b.flashBytes)} flash`,
     memoryBytes: b.psramBytes,
-    networkName: name.has || null,
+    // As they are now: the board's set-up can change them while the hub runs.
+    get networkName() {
+      return name().has || null;
+    },
     // Saved since it joined the network: it's used from the next start.
-    networkNamePending: name.asked && name.want !== name.asked ? name.want : null,
+    get networkNamePending() {
+      const n = name();
+      return n.asked && n.want !== n.asked ? n.want : null;
+    },
     setNetworkName: (n) => __node.setNetworkName(n),
-    timeZone: __node.timeZone() || 'UTC',
+    get timeZone() {
+      return __node.timeZone() || 'UTC';
+    },
     setTimeZone: (zone) => {
       const rule = posixRule(zone);
       if (!rule) throw new RangeError(`Invalid time zone specified: ${zone}`);
@@ -42,6 +50,16 @@ export function detectPlatform(): Platform {
       process.env.TZ = zone;
     },
     factoryReset: () => __node.factoryReset(),
+    onSetupChoices: (apply) => {
+      const take = () => {
+        // A time zone chosen there is the board's own already: Intl's follows it.
+        process.env.TZ = __node.timeZone() || 'UTC';
+        const choices = __node.takeSetup();
+        if (choices) apply(choices);
+      };
+      take();
+      setInterval(take, 3000);
+    },
     missing: BOARDS[b.id] ?? {},
   };
 }

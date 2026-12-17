@@ -459,6 +459,135 @@ void ui_hide(lv_obj_t *obj, bool hidden)
     if (lv_obj_is_hidden(obj) != hidden) lv_obj_set_hidden(obj, hidden);
 }
 
+// ---------------------------------------------------------------- steps: the Wi-Fi and the hub's set-up
+
+lv_obj_t *ui_view(void)
+{
+    lv_obj_t *v = ui_box(lv_screen_active());
+    lv_obj_set_size(v, UI_W, UI_H);
+    lv_obj_set_style_pad_all(v, UI_PAD, 0);
+    lv_obj_set_style_pad_row(v, 12, 0);
+    lv_obj_set_flex_flow(v, LV_FLEX_FLOW_COLUMN);
+    ui_backdrop(v, 0, 0);
+    ui_hide(v, true);
+    return v;
+}
+
+lv_obj_t *ui_header(lv_obj_t *parent, lv_event_cb_t back, const char *text, lv_obj_t **title)
+{
+    lv_obj_t *h = ui_box(parent);
+    lv_obj_set_width(h, LV_PCT(100));
+    lv_obj_set_flex_flow(h, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(h, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(h, 14, 0);
+    lv_obj_set_style_min_height(h, 60, 0);
+    lv_obj_set_style_pad_ver(h, 6, 0);
+    if (back) ui_icon_button(h, IC_LEFT, back, NULL);
+    lv_obj_t *t = ui_label(h, F_TITLE, COL_TEXT, text);
+    ui_one_line(t);
+    lv_obj_set_flex_grow(t, 1);
+    if (title) *title = t;
+    return h;
+}
+
+static void field_focused(lv_event_t *e)
+{
+    lv_obj_t *kb = lv_event_get_user_data(e);
+    if (kb) lv_keyboard_set_textarea(kb, lv_event_get_target_obj(e));
+}
+
+lv_obj_t *ui_field(lv_obj_t *parent, const char *placeholder, int max, lv_obj_t *kb)
+{
+    lv_obj_t *ta = lv_textarea_create(parent);
+    lv_textarea_set_one_line(ta, true);
+    lv_textarea_set_placeholder_text(ta, placeholder);
+    lv_textarea_set_max_length(ta, max);
+    lv_obj_set_scrollbar_mode(ta, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_set_width(ta, LV_PCT(100));
+    lv_obj_set_style_text_font(ta, ui_font(F_BODY_L), 0);
+    lv_obj_set_style_text_color(ta, C(COL_TEXT), 0);
+    lv_obj_set_style_bg_color(ta, C(COL_SURFACE2), 0);
+    lv_obj_set_style_bg_opa(ta, OPA_SURFACE2, 0);
+    lv_obj_set_style_radius(ta, RADIUS, 0);
+    lv_obj_set_style_border_width(ta, 1, 0);
+    lv_obj_set_style_border_color(ta, C(COL_BORDER), 0);
+    lv_obj_set_style_border_opa(ta, OPA_BORDER_STRONG, 0);
+    lv_obj_set_style_border_color(ta, C(COL_VIOLET2), LV_STATE_FOCUSED);
+    lv_obj_set_style_border_opa(ta, LV_OPA_COVER, LV_STATE_FOCUSED);
+    lv_obj_set_style_border_width(ta, 2, LV_STATE_FOCUSED);
+    lv_obj_set_style_pad_hor(ta, 16, 0);
+    lv_obj_set_style_pad_ver(ta, 14, 0);
+    lv_obj_set_style_text_color(ta, C(COL_FAINT), LV_PART_TEXTAREA_PLACEHOLDER);
+    lv_obj_set_style_bg_color(ta, C(COL_VIOLET2), LV_PART_CURSOR);
+    lv_obj_add_event_cb(ta, field_focused, LV_EVENT_FOCUSED, kb);
+    return ta;
+}
+
+lv_obj_t *ui_keyboard(lv_obj_t *parent, lv_event_cb_t ready)
+{
+    lv_obj_t *kb = lv_keyboard_create(parent);
+    lv_obj_set_floating(kb, true);
+    lv_obj_set_size(kb, UI_W, 340);
+    lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, UI_PAD);
+    lv_obj_set_style_text_font(kb, ui_font(F_BODY_L), 0);
+    lv_obj_set_style_bg_color(kb, C(COL_SURFACE_SOLID), 0);
+    lv_obj_set_style_bg_opa(kb, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(kb, 0, 0);
+    lv_obj_set_style_radius(kb, 0, 0);
+    lv_obj_set_style_pad_all(kb, 6, 0);
+    lv_obj_set_style_pad_gap(kb, 6, 0);
+    lv_obj_set_style_radius(kb, 10, LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(kb, C(0x29245c), LV_PART_ITEMS);
+    lv_obj_set_style_bg_opa(kb, LV_OPA_COVER, LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(kb, C(0x1f1b47), LV_PART_ITEMS | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_color(kb, C(COL_VIOLET), LV_PART_ITEMS | LV_STATE_PRESSED);
+    lv_obj_set_style_text_color(kb, C(COL_TEXT), LV_PART_ITEMS);
+    lv_obj_set_style_text_color(kb, C(COL_TEXT), LV_PART_ITEMS | LV_STATE_CHECKED);
+    lv_obj_set_style_border_width(kb, 0, LV_PART_ITEMS);
+    lv_obj_set_style_shadow_width(kb, 0, LV_PART_ITEMS);
+    if (ready) lv_obj_add_event_cb(kb, ready, LV_EVENT_READY, NULL);
+    return kb;
+}
+
+lv_obj_t *ui_list_row(lv_obj_t *list, icon_t icon, uint32_t icon_color, const char *text, lv_event_cb_t cb, void *data)
+{
+    lv_obj_t *r = ui_box(list);
+    lv_obj_set_clickable(r, true);
+    lv_obj_set_width(r, LV_PCT(100));
+    lv_obj_set_style_pad_hor(r, 18, 0);
+    lv_obj_set_style_pad_ver(r, 16, 0);
+    lv_obj_set_style_pad_column(r, 14, 0);
+    lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_bg_color(r, C(COL_SURFACE3), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(r, LV_OPA_COVER, LV_STATE_PRESSED);
+    lv_obj_set_style_border_color(r, C(COL_BORDER), 0);
+    lv_obj_set_style_border_opa(r, OPA_BORDER, 0);
+    lv_obj_set_style_border_width(r, 1, 0);
+    lv_obj_set_style_border_side(r, LV_BORDER_SIDE_BOTTOM, 0);
+    if ((int)icon >= 0) ui_icon(r, icon, IS_24, C(icon_color));
+    lv_obj_t *name = ui_label(r, F_BODY_L, COL_TEXT, text);
+    ui_one_line(name);
+    lv_obj_set_flex_grow(name, 1);
+    if (cb) lv_obj_add_event_cb(r, cb, LV_EVENT_CLICKED, data);
+    return r;
+}
+
+lv_obj_t *ui_list(lv_obj_t *parent)
+{
+    lv_obj_t *l = ui_card(parent, RADIUS_L);
+    lv_obj_set_scrollable(l, true);
+    lv_obj_set_scroll_elastic(l, true);
+    lv_obj_set_scroll_momentum(l, true);
+    lv_obj_set_event_bubble(l, false);
+    lv_obj_set_scroll_dir(l, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(l, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_set_width(l, LV_PCT(100));
+    lv_obj_set_flex_grow(l, 1);
+    lv_obj_set_flex_flow(l, LV_FLEX_FLOW_COLUMN);
+    return l;
+}
+
 // ---------------------------------------------------------------- motion
 
 void ui_set_x(void *obj, int32_t v) { lv_obj_set_x(obj, v); }

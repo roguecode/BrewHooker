@@ -1,0 +1,560 @@
+/*
+ * The hub's own Wi-Fi hotspot ("BrewHooker-1A2B", WPA2, with a new password each time, shown on its screen): for
+ * setting a new hub up from a phone, and later (from its sheet) for changing its Wi-Fi, putting firmware on it by hand
+ * and taking its logs when it can't be reached otherwise. A phone that joins is sent to the page here whatever it asks
+ * for, as hotel Wi-Fi does: a DNS server answers every name with the hub, and the web server (js_http.c) hands every
+ * request that comes over the hotspot to this file. The page (hotspot.html) is in the firmware, so it works whatever
+ * JavaScript is doing.
+ */
+#include <stdio.h>
+#include <string.h>
+#include "cJSON.h"
+#include "dhcpserver/dhcpserver.h"
+#include "esp_app_desc.h"
+#include "esp_app_format.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "esp_netif.h"
+#include "esp_ota_ops.h"
+#include "esp_random.h"
+#include "esp_system.h"
+#include "esp_timer.h"
+#include "esp_wifi.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "hotspot.h"
+#include "js_ble.h"
+#include "js_http.h"
+#include "js_ota.h"
+#include "log_file.h"
+#include "lwip/inet.h"
+#include "lwip/sockets.h"
+#include "net.h"
+#include "setup.h"
+#include "storage.h"
+#include "tz.h"
+
+static const char *TAG = "hotspot";
+
+#define PSRAM (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
+/** Opened from the sheet, it goes off by itself when nobody's used it for this long. */
+#define IDLE_OFF_US (15LL * 60 * 1000 * 1000)
+/** After a phone has set the hub up, long enough for its page to say so. */
+#define DONE_OFF_US (90LL * 1000 * 1000)
+
+extern const char page_start[] asm("_binary_hotspot_html_start");
+extern const char page_end[] asm("_binary_hotspot_html_end");
+
+static struct {
+    volatile hotspot_state_t state;
+    bool setup;
+    char ssid[33], pass[17], network[33], error[96];
+    int phones;
+    esp_netif_t *ap;
+    esp_timer_handle_t off;
+    char join_pass[65];
+    bool events;
+} H;
+
+// ---------------------------------------------------------------- the DNS server: every name is the hub
+
+static void dns_task(void *arg)
+{
+    int s = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(53), .sin_addr.s_addr = inet_addr(HOTSPOT_IP)};
+    struct timeval tv = {.tv_sec = 1};
+    if (s < 0 || bind(s, (struct sockaddr *)&a, sizeof(a)) != 0) {
+        ESP_LOGW(TAG, "no DNS server: phones won't open the page by themselves");
+        if (s >= 0) close(s);
+        vTaskDelete(NULL);
+        return;
+    }
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    uint8_t buf[512];
+    const uint32_t ip = inet_addr(HOTSPOT_IP);
+    while (H.state != HOTSPOT_OFF) {
+        struct sockaddr_in from;
+        socklen_t fl = sizeof(from);
+        int n = recvfrom(s, buf, sizeof(buf) - 16, 0, (struct sockaddr *)&from, &fl);
+        // A query (not an answer) with a question.
+        if (n < 12 || (buf[2] & 0x80) || !(buf[4] | buf[5])) continue;
+        int p = 12;
+        while (p < n && buf[p]) p += buf[p] + 1;
+        p += 5;
+        if (p > n) continue;
+        bool a_record = buf[p - 4] == 0 && buf[p - 3] == 1;
+        // An answer to the first question; whatever came after it (EDNS) is left off.
+        buf[2] = 0x81;
+        buf[3] = 0x80;
+        buf[4] = 0;
+        buf[5] = 1;
+        buf[6] = 0;
+        buf[7] = a_record;
+        memset(buf + 8, 0, 4);
+        if (a_record) {
+            const uint8_t answer[] = {0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 30, 0, 4};
+            memcpy(buf + p, answer, sizeof(answer));
+            memcpy(buf + p + sizeof(answer), &ip, 4);
+            p += sizeof(answer) + 4;
+        }
+        sendto(s, buf, p, 0, (struct sockaddr *)&from, fl);
+    }
+    close(s);
+    vTaskDelete(NULL);
+}
+
+// ---------------------------------------------------------------- the hotspot
+
+static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    if (id == WIFI_EVENT_AP_STACONNECTED) {
+        H.phones++;
+        if (H.state == HOTSPOT_WAITING) H.state = HOTSPOT_PHONE;
+        ESP_LOGI(TAG, "a phone joined the hotspot");
+    } else if (id == WIFI_EVENT_AP_STADISCONNECTED) {
+        if (H.phones > 0) H.phones--;
+        if (!H.phones && H.state == HOTSPOT_PHONE) H.state = HOTSPOT_WAITING;
+        ESP_LOGI(TAG, "a phone left the hotspot");
+    }
+}
+
+static void stop_task(void *arg)
+{
+    hotspot_stop();
+    vTaskDelete(NULL);
+}
+
+static void off_timer(void *arg)
+{
+    // Not on the timer's task: it talks to the ESP32-C6.
+    xTaskCreate(stop_task, "hotspot-off", 3072, NULL, 4, NULL);
+}
+
+static void stay_on(int64_t us)
+{
+    esp_timer_stop(H.off);
+    if (us) esp_timer_start_once(H.off, us);
+}
+
+static void make_password(char *out, size_t n)
+{
+    // No 0/O or 1/l: it's read off the screen and typed.
+    static const char ABC[] = "abcdefghjkmnpqrstuvwxyz23456789";
+    for (size_t i = 0; i + 1 < n; i++) out[i] = ABC[esp_random() % (sizeof(ABC) - 1)];
+    out[n - 1] = 0;
+}
+
+esp_err_t hotspot_start(bool setup)
+{
+    if (H.state != HOTSPOT_OFF) {
+        H.setup = setup;
+        stay_on(setup ? 0 : IDLE_OFF_US);
+        return ESP_OK;
+    }
+    if (!H.off) {
+        const esp_timer_create_args_t t = {.callback = off_timer, .name = "hotspot"};
+        if (esp_timer_create(&t, &H.off) != ESP_OK) return ESP_ERR_NO_MEM;
+    }
+    if (!H.ap) {
+        H.ap = esp_netif_create_default_wifi_ap();
+        if (!H.ap) return ESP_FAIL;
+    }
+    if (!H.events) {
+        esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_AP_STACONNECTED, on_event, NULL);
+        esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_AP_STADISCONNECTED, on_event, NULL);
+        H.events = true;
+    }
+    uint8_t mac[6] = {0};
+    esp_wifi_get_mac(WIFI_IF_STA, mac);
+    snprintf(H.ssid, sizeof(H.ssid), "BrewHooker-%02X%02X", mac[4], mac[5]);
+    make_password(H.pass, 11);
+    H.setup = setup;
+    H.phones = 0;
+    H.network[0] = H.error[0] = 0;
+
+    // Phones are told the hub is their DNS server, and where the page is (RFC 8910).
+    esp_netif_dhcps_stop(H.ap);
+    esp_netif_dns_info_t dns = {.ip.type = ESP_IPADDR_TYPE_V4};
+    dns.ip.u_addr.ip4.addr = inet_addr(HOTSPOT_IP);
+    esp_netif_set_dns_info(H.ap, ESP_NETIF_DNS_MAIN, &dns);
+    uint8_t offer = OFFER_DNS;
+    esp_netif_dhcps_option(H.ap, ESP_NETIF_OP_SET, ESP_NETIF_DOMAIN_NAME_SERVER, &offer, sizeof(offer));
+    static const char URI[] = "http://" HOTSPOT_IP "/";
+    esp_netif_dhcps_option(H.ap, ESP_NETIF_OP_SET, ESP_NETIF_CAPTIVEPORTAL_URI, (void *)URI, sizeof(URI) - 1);
+    esp_netif_dhcps_start(H.ap);
+
+    wifi_config_t ap = {0};
+    memcpy(ap.ap.ssid, H.ssid, strlen(H.ssid));
+    ap.ap.ssid_len = strlen(H.ssid);
+    memcpy(ap.ap.password, H.pass, strlen(H.pass));
+    ap.ap.authmode = WIFI_AUTH_WPA2_PSK;
+    ap.ap.max_connection = 4;
+    // On the hub's network's channel, which a hotspot beside it has to share.
+    ap.ap.channel = net_channel() ? net_channel() : 6;
+    esp_err_t e = esp_wifi_set_mode(WIFI_MODE_APSTA);
+    if (e == ESP_OK) e = esp_wifi_set_config(WIFI_IF_AP, &ap);
+    if (e != ESP_OK) {
+        ESP_LOGE(TAG, "the hotspot didn't start: %s", esp_err_to_name(e));
+        esp_wifi_set_mode(WIFI_MODE_STA);
+        return e;
+    }
+    H.state = HOTSPOT_WAITING;
+    if (xTaskCreate(dns_task, "hotspot-dns", 3072, NULL, 4, NULL) != pdPASS) ESP_LOGW(TAG, "no DNS server");
+    e = js_http_start();
+    if (e != ESP_OK) ESP_LOGW(TAG, "the web server didn't start: %s", esp_err_to_name(e));
+    stay_on(setup ? 0 : IDLE_OFF_US);
+    ESP_LOGI(TAG, "%s is on, for %s", H.ssid, setup ? "setting the hub up" : "firmware, logs and Wi-Fi");
+    return ESP_OK;
+}
+
+void hotspot_stop(void)
+{
+    if (H.state == HOTSPOT_OFF) return;
+    H.state = HOTSPOT_OFF;
+    esp_timer_stop(H.off);
+    esp_wifi_set_mode(WIFI_MODE_STA);
+    ESP_LOGI(TAG, "%s is off", H.ssid);
+}
+
+void hotspot_info(hotspot_info_t *out)
+{
+    out->state = H.state;
+    out->setup = H.setup;
+    snprintf(out->ssid, sizeof(out->ssid), "%s", H.ssid);
+    snprintf(out->pass, sizeof(out->pass), "%s", H.pass);
+    snprintf(out->network, sizeof(out->network), "%s", H.network);
+    snprintf(out->error, sizeof(out->error), "%s", H.error);
+}
+
+// ---------------------------------------------------------------- joining the network the phone picked
+
+static void join_task(void *arg)
+{
+    esp_err_t e = net_try_wifi(H.network, H.join_pass, 30000);
+    memset(H.join_pass, 0, sizeof(H.join_pass));
+    if (e == ESP_OK) {
+        H.state = HOTSPOT_JOINED;
+        ESP_LOGI(TAG, "the phone put the hub on %s", H.network);
+        stay_on(H.setup ? DONE_OFF_US : IDLE_OFF_US);
+    } else {
+        int why = net_last_failure();
+        snprintf(H.error, sizeof(H.error), "Couldn't join %s: %s.", H.network, why ? net_reason_text(why) : "it didn't answer");
+        H.state = HOTSPOT_FAILED;
+        ESP_LOGW(TAG, "%s", H.error);
+    }
+    vTaskDelete(NULL);
+}
+
+// ---------------------------------------------------------------- the page
+
+bool hotspot_owns(httpd_req_t *req)
+{
+    if (H.state == HOTSPOT_OFF) return false;
+    struct sockaddr_storage a;
+    socklen_t l = sizeof(a);
+    if (getsockname(httpd_req_to_sockfd(req), (struct sockaddr *)&a, &l) != 0) return false;
+    uint32_t ip;
+    if (a.ss_family == AF_INET) {
+        ip = ((struct sockaddr_in *)&a)->sin_addr.s_addr;
+    } else if (a.ss_family == AF_INET6) {
+        // An IPv4 address the dual-stack socket took as ::ffff:a.b.c.d.
+        const uint8_t *b = ((struct sockaddr_in6 *)&a)->sin6_addr.s6_addr;
+        static const uint8_t MAPPED[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff};
+        if (memcmp(b, MAPPED, 12)) return false;
+        memcpy(&ip, b + 12, 4);
+    } else {
+        return false;
+    }
+    return ip == inet_addr(HOTSPOT_IP);
+}
+
+static esp_err_t send_json(httpd_req_t *req, cJSON *o)
+{
+    char *text = cJSON_PrintUnformatted(o);
+    cJSON_Delete(o);
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    esp_err_t e = httpd_resp_sendstr(req, text ? text : "{}");
+    cJSON_free(text);
+    return e;
+}
+
+static esp_err_t send_error(httpd_req_t *req, const char *status, const char *error)
+{
+    httpd_resp_set_status(req, status);
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "error", error);
+    return send_json(req, o);
+}
+
+static const char *state_name(hotspot_state_t s)
+{
+    return s == HOTSPOT_JOINING ? "joining" : s == HOTSPOT_JOINED ? "joined" : s == HOTSPOT_FAILED ? "failed" : "waiting";
+}
+
+static esp_err_t get_info(httpd_req_t *req)
+{
+    cJSON *o = cJSON_CreateObject();
+    char name[48], ssid[33], asset[80];
+    setup_name(name, sizeof(name));
+    net_ssid(ssid, sizeof(ssid));
+    bool plato, fahrenheit;
+    setup_units(&plato, &fahrenheit);
+    cJSON_AddBoolToObject(o, "setup", H.setup);
+    cJSON_AddStringToObject(o, "state", state_name(H.state));
+    cJSON_AddStringToObject(o, "name", name[0] ? name : "BrewHooker");
+    cJSON_AddStringToObject(o, "zone", tz_name()[0] ? tz_name() : "UTC");
+    cJSON_AddStringToObject(o, "network", ssid);
+    cJSON_AddBoolToObject(o, "connected", net_connected());
+    cJSON_AddStringToObject(o, "version", esp_app_get_description()->version);
+    snprintf(asset, sizeof(asset), "rapthooker-<version>-%s.bin", ota_asset());
+    cJSON_AddStringToObject(o, "asset", asset);
+    cJSON *u = cJSON_AddObjectToObject(o, "units");
+    cJSON_AddStringToObject(u, "gravity", plato ? "plato" : "sg");
+    cJSON_AddStringToObject(u, "temperature", fahrenheit ? "F" : "C");
+    return send_json(req, o);
+}
+
+static esp_err_t get_networks(httpd_req_t *req)
+{
+    net_ap_t *aps = heap_caps_calloc(24, sizeof(net_ap_t), PSRAM);
+    int n = aps ? net_scan(aps, 24) : -1;
+    cJSON *list = cJSON_CreateArray();
+    for (int i = 0; i < n; i++) {
+        cJSON *a = cJSON_CreateObject();
+        cJSON_AddStringToObject(a, "ssid", aps[i].ssid);
+        cJSON_AddNumberToObject(a, "rssi", aps[i].rssi);
+        cJSON_AddBoolToObject(a, "secure", aps[i].secure);
+        cJSON_AddItemToArray(list, a);
+    }
+    heap_caps_free(aps);
+    return send_json(req, list);
+}
+
+static esp_err_t get_zones(httpd_req_t *req)
+{
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "max-age=3600");
+    char chunk[1024];
+    size_t n = 0;
+    chunk[n++] = '[';
+    for (int i = 0; i < SETUP_ZONE_COUNT; i++) {
+        size_t len = strlen(SETUP_ZONES[i].name) + 4;
+        if (n + len > sizeof(chunk)) {
+            if (httpd_resp_send_chunk(req, chunk, n) != ESP_OK) return ESP_FAIL;
+            n = 0;
+        }
+        n += snprintf(chunk + n, sizeof(chunk) - n, "%s\"%s\"", i ? "," : "", SETUP_ZONES[i].name);
+    }
+    chunk[n++] = ']';
+    httpd_resp_send_chunk(req, chunk, n);
+    return httpd_resp_send_chunk(req, NULL, 0);
+}
+
+static esp_err_t get_status(httpd_req_t *req)
+{
+    cJSON *o = cJSON_CreateObject();
+    char name[48], url[80], ip[20];
+    net_get_name(name, sizeof(name));
+    const char *has = net_current_name();
+    snprintf(url, sizeof(url), "http://%s.local", has[0] ? has : name);
+    net_ip(ip, sizeof(ip));
+    cJSON_AddStringToObject(o, "state", state_name(H.state));
+    cJSON_AddStringToObject(o, "network", H.network);
+    cJSON_AddStringToObject(o, "error", H.error);
+    cJSON_AddStringToObject(o, "url", url);
+    cJSON_AddStringToObject(o, "ip", net_connected() ? ip : "");
+    return send_json(req, o);
+}
+
+static const char *str_of(const cJSON *o, const char *key)
+{
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(o, key);
+    return cJSON_IsString(v) ? v->valuestring : NULL;
+}
+
+static esp_err_t post_save(httpd_req_t *req)
+{
+    if (H.state == HOTSPOT_JOINING) return send_error(req, "409 Conflict", "It's joining a network already.");
+    if (req->content_len > 2048) return send_error(req, "413 Payload Too Large", "That's too much.");
+    char body[2049];
+    int got = 0;
+    while (got < (int)req->content_len) {
+        int n = httpd_req_recv(req, body + got, req->content_len - got);
+        if (n <= 0) return send_error(req, "400 Bad Request", "The page's request didn't arrive whole.");
+        got += n;
+    }
+    body[got] = 0;
+    cJSON *o = cJSON_Parse(body);
+    memset(body, 0, sizeof(body));
+    if (!o) return send_error(req, "400 Bad Request", "The page's request didn't make sense.");
+    const char *ssid = str_of(o, "ssid"), *pass = str_of(o, "password"), *name = str_of(o, "name"), *zone = str_of(o, "zone");
+    const char *gravity = str_of(o, "gravity"), *temperature = str_of(o, "temperature");
+    const char *problem = NULL;
+    if (!ssid || !ssid[0] || strlen(ssid) > 32) problem = "Pick a Wi-Fi network.";
+    else if (pass && strlen(pass) > 64) problem = "That password is too long.";
+    else if (H.setup && name && setup_set_name(name) != ESP_OK) problem = "Give the hub a name (up to 40 letters).";
+    if (!problem && H.setup) {
+        if (zone) setup_set_zone(zone);
+        if (gravity && temperature) setup_set_units(!strcmp(gravity, "plato"), !strcmp(temperature, "F"));
+    }
+    if (!problem) {
+        snprintf(H.network, sizeof(H.network), "%s", ssid);
+        snprintf(H.join_pass, sizeof(H.join_pass), "%s", pass ? pass : "");
+    }
+    cJSON_Delete(o);
+    if (problem) return send_error(req, "400 Bad Request", problem);
+    H.error[0] = 0;
+    H.state = HOTSPOT_JOINING;
+    if (xTaskCreate(join_task, "hotspot-join", 4096, NULL, 4, NULL) != pdPASS) {
+        H.state = HOTSPOT_FAILED;
+        return send_error(req, "500 Internal Server Error", "No memory to join the network.");
+    }
+    cJSON *r = cJSON_CreateObject();
+    cJSON_AddBoolToObject(r, "ok", true);
+    return send_json(req, r);
+}
+
+/** Sends a file from the card, if it's there. */
+static void send_file(httpd_req_t *req, const char *path, char *buf, size_t len)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+    size_t n;
+    while ((n = fread(buf, 1, len, f)) > 0)
+        if (httpd_resp_send_chunk(req, buf, n) != ESP_OK) break;
+    fclose(f);
+}
+
+static esp_err_t get_logs(httpd_req_t *req)
+{
+    httpd_resp_set_type(req, "text/plain; charset=utf-8");
+    httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=\"brewhooker-logs.txt\"");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    const size_t len = 64 * 1024;
+    char *buf = heap_caps_malloc(len, PSRAM);
+    if (!buf) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "No memory");
+    if (storage_mounted()) {
+        log_file_flush(1000);
+        char path[40];
+        // Oldest first.
+        for (int i = 7; i >= 1; i--) {
+            snprintf(path, sizeof(path), LOG_DIR "/hub.%d.log", i);
+            send_file(req, path, buf, len);
+        }
+        send_file(req, LOG_DIR "/hub.log", buf, len);
+    } else {
+        // No card: what's still in memory.
+        size_t n = log_file_recent(buf, len);
+        httpd_resp_send_chunk(req, buf, n);
+    }
+    heap_caps_free(buf);
+    return httpd_resp_send_chunk(req, NULL, 0);
+}
+
+static void restart(void *arg)
+{
+    log_file_flush(500);
+    esp_restart();
+}
+
+static esp_err_t post_firmware(httpd_req_t *req)
+{
+    const esp_partition_t *slot = esp_ota_get_next_update_partition(NULL);
+    if (!slot) return send_error(req, "500 Internal Server Error", "There's no slot for new firmware.");
+    if (req->content_len < 1024 || req->content_len > slot->size) return send_error(req, "400 Bad Request", "That isn't a firmware file for this hub.");
+    // In internal RAM: the flash is written from it.
+    const size_t len = 4096;
+    uint8_t *buf = heap_caps_malloc(len, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!buf) return send_error(req, "500 Internal Server Error", "No memory to take it.");
+    const size_t head = sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t) + sizeof(esp_app_desc_t);
+    esp_ota_handle_t ota = 0;
+    esp_app_desc_t desc = {0};
+    size_t done = 0, have = 0;
+    const char *problem = NULL;
+    // Listening for Bluetooth slows the Wi-Fi down.
+    js_ble_hold(true);
+    while (!problem && done < req->content_len) {
+        int n = httpd_req_recv(req, (char *)buf + have, len - have);
+        if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
+        if (n <= 0) {
+            problem = "The file stopped arriving part way.";
+            break;
+        }
+        have += n;
+        // The firmware's description, before anything is written: it has to be this hub's.
+        if (!ota && have < head && done + have < req->content_len) continue;
+        if (!ota) {
+            memcpy(&desc, buf + sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t), sizeof(desc));
+            if (buf[0] != ESP_IMAGE_HEADER_MAGIC || desc.magic_word != ESP_APP_DESC_MAGIC_WORD ||
+                strcmp(desc.project_name, esp_app_get_description()->project_name)) {
+                problem = "That isn't BrewHooker's firmware for this board.";
+                break;
+            }
+            if (esp_ota_begin(slot, OTA_WITH_SEQUENTIAL_WRITES, &ota) != ESP_OK) {
+                problem = "Couldn't make room for it.";
+                ota = 0;
+                break;
+            }
+            ESP_LOGI(TAG, "taking firmware %s from a phone", desc.version);
+        }
+        if (esp_ota_write(ota, buf, have) != ESP_OK) problem = "Couldn't write it.";
+        done += have;
+        have = 0;
+    }
+    js_ble_hold(false);
+    heap_caps_free(buf);
+    if (ota) {
+        if (problem) esp_ota_abort(ota);
+        else {
+            // Checks the image (the chip it's for, its revision, its hash).
+            esp_err_t e = esp_ota_end(ota);
+            if (e == ESP_ERR_OTA_VALIDATE_FAILED) problem = "It didn't check out: is it for this board and chip?";
+            else if (e != ESP_OK) problem = "Couldn't finish writing it.";
+            else if (esp_ota_set_boot_partition(slot) != ESP_OK) problem = "Couldn't make it the one to start.";
+        }
+    }
+    if (problem) {
+        ESP_LOGW(TAG, "firmware from a phone: %s", problem);
+        return send_error(req, "400 Bad Request", problem);
+    }
+    ESP_LOGW(TAG, "firmware %s from a phone is in place: restarting with it", desc.version);
+    cJSON *r = cJSON_CreateObject();
+    cJSON_AddBoolToObject(r, "ok", true);
+    cJSON_AddStringToObject(r, "version", desc.version);
+    send_json(req, r);
+    static esp_timer_handle_t t;
+    const esp_timer_create_args_t a = {.callback = restart, .name = "restart"};
+    if (!t && esp_timer_create(&a, &t) != ESP_OK) restart(NULL);
+    esp_timer_start_once(t, 1500 * 1000);
+    return ESP_OK;
+}
+
+esp_err_t hotspot_handle(httpd_req_t *req)
+{
+    if (!H.setup) stay_on(IDLE_OFF_US);
+    char host[64] = "";
+    httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host));
+    char path[48];
+    snprintf(path, sizeof(path), "%.*s", (int)strcspn(req->uri, "?"), req->uri);
+    // A phone checking for a captive portal (it asks for its maker's page): sent to this one.
+    if (strcmp(host, HOTSPOT_IP)) {
+        httpd_resp_set_status(req, "302 Found");
+        httpd_resp_set_hdr(req, "Location", "http://" HOTSPOT_IP "/");
+        httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+        return httpd_resp_send(req, NULL, 0);
+    }
+    if (req->method == HTTP_POST) {
+        if (!strcmp(path, "/setup/save")) return post_save(req);
+        if (!strcmp(path, "/setup/firmware")) return post_firmware(req);
+        return send_error(req, "404 Not Found", "Not here.");
+    }
+    if (!strcmp(path, "/setup/info")) return get_info(req);
+    if (!strcmp(path, "/setup/networks")) return get_networks(req);
+    if (!strcmp(path, "/setup/zones")) return get_zones(req);
+    if (!strcmp(path, "/setup/status")) return get_status(req);
+    if (!strcmp(path, "/setup/logs")) return get_logs(req);
+    httpd_resp_set_type(req, "text/html; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_send(req, page_start, page_end - page_start - 1);
+}

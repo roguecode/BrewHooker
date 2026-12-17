@@ -11,6 +11,7 @@
 #include "esp_timer.h"
 #include "net.h"
 #include "nvs.h"
+#include "setup.h"
 #include "ui.h"
 #include "ui_internal.h"
 
@@ -105,7 +106,7 @@ static void open_views(lv_event_t *e) { viewmenu_open(T.view_btn); }
 void ui_topbar_refresh(void)
 {
     ui_icon_set(T.view_icon, VIEW_ICONS[g_prefs.view % VIEW_COUNT], IS_24);
-    ui_label_text(T.name, g_hub.name[0] ? g_hub.name : "RaptHooker");
+    ui_label_text(T.name, g_hub.name[0] ? g_hub.name : "BrewHooker");
     // In demo mode it says so, where the hub's Wi-Fi and Bluetooth are (they're in the sheet still).
     ui_hide(T.status, g_prefs.demo);
     ui_hide(T.demo, !g_prefs.demo);
@@ -121,7 +122,7 @@ static void build_topbar(void)
     lv_obj_set_flex_align(T.top, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_t *logo = lv_image_create(T.top);
     lv_image_set_src(logo, ui_logo(40));
-    T.name = ui_label(T.top, F_NAME_M, COL_VIOLET_LIGHT, "RaptHooker");
+    T.name = ui_label(T.top, F_NAME_M, COL_VIOLET_LIGHT, "BrewHooker");
     ui_one_line(T.name);
     lv_obj_set_flex_grow(T.name, 1);
     T.clock = ui_label(T.top, F_NAME, COL_MUTED, "");
@@ -159,6 +160,7 @@ static void every_second(lv_timer_t *t)
     lv_obj_set_style_image_recolor(T.bt, C(g_hub.known && g_hub.ble_on ? COL_MUTED : COL_FAINT), 0);
     lv_obj_set_style_image_opa(T.bt, g_hub.known && g_hub.ble_on ? LV_OPA_COVER : LV_OPA_50, 0);
     wifi_poll();
+    wizard_poll();
     sheet_refresh();
 }
 
@@ -182,6 +184,8 @@ static void build_dashboard(void)
 void ui_show_dashboard(void)
 {
     lv_obj_t *from = wifi_leave();
+    lv_obj_t *step = wizard_leave();
+    if (!from) from = step;
     if (!s_dash_shown) {
         s_dash_shown = true;
         views_reset(false);
@@ -226,14 +230,16 @@ void ui_start(void)
     build_dashboard();
     sheet_create();
     wifi_create();
+    wizard_create();
     ui_topbar_refresh();
     every_second(NULL);
     lv_timer_create(every_second, 1000, NULL);
     lv_timer_create(tick, 100, NULL);
     s_turned_us = esp_timer_get_time();
-    if (!net_is_configured()) {
+    // New, or reset: its set-up first.
+    if (setup_needed()) {
         ui_hide(T.dash, true);
-        wifi_open(true);
+        wizard_open();
     } else {
         s_dash_shown = true;
         views_reset(true);

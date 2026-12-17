@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS "main.c" "storage.c" "net.c" "c6.c" "console.c" "js_host.c" "js_sqlite.c" "js_node.c" "js_http.c" "js_fetch.c" "js_ble.c" "js_mqtt.c" "js_net.c" "js_ota.c" "js_wifi.c" "flash_job.c" "tz.c" "usb_drive.c" "usb_serial.c" "pictures.c" "display.c" "ui.c" "ui_theme.c" "ui_chart.c" "ui_card.c" "ui_pager.c" "ui_views.c" "ui_sheet.c" "ui_wifi.c" "ui_shot.c" "lv_mem_psram.c" "log_file.c" "factory_reset.c" "scrypt.c"
+    SRCS "main.c" "storage.c" "net.c" "c6.c" "console.c" "js_host.c" "js_sqlite.c" "js_node.c" "js_http.c" "js_fetch.c" "js_ble.c" "js_mqtt.c" "js_net.c" "js_ota.c" "js_wifi.c" "flash_job.c" "tz.c" "usb_drive.c" "usb_serial.c" "pictures.c" "display.c" "ui.c" "ui_theme.c" "ui_chart.c" "ui_card.c" "ui_pager.c" "ui_views.c" "ui_sheet.c" "ui_wifi.c" "ui_setup.c" "ui_shot.c" "lv_mem_psram.c" "log_file.c" "factory_reset.c" "setup.c" "hotspot.c" "scrypt.c"
     INCLUDE_DIRS "."
     LDFRAGMENTS "linker.lf"
     PRIV_REQUIRES nvs_flash esp_netif esp_wifi esp_event esp_timer esp_psram console fatfs sdmmc esp_driver_sdmmc
@@ -40,6 +40,9 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
         VERBATIM)
     target_add_binary_data(${COMPONENT_LIB} "${WEB_BIN}" BINARY)
 
+    # The page a phone gets on the hub's own hotspot (hotspot.c).
+    target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/hotspot.html" TEXT)
+
     # The ESP32-C6's firmware (c6/build.py), put on the C6 when it runs an older one (c6.c).
     target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/../c6/network_adapter.rhc6" BINARY)
 
@@ -52,6 +55,16 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
         COMMENT "Taking the web app's icons for the screen"
         VERBATIM)
     target_sources(${COMPONENT_LIB} PRIVATE ${UI_ASSETS})
+
+    # Every time zone, for setting the hub up on its screen or from a phone (setup.c).
+    set(SETUP_ZONES "${CMAKE_CURRENT_BINARY_DIR}/setup_zones.c")
+    add_custom_command(
+        OUTPUT ${SETUP_ZONES}
+        COMMAND ${NODE} "${COMPONENT_DIR}/../js/tz-c.mjs" "${SETUP_ZONES}"
+        DEPENDS "${COMPONENT_DIR}/../js/tz-c.mjs" "${COMPONENT_DIR}/../js/tz.mjs"
+        COMMENT "Listing the time zones"
+        VERBATIM)
+    target_sources(${COMPONENT_LIB} PRIVATE ${SETUP_ZONES})
 
     # LVGL's memory (lv_mem_psram.c): only LVGL, linked after this, calls it.
     target_link_libraries(${COMPONENT_LIB} INTERFACE "-u lv_malloc_core")

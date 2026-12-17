@@ -156,6 +156,12 @@ static void change_wifi(lv_event_t *e)
     wifi_open(false);
 }
 
+static void phone_access(lv_event_t *e)
+{
+    hide_now();
+    wizard_phone_access();
+}
+
 /** Demo mode on or off: put away, to show what it does. */
 static void toggle_demo(lv_event_t *e)
 {
@@ -378,7 +384,7 @@ void sheet_create(void)
     lv_obj_set_flex_grow(col, 1);
     lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(col, 4, 0);
-    ui_label(col, F_NAME, COL_TEXT, "Open RaptHooker");
+    ui_label(col, F_NAME, COL_TEXT, "Open BrewHooker");
     S.url = ui_label(col, F_BODY, COL_VIOLET_LIGHT, "");
     lv_obj_set_width(S.url, LV_PCT(100));
     S.ip = ui_label(col, F_SMALL, COL_MUTED, "");
@@ -438,6 +444,13 @@ void sheet_create(void)
     lv_obj_t *hint3 = ui_label(S.body, F_SMALL, COL_FAINT, "Made-up brews, to show the screen off. Your own devices keep recording.");
     lv_obj_set_width(hint3, LV_PCT(100));
     lv_obj_set_style_pad_hor(hint3, 6, 0);
+    lv_obj_t *phone = ui_button(S.body, IC_KEY, "Phone access", false, phone_access, NULL);
+    lv_obj_set_width(phone, LV_PCT(100));
+    lv_obj_set_style_margin_top(phone, 8, 0);
+    lv_obj_t *hint4 = ui_label(S.body, F_SMALL, COL_FAINT,
+                               "The hub's own Wi-Fi, to change its Wi-Fi, put firmware on it or take its logs from a phone.");
+    lv_obj_set_width(hint4, LV_PCT(100));
+    lv_obj_set_style_pad_hor(hint4, 6, 0);
     danger_zone(S.body);
     ui_hide(S.root, true);
 }

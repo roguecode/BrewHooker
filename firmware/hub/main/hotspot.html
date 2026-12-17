@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BrewHooker</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #08071c;
+        --card: #141233;
+        --line: rgba(167, 139, 250, 0.22);
+        --text: #f0edff;
+        --muted: #a9a3d6;
+        --violet: #c4b5fd;
+        --danger: #fb7185;
+        --ok: #34d399;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: radial-gradient(ellipse at top, #1c1650, var(--bg) 60%);
+        color: var(--text);
+        font:
+          16px/1.45 system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+      }
+      main {
+        max-width: 30rem;
+        margin: 0 auto;
+        padding: 1.25rem 1rem 3rem;
+      }
+      h1 {
+        font-size: 1.6rem;
+        margin: 0.5rem 0 0.25rem;
+      }
+      h2 {
+        font-size: 1.05rem;
+        margin: 1.25rem 0 0.25rem;
+      }
+      p {
+        margin: 0.25rem 0 0.75rem;
+      }
+      .muted,
+      .hint {
+        color: var(--muted);
+      }
+      .hint {
+        font-size: 0.88rem;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        color: var(--violet);
+        font-weight: 700;
+      }
+      .brand i {
+        width: 1.6rem;
+        height: 1.6rem;
+        border-radius: 0.5rem;
+        background: linear-gradient(135deg, #7c3aed, #4f62f0);
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 1.1rem;
+        padding: 1rem;
+        margin: 1rem 0;
+      }
+      label {
+        display: block;
+        margin: 0.8rem 0 0.3rem;
+        font-weight: 600;
+        font-size: 0.92rem;
+        color: var(--muted);
+      }
+      input,
+      select {
+        width: 100%;
+        font: inherit;
+        color: var(--text);
+        background: #1d1945;
+        border: 1px solid var(--line);
+        border-radius: 0.8rem;
+        padding: 0.75rem 0.85rem;
+      }
+      input:focus,
+      select:focus {
+        outline: 2px solid #a78bfa;
+        border-color: transparent;
+      }
+      .row {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+      }
+      .row > * {
+        flex: 1;
+      }
+      .seg {
+        display: flex;
+        background: #1d1945;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 0.2rem;
+      }
+      .seg label {
+        flex: 1;
+        margin: 0;
+        text-align: center;
+        padding: 0.5rem;
+        border-radius: 999px;
+        color: var(--text);
+        cursor: pointer;
+      }
+      .seg input {
+        display: none;
+      }
+      .seg label:has(input:checked) {
+        background: linear-gradient(90deg, #7c3aed, #4f62f0);
+      }
+      button,
+      .button {
+        display: inline-block;
+        font: inherit;
+        font-weight: 600;
+        color: var(--text);
+        background: #29245c;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 0.75rem 1.2rem;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      button.primary {
+        width: 100%;
+        margin-top: 1.2rem;
+        background: linear-gradient(90deg, #7c3aed, #4f62f0);
+        border: 0;
+      }
+      button:disabled {
+        opacity: 0.55;
+      }
+      .small {
+        padding: 0.5rem 0.9rem;
+        font-size: 0.9rem;
+      }
+      .error {
+        color: var(--danger);
+      }
+      .ok {
+        color: var(--ok);
+      }
+      .check {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+        font-weight: 400;
+        color: var(--muted);
+      }
+      .check input {
+        width: auto;
+      }
+      details {
+        margin-top: 1.5rem;
+      }
+      summary {
+        cursor: pointer;
+        color: var(--muted);
+        font-weight: 600;
+      }
+      progress {
+        width: 100%;
+        height: 0.6rem;
+        margin-top: 0.75rem;
+        accent-color: #7c3aed;
+      }
+      .spin {
+        display: inline-block;
+        width: 1rem;
+        height: 1rem;
+        border: 2px solid #3e3782;
+        border-top-color: var(--violet);
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+        vertical-align: -0.15rem;
+        margin-right: 0.4rem;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(1turn);
+        }
+      }
+      [hidden] {
+        display: none !important;
+      }
+      a {
+        color: var(--violet);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand"><i></i>BrewHooker</div>
+      <h1 id="title">Set up your hub</h1>
+      <p class="muted" id="intro"></p>
+
+      <form id="form" class="card" autocomplete="off">
+        <div data-setup>
+          <label for="name">Name</label>
+          <input id="name" maxlength="40" required />
+          <p class="hint" id="address"></p>
+        </div>
+        <label for="net">Wi-Fi network</label>
+        <div class="row">
+          <select id="net">
+            <option value="">Looking for networks...</option>
+          </select>
+          <button type="button" class="small" id="rescan" style="flex: 0 0 auto">Look again</button>
+        </div>
+        <div id="otherRow" hidden>
+          <label for="other">Network name</label>
+          <input id="other" maxlength="32" />
+        </div>
+        <label for="pass">Password</label>
+        <input id="pass" type="password" maxlength="63" placeholder="Blank if it's open" />
+        <label class="check"><input type="checkbox" id="show" /> Show the password</label>
+        <p class="hint">The hub uses 2.4 GHz Wi-Fi.</p>
+        <div data-setup>
+          <label for="zone">Time zone</label>
+          <select id="zone"></select>
+          <label>Gravity</label>
+          <div class="seg">
+            <label><input type="radio" name="gravity" value="sg" checked />SG</label
+            ><label><input type="radio" name="gravity" value="plato" />&deg;Plato</label>
+          </div>
+          <label>Temperature</label>
+          <div class="seg">
+            <label><input type="radio" name="temperature" value="C" checked />&deg;C</label
+            ><label><input type="radio" name="temperature" value="F" />&deg;F</label>
+          </div>
+        </div>
+        <button class="primary" id="go" type="submit">Set it up</button>
+        <p class="error" id="error"></p>
+      </form>
+
+      <div class="card" id="progress" hidden>
+        <p id="progressText"><span class="spin"></span>Joining...</p>
+      </div>
+
+      <div class="card" id="done" hidden>
+        <h2 class="ok">Done</h2>
+        <p id="doneText"></p>
+        <p>Put this phone back on your own Wi-Fi, then open <a id="doneLink"></a> to add your pills and set an owner PIN.</p>
+      </div>
+
+      <details id="advanced">
+        <summary>Advanced</summary>
+        <h2>Put firmware on it</h2>
+        <p class="hint">
+          For when the hub can't update itself: <b id="asset"></b> from a release's files. It's checked before it's used, and the hub goes
+          back to the firmware it has if the new one doesn't start.
+        </p>
+        <input type="file" id="fw" accept=".bin" />
+        <button type="button" id="upload" style="margin-top: 0.75rem">Put it on</button>
+        <progress id="bar" max="100" value="0" hidden></progress>
+        <p id="uploadText"></p>
+        <h2>Logs</h2>
+        <p class="hint">What the hub has noted down, for when something isn't working.</p>
+        <a class="button" href="/setup/logs" download="brewhooker-logs.txt">Download the logs</a>
+      </details>
+    </main>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const getJson = async (url) => {
+        const r = await fetch(url, { cache: 'no-store' });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+        return r.json();
+      };
+      let info = null;
+
+      function networkName(name) {
+        const host = name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 40)
+          .replace(/-+$/, '');
+        return host || 'brewhooker';
+      }
+      const showAddress = () => ($('address').textContent = `On your network as ${networkName($('name').value)}.local`);
+
+      async function scan() {
+        const sel = $('net');
+        sel.innerHTML = '<option value="">Looking for networks...</option>';
+        $('rescan').disabled = true;
+        try {
+          const list = await getJson('/setup/networks');
+          sel.innerHTML = '';
+          for (const n of list) {
+            const o = document.createElement('option');
+            o.value = n.ssid;
+            o.textContent = `${n.ssid}${n.secure ? '' : ' (open)'}`;
+            sel.append(o);
+          }
+          if (info && info.network && list.some((n) => n.ssid === info.network)) sel.value = info.network;
+        } catch {
+          sel.innerHTML = '';
+        }
+        const other = document.createElement('option');
+        other.value = '\u0000other';
+        other.textContent = 'Another network...';
+        sel.append(other);
+        $('rescan').disabled = false;
+        pick();
+      }
+      function pick() {
+        $('otherRow').hidden = $('net').value !== '\u0000other';
+      }
+
+      async function zones() {
+        const list = await getJson('/setup/zones');
+        const sel = $('zone');
+        sel.innerHTML = '';
+        for (const z of list) {
+          const o = document.createElement('option');
+          o.value = z;
+          o.textContent = z.replace(/_/g, ' ');
+          sel.append(o);
+        }
+        // This phone's own, most likely the hub's too.
+        const mine = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        sel.value = list.includes(mine) ? mine : info.zone || 'UTC';
+      }
+
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+      async function follow() {
+        $('form').hidden = true;
+        $('progress').hidden = false;
+        let lost = 0;
+        for (;;) {
+          await wait(1500);
+          let s;
+          try {
+            s = await getJson('/setup/status');
+            lost = 0;
+          } catch {
+            // Joining can move the hotspot to the network's channel: the phone may drop off for a moment.
+            if (++lost > 3)
+              $('progressText').innerHTML =
+                '<span class="spin"></span>Lost touch with the hub. If it joined your Wi-Fi, its screen says so.';
+            continue;
+          }
+          if (s.state === 'joining') {
+            $('progressText').innerHTML = `<span class="spin"></span>Joining ${escape(s.network)}...`;
+          } else if (s.state === 'joined') {
+            $('progress').hidden = true;
+            $('done').hidden = false;
+            $('doneText').textContent = `The hub is on ${s.network}${s.ip ? ` (${s.ip})` : ''}.`;
+            $('doneLink').textContent = s.url.replace('http://', '');
+            $('doneLink').href = s.url;
+            return;
+          } else if (s.state === 'failed') {
+            $('progress').hidden = true;
+            $('form').hidden = false;
+            $('error').textContent = s.error;
+            return;
+          }
+        }
+      }
+      function escape(t) {
+        const d = document.createElement('div');
+        d.textContent = t;
+        return d.innerHTML;
+      }
+
+      $('form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        $('error').textContent = '';
+        const ssid = $('net').value === '\u0000other' ? $('other').value.trim() : $('net').value;
+        if (!ssid) {
+          $('error').textContent = 'Pick a Wi-Fi network.';
+          return;
+        }
+        const body = { ssid, password: $('pass').value };
+        if (info.setup) {
+          Object.assign(body, {
+            name: $('name').value.trim(),
+            zone: $('zone').value,
+            gravity: document.querySelector('input[name=gravity]:checked').value,
+            temperature: document.querySelector('input[name=temperature]:checked').value,
+          });
+        }
+        $('go').disabled = true;
+        try {
+          const r = await fetch('/setup/save', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+          if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+          await follow();
+        } catch (err) {
+          $('error').textContent = err.message;
+        } finally {
+          $('go').disabled = false;
+        }
+      });
+
+      $('upload').addEventListener('click', () => {
+        const file = $('fw').files[0];
+        if (!file) {
+          $('uploadText').textContent = 'Pick the firmware file first.';
+          return;
+        }
+        const x = new XMLHttpRequest();
+        x.open('POST', '/setup/firmware');
+        x.setRequestHeader('Content-Type', 'application/octet-stream');
+        $('bar').hidden = false;
+        $('upload').disabled = true;
+        $('uploadText').textContent = 'Sending it...';
+        x.upload.onprogress = (e) => e.lengthComputable && ($('bar').value = Math.round((e.loaded / e.total) * 100));
+        x.onload = () => {
+          let r = {};
+          try {
+            r = JSON.parse(x.responseText);
+          } catch {}
+          $('upload').disabled = false;
+          $('uploadText').className = x.status === 200 ? 'ok' : 'error';
+          $('uploadText').textContent =
+            x.status === 200
+              ? `Firmware ${r.version} is on. The hub is restarting with it; this page stops answering.`
+              : r.error || "That didn't work.";
+        };
+        x.onerror = () => {
+          $('upload').disabled = false;
+          $('uploadText').className = 'error';
+          $('uploadText').textContent = 'Lost touch with the hub while sending it. Try again.';
+        };
+        x.send(file);
+      });
+
+      $('name').addEventListener('input', showAddress);
+      $('net').addEventListener('change', pick);
+      $('rescan').addEventListener('click', scan);
+      $('show').addEventListener('change', (e) => ($('pass').type = e.target.checked ? 'text' : 'password'));
+
+      (async () => {
+        try {
+          info = await getJson('/setup/info');
+        } catch (err) {
+          $('intro').textContent = `The hub didn't answer: ${err.message}`;
+          return;
+        }
+        for (const el of document.querySelectorAll('[data-setup]')) el.hidden = !info.setup;
+        $('asset').textContent = info.asset;
+        if (info.setup) {
+          $('intro').textContent = 'Fill this in and the hub joins your Wi-Fi.';
+          $('name').value = info.name || 'BrewHooker';
+          showAddress();
+          zones().catch(() => undefined);
+          if (info.units) {
+            document.querySelector(`input[name=gravity][value=${info.units.gravity}]`).checked = true;
+            document.querySelector(`input[name=temperature][value=${info.units.temperature}]`).checked = true;
+          }
+        } else {
+          $('title').textContent = info.name || 'BrewHooker';
+          $('intro').textContent = info.network
+            ? `On ${info.network}. Change its Wi-Fi here, or put firmware on it and take its logs under Advanced.`
+            : 'Not on Wi-Fi.';
+          $('go').textContent = 'Join this network';
+        }
+        if (info.state === 'joining') follow();
+        scan();
+      })();
+    </script>
+  </body>
+</html>

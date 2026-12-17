@@ -121,6 +121,8 @@ interface NodeNatives {
   setTimeZone(name: string, rule: string): void;
   /** Everything on the card and every setting goes at the restart, a second from now (main/factory_reset.c). */
   factoryReset(): void;
+  /** The hub's name and units chosen when it was set up on its screen or from a phone, once; null when nothing's new. */
+  takeSetup(): { name?: string; units?: { gravity: 'sg' | 'plato'; temperature: 'C' | 'F' } } | null;
   scrypt(password: Bytes, salt: Bytes, keylen: number, N: number, r: number, p: number): Uint8Array;
   /** A new P-256 key pair: the uncompressed public point (65 bytes) and the private key (32 bytes). */
   ecKeys(): { publicKey: Uint8Array; privateKey: Uint8Array };

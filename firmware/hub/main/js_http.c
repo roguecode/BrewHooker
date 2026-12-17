@@ -23,6 +23,7 @@
 #include "js_host.h"
 #include "js_ble.h"
 #include "js_http.h"
+#include "hotspot.h"
 #include "lwip/sockets.h"
 
 static const char *TAG = "http";
@@ -39,6 +40,7 @@ extern const uint8_t web_bin_end[] asm("_binary_web_bin_end");
 
 static httpd_handle_t s_server;
 static QueueHandle_t s_io;
+static volatile bool s_listening;
 static JSClassID s_req_class;
 static JSValue s_on_request = JS_UNDEFINED;
 static JSValue s_on_ws_open = JS_UNDEFINED;
@@ -505,6 +507,9 @@ static void deliver_request(JSContext *ctx, void *arg)
 
 static esp_err_t api_handler(httpd_req_t *req)
 {
+    if (hotspot_owns(req)) return hotspot_handle(req);
+    // Before JavaScript is listening (the hotspot started the server): nothing to answer with yet.
+    if (!s_listening) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "The hub is still starting");
     incoming_t *in = capture(req);
     http_req_t *r = heap_caps_calloc(1, sizeof(*r), PSRAM);
     httpd_req_t *copy = NULL;
@@ -530,6 +535,7 @@ static esp_err_t api_handler(httpd_req_t *req)
 
 static esp_err_t static_handler(httpd_req_t *req)
 {
+    if (hotspot_owns(req)) return hotspot_handle(req);
     httpd_req_t *copy = NULL;
     job_t *j = heap_caps_calloc(1, sizeof(*j), PSRAM);
     if (!j || httpd_req_async_handler_begin(req, &copy) != ESP_OK) {
@@ -565,6 +571,8 @@ static void deliver_ws_close(JSContext *ctx, void *arg)
 
 static esp_err_t ws_handler(httpd_req_t *req)
 {
+    // The hotspot's page has no live updates; a phone there gets the page whatever it asks for.
+    if (hotspot_owns(req) || !s_listening) return ESP_FAIL;
     if (req->method == HTTP_GET) {
         // The handshake is done: the socket is the hub's to send to.
         incoming_t *in = capture(req);
@@ -821,16 +829,27 @@ static JSValue js_ws_close(JSContext *ctx, JSValueConst this_val, int argc, JSVa
     return JS_UNDEFINED;
 }
 
-/** listen(port, onRequest, onWsOpen, onWsClose): starts the server */
-static JSValue js_listen(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+/** Anything else (a POST that isn't under /api): the hotspot's page's, or nothing here. */
+static esp_err_t other_handler(httpd_req_t *req)
 {
-    if (s_server) return JS_ThrowTypeError(ctx, "the web server is already running");
-    int32_t port;
-    if (JS_ToInt32(ctx, &port, argv[0])) return JS_EXCEPTION;
-    s_on_request = JS_DupValue(ctx, argv[1]);
-    s_on_ws_open = JS_DupValue(ctx, argv[2]);
-    s_on_ws_close = JS_DupValue(ctx, argv[3]);
+    if (hotspot_owns(req)) return hotspot_handle(req);
+    return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "Not found");
+}
 
+static void io_start(void)
+{
+    if (s_io) return;
+    s_io = xQueueCreate(IO_QUEUE_LEN, sizeof(job_t *));
+    for (int i = 0; i < IO_TASKS; i++) {
+        xTaskCreatePinnedToCoreWithCaps(io_task, "http-io", 6144, NULL, 5, NULL, 0, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    }
+    web_load();
+}
+
+static esp_err_t server_start(int port)
+{
+    if (s_server) return ESP_OK;
+    io_start();
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.server_port = port;
     cfg.ctrl_port = 32768 + (port % 1000);
@@ -847,7 +866,7 @@ static JSValue js_listen(JSContext *ctx, JSValueConst this_val, int argc, JSValu
     esp_err_t e = httpd_start(&s_server, &cfg);
     if (e != ESP_OK) {
         s_server = NULL;
-        return JS_ThrowInternalError(ctx, "the web server didn't start: %s", esp_err_to_name(e));
+        return e;
     }
     const httpd_uri_t ws = {.uri = "/api/live", .method = HTTP_GET, .handler = ws_handler, .is_websocket = true};
     httpd_register_uri_handler(s_server, &ws);
@@ -858,7 +877,27 @@ static JSValue js_listen(JSContext *ctx, JSValueConst this_val, int argc, JSValu
     }
     const httpd_uri_t web = {.uri = "/*", .method = HTTP_GET, .handler = static_handler};
     httpd_register_uri_handler(s_server, &web);
-    ESP_LOGI(TAG, "listening on port %ld", (long)port);
+    const httpd_uri_t other = {.uri = "/*", .method = HTTP_POST, .handler = other_handler};
+    httpd_register_uri_handler(s_server, &other);
+    ESP_LOGI(TAG, "listening on port %d", port);
+    return ESP_OK;
+}
+
+esp_err_t js_http_start(void) { return server_start(80); }
+
+/** listen(port, onRequest, onWsOpen, onWsClose): starts the server (or takes over the one the hotspot started) */
+static JSValue js_listen(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    if (s_listening) return JS_ThrowTypeError(ctx, "the web server is already running");
+    int32_t port;
+    if (JS_ToInt32(ctx, &port, argv[0])) return JS_EXCEPTION;
+    if (s_server && port != 80) return JS_ThrowTypeError(ctx, "the web server is running on port 80 already");
+    esp_err_t e = server_start(port);
+    if (e != ESP_OK) return JS_ThrowInternalError(ctx, "the web server didn't start: %s", esp_err_to_name(e));
+    s_on_request = JS_DupValue(ctx, argv[1]);
+    s_on_ws_open = JS_DupValue(ctx, argv[2]);
+    s_on_ws_close = JS_DupValue(ctx, argv[3]);
+    s_listening = true;
     return JS_UNDEFINED;
 }
 
@@ -875,13 +914,7 @@ static const JSCFunctionListEntry FUNCS[] = {
 
 void js_http_install(JSContext *ctx)
 {
-    if (!s_io) {
-        s_io = xQueueCreate(IO_QUEUE_LEN, sizeof(job_t *));
-        for (int i = 0; i < IO_TASKS; i++) {
-            xTaskCreatePinnedToCoreWithCaps(io_task, "http-io", 6144, NULL, 5, NULL, 0, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-        }
-        web_load();
-    }
+    io_start();
     JSRuntime *rt = JS_GetRuntime(ctx);
     JS_NewClassID(rt, &s_req_class);
     JS_NewClass(rt, s_req_class, &REQ_CLASS);

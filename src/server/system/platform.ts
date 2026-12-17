@@ -1,6 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { cpus, hostname, totalmem } from 'node:os';
-import type { HardwareFeatureId, HardwareFeatureNote, HubPlatform } from '@rapthooker/shared';
+import type { HardwareFeatureId, HardwareFeatureNote, HubPlatform, HubSettings } from '@rapthooker/shared';
+
+/** What was chosen when a hub was set up on its own screen or from a phone. */
+export interface SetupChoices {
+  name?: string;
+  units?: HubSettings['units'];
+}
 
 /**
  * What the hub runs on, as the machine describes itself, for Settings → Hardware. This is the computer's version (a
@@ -27,6 +33,11 @@ export interface Platform {
    * someone else); null on a computer, whose owner does that there.
    */
   factoryReset: (() => void) | null;
+  /**
+   * Hands over the hub's name and units as they're chosen when it's set up on its own screen or from a phone (an ESP32
+   * board), now and whenever they're chosen again; null on a computer.
+   */
+  onSetupChoices: ((apply: (choices: SetupChoices) => void) => void) | null;
   /** Features this kind of machine hasn't got, whatever the settings. */
   missing: Partial<Record<HardwareFeatureId, HardwareFeatureNote>>;
 }
@@ -97,6 +108,7 @@ export function detectPlatform(probe: Probe = { exists: existsSync, read: readTe
     })(),
     setTimeZone: null,
     factoryReset: null,
+    onSetupChoices: null,
     missing,
   };
 }

@@ -84,7 +84,7 @@ static void install_task(void *arg)
         esp_app_desc_t desc;
         e = esp_https_ota_get_img_desc(h, &desc);
         if (e == ESP_OK && strcmp(desc.project_name, esp_app_get_description()->project_name)) {
-            snprintf(j->error, sizeof(j->error), "that file isn't RaptHooker's firmware for this board");
+            snprintf(j->error, sizeof(j->error), "that file isn't BrewHooker's firmware for this board");
             e = ESP_ERR_INVALID_VERSION;
         }
         if (e == ESP_OK) snprintf(j->version, sizeof(j->version), "%s", desc.version);
@@ -170,9 +170,11 @@ static JSValue js_confirm(JSContext *ctx, JSValueConst this_val, int argc, JSVal
 }
 
 /** The release asset this board and chip take: rapthooker-<version>-<this>.bin */
+const char *ota_asset(void) { return BOARD_ID "-" CHIP_BUILD; }
+
 static JSValue js_asset(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    return JS_NewString(ctx, BOARD_ID "-" CHIP_BUILD);
+    return JS_NewString(ctx, ota_asset());
 }
 
 /** The app slot running ("ota_0" or "ota_1"): after an update, the other one unless the board went back. */

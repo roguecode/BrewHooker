@@ -18,6 +18,7 @@
 #include "esp_vfs_fat.h"
 #include "flash_job.h"
 #include "factory_reset.h"
+#include "setup.h"
 #include "js_node.h"
 #include "mbedtls/ecp.h"
 #include "mbedtls/md.h"
@@ -640,6 +641,23 @@ static JSValue js_factory_reset(JSContext *ctx, JSValueConst this_val, int argc,
     return JS_UNDEFINED;
 }
 
+/** takeSetup(): the hub's name and units chosen when it was set up, once (null when there's nothing new). */
+static JSValue js_take_setup(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    char name[48];
+    bool units, plato, fahrenheit;
+    if (!setup_take(name, sizeof(name), &units, &plato, &fahrenheit)) return JS_NULL;
+    JSValue o = JS_NewObject(ctx);
+    if (name[0]) JS_SetPropertyStr(ctx, o, "name", JS_NewString(ctx, name));
+    if (units) {
+        JSValue u = JS_NewObject(ctx);
+        JS_SetPropertyStr(ctx, u, "gravity", JS_NewString(ctx, plato ? "plato" : "sg"));
+        JS_SetPropertyStr(ctx, u, "temperature", JS_NewString(ctx, fahrenheit ? "F" : "C"));
+        JS_SetPropertyStr(ctx, o, "units", u);
+    }
+    return o;
+}
+
 /** setTimeZone(name, rule): saved, and local time from now on; rule is its POSIX TZ ("CET-1CEST,M3.5.0,M10.5.0/3"). */
 static JSValue js_set_time_zone(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -682,6 +700,7 @@ static const JSCFunctionListEntry FUNCS[] = {
     JS_CFUNC_DEF("timeZone", 0, js_time_zone),
     JS_CFUNC_DEF("setTimeZone", 2, js_set_time_zone),
     JS_CFUNC_DEF("factoryReset", 0, js_factory_reset),
+    JS_CFUNC_DEF("takeSetup", 0, js_take_setup),
 };
 
 void js_node_install(JSContext *ctx)

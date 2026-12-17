@@ -13,6 +13,7 @@ import {
   gravityDecimals,
   gravityIn,
   plausibleGravity,
+  shownHubName,
   temperatureIn,
   vesselFill,
   volumeScale,
@@ -247,7 +248,7 @@ async function tick(range: Range, demo: boolean): Promise<void> {
       .find((a) => a.family === 'IPv4' && !a.internal)?.address ?? '';
   const json = JSON.stringify({
     hub: {
-      name: hub.name,
+      name: shownHubName(hub.name),
       url: name ? `http://${name}.local` : ip ? `http://${ip}` : '',
       ip,
       ble: bleText(state.ble),

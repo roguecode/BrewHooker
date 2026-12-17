@@ -13,6 +13,7 @@
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "hotspot.h"
 #include "js_host.h"
 #include "mbedtls/base64.h"
 #include "net.h"
@@ -47,13 +48,36 @@ static int cmd_wifi(int argc, char **argv)
     return 0;
 }
 
+static int cmd_hotspot(int argc, char **argv)
+{
+    if (argc == 2 && !strcmp(argv[1], "off")) {
+        hotspot_stop();
+        printf("Off.\n");
+        return 0;
+    }
+    bool setup = argc == 2 && !strcmp(argv[1], "setup");
+    if (argc > 2 || (argc == 2 && !setup)) {
+        printf("hotspot [setup|off]   (setup: as for a new hub's set-up from a phone)\n");
+        return 1;
+    }
+    esp_err_t e = hotspot_start(setup);
+    if (e != ESP_OK) {
+        printf("Couldn't: %s\n", esp_err_to_name(e));
+        return 1;
+    }
+    hotspot_info_t h;
+    hotspot_info(&h);
+    printf("hotspot: %s password: %s page: http://" HOTSPOT_IP "/\n", h.ssid, h.pass);
+    return 0;
+}
+
 static int cmd_info(int argc, char **argv)
 {
     esp_chip_info_t chip;
     esp_chip_info(&chip);
     const esp_app_desc_t *app = esp_app_get_description();
     char line[160];
-    printf("RaptHooker hub %s (built %s %s), ESP-IDF %s\n", app->version, app->date, app->time, app->idf_ver);
+    printf("BrewHooker hub %s (built %s %s), ESP-IDF %s\n", app->version, app->date, app->time, app->idf_ver);
     printf("ESP32-P4 rev v%d.%d, %d cores, up %llu s\n", chip.revision / 100, chip.revision % 100, chip.cores,
            (unsigned long long)(esp_timer_get_time() / 1000000));
     printf("memory: internal %u free (lowest %u), PSRAM %u free of %u\n",
@@ -243,6 +267,7 @@ esp_err_t console_start(void)
         {.command = "scrypt-check", .help = "Check scrypt with less memory gives the same result", .func = cmd_scrypt_check},
         {.command = "lookup", .help = "Ask the network who <name>.local is: lookup <name>", .func = cmd_lookup},
         {.command = "name", .help = "The hub's name on the network: name [new-name]", .func = cmd_name},
+        {.command = "hotspot", .help = "The hub's own Wi-Fi, for a phone: hotspot [setup|off]", .func = cmd_hotspot},
 #if CONFIG_RH_HAS_SCREEN
         {.command = "shot", .help = "Print what the screen shows (for tools/screen_shot.py)", .func = cmd_shot},
         {.command = "tap", .help = "Touch the screen: tap x y | tap x1 y1 x2 y2 [ms]", .func = cmd_tap},

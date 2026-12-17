@@ -137,6 +137,18 @@ bool ui_label_text(lv_obj_t *label, const char *text);
 /** One line, ending in "..." when it doesn't fit (a label only does that at a fixed height). */
 void ui_one_line(lv_obj_t *label);
 
+/** A full-screen step (the Wi-Fi's, the set-up's): a column with the background, hidden until it slides in. */
+lv_obj_t *ui_view(void);
+/** A step's header: a back button (none when `back` is NULL) and its title. */
+lv_obj_t *ui_header(lv_obj_t *parent, lv_event_cb_t back, const char *text, lv_obj_t **title);
+/** A one-line text field, as the web's inputs; `kb` types into it once it's tapped. */
+lv_obj_t *ui_field(lv_obj_t *parent, const char *placeholder, int max, lv_obj_t *kb);
+/** The on-screen keyboard, over the bottom of `parent`; `ready` when its tick is pressed. */
+lv_obj_t *ui_keyboard(lv_obj_t *parent, lv_event_cb_t ready);
+/** A scrolling list in a card, taking the height left; rows with ui_list_row (icon -1 for none). */
+lv_obj_t *ui_list(lv_obj_t *parent);
+lv_obj_t *ui_list_row(lv_obj_t *list, icon_t icon, uint32_t icon_color, const char *text, lv_event_cb_t cb, void *data);
+
 // ---------------------------------------------------------------- motion: the web's --ease, cubic-bezier(0.2, 0.8, 0.2, 1)
 
 typedef void (*ui_anim_cb_t)(void *var, int32_t v);
@@ -299,12 +311,27 @@ bool viewmenu_is_open(void);
 // ---------------------------------------------------------------- Wi-Fi set-up (ui_wifi.c)
 
 void wifi_create(void);
-/** Shows the networks to pick from: the welcome on the first start. */
-void wifi_open(bool first_run);
-/** Done with the set-up: the view it was on, for ui_show_dashboard to slide away. */
+/** Shows the networks to pick from: a step of the hub's set-up, or (from the sheet) to change them. */
+void wifi_open(bool setup);
+/** Done with it: the view it was on, for whatever comes next to slide over (NULL when it wasn't open). */
 lv_obj_t *wifi_leave(void);
-/** On the network some other way (the console): the set-up is done. */
+/** On the network some other way (the console, a phone): that step's done. */
 void wifi_poll(void);
+
+// ---------------------------------------------------------------- the hub's set-up (ui_setup.c)
+
+void wizard_create(void);
+/** From the welcome (or, after a restart in the middle, where it had got to). */
+void wizard_open(void);
+/** The Wi-Fi step joined a network, or went back. */
+void wizard_wifi_joined(void);
+void wizard_wifi_back(void);
+/** Done with it: the view it was on (NULL when it wasn't open). */
+lv_obj_t *wizard_leave(void);
+/** Follows a phone setting it up (every second). */
+void wizard_poll(void);
+/** From the sheet: the hotspot for the Wi-Fi, firmware and logs from a phone. */
+void wizard_phone_access(void);
 
 // ---------------------------------------------------------------- ui.c
 

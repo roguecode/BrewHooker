@@ -34,6 +34,7 @@ import { createScreens } from './screens/index.js';
 import { FakeScreen } from './screens/simulator.js';
 import { IspindelService } from './ispindel/service.js';
 import { FakeIspindel } from './ispindel/simulator.js';
+import { detectPlatform } from './system/platform.js';
 
 declare const __RAPTHOOKER_VERSION__: string | undefined;
 declare const __RAPTHOOKER_BUILD__: { commit: string | null; changes: boolean; builtAt: number } | undefined;
@@ -97,6 +98,8 @@ async function main(): Promise<void> {
   if (!clock.trusted) log.warn("the clock hasn't been synced yet: readings are held until it is");
   const settings = new Settings(store);
   if (store.created) settings.nameNewHub();
+  // A hub set up on its own screen or from a phone (an ESP32 board): the name and units chosen there.
+  detectPlatform().onSetupChoices?.((choices) => settings.setHub({ ...settings.hub(), ...choices }));
   const pills = new PillService(store, clock, log.child({ svc: 'pills' }), Date.now, { holdMs: 2500 });
   const brews = new BrewService(store, pills, log.child({ svc: 'brews' }));
   brews.abvFormula = () => settings.hub().abvFormula;

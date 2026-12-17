@@ -345,7 +345,8 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         if (s_configured) esp_wifi_connect();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         const wifi_event_sta_disconnected_t *e = data;
-        s_last_reason = e->reason;
+        // Not when it left on purpose (to try another network): that's no reason the network gave.
+        if (e->reason != WIFI_REASON_ASSOC_LEAVE) s_last_reason = e->reason;
         if (s_connected) ESP_LOGW(TAG, "lost the Wi-Fi: %s (reason %d)", net_reason_text(e->reason), e->reason);
         else
             ESP_LOGW(TAG, "couldn't join %s: %s (reason %d); trying again in %lu s", s_ssid, net_reason_text(e->reason), e->reason,
@@ -495,6 +496,7 @@ esp_err_t net_try_wifi(const char *ssid, const char *password, int timeout_ms)
     s_hotspot = false;
     esp_timer_stop(s_away);
     s_configured = true;
+    s_last_reason = 0;
     s_retry_ms = 1000;
     esp_timer_stop(s_retry);
     if (s_connected) esp_wifi_disconnect();
