@@ -42,8 +42,9 @@ It isn't released yet: [firmware/hub](../firmware/hub/README.md) has the work so
 The first time you plug it in, its screen sets it up: its name, the Wi-Fi, the time zone and the units. A phone can do
 that instead, on the board's own Wi-Fi. Then it shows your pills one to a page, as a grid or as a
 list: swipe between pages, or tap a pill for its chart and readings. The sliders button shows the hub's address (with a
-QR code) and its status, and sets what the screen shows, how often it turns the page, the charts' range and the
-brightness. It also changes the Wi-Fi, and has a demo mode: made-up brews to show the screen off, while your own
+QR code) and its status, and sets what the screen shows, how often it turns the page, the charts' range, the
+brightness and its colours: dark or light, in any of the app's palettes. It also changes the Wi-Fi, and has a demo
+mode: made-up brews to show the screen off, while your own
 devices keep recording. Settings > Danger zone, or a button held down on its screen, puts it back as it came, for when
 it goes to someone else.
 

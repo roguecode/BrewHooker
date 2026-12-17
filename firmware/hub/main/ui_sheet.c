@@ -12,7 +12,7 @@
 #define SHEET_TOP 48
 
 static struct {
-    lv_obj_t *root, *catcher, *dim, *panel, *body, *qr, *url, *ip, *view, *rotate, *range, *slider, *demo;
+    lv_obj_t *root, *catcher, *dim, *panel, *body, *qr, *url, *ip, *view, *rotate, *range, *slider, *demo, *theme;
     lv_obj_t *wifi, *address, *ble, *devices, *version;
     ui_shot_t shot;
     char qr_text[80];
@@ -25,6 +25,7 @@ static struct {
 static const char *const VIEW_NAMES[] = {"One", "Grid", "List"};
 static const char *const ROTATE_NAMES[] = {"Off", "10 s", "20 s", "30 s", "60 s"};
 static const char *const RANGE_NAMES[] = {"Auto", "24 h", "7 days"};
+static const char *const THEME_NAMES[] = {"Dark", "Light"};
 
 static void shot_y(void *var, int32_t v)
 {
@@ -153,6 +154,43 @@ static void on_range(lv_event_t *e)
 
 static void on_brightness(lv_event_t *e) { display_set_brightness(lv_slider_get_value(lv_event_get_target_obj(e))); }
 static void on_brightness_done(lv_event_t *e) { display_save_brightness(); }
+
+static void on_theme(lv_event_t *e) { ui_set_theme(g_prefs.palette, ui_segmented_get(lv_event_get_current_target_obj(e)) == 1); }
+static void on_palette(lv_event_t *e) { ui_set_theme((uint8_t)(intptr_t)lv_event_get_user_data(e), g_prefs.light); }
+
+/** The web's palettes, each a round swatch of its colours with its name under it: the one in use ringed. */
+static void palettes(lv_obj_t *parent)
+{
+    lv_obj_t *row = ui_box(parent);
+    lv_obj_set_width(row, LV_PCT(100));
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_ver(row, 6, 0);
+    for (int i = 0; i < UI_PALETTE_COUNT; i++) {
+        const ui_palette_t *p = &UI_PALETTES[i][0];
+        bool on = i == g_prefs.palette;
+        lv_obj_t *it = ui_box(row);
+        lv_obj_set_width(it, 64);
+        lv_obj_set_clickable(it, true);
+        lv_obj_set_event_bubble(it, false);
+        lv_obj_set_flex_flow(it, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_flex_align(it, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_top(it, 6, 0);
+        lv_obj_set_style_pad_row(it, 8, 0);
+        lv_obj_t *dot = ui_box(it);
+        lv_obj_set_size(dot, 40, 40);
+        lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(dot, C(p->swatch[1]), 0);
+        lv_obj_set_style_bg_grad_color(dot, C(p->swatch[2]), 0);
+        lv_obj_set_style_bg_grad_dir(dot, LV_GRAD_DIR_VER, 0);
+        lv_obj_set_style_outline_color(dot, C(COL_TEXT), 0);
+        lv_obj_set_style_outline_width(dot, on ? 3 : 0, 0);
+        lv_obj_set_style_outline_pad(dot, 3, 0);
+        ui_label(it, F_SMALL, on ? COL_TEXT : COL_MUTED, UI_PALETTE_NAMES[i]);
+        lv_obj_add_event_cb(it, on_palette, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+    }
+}
 
 static void change_wifi(lv_event_t *e)
 {
@@ -296,8 +334,15 @@ static lv_obj_t *setting(lv_obj_t *parent, const char *name)
     return l;
 }
 
+static void menu_forget(void);
+
 void sheet_create(void)
 {
+    // Built again (in another theme): what it was made of went with the rest.
+    if (S.shot.buf) lv_draw_buf_destroy(S.shot.buf);
+    memset(&S, 0, sizeof(S));
+    memset(&R, 0, sizeof(R));
+    menu_forget();
     S.root = ui_box(lv_layer_top());
     lv_obj_set_size(S.root, UI_W, UI_H);
     // Taps outside the sheet put it away.
@@ -309,8 +354,8 @@ void sheet_create(void)
     lv_obj_add_event_cb(S.catcher, catcher_clicked, LV_EVENT_CLICKED, NULL);
     S.dim = ui_box(S.root);
     lv_obj_set_size(S.dim, UI_W, SHEET_TOP + 40);
-    lv_obj_set_style_bg_color(S.dim, C(0x050414), 0);
-    lv_obj_set_style_bg_opa(S.dim, 170, 0);
+    lv_obj_set_style_bg_color(S.dim, C(COL_BACKDROP), 0);
+    lv_obj_set_style_bg_opa(S.dim, OPA_BACKDROP, 0);
 
     // Taller than the screen, so its bottom is off it (and dragging it up a little shows more of it). See-through
     // itself: its rounded top is a cap of its own and the rest is the body and a foot, all solid, so the body
@@ -396,7 +441,7 @@ void sheet_create(void)
     lv_obj_set_style_pad_all(qr_card, 8, 0);
     S.qr = lv_qrcode_create(qr_card);
     lv_qrcode_set_size(S.qr, 128);
-    lv_qrcode_set_dark_color(S.qr, C(COL_BG));
+    lv_qrcode_set_dark_color(S.qr, C(COL_QR));
     lv_qrcode_set_light_color(S.qr, lv_color_white());
     lv_obj_t *col = ui_box(open);
     lv_obj_set_flex_grow(col, 1);
@@ -442,15 +487,21 @@ void sheet_create(void)
     lv_slider_set_range(S.slider, 5, 100);
     lv_obj_set_style_bg_color(S.slider, C(COL_SURFACE3), 0);
     lv_obj_set_style_bg_opa(S.slider, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(S.slider, C(COL_ACCENT_A), LV_PART_INDICATOR);
-    lv_obj_set_style_bg_grad_color(S.slider, C(COL_ACCENT_B), LV_PART_INDICATOR);
-    lv_obj_set_style_bg_grad_dir(S.slider, LV_GRAD_DIR_HOR, LV_PART_INDICATOR);
+    // The web's sliders: accent-color: var(--violet).
+    lv_obj_set_style_bg_color(S.slider, C(COL_VIOLET), LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(S.slider, lv_color_white(), LV_PART_KNOB);
+    lv_obj_set_style_border_color(S.slider, C(COL_BORDER), LV_PART_KNOB);
+    lv_obj_set_style_border_opa(S.slider, OPA_BORDER_STRONG, LV_PART_KNOB);
+    lv_obj_set_style_border_width(S.slider, g_pal->light ? 1 : 0, LV_PART_KNOB);
     lv_obj_set_style_pad_all(S.slider, 8, LV_PART_KNOB);
     lv_obj_set_style_shadow_width(S.slider, 0, LV_PART_KNOB);
     lv_obj_set_ext_click_area(S.slider, 16);
     lv_obj_add_event_cb(S.slider, on_brightness, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(S.slider, on_brightness_done, LV_EVENT_RELEASED, NULL);
+    setting(screen, "Theme");
+    S.theme = ui_segmented(screen, THEME_NAMES, 2, g_prefs.light, on_theme);
+    setting(screen, "Colours");
+    palettes(screen);
 
     lv_obj_t *wifi = ui_button(S.body, IC_WIFI, "Change Wi-Fi", false, change_wifi, NULL);
     lv_obj_set_width(wifi, LV_PCT(100));
@@ -506,6 +557,21 @@ void sheet_refresh(void)
     if (changed && lv_obj_is_hidden(S.panel)) ui_shot_stale(&S.shot);
 }
 
+/** What it shows and the settings as they are. */
+static void fill(void)
+{
+    sheet_refresh();
+    int rot = 0;
+    for (int i = 0; i < UI_ROTATE_COUNT; i++)
+        if (UI_ROTATE[i] == g_prefs.rotate) rot = i;
+    ui_segmented_set(S.view, g_prefs.view);
+    ui_segmented_set(S.rotate, rot);
+    ui_segmented_set(S.range, g_prefs.range);
+    ui_segmented_set(S.theme, g_prefs.light);
+    lv_slider_set_value(S.slider, display_brightness(), LV_ANIM_OFF);
+    ui_label_text(S.demo, g_prefs.demo ? "Leave demo mode" : "Show demo data");
+}
+
 void sheet_open(void)
 {
     if (S.open && !S.closing) return;
@@ -517,20 +583,26 @@ void sheet_open(void)
     ui_quietly(lv_obj_set_hidden, S.panel, true);
     ui_quietly(lv_obj_set_hidden, S.dim, true);
     ui_quietly(lv_obj_set_hidden, S.root, false);
-    sheet_refresh();
-    int rot = 0;
-    for (int i = 0; i < UI_ROTATE_COUNT; i++)
-        if (UI_ROTATE[i] == g_prefs.rotate) rot = i;
-    ui_segmented_set(S.view, g_prefs.view);
-    ui_segmented_set(S.rotate, rot);
-    ui_segmented_set(S.range, g_prefs.range);
-    lv_slider_set_value(S.slider, display_brightness(), LV_ANIM_OFF);
-    ui_label_text(S.demo, g_prefs.demo ? "Leave demo mode" : "Show demo data");
+    fill();
     lv_obj_scroll_to_y(S.body, 0, LV_ANIM_OFF);
     S.y = UI_H;
     as_picture();
     ui_anim(&S, shot_y, UI_H, SHEET_TOP, 380, 0, still);
 }
+
+void sheet_show(int32_t scroll)
+{
+    S.open = true;
+    S.closing = false;
+    S.y = SHEET_TOP;
+    ui_hide(S.root, false);
+    fill();
+    lv_obj_update_layout(S.body);
+    lv_obj_scroll_to_y(S.body, scroll, LV_ANIM_OFF);
+    ui_cover_dashboard(SHEET_TOP + 28);
+}
+
+int32_t sheet_scroll(void) { return S.open && S.body ? lv_obj_get_scroll_y(S.body) : 0; }
 
 bool sheet_is_open(void) { return S.open; }
 
@@ -559,6 +631,8 @@ static void menu_close(void)
 }
 
 static void menu_outside(lv_event_t *e) { menu_close(); }
+
+static void menu_forget(void) { memset(&M, 0, sizeof(M)); }
 
 static void menu_pick(lv_event_t *e)
 {

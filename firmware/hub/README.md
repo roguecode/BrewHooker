@@ -94,9 +94,12 @@ start the one `flash` wrote.
 ## Its screen
 
 Pages slide as pictures of themselves, copied into the frame by the P4's PPA: drawing them as they move would be too
-slow. What the screen shows (the view, page turns, the charts' range, demo mode, the brightness) is kept on the board,
-not in backups. Demo mode's devices (`js/esp/screen-demo.ts`) are the development seed's, made up as they're shown:
-nothing of them is recorded.
+slow. What the screen shows (the view, page turns, the charts' range, demo mode, the brightness, the theme) is kept on
+the board, not in backups. Demo mode's devices (`js/esp/screen-demo.ts`) are the development seed's, made up as they're
+shown: nothing of them is recorded.
+
+Its colours are the web app's palettes, dark and light, taken from `src/web/app/styles.css` and `palettes.css` when it's
+built (`js/ui-palettes.mjs`). Changing the theme builds the whole UI again in it.
 
 ## Other boards
 

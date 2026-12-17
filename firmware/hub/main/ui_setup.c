@@ -65,7 +65,7 @@ static lv_obj_t *qr_card(lv_obj_t *parent, int size)
     lv_obj_set_style_pad_all(c, 10, 0);
     lv_obj_t *qr = lv_qrcode_create(c);
     lv_qrcode_set_size(qr, size);
-    lv_qrcode_set_dark_color(qr, C(COL_BG));
+    lv_qrcode_set_dark_color(qr, C(COL_QR));
     lv_qrcode_set_light_color(qr, lv_color_white());
     return qr;
 }
@@ -431,6 +431,10 @@ void wizard_phone_access(void)
 
 void wizard_create(void)
 {
+    // Built again (in another theme): its steps went with the rest.
+    Z.on = NULL;
+    Z.open = Z.access = false;
+    Z.qr[0] = 0;
     build_welcome();
     build_name();
     build_zone();

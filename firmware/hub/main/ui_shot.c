@@ -278,3 +278,73 @@ void ui_rise_end(void)
     display_end_composer(rise_compose);
     R.shot = NULL;
 }
+
+// ---------------------------------------------------------------- the whole screen fading into another (a theme)
+
+static struct {
+    lv_draw_buf_t *from, *to;
+    bool took;
+    uint8_t alpha;
+} F;
+
+static void fade_free(void)
+{
+    if (F.from) lv_draw_buf_destroy(F.from);
+    if (F.to) lv_draw_buf_destroy(F.to);
+    F.from = F.to = NULL;
+}
+
+bool ui_fade_grab(void)
+{
+    if (!F.from) F.from = lv_draw_buf_create(UI_W, UI_H, LV_COLOR_FORMAT_RGB565, 0);
+    if (!F.to) F.to = lv_draw_buf_create(UI_W, UI_H, LV_COLOR_FORMAT_RGB565, 0);
+    if (F.from && F.to && display_grab(F.from)) return true;
+    fade_free();
+    return false;
+}
+
+static void fade_compose(uint16_t *frame, void *arg)
+{
+    // The first frame after is LVGL's, of the whole screen: kept to fade to (each frame's drawn over).
+    if (!F.took) {
+        for (int y = 0; y < UI_H; y++) memcpy(F.to->data + y * F.to->header.stride, frame + y * UI_W, UI_W * 2);
+        F.took = true;
+    }
+    display_blend(frame, F.to, F.from, 0, 0, UI_W, UI_H, 0, 0, F.alpha);
+}
+
+static void fade_exec(void *var, int32_t v)
+{
+    F.alpha = (uint8_t)v;
+    ui_invalidate(0, 0, 1, 1);
+}
+
+static void fade_done(lv_anim_t *a)
+{
+    display_end_composer(fade_compose);
+    fade_free();
+    // LVGL draws it all again as it is now: the fade's frames were nothing it knew of.
+    lv_obj_invalidate(lv_screen_active());
+}
+
+void ui_fade_in(uint32_t ms)
+{
+    if (!F.from || !F.to) return;
+    F.took = false;
+    F.alpha = 255;
+    display_set_composer(fade_compose, NULL);
+    // After LVGL's first frame of it all, which takes most of a fifth of a second.
+    ui_anim(&F, fade_exec, 255, 0, ms, 180, fade_done);
+}
+
+// ---------------------------------------------------------------- everything built again
+
+void ui_shot_forget(void)
+{
+    s_inv = NULL;
+    H.done = NULL;
+    R.shot = NULL;
+    if (V.in.buf) lv_draw_buf_destroy(V.in.buf);
+    if (V.out.buf) lv_draw_buf_destroy(V.out.buf);
+    memset(&V, 0, sizeof(V));
+}

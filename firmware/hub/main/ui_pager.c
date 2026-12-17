@@ -40,12 +40,14 @@ static void dots_update(void)
 {
     if (P.n_dots < 2 || P.w <= 0) return;
     float pos = P.page - (float)P.off / P.w;
+    // The web's TV mode's dots: --surface-3 (over the background), and --violet-2 for the page on screen.
+    lv_color_t off = lv_color_mix(C(COL_SURFACE3), C(COL_BG), OPA_SURFACE3);
     for (int i = 0; i < P.n_dots; i++) {
         float d = fabsf(i - pos);
         d = fminf(d, P.n_dots - d);
         float near = d < 1 ? 1 - d : 0;
         lv_obj_set_width(P.dot[i], DOT + (int)lroundf((DOT_ON - DOT) * near));
-        lv_obj_set_style_bg_color(P.dot[i], lv_color_mix(C(COL_VIOLET2), C(0x2d2860), (uint8_t)(near * 255)), 0);
+        lv_obj_set_style_bg_color(P.dot[i], lv_color_mix(C(COL_VIOLET2), off, (uint8_t)(near * 255)), 0);
     }
 }
 
@@ -390,6 +392,10 @@ static void on_touch(lv_event_t *e)
 
 void pager_create(lv_obj_t *parent, int w, int h, lv_obj_t *dots, pager_fill_cb fill_cb)
 {
+    // Built again (in another theme): the pages went with the rest.
+    for (int k = 0; k < SLOTS; k++)
+        if (P.shot[k].buf) lv_draw_buf_destroy(P.shot[k].buf);
+    memset(&P, 0, sizeof(P));
     P.w = w;
     P.h = h;
     P.fill = fill_cb;
@@ -413,7 +419,8 @@ void pager_create(lv_obj_t *parent, int w, int h, lv_obj_t *dots, pager_fill_cb 
     lv_obj_add_event_cb(P.area, on_scrolled, LV_EVENT_SCROLL_END, NULL);
     lv_obj_set_flex_flow(P.dots, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(P.dots, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_timer_create(redraw_pictures, 40, NULL);
+    static lv_timer_t *redraw;
+    if (!redraw) redraw = lv_timer_create(redraw_pictures, 40, NULL);
 }
 
 void pager_reset(int count, int page)

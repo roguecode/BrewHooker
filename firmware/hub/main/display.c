@@ -364,6 +364,7 @@ int64_t display_touched_us(void) { return s_touched_us; }
 static ppa_client_handle_t s_ppa_copy, s_ppa_blend;
 static display_composer_t s_composer;
 static void *s_composer_arg;
+static uint8_t *s_shown;  // the frame buffer last sent to the panel
 
 bool display_composing(void) { return s_composer != NULL; }
 
@@ -381,11 +382,24 @@ void display_end_composer(display_composer_t cb)
 static void on_flush(lv_event_t *e)
 {
     // The last part of a frame, about to be shown: the composer draws over it.
-    if (!s_composer || !lv_display_flush_is_last(s_disp)) return;
+    if (!lv_display_flush_is_last(s_disp)) return;
     lv_draw_buf_t *buf = lv_display_get_buf_active(s_disp);
+    if (!buf) return;
+    s_shown = buf->data;
+    if (!s_composer) return;
     int64_t t0 = esp_timer_get_time();
-    if (buf) s_composer((uint16_t *)buf->data, s_composer_arg);
+    s_composer((uint16_t *)buf->data, s_composer_arg);
     s_fps.compose_us += esp_timer_get_time() - t0;
+}
+
+bool display_grab(void *picture)
+{
+    lv_draw_buf_t *pic = picture;
+    if (!s_shown || !pic || pic->header.w != LCD_H_RES || pic->header.h != LCD_V_RES) return false;
+    // LVGL's drawing may still be in the cache, and the PPA's (moving pictures) only in PSRAM.
+    if (esp_cache_msync(s_shown, LCD_H_RES * LCD_V_RES * 2, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_INVALIDATE) != ESP_OK) return false;
+    for (int y = 0; y < LCD_V_RES; y++) memcpy(pic->data + y * pic->header.stride, s_shown + y * LCD_H_RES * 2, LCD_H_RES * 2);
+    return true;
 }
 
 /** Clips a block to the frame and to its picture; false when nothing's left. */

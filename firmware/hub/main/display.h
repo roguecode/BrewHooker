@@ -43,5 +43,7 @@ bool display_composing(void);
 bool display_copy(uint16_t *frame, const void *pic, int sx, int sy, int w, int h, int dx, int dy);
 /** As display_copy, the picture at `alpha` over another picture's same block as the frame's (the background). */
 bool display_blend(uint16_t *frame, const void *under, const void *pic, int sx, int sy, int w, int h, int dx, int dy, uint8_t alpha);
+/** Copies the frame on the screen into a full-screen RGB565 picture (an lv_draw_buf_t), on LVGL's task. */
+bool display_grab(void *pic);
 
 void js_display_install(JSContext *ctx);

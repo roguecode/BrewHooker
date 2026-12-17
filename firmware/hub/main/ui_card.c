@@ -33,6 +33,17 @@ struct rowv {
 static void tile_tapped(lv_event_t *e);
 static void row_tapped(lv_event_t *e);
 
+/** Its object's gone (deleted, or with the screen it was on): the rest of it goes too. */
+static void cardw_deleted(lv_event_t *e)
+{
+    cardw_t *cw = lv_event_get_user_data(e);
+    if (cw->chart_buf) lv_draw_buf_destroy(cw->chart_buf);
+    if (cw->read_buf) lv_draw_buf_destroy(cw->read_buf);
+    free(cw);
+}
+
+static void rowv_deleted(lv_event_t *e) { free(lv_event_get_user_data(e)); }
+
 // ---------------------------------------------------------------- the big reading, in the web's gradient
 
 /** The biggest reading font that leaves room for the unit (and a wide tile's temperature) beside it. */
@@ -210,6 +221,7 @@ cardw_t *cardw_create(lv_obj_t *parent, int w, int h, card_size_t size)
     cw->pad = focus ? 22 : 16;
     int radius = focus ? RADIUS_XL : RADIUS_L;
     cw->obj = ui_card(parent, radius);
+    lv_obj_add_event_cb(cw->obj, cardw_deleted, LV_EVENT_DELETE, cw);
     lv_obj_set_size(cw->obj, w, h);
     lv_obj_set_style_pad_all(cw->obj, cw->pad, 0);
     lv_obj_set_style_pad_row(cw->obj, focus ? 6 : 2, 0);
@@ -371,11 +383,7 @@ bool cardw_fill(cardw_t *cw, int card)
 
 void cardw_delete(cardw_t *cw)
 {
-    if (!cw) return;
-    lv_obj_delete(cw->obj);
-    if (cw->chart_buf) lv_draw_buf_destroy(cw->chart_buf);
-    if (cw->read_buf) lv_draw_buf_destroy(cw->read_buf);
-    free(cw);
+    if (cw) lv_obj_delete(cw->obj);
 }
 
 lv_obj_t *cardw_obj(cardw_t *cw) { return cw ? cw->obj : NULL; }
@@ -388,6 +396,7 @@ rowv_t *rowv_create(lv_obj_t *parent, int w)
     if (!r) return NULL;
     r->card = -1;
     r->obj = ui_card(parent, RADIUS_L);
+    lv_obj_add_event_cb(r->obj, rowv_deleted, LV_EVENT_DELETE, r);
     lv_obj_set_size(r->obj, w, 96);
     lv_obj_set_style_pad_hor(r->obj, 16, 0);
     lv_obj_set_style_pad_ver(r->obj, 12, 0);
@@ -459,9 +468,7 @@ bool rowv_fill(rowv_t *r, int card)
 
 void rowv_delete(rowv_t *r)
 {
-    if (!r) return;
-    lv_obj_delete(r->obj);
-    free(r);
+    if (r) lv_obj_delete(r->obj);
 }
 
 static void tile_tapped(lv_event_t *e)

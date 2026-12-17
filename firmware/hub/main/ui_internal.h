@@ -11,31 +11,58 @@
 #define UI_DOTS 36  // the page dots, under the pages
 #define UI_PAD 16
 
-// ---------------------------------------------------------------- the web app's dark theme (src/web/app/styles.css)
+// ---------------------------------------------------------------- the web app's colours (src/web/app/styles.css)
 
-#define COL_BG 0x08071c
-#define COL_SURFACE 0x18153a  // --surface, at OPA_SURFACE
-#define COL_SURFACE_SOLID 0x141233
-#define COL_SURFACE2 0x29245c  // --surface-2, at OPA_SURFACE2
-#define COL_SURFACE3 0x3e3782  // --surface-3, at OPA_SURFACE3
-#define COL_BORDER 0xa78bfa    // --border and --border-strong: violet at OPA_BORDER(_STRONG)
-#define COL_TEXT 0xf0edff
-#define COL_MUTED 0xa9a3d6
-#define COL_FAINT 0x8f8ac4
-#define COL_VIOLET 0x8b5cf6
-#define COL_VIOLET2 0xa78bfa
-#define COL_VIOLET_LIGHT 0xc4b5fd
-#define COL_ACCENT_A 0x7c3aed  // --accent-strong, as two stops
-#define COL_ACCENT_B 0x4f62f0
-#define COL_SUCCESS 0x34d399
-#define COL_WARNING 0xfbbf24
-#define COL_DANGER 0xfb7185
-#define COL_TEMP 0xf472b6  // --series-temp
-#define OPA_SURFACE 168
-#define OPA_SURFACE2 140
-#define OPA_SURFACE3 128
-#define OPA_BORDER 33
-#define OPA_BORDER_STRONG 71
+/**
+ * A palette of the web app's (app/theme.ts) in its dark or light version: its CSS variables, made into a table when
+ * the firmware's built (js/ui-palettes.mjs). The screen's own setting picks one (g_prefs.palette and .light).
+ */
+typedef struct {
+    bool light;
+    uint32_t bg, surface, surface_solid, surface2, surface3, border, text, muted, faint, violet, violet2, violet_light;
+    uint32_t accent_a, accent_b, pressed, on_accent, success, warning, danger, temp, backdrop;
+    uint8_t opa_surface, opa_surface2, opa_surface3, opa_border, opa_border_strong, opa_backdrop;
+    uint32_t glow[3];  // --bg-glow-1 to 3, the ambient glow behind everything
+    float glow_a[3];
+    uint32_t accent[4];  // --accent-strong's colours, and where each is (0 to 100)
+    uint8_t accent_at[4];
+    uint32_t swatch[3];  // the picker's
+} ui_palette_t;
+
+#define UI_PALETTE_COUNT 6
+extern const ui_palette_t UI_PALETTES[UI_PALETTE_COUNT][2];  // dark, light
+extern const char *const UI_PALETTE_NAMES[UI_PALETTE_COUNT];
+/** The palette the screen's in. */
+extern const ui_palette_t *g_pal;
+
+#define COL_BG (g_pal->bg)
+#define COL_SURFACE (g_pal->surface)  // --surface, at OPA_SURFACE
+#define COL_SURFACE_SOLID (g_pal->surface_solid)
+#define COL_SURFACE2 (g_pal->surface2)  // --surface-2, at OPA_SURFACE2
+#define COL_SURFACE3 (g_pal->surface3)  // --surface-3, at OPA_SURFACE3
+#define COL_BORDER (g_pal->border)      // --border and --border-strong, at OPA_BORDER(_STRONG)
+#define COL_TEXT (g_pal->text)
+#define COL_MUTED (g_pal->muted)
+#define COL_FAINT (g_pal->faint)
+#define COL_VIOLET (g_pal->violet)    // --violet: the palette's main colour, whatever its name
+#define COL_VIOLET2 (g_pal->violet2)  // --violet-2: the same for text and lines
+#define COL_VIOLET_LIGHT (g_pal->violet_light)
+#define COL_ACCENT_A (g_pal->accent_a)  // --accent-strong, as two stops
+#define COL_ACCENT_B (g_pal->accent_b)
+#define COL_PRESSED (g_pal->pressed)      // a pressed accent button
+#define COL_ON_ACCENT (g_pal->on_accent)  // text and icons on the accent
+#define COL_SUCCESS (g_pal->success)
+#define COL_WARNING (g_pal->warning)
+#define COL_DANGER (g_pal->danger)
+#define COL_TEMP (g_pal->temp)  // --series-temp
+#define COL_BACKDROP (g_pal->backdrop)
+#define COL_QR 0x08071c  // QR codes are dark on white whatever the theme, for cameras
+#define OPA_SURFACE (g_pal->opa_surface)
+#define OPA_SURFACE2 (g_pal->opa_surface2)
+#define OPA_SURFACE3 (g_pal->opa_surface3)
+#define OPA_BORDER (g_pal->opa_border)
+#define OPA_BORDER_STRONG (g_pal->opa_border_strong)
+#define OPA_BACKDROP (g_pal->opa_backdrop)
 #define RADIUS_XL 26
 #define RADIUS_L 20
 #define RADIUS 14
@@ -112,8 +139,15 @@ const void *ui_background(void);
 // ---------------------------------------------------------------- the theme's pieces (ui_theme.c)
 
 void ui_theme_init(void);
+/** Into the palette in g_prefs (the background drawn in it) and onto the screen: before anything's built in it. */
+void ui_theme_apply(void);
 /** A card's glow in its colour (the web's .kiosk-tile::before): an alpha mask for the card's top-right corner. */
 const void *ui_glow(int w, int h, int radius);
+/**
+ * The accent (the web's --accent-strong, all its stops at 135deg) as a pill's background, whatever size `obj` takes:
+ * drawn dithered, as RGB565 shows a smooth gradient's steps as bands.
+ */
+void ui_accent(lv_obj_t *obj);
 /** A container with no style of its own. */
 lv_obj_t *ui_box(lv_obj_t *parent);
 lv_obj_t *ui_label(lv_obj_t *parent, font_id_t f, uint32_t color, const char *text);
@@ -205,6 +239,12 @@ void ui_invalidate(int32_t x, int32_t y, int32_t w, int32_t h);
 /** A couple more frames of what's being composed, so both frame buffers have it, then `done` (quietly swaps in the
  * real thing). */
 void ui_settle(void (*done)(void));
+/** Everything on the screen is about to go (ui.c's restyle): nothing of it is kept. */
+void ui_shot_forget(void);
+/** The screen as it is now, kept to fade from (ui_fade_in). */
+bool ui_fade_grab(void);
+/** What LVGL draws next fades in over what ui_fade_grab kept. */
+void ui_fade_in(uint32_t ms);
 
 // ---------------------------------------------------------------- what JavaScript sends (js/esp/screen-feed.ts)
 
@@ -252,12 +292,16 @@ typedef enum { RANGE_AUTO, RANGE_24H, RANGE_7D, RANGE_COUNT } ui_range_t;
 typedef struct {
     uint8_t view, rotate, range;  // rotate: seconds, 0 for off
     bool demo;                    // made-up devices in place of the hub's (js/esp/screen-demo.ts)
+    uint8_t palette;              // UI_PALETTES'
+    bool light;
 } ui_prefs_t;
 
 extern ui_prefs_t g_prefs;
 extern const uint8_t UI_ROTATE[];  // the choices for rotate
 #define UI_ROTATE_COUNT 5
 void ui_prefs_set(const ui_prefs_t *p);
+/** Another palette, or dark or light: everything's built again in it. */
+void ui_set_theme(uint8_t palette, bool light);
 
 // ---------------------------------------------------------------- a device's card (ui_card.c)
 
@@ -321,6 +365,10 @@ void detail_refresh(void);
 
 void sheet_create(void);
 void sheet_open(void);
+/** Open at once, scrolled to `scroll` (built again in another theme, it's where it was). */
+void sheet_show(int32_t scroll);
+/** How far the sheet's scrolled. */
+int32_t sheet_scroll(void);
 void sheet_close(void);
 bool sheet_is_open(void);
 void sheet_refresh(void);

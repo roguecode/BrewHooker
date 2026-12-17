@@ -1,5 +1,6 @@
-// The screen's look, as the web app's dark theme: Inter, the web's icons and logo, the ambient glow behind everything,
-// the cards' glow in their device's colour, and the pieces the views are made of. See ui_internal.h.
+// The screen's look, as the web app's: its palettes dark or light (ui_palettes.c, made from its CSS), Inter, its icons
+// and logo, the ambient glow behind everything, the cards' glow in their device's colour, and the pieces the views
+// are made of. See ui_internal.h.
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,6 +42,8 @@ static lv_font_t *s_fonts[F_COUNT];
 static lv_draw_buf_t *s_icons[IC_COUNT][IS_COUNT];
 static lv_draw_buf_t *s_logo_s, *s_logo_l;
 static lv_draw_buf_t *s_bg;
+
+const ui_palette_t *g_pal = &UI_PALETTES[0][0];
 
 // A 4x4 ordered dither: RGB565 bands smooth gradients (the glows) without it.
 static const uint8_t BAYER[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
@@ -138,32 +141,39 @@ const void *ui_background(void) { return s_bg; }
 // ---------------------------------------------------------------- the ambient glow (the web's .ambient)
 
 typedef struct {
-    float cx, cy, rx, ry, a, r, g, b;
+    float cx, cy, rx, ry;
+    int i;  // its --bg-glow
 } glow_t;
 
-static void make_background(void)
+static void draw_background(void)
 {
-    s_bg = lv_draw_buf_create(UI_W, UI_H, LV_COLOR_FORMAT_RGB565, 0);
+    if (!s_bg) s_bg = lv_draw_buf_create(UI_W, UI_H, LV_COLOR_FORMAT_RGB565, 0);
     if (!s_bg) return;
     // radial-gradient(60rem 40rem at 8% -10%, --bg-glow-1, transparent 60%), and the others: the last one listed first.
     const glow_t glows[] = {
-        {0.50f * UI_W, 1.20f * UI_H, 640, 480, 0.08f, 34, 211, 238},
-        {1.05f * UI_W, 0.10f * UI_H, 800, 640, 0.24f, 37, 99, 235},
-        {0.08f * UI_W, -0.10f * UI_H, 960, 640, 0.28f, 124, 58, 237},
+        {0.50f * UI_W, 1.20f * UI_H, 640, 480, 2},
+        {1.05f * UI_W, 0.10f * UI_H, 800, 640, 1},
+        {0.08f * UI_W, -0.10f * UI_H, 960, 640, 0},
     };
+    float base[3] = {(g_pal->bg >> 16) & 255, (g_pal->bg >> 8) & 255, g_pal->bg & 255}, col[3][3];
+    for (int i = 0; i < 3; i++) {
+        col[i][0] = (g_pal->glow[i] >> 16) & 255;
+        col[i][1] = (g_pal->glow[i] >> 8) & 255;
+        col[i][2] = g_pal->glow[i] & 255;
+    }
     for (int y = 0; y < UI_H; y++) {
         uint16_t *row = (uint16_t *)(s_bg->data + y * s_bg->header.stride);
         for (int x = 0; x < UI_W; x++) {
-            float r = 8, g = 7, b = 28;
+            float r = base[0], g = base[1], b = base[2];
             for (size_t i = 0; i < sizeof(glows) / sizeof(glows[0]); i++) {
                 const glow_t *o = &glows[i];
                 float dx = (x + 0.5f - o->cx) / o->rx, dy = (y + 0.5f - o->cy) / o->ry;
                 float t = sqrtf(dx * dx + dy * dy) / 0.6f;
                 if (t >= 1) continue;
-                float a = o->a * (1 - t);
-                r += (o->r - r) * a;
-                g += (o->g - g) * a;
-                b += (o->b - b) * a;
+                float a = g_pal->glow_a[o->i] * (1 - t);
+                r += (col[o->i][0] - r) * a;
+                g += (col[o->i][1] - g) * a;
+                b += (col[o->i][2] - b) * a;
             }
             float d = dither(x, y);
             int r5 = (int)floorf(r * 31 / 255 + 0.5f + d), g6 = (int)floorf(g * 63 / 255 + 0.5f + d), b5 = (int)floorf(b * 31 / 255 + 0.5f + d);
@@ -220,6 +230,80 @@ const void *ui_glow(int w, int h, int radius)
     return b;
 }
 
+// ---------------------------------------------------------------- the accent, dithered
+
+#define ACCENTS 16
+static struct {
+    int w, h;
+    const ui_palette_t *pal;
+    lv_draw_buf_t *buf;
+} s_accents[ACCENTS];
+
+static const void *accent_image(int w, int h)
+{
+    if (w <= 0 || h <= 0) return NULL;
+    int slot = -1;
+    for (int i = 0; i < ACCENTS; i++) {
+        if (s_accents[i].buf && s_accents[i].pal == g_pal && s_accents[i].w == w && s_accents[i].h == h) return s_accents[i].buf;
+        // Free, or another theme's (everything's been built again since: nothing shows it).
+        if (slot < 0 && (!s_accents[i].buf || s_accents[i].pal != g_pal)) slot = i;
+    }
+    if (slot < 0) return NULL;
+    lv_draw_buf_t *b = lv_draw_buf_create(w, h, LV_COLOR_FORMAT_ARGB8888, 0);
+    if (!b) return NULL;
+    const uint32_t *stop = g_pal->accent;
+    const uint8_t *at = g_pal->accent_at;
+    // linear-gradient(135deg, ...): along the diagonal, the line's length taking in both corners.
+    float len = (w + h) * 0.7071f, r = h / 2.0f;
+    for (int y = 0; y < h; y++) {
+        uint8_t *row = b->data + y * b->header.stride;
+        for (int x = 0; x < w; x++) {
+            float t = (((x + 0.5f) - w / 2.0f) * 0.7071f + ((y + 0.5f) - h / 2.0f) * 0.7071f) / len * 100 + 50;
+            int k = 0;
+            while (k < 2 && t > at[k + 1]) k++;
+            float f = at[k + 1] > at[k] ? (t - at[k]) / (at[k + 1] - at[k]) : 1;
+            f = f < 0 ? 0 : f > 1 ? 1 : f;
+            // LVGL drops the low bits going to RGB565: a step's worth of ordered noise first, so they average out.
+            float d = (BAYER[y & 3][x & 3] + 0.5f) / 16.0f;
+            for (int c = 0; c < 3; c++) {
+                int shift = 16 - 8 * c, from = (stop[k] >> shift) & 255, to = (stop[k + 1] >> shift) & 255;
+                int v = (int)(from + (to - from) * f + d * (c == 1 ? 4 : 8));
+                row[x * 4 + 2 - c] = (uint8_t)(v > 255 ? 255 : v);
+            }
+            // The pill's round ends.
+            float cx = x + 0.5f < r ? r : x + 0.5f > w - r ? w - r : x + 0.5f;
+            float dx = x + 0.5f - cx, dy = y + 0.5f - r;
+            float cover = r - sqrtf(dx * dx + dy * dy) + 0.5f;
+            row[x * 4 + 3] = (uint8_t)(cover <= 0 ? 0 : cover >= 1 ? 255 : cover * 255);
+        }
+    }
+    if (s_accents[slot].buf) lv_draw_buf_destroy(s_accents[slot].buf);
+    s_accents[slot].w = w;
+    s_accents[slot].h = h;
+    s_accents[slot].pal = g_pal;
+    s_accents[slot].buf = b;
+    return b;
+}
+
+static void accent_fit(lv_obj_t *obj)
+{
+    const void *img = accent_image(lv_obj_get_width(obj), lv_obj_get_height(obj));
+    lv_obj_set_style_bg_image_src(obj, img, 0);
+    // Without one (no memory), LVGL's own gradient.
+    lv_obj_set_style_bg_opa(obj, img ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
+}
+
+static void accent_sized(lv_event_t *e) { accent_fit(lv_event_get_current_target_obj(e)); }
+
+void ui_accent(lv_obj_t *obj)
+{
+    lv_obj_set_style_bg_color(obj, C(COL_ACCENT_A), 0);
+    lv_obj_set_style_bg_grad_color(obj, C(COL_ACCENT_B), 0);
+    lv_obj_set_style_bg_grad_dir(obj, LV_GRAD_DIR_HOR, 0);
+    lv_obj_add_event_cb(obj, accent_sized, LV_EVENT_SIZE_CHANGED, NULL);
+    accent_fit(obj);
+}
+
 // ---------------------------------------------------------------- start
 
 void ui_theme_init(void)
@@ -227,7 +311,14 @@ void ui_theme_init(void)
     int64_t t0 = esp_timer_get_time();
     load_fonts();
     load_pictures();
-    make_background();
+    ui_theme_apply();
+    ESP_LOGI(TAG, "theme ready in %lld ms", (esp_timer_get_time() - t0) / 1000);
+}
+
+void ui_theme_apply(void)
+{
+    g_pal = &UI_PALETTES[g_prefs.palette % UI_PALETTE_COUNT][g_prefs.light ? 1 : 0];
+    draw_background();
     lv_obj_t *scr = lv_screen_active();
     lv_obj_set_style_bg_color(scr, C(COL_BG), 0);
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
@@ -237,7 +328,6 @@ void ui_theme_init(void)
         lv_obj_set_pos(bg, 0, 0);
         lv_obj_set_clickable(bg, false);
     }
-    ESP_LOGI(TAG, "theme ready in %lld ms", (esp_timer_get_time() - t0) / 1000);
 }
 
 // ---------------------------------------------------------------- pieces
@@ -309,11 +399,13 @@ lv_obj_t *ui_button(lv_obj_t *parent, int icon, const char *text, bool primary, 
     lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
     if (primary) {
-        lv_obj_set_style_bg_color(b, C(COL_ACCENT_A), 0);
-        lv_obj_set_style_bg_grad_color(b, C(COL_ACCENT_B), 0);
-        lv_obj_set_style_bg_grad_dir(b, LV_GRAD_DIR_HOR, 0);
-        lv_obj_set_style_bg_color(b, C(0x6d28d9), LV_STATE_PRESSED);
-        lv_obj_set_style_bg_opa(b, LV_OPA_60, LV_STATE_DISABLED);
+        ui_accent(b);
+        // Pressed: a step darker, flat.
+        lv_obj_set_style_bg_color(b, C(COL_PRESSED), LV_STATE_PRESSED);
+        lv_obj_set_style_bg_grad_dir(b, LV_GRAD_DIR_NONE, LV_STATE_PRESSED);
+        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_STATE_PRESSED);
+        lv_obj_set_style_bg_image_opa(b, LV_OPA_TRANSP, LV_STATE_PRESSED);
+        lv_obj_set_style_opa(b, LV_OPA_60, LV_STATE_DISABLED);
     } else {
         lv_obj_set_style_bg_color(b, C(COL_SURFACE2), 0);
         lv_obj_set_style_bg_opa(b, OPA_SURFACE2, 0);
@@ -322,8 +414,8 @@ lv_obj_t *ui_button(lv_obj_t *parent, int icon, const char *text, bool primary, 
         lv_obj_set_style_border_width(b, 1, 0);
         press_style(b);
     }
-    if (icon >= 0) ui_icon(b, (icon_t)icon, IS_20, C(primary ? 0xffffff : COL_TEXT));
-    if (text) ui_label(b, F_BODY, primary ? 0xffffff : COL_TEXT, text);
+    if (icon >= 0) ui_icon(b, (icon_t)icon, IS_20, C(primary ? COL_ON_ACCENT : COL_TEXT));
+    if (text) ui_label(b, F_BODY, primary ? COL_ON_ACCENT : COL_TEXT, text);
     if (cb) lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, data);
     return b;
 }
@@ -366,7 +458,7 @@ static void seg_place(lv_obj_t *seg, bool animate)
     else lv_obj_set_x(thumb, x);
     for (uint32_t i = 1; i < lv_obj_get_child_count(seg); i++) {
         lv_obj_t *l = lv_obj_get_child(lv_obj_get_child(seg, i), 0);
-        lv_obj_set_style_text_color(l, C((int)i - 1 == on ? 0xffffff : COL_MUTED), 0);
+        lv_obj_set_style_text_color(l, C((int)i - 1 == on ? COL_ON_ACCENT : COL_MUTED), 0);
     }
 }
 
@@ -400,10 +492,7 @@ lv_obj_t *ui_segmented(lv_obj_t *parent, const char *const *labels, int n, int o
     lv_obj_t *thumb = ui_box(seg);
     lv_obj_set_ignore_layout(thumb, true);
     lv_obj_set_style_radius(thumb, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_opa(thumb, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(thumb, C(COL_ACCENT_A), 0);
-    lv_obj_set_style_bg_grad_color(thumb, C(COL_ACCENT_B), 0);
-    lv_obj_set_style_bg_grad_dir(thumb, LV_GRAD_DIR_HOR, 0);
+    ui_accent(thumb);
     for (int i = 0; i < n && i < SEG_MAX; i++) {
         lv_obj_t *b = ui_box(seg);
         lv_obj_set_clickable(b, true);
@@ -550,19 +639,23 @@ lv_obj_t *ui_keyboard(lv_obj_t *parent, lv_event_cb_t ready)
     lv_obj_set_size(kb, UI_W, 340);
     lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, UI_PAD);
     lv_obj_set_style_text_font(kb, ui_font(F_BODY_L), 0);
-    lv_obj_set_style_bg_color(kb, C(COL_SURFACE_SOLID), 0);
+    // Keys a step off the keyboard: lighter in the dark, white on grey in the light.
+    lv_color_t under = g_pal->light ? lv_color_mix(C(COL_SURFACE3), C(COL_BG), OPA_SURFACE3) : C(COL_SURFACE_SOLID);
+    lv_color_t keys = g_pal->light ? C(COL_SURFACE_SOLID) : C(COL_SURFACE2);
+    lv_obj_set_style_bg_color(kb, under, 0);
     lv_obj_set_style_bg_opa(kb, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(kb, 0, 0);
     lv_obj_set_style_radius(kb, 0, 0);
     lv_obj_set_style_pad_all(kb, 6, 0);
     lv_obj_set_style_pad_gap(kb, 6, 0);
     lv_obj_set_style_radius(kb, 10, LV_PART_ITEMS);
-    lv_obj_set_style_bg_color(kb, C(0x29245c), LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(kb, keys, LV_PART_ITEMS);
     lv_obj_set_style_bg_opa(kb, LV_OPA_COVER, LV_PART_ITEMS);
-    lv_obj_set_style_bg_color(kb, C(0x1f1b47), LV_PART_ITEMS | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_color(kb, lv_color_mix(keys, under, 128), LV_PART_ITEMS | LV_STATE_CHECKED);
     lv_obj_set_style_bg_color(kb, C(COL_VIOLET), LV_PART_ITEMS | LV_STATE_PRESSED);
     lv_obj_set_style_text_color(kb, C(COL_TEXT), LV_PART_ITEMS);
     lv_obj_set_style_text_color(kb, C(COL_TEXT), LV_PART_ITEMS | LV_STATE_CHECKED);
+    lv_obj_set_style_text_color(kb, C(COL_ON_ACCENT), LV_PART_ITEMS | LV_STATE_PRESSED);
     lv_obj_set_style_border_width(kb, 0, LV_PART_ITEMS);
     lv_obj_set_style_shadow_width(kb, 0, LV_PART_ITEMS);
     if (ready) lv_obj_add_event_cb(kb, ready, LV_EVENT_READY, NULL);

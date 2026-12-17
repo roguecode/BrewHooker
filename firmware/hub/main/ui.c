@@ -52,6 +52,8 @@ static void prefs_load(void)
             if (UI_ROTATE[i] == v) g_prefs.rotate = v;
     if (nvs_get_u8(h, "range", &v) == ESP_OK && v < RANGE_COUNT) g_prefs.range = v;
     if (nvs_get_u8(h, "demo", &v) == ESP_OK) g_prefs.demo = v != 0;
+    if (nvs_get_u8(h, "palette", &v) == ESP_OK && v < UI_PALETTE_COUNT) g_prefs.palette = v;
+    if (nvs_get_u8(h, "light", &v) == ESP_OK) g_prefs.light = v != 0;
     nvs_close(h);
 }
 
@@ -63,6 +65,8 @@ static void prefs_save(void)
     nvs_set_u8(h, "rotate", g_prefs.rotate);
     nvs_set_u8(h, "range", g_prefs.range);
     nvs_set_u8(h, "demo", g_prefs.demo);
+    nvs_set_u8(h, "palette", g_prefs.palette);
+    nvs_set_u8(h, "light", g_prefs.light);
     nvs_commit(h);
     nvs_close(h);
 }
@@ -132,12 +136,9 @@ static void build_topbar(void)
     lv_obj_set_style_pad_hor(T.status, 4, 0);
     T.wifi = ui_icon(T.status, IC_WIFI, IS_20, C(COL_MUTED));
     T.bt = ui_icon(T.status, IC_BLUETOOTH, IS_20, C(COL_MUTED));
-    T.demo = ui_label(T.top, F_SMALL, 0xffffff, "Demo");
+    T.demo = ui_label(T.top, F_SMALL, COL_ON_ACCENT, "Demo");
     lv_obj_set_style_radius(T.demo, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_opa(T.demo, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(T.demo, C(COL_ACCENT_A), 0);
-    lv_obj_set_style_bg_grad_color(T.demo, C(COL_ACCENT_B), 0);
-    lv_obj_set_style_bg_grad_dir(T.demo, LV_GRAD_DIR_HOR, 0);
+    ui_accent(T.demo);
     lv_obj_set_style_pad_hor(T.demo, 10, 0);
     lv_obj_set_style_pad_ver(T.demo, 4, 0);
     T.view_btn = ui_icon_button(T.top, IC_TV, open_views, NULL);
@@ -168,6 +169,7 @@ static void every_second(lv_timer_t *t)
 
 static void build_dashboard(void)
 {
+    memset(&T, 0, sizeof(T));
     T.dash = ui_box(lv_screen_active());
     lv_obj_set_size(T.dash, UI_W, UI_H);
     ui_backdrop(T.dash, 0, 0);
@@ -240,6 +242,16 @@ static void tick(lv_timer_t *t)
     views_next();
 }
 
+static void build(void)
+{
+    build_dashboard();
+    sheet_create();
+    wifi_create();
+    wizard_create();
+    ui_topbar_refresh();
+    every_second(NULL);
+}
+
 void ui_start(void)
 {
     prefs_load();
@@ -247,12 +259,7 @@ void ui_start(void)
     s_next = heap_caps_calloc(UI_MAX_CARDS, sizeof(ui_card_t), PSRAM);
     ui_theme_init();
     lv_obj_set_scrollable(lv_screen_active(), false);
-    build_dashboard();
-    sheet_create();
-    wifi_create();
-    wizard_create();
-    ui_topbar_refresh();
-    every_second(NULL);
+    build();
     lv_timer_create(every_second, 1000, NULL);
     lv_timer_create(tick, 100, NULL);
     s_turned_us = esp_timer_get_time();
@@ -263,6 +270,47 @@ void ui_start(void)
     } else {
         s_dash_shown = true;
         views_reset(true);
+    }
+}
+
+// ---------------------------------------------------------------- the theme
+
+static lv_timer_t *s_restyle;
+
+/**
+ * Everything built again in the theme (each object holds its own colours), from the sheet where it was picked: the
+ * screen fades from how it was.
+ */
+static void restyle(lv_timer_t *t)
+{
+    s_restyle = NULL;
+    bool sheet = sheet_is_open();
+    int32_t scroll = sheet_scroll();
+    bool fade = ui_fade_grab();
+    lv_anim_delete_all();
+    display_set_composer(NULL, NULL);
+    ui_shot_forget();
+    lv_obj_clean(lv_layer_top());
+    lv_obj_clean(lv_screen_active());
+    ui_theme_apply();
+    build();
+    if (s_dash_shown) views_reset(false);
+    else ui_hide(T.dash, true);
+    if (sheet) sheet_show(scroll);
+    if (fade) ui_fade_in(360);
+}
+
+void ui_set_theme(uint8_t palette, bool light)
+{
+    if (palette == g_prefs.palette && light == g_prefs.light) return;
+    g_prefs.palette = palette;
+    g_prefs.light = light;
+    prefs_save();
+    // Once the control's shown what was picked (and not from inside its own event: it's about to go).
+    if (s_restyle) lv_timer_reset(s_restyle);
+    else {
+        s_restyle = lv_timer_create(restyle, 220, NULL);
+        lv_timer_set_repeat_count(s_restyle, 1);
     }
 }
 

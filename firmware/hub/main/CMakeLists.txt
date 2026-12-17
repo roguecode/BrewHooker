@@ -56,6 +56,16 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
         VERBATIM)
     target_sources(${COMPONENT_LIB} PRIVATE ${UI_ASSETS})
 
+    # The web app's palettes, for the board's own screen (ui_theme.c).
+    set(UI_PALETTES "${CMAKE_CURRENT_BINARY_DIR}/ui_palettes.c")
+    add_custom_command(
+        OUTPUT ${UI_PALETTES}
+        COMMAND ${NODE} "${COMPONENT_DIR}/../js/ui-palettes.mjs" "${UI_PALETTES}"
+        DEPENDS "${COMPONENT_DIR}/../js/ui-palettes.mjs" "${REPO}/src/web/app/styles.css" "${REPO}/src/web/app/palettes.css" "${REPO}/src/web/app/theme.ts"
+        COMMENT "Taking the web app's colours for the screen"
+        VERBATIM)
+    target_sources(${COMPONENT_LIB} PRIVATE ${UI_PALETTES})
+
     # Every time zone, for setting the hub up on its screen or from a phone (setup.c).
     set(SETUP_ZONES "${CMAKE_CURRENT_BINARY_DIR}/setup_zones.c")
     add_custom_command(

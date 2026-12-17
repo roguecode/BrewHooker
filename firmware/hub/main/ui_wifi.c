@@ -166,6 +166,8 @@ static void toggle_eye(lv_event_t *e)
 
 void wifi_create(void)
 {
+    // Built again (in another theme): its views went with the rest. A scan or a join under way carries on.
+    W.open = W.setup = false;
     // The networks.
     W.list_view = ui_view();
     ui_header(W.list_view, list_back, "Wi-Fi", NULL);

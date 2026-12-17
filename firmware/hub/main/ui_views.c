@@ -15,7 +15,7 @@
 typedef struct {
     ui_view_t view;
     int per, cols, rows;
-    lv_obj_t *page;  // the slot's one child: what its picture is of
+    lv_obj_t *slot, *page;  // page: the slot's one child, what its picture is of
     cardw_t *cw[GRID_MAX];
     lv_obj_t *list;
     rowv_t *row[UI_MAX_CARDS];
@@ -27,6 +27,7 @@ static struct {
     int w, h;
     ui_view_t view;
     int per, cols, rows, pages;
+    int kept;  // built again: 1 + the device that was first on screen
     char empty_text[80];
 } V;
 
@@ -76,15 +77,18 @@ static void layout(void)
 
 // ---------------------------------------------------------------- a page
 
+/** A page's gone (and its cards or rows with it): so is what's kept about it. */
+static void page_deleted(lv_event_t *e)
+{
+    slotc_t *s = lv_event_get_user_data(e);
+    if (lv_obj_get_user_data(s->slot) == s) lv_obj_set_user_data(s->slot, NULL);
+    free(s);
+}
+
 static void slotc_free(lv_obj_t *slot)
 {
     slotc_t *s = lv_obj_get_user_data(slot);
-    if (!s) return;
-    for (int i = 0; i < GRID_MAX; i++) cardw_delete(s->cw[i]);
-    for (int i = 0; i < s->n_rows; i++) rowv_delete(s->row[i]);
-    lv_obj_delete(s->page);
-    free(s);
-    lv_obj_set_user_data(slot, NULL);
+    if (s) lv_obj_delete(s->page);
 }
 
 static slotc_t *slotc_build(lv_obj_t *slot)
@@ -92,6 +96,7 @@ static slotc_t *slotc_build(lv_obj_t *slot)
     slotc_free(slot);
     slotc_t *s = heap_caps_calloc(1, sizeof(*s), MALLOC_CAP_SPIRAM);
     if (!s) return NULL;
+    s->slot = slot;
     s->view = V.view;
     s->per = V.per;
     s->cols = V.cols;
@@ -127,6 +132,7 @@ static slotc_t *slotc_build(lv_obj_t *slot)
         }
     }
     lv_obj_set_user_data(slot, s);
+    lv_obj_add_event_cb(s->page, page_deleted, LV_EVENT_DELETE, s);
     return s;
 }
 
@@ -180,7 +186,7 @@ static void empty_build(lv_obj_t *parent)
     lv_obj_set_style_margin_top(qr_card, 10, 0);
     V.empty_qr = lv_qrcode_create(qr_card);
     lv_qrcode_set_size(V.empty_qr, 168);
-    lv_qrcode_set_dark_color(V.empty_qr, C(COL_BG));
+    lv_qrcode_set_dark_color(V.empty_qr, C(COL_QR));
     lv_qrcode_set_light_color(V.empty_qr, lv_color_white());
     V.empty_url = ui_label(V.empty, F_BODY_L, COL_VIOLET_LIGHT, "");
     V.empty_restart = ui_button(V.empty, IC_REFRESH, "Restart", true, restart_clicked, NULL);
@@ -218,8 +224,15 @@ static void empty_fill(void)
 
 // ---------------------------------------------------------------- the dashboard
 
+static void detail_forget(void);
+
 void views_create(lv_obj_t *area, lv_obj_t *dots)
 {
+    // Built again (in another theme): what was there before has gone, but the device on screen stays on screen.
+    int kept = V.area && V.view != VIEW_LIST ? 1 + pager_page() * V.per : 0;
+    memset(&V, 0, sizeof(V));
+    V.kept = kept;
+    detail_forget();
     V.area = area;
     V.dots = dots;
     lv_obj_update_layout(area);
@@ -233,7 +246,8 @@ void views_create(lv_obj_t *area, lv_obj_t *dots)
 void views_reset(bool animate)
 {
     // The device on screen stays on screen.
-    int first = V.view == VIEW_LIST ? 0 : pager_page() * V.per;
+    int first = V.kept ? V.kept - 1 : V.view == VIEW_LIST ? 0 : pager_page() * V.per;
+    V.kept = 0;
     layout();
     int page = V.per > 0 ? first / V.per : 0;
     bool empty = g_n_cards == 0;
@@ -277,6 +291,13 @@ static void shot_y(void *var, int32_t v)
 {
     D.y = v;
     ui_rise_move(v);
+}
+
+static void detail_forget(void)
+{
+    // Its objects have gone with the rest (its card's with them).
+    if (D.shot.buf) lv_draw_buf_destroy(D.shot.buf);
+    memset(&D, 0, sizeof(D));
 }
 
 /** The picture in place of the page, to move it (LVGL leaves the page be meanwhile). */
@@ -398,7 +419,8 @@ static void detail_build(void)
     D.cw = cardw_create(D.panel, V.w - 2 * UI_PAD, UI_H - UI_TOP - UI_PAD, CARD_FOCUS);
     lv_obj_set_pos(cardw_obj(D.cw), UI_PAD, UI_TOP + 4);
     ui_hide(D.root, true);
-    lv_timer_create(redraw_picture, 40, NULL);
+    static lv_timer_t *redraw;
+    if (!redraw) redraw = lv_timer_create(redraw_picture, 40, NULL);
 }
 
 void detail_open(int card)
