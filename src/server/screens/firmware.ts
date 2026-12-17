@@ -149,7 +149,7 @@ export function stockProblems(d: Uint8Array, model: string): string[] {
   if (d[2] !== 2) problems.push('not DIO flash mode');
   if (d[3]! >> 4 !== 4) problems.push('not built for 4 MB of flash');
   if (u32(d, 0x1010) !== d.length) problems.push('no build CRC');
-  if (imageMarker(d)?.model !== model) problems.push(`not RaptHooker firmware for ${model}`);
+  if (imageMarker(d)?.model !== model) problems.push(`not BrewHooker firmware for ${model}`);
   return problems;
 }
 
@@ -163,7 +163,7 @@ function sdc2Problems(d: Uint8Array, model: string): string[] {
   if (problems.length) return problems;
   problems.push(...sdc2FlashProblems(d));
   if (d.length > SDC2_STOCK_SAFE_SIZE) problems.push(`${d.length} bytes is over the ${SDC2_STOCK_SAFE_SIZE} the stock firmware can take`);
-  if (imageMarker(d)?.model !== model) problems.push(`not RaptHooker firmware for ${model}`);
+  if (imageMarker(d)?.model !== model) problems.push(`not BrewHooker firmware for ${model}`);
   return problems;
 }
 

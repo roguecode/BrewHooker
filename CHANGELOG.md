@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to RaptHooker are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+All notable changes to BrewHooker (formerly RaptHooker) are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
@@ -12,6 +12,7 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
   See [docs/backups.md](docs/backups.md#a-damaged-database).
 - API: while the hub repairs its database, `GET /api/status` answers with `version`, `repairing`, `failed` and
   `message` only
+- On a Pi, Hub status warns when the power supply dips too low (under-voltage), which can damage the SD card
 - Settings > Hardware: what the hub runs on, its time zone and which features it has there.
   [docs/hardware.md](docs/hardware.md) compares a Raspberry Pi, Linux, Docker and the ESP32-P4 board.
 - API: `GET /api/system/hardware`
@@ -20,6 +21,12 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- RaptHooker is now called BrewHooker, in the app, notifications, Home Assistant's device info and the screens'
+  firmware (offered under Screens → Update). A hub still called RaptHooker, the old default, shows as BrewHooker;
+  webhooks keep sending RaptHooker until you rename it. A hub keeps its address (`rapthooker.local`), MQTT topics and
+  everything else. New installs are at `brewhooker.local`.
+- Updates come from [roguecode/BrewHooker](https://github.com/roguecode/BrewHooker), the project's new home on GitHub
+- Up to 1360 px wide, the units are in the ⋮ menu instead of the top bar, so the hub's name fits at 1280 px
 - Nightly backups are checked before they're kept, so a damaged one never replaces good ones. Hub status says if the
   database itself is damaged.
 - Setup installs `sqlite3`, which the repair uses (so does the Docker image)

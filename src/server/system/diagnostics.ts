@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { arch, cpus, freemem, hostname, loadavg, release, totalmem, uptime } from 'node:os';
-import type { LogEntry } from '@rapthooker/shared';
+import { DEFAULT_HUB_SETTINGS, NEW_HUB_NAME, type LogEntry } from '@rapthooker/shared';
 import type { Services } from '../server.js';
 import { KEG_COMPANY_ID, RAPT_COMPANY_ID } from '../ble/rapt.js';
 import { makeScrubber, REDACTED, type Replacement, type Scrubber } from './scrub.js';
@@ -71,7 +71,7 @@ function labels(s: Services) {
   named('token', tokens);
   named('relay', relays);
   const hubName = safe(() => s.settings.hub().name, '');
-  if (hubName && hubName !== 'RaptHooker') replacements.push({ find: hubName, label: 'the hub' });
+  if (hubName && hubName !== DEFAULT_HUB_SETTINGS.name && hubName !== NEW_HUB_NAME) replacements.push({ find: hubName, label: 'the hub' });
   return { pills, nearby, webhooks, channels, rules, tokens, relays, replacements, deviceLabel };
 }
 
@@ -113,13 +113,14 @@ export function buildDiagnostics(s: Services, now = Date.now()) {
       kernel: release(),
       os: osName(),
       board: boardModel(),
-      hostnameIsDefault: /^rapthooker$/i.test(hostname()),
+      hostnameIsDefault: /^(rapthooker|brewhooker)$/i.test(hostname()),
       systemUptimeSec: Math.round(uptime()),
       supervised: system.supervised,
       cpus: cpus().length,
       loadAvg: loadavg().map((n) => Math.round(n * 100) / 100),
       memory: { totalBytes: totalmem(), freeBytes: freemem(), rssBytes: mem.rss, heapUsedBytes: mem.heapUsed },
       eventLoop: system.loopStats(),
+      power: system.power(),
     },
     status: {
       clockSynced: s.clock.trusted,

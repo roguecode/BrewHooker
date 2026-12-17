@@ -1,3 +1,6 @@
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import type { BackupTargetStatus, BleStatus, LogEntry, Pill } from '@rapthooker/shared';
@@ -6,6 +9,7 @@ import { SystemService, type SystemDeps } from '../system.js';
 import { SystemdNotifier, type ExecFn } from '../system/notify.js';
 import { compactionDue, dbPages, emergencyCleanup, planCompaction } from '../system/compaction.js';
 import { listAddresses, tailscaleDnsName, tailscaleServeUrl } from '../system/addresses.js';
+import { POWER_FILE, PowerMonitor } from '../system/power.js';
 import { makeScrubber } from '../system/scrub.js';
 import { buildDiagnostics, maskPayload } from '../system/diagnostics.js';
 import { systemRoutes } from '../routes/system.js';
@@ -200,6 +204,96 @@ describe('warnings', () => {
     expect(system.warnings()).toEqual([
       expect.objectContaining({ id: 'db-large', level: 'info', message: expect.stringContaining('rawRetentionDays') }),
     ]);
+  });
+});
+
+describe('power supply', () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+  const tempDir = (prefix: string) => {
+    const dir = mkdtempSync(join(tmpdir(), prefix));
+    dirs.push(dir);
+    return dir;
+  };
+
+  /** A /sys/class/hwmon with the CPU's thermal sensor, and on a Pi the firmware's under-voltage alarm. */
+  function sensors(pi = true) {
+    const dir = tempDir('rapthooker-hwmon-');
+    mkdirSync(join(dir, 'hwmon0'));
+    writeFileSync(join(dir, 'hwmon0', 'name'), 'cpu_thermal\n');
+    const alarm = (v: 0 | 1) => writeFileSync(join(dir, 'hwmon1', 'in0_lcrit_alarm'), `${v}\n`);
+    if (pi) {
+      mkdirSync(join(dir, 'hwmon1'));
+      writeFileSync(join(dir, 'hwmon1', 'name'), 'rpi_volt\n');
+      alarm(0);
+    }
+    return { dir, alarm };
+  }
+
+  function monitor(dir: string, dataDir: string, now: () => number) {
+    vi.useFakeTimers();
+    const m = new PowerMonitor({ dataDir, log: silent, dir, now });
+    m.start();
+    return m;
+  }
+
+  it('counts each dip once and warns about them for a day', () => {
+    const { dir, alarm } = sensors();
+    let now = 1_800_000_000_000;
+    const power = monitor(dir, tempDir('rapthooker-data-'), () => now);
+    const { system } = setup({ power, now: () => now });
+    expect(system.power()).toEqual({ monitored: true, low: false, lastDay: 0, lastWeek: 0, lastAt: null });
+    expect(system.warnings()).toEqual([]);
+
+    // The alarm stays up while the voltage is low: one dip, however long.
+    alarm(1);
+    power.poll();
+    now += 1000;
+    power.poll();
+    alarm(0);
+    power.poll();
+    now += 60_000;
+    alarm(1);
+    power.poll();
+    expect(system.power()).toEqual({ monitored: true, low: true, lastDay: 2, lastWeek: 2, lastAt: now });
+    expect(system.warnings()).toEqual([
+      expect.objectContaining({ id: 'power-low', level: 'warn', message: expect.stringContaining('power supply') }),
+    ]);
+
+    now += 2 * DAY;
+    alarm(0);
+    power.poll();
+    expect(system.power()).toEqual(expect.objectContaining({ low: false, lastDay: 0, lastWeek: 2 }));
+    expect(system.warnings()).toEqual([]);
+  });
+
+  it('remembers the dips of the last week across a restart', () => {
+    const { dir, alarm } = sensors();
+    const dataDir = tempDir('rapthooker-data-');
+    let now = 1_800_000_000_000;
+    const first = monitor(dir, dataDir, () => now);
+    alarm(1);
+    first.poll();
+    alarm(0);
+    first.stop();
+    expect(existsSync(join(dataDir, POWER_FILE))).toBe(true);
+
+    now += DAY;
+    expect(monitor(dir, dataDir, () => now).status()).toEqual(expect.objectContaining({ lastDay: 0, lastWeek: 1 }));
+    now += 7 * DAY;
+    expect(monitor(dir, dataDir, () => now).status()).toEqual(expect.objectContaining({ lastWeek: 0, lastAt: null }));
+  });
+
+  it('does nothing on anything but a Pi', () => {
+    const dataDir = tempDir('rapthooker-data-');
+    for (const dir of [sensors(false).dir, join(dataDir, 'no-such-folder')]) {
+      const power = monitor(dir, dataDir, () => 1);
+      expect(power.status()).toEqual({ monitored: false, low: false, lastDay: 0, lastWeek: 0, lastAt: null });
+      power.stop();
+    }
+    expect(existsSync(join(dataDir, POWER_FILE))).toBe(false);
   });
 
   it('says to restart when a backup found the database damaged, instead of checking the backup settings', () => {
@@ -495,6 +589,23 @@ describe('diagnostics', () => {
     expect(out).toContain('127.0.0.1');
     expect(out).toContain('12:30:45');
     expect(out).toContain('listening on ::');
+  });
+
+  it('keeps the default hostnames, old and new', () => {
+    for (const host of ['brewhooker', 'rapthooker']) {
+      const text = `BrewHooker started on ${host}, at brewhooker.local and rapthooker.local`;
+      expect(makeScrubber([], host)(text)).toBe(text);
+    }
+  });
+
+  it("doesn't hide the app's name when the hub has the default name", () => {
+    const { system, store, config } = setup();
+    const logs = new LogBuffer();
+    logs.write(JSON.stringify({ level: 30, time: Date.now(), svc: 'test', msg: 'BrewHooker started' }));
+    for (const name of ['BrewHooker', 'RaptHooker']) {
+      const s = fakeServices({ system, store, config }, { logs, settings: { hub: () => ({ name }) } });
+      expect(buildDiagnostics(s).logs.map((l) => l.msg)).toContain('BrewHooker started');
+    }
   });
 
   it('zeroes the MAC address in version 1 RAPT payloads', () => {

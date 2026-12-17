@@ -1,6 +1,6 @@
 # Translations
 
-RaptHooker's web app is available in English, Deutsch, Español, Français, Italiano, Nederlands, Polski and
+BrewHooker's web app is available in English, Deutsch, Español, Français, Italiano, Nederlands, Polski and
 Português (Brasil). It follows the browser's language; anyone can pick another one in the top bar menu or under
 **Settings > Hub > This browser**.
 

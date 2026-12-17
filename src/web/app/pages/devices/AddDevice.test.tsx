@@ -185,7 +185,7 @@ describe('Add device: iSpindel', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Copy Token' }));
     await settle();
     expect(toastTexts()).toContain('Copied: Token');
-    expect(within(dialog).getByText(/not a name like rapthooker.local/)).toBeTruthy();
+    expect(within(dialog).getByText(/not a name like brewhooker.local/)).toBeTruthy();
   });
 
   it("falls back to setting it up by hand when the hub can't switch Wi-Fi, and shows no token to others", async () => {

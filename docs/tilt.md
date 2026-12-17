@@ -2,7 +2,7 @@
 
 A [Tilt](https://tilthydrometer.com) is a Bluetooth hydrometer that floats in your fermenter and sends its gravity and
 temperature every few seconds. Each colour of Tilt (red, green, black, purple, orange, blue, yellow, pink) is told apart
-by what it sends. RaptHooker records a Tilt like a pill: dashboard, charts, brews, calibration, alerts, webhooks, MQTT
+by what it sends. BrewHooker records a Tilt like a pill: dashboard, charts, brews, calibration, alerts, webhooks, MQTT
 and Home Assistant, CSV export.
 
 Support is **experimental: it hasn't been tried with a real Tilt yet.** What a Tilt sends is well known (Tilt's own apps
@@ -22,10 +22,10 @@ itself.
 ## Its readings
 
 - **Gravity** is what the Tilt sends (SG, or SG to 4 decimals from a Tilt Pro). A calibration you set in Tilt's own app
-  isn't in what it sends, so calibrate it in RaptHooker: a gravity offset under its settings, or the calibration
+  isn't in what it sends, so calibrate it in BrewHooker: a gravity offset under its settings, or the calibration
   wizard's water check.
-- **Temperature** is sent in °F; RaptHooker stores °C like everything else.
-- **Velocity** is worked out by RaptHooker (a Tilt doesn't send one).
+- **Temperature** is sent in °F; BrewHooker stores °C like everything else.
+- **Velocity** is worked out by BrewHooker (a Tilt doesn't send one).
 - A Tilt sends no tilt angle and no battery level, so it has neither.
 - A reading with a gravity no brew could have is marked as looking wrong, like a pill's.
 - Now and then a Tilt sends a temperature of 999 that isn't a reading: it's left out.

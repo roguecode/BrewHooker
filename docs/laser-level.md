@@ -1,13 +1,13 @@
 # RAPT Laser Level (experimental)
 
-KegLand's RAPT Laser Level is a keg lid with a laser that measures how far down the beer is. RaptHooker hears it over
+KegLand's RAPT Laser Level is a keg lid with a laser that measures how far down the beer is. BrewHooker hears it over
 Bluetooth and works out how full the keg is from that distance and the keg's size: litres left, and a percentage. It
 shows on the dashboard (with a bar), on its own page (with a chart of the volume), in TV mode and on screens, and goes
 out through webhooks, MQTT and Home Assistant and CSV export. It has no gravity, so it can't have a brew, but you can
 [keg up](#keg-up) the beer that's in it.
 
 Support is **experimental: it hasn't been tried with a real Laser Level yet.** KegLand doesn't publish what it sends.
-RaptHooker reads it the way two community projects found it (see [attribution.md](../attribution.md)): YDraig's
+BrewHooker reads it the way two community projects found it (see [attribution.md](../attribution.md)): YDraig's
 [rapt-laser-level-display](https://github.com/YDraig/rapt-laser-level-display) and splitice's
 [homeassistant-rapt-keglaser](https://github.com/splitice/homeassistant-rapt-keglaser), checked against captures from
 thewolf-oz's [rapt-laser-level](https://github.com/thewolf-oz/rapt-laser-level). If you have one, please

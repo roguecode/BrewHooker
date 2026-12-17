@@ -1,5 +1,6 @@
 import { Component, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { shownHubName } from '@rapthooker/shared';
 import { LiveProvider, useLive, type Connection } from './live';
 import { UnitsProvider, UnitToggles } from './units';
 import { useRoute, type Route } from './router';
@@ -102,9 +103,10 @@ function Shell() {
   const pillName = route.name === 'pill' ? pills.find((p) => p.id === route.id)?.name : undefined;
   const title = TITLES[route.name];
   const page = pillName ?? (title && t(title));
+  const hubName = shownHubName(hub.name);
   useEffect(() => {
-    document.title = page ? `${page} · ${hub.name}` : hub.name;
-  }, [page, hub.name]);
+    document.title = page ? `${page} · ${hubName}` : hubName;
+  }, [page, hubName]);
 
   // After moving to another page, start keyboard and screen reader users at its content.
   const firstRoute = useRef(true);
@@ -157,9 +159,9 @@ function Shell() {
       </a>
       <div className="ambient" aria-hidden="true" />
       <header className="topbar">
-        <a className="brand" href="#/" aria-label={t('{name}: home', { name: hub.name })}>
+        <a className="brand" href="#/" aria-label={t('{name}: home', { name: hubName })}>
           <img src="/icons/icon.svg" alt="" />
-          <span className="brand-name">{hub.name}</span>
+          <span className="brand-name">{hubName}</span>
         </a>
         {/* i18n: "Main" names the main navigation for screen readers */}
         <nav className="nav" aria-label={t('Main')}>

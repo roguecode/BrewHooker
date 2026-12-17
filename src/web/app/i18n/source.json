@@ -871,7 +871,7 @@
       "pages/screens/AddScreen.tsx"
     ]
   },
-  "A network RaptHooker doesn't recognise": {
+  "A network BrewHooker doesn't recognise": {
     "files": [
       "pages/screens/AddScreen.tsx"
     ]
@@ -1145,7 +1145,7 @@
       "pages/brews/events.tsx"
     ]
   },
-  "Add at least one more point, at a different gravity, so RaptHooker can draw a line.": {
+  "Add at least one more point, at a different gravity, so BrewHooker can draw a line.": {
     "files": [
       "pages/pill/calibration.ts"
     ]
@@ -1248,7 +1248,7 @@
       "pages/pill/PillSettings.tsx"
     ]
   },
-  "Added to every reading, including history and webhooks. 1 point = 0.001 SG, so −2 turns 1.012 into 1.010. Use the iSpindel's own formula, or RaptHooker's calibration wizard, first; this is for fine-tuning.": {
+  "Added to every reading, including history and webhooks. 1 point = 0.001 SG, so −2 turns 1.012 into 1.010. Use the iSpindel's own formula, or BrewHooker's calibration wizard, first; this is for fine-tuning.": {
     "files": [
       "pages/pill/PillSettings.tsx"
     ]
@@ -1284,7 +1284,7 @@
       "pages/alerts/RuleModal.tsx"
     ]
   },
-  "After 12 hours of readings and a start to the drop, RaptHooker predicts the FG and finish.": {
+  "After 12 hours of readings and a start to the drop, BrewHooker predicts the FG and finish.": {
     "files": [
       "pages/brews/Prediction.tsx"
     ]
@@ -1309,7 +1309,7 @@
       "pages/webhooks/strings.ts"
     ]
   },
-  "Aim for 3–6 points spread from water to the highest OG you brew. RaptHooker draws a straight line through 2 points and a curve through 3 or more, then works the gravity out from how the pill tilts.": {
+  "Aim for 3–6 points spread from water to the highest OG you brew. BrewHooker draws a straight line through 2 points and a curve through 3 or more, then works the gravity out from how the pill tilts.": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
     ]
@@ -1523,7 +1523,7 @@
       "theme.ts"
     ]
   },
-  "An ESP32 with a 2.8\" touch screen and one micro USB socket, sold as ESP32-2432S028 or \"Cheap Yellow Display\". The display chip differs between batches: RaptHooker knows the ones it has seen, and can turn, mirror or recolour the picture.": {
+  "An ESP32 with a 2.8\" touch screen and one micro USB socket, sold as ESP32-2432S028 or \"Cheap Yellow Display\". The display chip differs between batches: BrewHooker knows the ones it has seen, and can turn, mirror or recolour the picture.": {
     "files": [
       "pages/screens/SupportedScreens.tsx"
     ]
@@ -1685,7 +1685,7 @@
       "components/Chart.tsx"
     ]
   },
-  "Asks GitHub once a day whether there's a newer RaptHooker. Nothing about your brews is sent.": {
+  "Asks GitHub once a day whether there's a newer BrewHooker. Nothing about your brews is sent.": {
     "files": [
       "pages/settings/HubSection.tsx"
     ]
@@ -2103,6 +2103,91 @@
       "pages/webhooks/strings.ts"
     ]
   },
+  "BrewHooker {version} is available.": {
+    "files": [
+      "components/UpdateBanner.tsx"
+    ]
+  },
+  "BrewHooker can turn a small Wi-Fi screen into a display for your pills. Plug one in and add it here: the hub does the rest, including its updates.": {
+    "files": [
+      "pages/screens/ScreensPage.tsx"
+    ]
+  },
+  "BrewHooker has been updated to {version}.": {
+    "files": [
+      "components/UpdateBanner.tsx"
+    ]
+  },
+  "BrewHooker has stopped": {
+    "files": [
+      "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "BrewHooker is back": {
+    "files": [
+      "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "BrewHooker is free software under the GPL-3.0. Not affiliated with KegLand or RAPT.": {
+    "files": [
+      "pages/settings/SettingsPage.tsx"
+    ]
+  },
+  "BrewHooker is on the screen now, and it joined your network by itself with a set-up from before. Add it from Found on your network.": {
+    "files": [
+      "pages/screens/strings.ts"
+    ]
+  },
+  "BrewHooker needs a few hours of readings": {
+    "files": [
+      "pages/pill/Tiles.tsx"
+    ]
+  },
+  "BrewHooker puts its own firmware on the screen in place of the one it came with. Keep the screen plugged in until it's done. You can put the original back later from the screen's details.": {
+    "files": [
+      "pages/screens/AddScreen.tsx"
+    ]
+  },
+  "BrewHooker replaces whatever is on the board with its own firmware, then checks the screen looks right. Keep it plugged in until it says it is done.": {
+    "files": [
+      "pages/screens/AddScreen.tsx"
+    ]
+  },
+  "BrewHooker screen from another hub": {
+    "files": [
+      "pages/screens/AddScreen.tsx"
+    ]
+  },
+  "BrewHooker screen, waiting to be set up": {
+    "files": [
+      "pages/screens/AddScreen.tsx"
+    ]
+  },
+  "BrewHooker turns the pill's tilt into gravity using your tilt calibration points.": {
+    "files": [
+      "pages/pill/DataSources.tsx"
+    ]
+  },
+  "BrewHooker version": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
+  "BrewHooker's data {size}": {
+    "files": [
+      "pages/settings/StatusSection.tsx"
+    ]
+  },
+  "BrewHooker's id for the pill": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
+  "BrewHooker's velocity: over {from} → {to} hours": {
+    "files": [
+      "pages/pill/calibration.ts"
+    ]
+  },
   "Brewing": {
     "files": [
       "pages/Dashboard.tsx"
@@ -2175,7 +2260,7 @@
       "pages/webhooks/ScheduleFields.tsx"
     ]
   },
-  "By default every number is the pill's own. You can let RaptHooker work some of them out instead, and switch back any time.": {
+  "By default every number is the pill's own. You can let BrewHooker work some of them out instead, and switch back any time.": {
     "files": [
       "pages/pill/DataSources.tsx"
     ]
@@ -2322,7 +2407,7 @@
       "validation.tsx"
     ]
   },
-  "Check {service} for a message from RaptHooker.": {
+  "Check {service} for a message from BrewHooker.": {
     "files": [
       "pages/alerts/ChannelEditor.tsx",
       "pages/alerts/ChannelsPanel.tsx"
@@ -2358,7 +2443,7 @@
       "pages/screens/BrowserSetup.tsx"
     ]
   },
-  "Checking it's a good RaptHooker backup": {
+  "Checking it's a good BrewHooker backup": {
     "files": [
       "pages/settings/BackupSection.tsx"
     ]
@@ -2891,7 +2976,7 @@
       "pages/webhooks/PauseButton.tsx"
     ]
   },
-  "Couldn't put RaptHooker on the screen": {
+  "Couldn't put BrewHooker on the screen": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
     ]
@@ -3080,7 +3165,7 @@
       "pages/alerts/strings.ts"
     ]
   },
-  "Create an application (call it RaptHooker) and copy its API token.": {
+  "Create an application (call it BrewHooker) and copy its API token.": {
     "files": [
       "pages/alerts/strings.ts"
     ]
@@ -3827,7 +3912,7 @@
       "pages/settings/SystemSection.tsx"
     ]
   },
-  "ESP32-2432S028 boards with two USB sockets (USB-C and micro USB) are untested. They usually have another display chip, which RaptHooker tries: check it with \"Does the screen look right?\" after setting one up.": {
+  "ESP32-2432S028 boards with two USB sockets (USB-C and micro USB) are untested. They usually have another display chip, which BrewHooker tries: check it with \"Does the screen look right?\" after setting one up.": {
     "files": [
       "pages/screens/SupportedScreens.tsx"
     ]
@@ -4557,14 +4642,14 @@
       "pages/alerts/strings.ts"
     ]
   },
+  "Go back to BrewHooker {version}?": {
+    "files": [
+      "components/UpdateBanner.tsx"
+    ]
+  },
   "Go back to it": {
     "files": [
       "pages/screens/ScreenEditor.tsx"
-    ]
-  },
-  "Go back to RaptHooker {version}?": {
-    "files": [
-      "components/UpdateBanner.tsx"
     ]
   },
   "Go back to release {version}": {
@@ -4587,7 +4672,7 @@
       "pages/brews/BrewAlerts.tsx"
     ]
   },
-  "Got a screen RaptHooker supports ({names})? It can set it up to show this by itself.": {
+  "Got a screen BrewHooker supports ({names})? It can set it up to show this by itself.": {
     "files": [
       "components/ImageLink.tsx"
     ]
@@ -4725,7 +4810,7 @@
       "pages/pill/CalibrationWizard.tsx"
     ]
   },
-  "Gravity is worked out by RaptHooker from the tilt.": {
+  "Gravity is worked out by BrewHooker from the tilt.": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
     ]
@@ -4912,7 +4997,7 @@
       "theme.ts"
     ]
   },
-  "Hours of readings RaptHooker uses": {
+  "Hours of readings BrewHooker uses": {
     "files": [
       "pages/pill/DataSources.tsx"
     ]
@@ -5124,12 +5209,12 @@
       "pages/screens/BrowserSetup.tsx"
     ]
   },
-  "If your board isn't listed above, it may be one of these. RaptHooker checks the board before writing anything.": {
+  "If your board isn't listed above, it may be one of these. BrewHooker checks the board before writing anything.": {
     "files": [
       "pages/screens/AddScreen.tsx"
     ]
   },
-  "If your screen's network has another name, pick it here. RaptHooker checks it's a screen it knows before changing anything.": {
+  "If your screen's network has another name, pick it here. BrewHooker checks it's a screen it knows before changing anything.": {
     "files": [
       "pages/screens/AddScreen.tsx"
     ]
@@ -5308,7 +5393,7 @@
       "pages/settings/SystemSection.tsx"
     ]
   },
-  "Install RaptHooker": {
+  "Install BrewHooker": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
     ]
@@ -5323,12 +5408,12 @@
       "pages/alerts/strings.ts"
     ]
   },
-  "Installing RaptHooker firmware": {
+  "Installing BrewHooker firmware": {
     "files": [
       "pages/screens/strings.ts"
     ]
   },
-  "Installing RaptHooker firmware. Keep the screen plugged in and this page open…": {
+  "Installing BrewHooker firmware. Keep the screen plugged in and this page open…": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
     ]
@@ -5415,7 +5500,7 @@
       "pages/alerts/RuleExample.tsx"
     ]
   },
-  "It goes by the velocity on each pill's page (the pill's own, or RaptHooker's over the hours set there): a trend, so it follows changes a little late.": {
+  "It goes by the velocity on each pill's page (the pill's own, or BrewHooker's over the hours set there): a trend, so it follows changes a little late.": {
     "files": [
       "pages/alerts/RuleExample.tsx"
     ]
@@ -5614,7 +5699,7 @@
       "pages/brews/BrewPage.tsx"
     ]
   },
-  "Its own firmware shows its address on the screen, like 192.168.1.50, or your router lists it. RaptHooker checks which screen it is before changing anything.": {
+  "Its own firmware shows its address on the screen, like 192.168.1.50, or your router lists it. BrewHooker checks which screen it is before changing anything.": {
     "files": [
       "pages/screens/AddScreen.tsx"
     ]
@@ -6652,7 +6737,7 @@
       "pages/screens/ScreensPage.tsx"
     ]
   },
-  "New versions of RaptHooker, and what changed.": {
+  "New versions of BrewHooker, and what changed.": {
     "files": [
       "pages/settings/UpdateSection.tsx"
     ]
@@ -6763,7 +6848,7 @@
       "pages/brews/BrewPage.tsx"
     ]
   },
-  "No other RaptHooker screens on your network": {
+  "No other BrewHooker screens on your network": {
     "files": [
       "pages/screens/FoundScreens.tsx"
     ]
@@ -7283,7 +7368,7 @@
       "pages/settings/StatusSection.tsx"
     ]
   },
-  "On this device, join the screen's Wi-Fi network: \"Smart weather clock\", \"GIFTV\" on a GeekMagic Ultra, or \"RaptHooker-Screen-…\" for a screen that already has RaptHooker. Then come back to this page.": {
+  "On this device, join the screen's Wi-Fi network: \"Smart weather clock\", \"GIFTV\" on a GeekMagic Ultra, or \"RaptHooker-Screen-…\" for a screen that already has BrewHooker. Then come back to this page.": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
     ]
@@ -7521,7 +7606,7 @@
       "pages/screens/SupportedScreens.tsx"
     ]
   },
-  "Other GeekMagic models (the Pro is an ESP32), and weather clocks on other firmware. RaptHooker checks a screen before changing anything, so trying one does no harm.": {
+  "Other GeekMagic models (the Pro is an ESP32), and weather clocks on other firmware. BrewHooker checks a screen before changing anything, so trying one does no harm.": {
     "files": [
       "pages/screens/SupportedScreens.tsx"
     ]
@@ -7824,7 +7909,7 @@
       "pages/pill/Tiles.tsx"
     ]
   },
-  "Pill says {pill} · RaptHooker {ours}": {
+  "Pill says {pill} · BrewHooker {ours}": {
     "files": [
       "pages/pill/Tiles.tsx"
     ]
@@ -7936,12 +8021,12 @@
       "pages/brews/events.tsx"
     ]
   },
-  "Plug the board into one of the hub's USB ports, with a cable that carries data (some only charge). The hub puts RaptHooker on it and connects it to your Wi-Fi, without leaving its own network. It takes about a minute.": {
+  "Plug the board into one of the hub's USB ports, with a cable that carries data (some only charge). The hub puts BrewHooker on it and connects it to your Wi-Fi, without leaving its own network. It takes about a minute.": {
     "files": [
       "pages/screens/AddScreen.tsx"
     ]
   },
-  "Plug the screen in near the hub. A new one opens its own Wi-Fi network, called \"Smart weather clock\" (\"GIFTV\" on a GeekMagic Ultra): the hub joins it for a minute to put RaptHooker on the screen and connect it to your Wi-Fi.": {
+  "Plug the screen in near the hub. A new one opens its own Wi-Fi network, called \"Smart weather clock\" (\"GIFTV\" on a GeekMagic Ultra): the hub joins it for a minute to put BrewHooker on the screen and connect it to your Wi-Fi.": {
     "files": [
       "pages/screens/AddScreen.tsx"
     ]
@@ -8179,91 +8264,6 @@
       "components/ExclusionControls.tsx"
     ]
   },
-  "RaptHooker {version} is available.": {
-    "files": [
-      "components/UpdateBanner.tsx"
-    ]
-  },
-  "RaptHooker can turn a small Wi-Fi screen into a display for your pills. Plug one in and add it here: the hub does the rest, including its updates.": {
-    "files": [
-      "pages/screens/ScreensPage.tsx"
-    ]
-  },
-  "RaptHooker has been updated to {version}.": {
-    "files": [
-      "components/UpdateBanner.tsx"
-    ]
-  },
-  "RaptHooker has stopped": {
-    "files": [
-      "pages/settings/SystemSection.tsx"
-    ]
-  },
-  "RaptHooker is back": {
-    "files": [
-      "pages/settings/SystemSection.tsx"
-    ]
-  },
-  "RaptHooker is free software under the GPL-3.0. Not affiliated with KegLand or RAPT.": {
-    "files": [
-      "pages/settings/SettingsPage.tsx"
-    ]
-  },
-  "RaptHooker is on the screen now, and it joined your network by itself with a set-up from before. Add it from Found on your network.": {
-    "files": [
-      "pages/screens/strings.ts"
-    ]
-  },
-  "RaptHooker needs a few hours of readings": {
-    "files": [
-      "pages/pill/Tiles.tsx"
-    ]
-  },
-  "RaptHooker puts its own firmware on the screen in place of the one it came with. Keep the screen plugged in until it's done. You can put the original back later from the screen's details.": {
-    "files": [
-      "pages/screens/AddScreen.tsx"
-    ]
-  },
-  "RaptHooker replaces whatever is on the board with its own firmware, then checks the screen looks right. Keep it plugged in until it says it is done.": {
-    "files": [
-      "pages/screens/AddScreen.tsx"
-    ]
-  },
-  "RaptHooker screen from another hub": {
-    "files": [
-      "pages/screens/AddScreen.tsx"
-    ]
-  },
-  "RaptHooker screen, waiting to be set up": {
-    "files": [
-      "pages/screens/AddScreen.tsx"
-    ]
-  },
-  "RaptHooker turns the pill's tilt into gravity using your tilt calibration points.": {
-    "files": [
-      "pages/pill/DataSources.tsx"
-    ]
-  },
-  "RaptHooker version": {
-    "files": [
-      "pages/webhooks/strings.ts"
-    ]
-  },
-  "RaptHooker's data {size}": {
-    "files": [
-      "pages/settings/StatusSection.tsx"
-    ]
-  },
-  "RaptHooker's id for the pill": {
-    "files": [
-      "pages/webhooks/strings.ts"
-    ]
-  },
-  "RaptHooker's velocity: over {from} → {to} hours": {
-    "files": [
-      "pages/pill/calibration.ts"
-    ]
-  },
   "Reaches": {
     "files": [
       "pages/alerts/RuleModal.tsx"
@@ -8371,12 +8371,12 @@
       "pages/brews/SummaryPage.tsx"
     ]
   },
-  "Recorded with RaptHooker": {
+  "Recorded with BrewHooker": {
     "files": [
       "pages/brews/brewText.ts"
     ]
   },
-  "Recorded with RaptHooker.": {
+  "Recorded with BrewHooker.": {
     "files": [
       "pages/brews/SummaryPage.tsx"
     ]
@@ -8396,7 +8396,7 @@
       "pages/dashboard/NearbyCard.tsx"
     ]
   },
-  "Recording pauses for a few seconds while RaptHooker starts again (a reading sent just then may be missed). Your data and running brews are kept.": {
+  "Recording pauses for a few seconds while BrewHooker starts again (a reading sent just then may be missed). Your data and running brews are kept.": {
     "files": [
       "pages/settings/SystemSection.tsx"
     ]
@@ -8644,7 +8644,7 @@
       "pages/settings/SystemSection.tsx"
     ]
   },
-  "Restart RaptHooker to finish.": {
+  "Restart BrewHooker to finish.": {
     "files": [
       "pages/settings/BackupSection.tsx"
     ]
@@ -8730,7 +8730,7 @@
       "pages/pill/DataSources.tsx"
     ]
   },
-  "Right now: pill {pill} · RaptHooker {ours}": {
+  "Right now: pill {pill} · BrewHooker {ours}": {
     "files": [
       "pages/pill/DataSources.tsx"
     ]
@@ -9689,7 +9689,7 @@
       "pages/settings/BluetoothSection.tsx"
     ]
   },
-  "Starts RaptHooker again. Recording pauses for a few seconds; your data and brews carry on.": {
+  "Starts BrewHooker again. Recording pauses for a few seconds; your data and brews carry on.": {
     "files": [
       "pages/settings/SystemSection.tsx"
     ]
@@ -9811,14 +9811,14 @@
       "pages/devices/AddDevice.tsx"
     ]
   },
+  "Switch to BrewHooker {version}?": {
+    "files": [
+      "components/UpdateBanner.tsx"
+    ]
+  },
   "Switch to gravity worked out from the tilt?": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
-    ]
-  },
-  "Switch to RaptHooker {version}?": {
-    "files": [
-      "components/UpdateBanner.tsx"
     ]
   },
   "Switch to release {version}": {
@@ -10079,7 +10079,7 @@
       "pages/settings/MqttSection.tsx"
     ]
   },
-  "That board isn't one RaptHooker has firmware for.": {
+  "That board isn't one BrewHooker has firmware for.": {
     "files": [
       "pages/screens/strings.ts"
     ]
@@ -10095,12 +10095,12 @@
       "pages/settings/DangerZoneSection.tsx"
     ]
   },
-  "That file is bigger than 500 MB, which is more than a RaptHooker backup should ever be": {
+  "That file is bigger than 500 MB, which is more than a BrewHooker backup should ever be": {
     "files": [
       "pages/settings/BackupSection.tsx"
     ]
   },
-  "That file isn't a RaptHooker webhooks export (it isn't JSON).": {
+  "That file isn't a BrewHooker webhooks export (it isn't JSON).": {
     "files": [
       "pages/webhooks/WebhooksPage.tsx"
     ]
@@ -10125,7 +10125,7 @@
       "pages/pill/CalibrationWizard.tsx"
     ]
   },
-  "That's not a RaptHooker screen.": {
+  "That's not a BrewHooker screen.": {
     "files": [
       "pages/screens/FoundScreens.tsx"
     ]
@@ -10270,7 +10270,7 @@
       "pages/brews/brewText.ts"
     ]
   },
-  "The gravity the pill itself sent (SG), even when RaptHooker works it out from the tilt": {
+  "The gravity the pill itself sent (SG), even when BrewHooker works it out from the tilt": {
     "files": [
       "pages/webhooks/strings.ts"
     ]
@@ -10531,7 +10531,7 @@
       "pages/pill/PillPage.tsx"
     ]
   },
-  "The links only show where users bought a screen that then worked. They aren't endorsements: RaptHooker has nothing to do with the sellers, and a listing can change what it sends, so check the model in its pictures before you buy.": {
+  "The links only show where users bought a screen that then worked. They aren't endorsements: BrewHooker has nothing to do with the sellers, and a listing can change what it sends, so check the model in its pictures before you buy.": {
     "files": [
       "pages/screens/SupportedScreens.tsx"
     ]
@@ -10559,6 +10559,11 @@
   "The name you gave the pill": {
     "files": [
       "pages/webhooks/strings.ts"
+    ]
+  },
+  "The old default name: it's shown as BrewHooker, and webhooks still send RaptHooker until you change it.": {
+    "files": [
+      "pages/settings/HubSection.tsx"
     ]
   },
   "The one it uses now": {
@@ -10639,12 +10644,12 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
-  "The screen didn't come back after installing. Give it a minute: if it shows the RaptHooker logo, scan again; if it stays blank, unplug it and plug it back in.": {
+  "The screen didn't come back after installing. Give it a minute: if it shows the BrewHooker logo, scan again; if it stays blank, unplug it and plug it back in.": {
     "files": [
       "pages/screens/strings.ts"
     ]
   },
-  "The screen doesn't let this page check which GeekMagic it is. Only go on if it's a GeekMagic Ultra (a new one shows GIFTV and http://192.168.4.1): other models can't take RaptHooker.": {
+  "The screen doesn't let this page check which GeekMagic it is. Only go on if it's a GeekMagic Ultra (a new one shows GIFTV and http://192.168.4.1): other models can't take BrewHooker.": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
     ]
@@ -10659,7 +10664,7 @@
       "pages/screens/strings.ts"
     ]
   },
-  "The screen is restarting with RaptHooker. When the network \"{name}\" appears, join it on this device.": {
+  "The screen is restarting with BrewHooker. When the network \"{name}\" appears, join it on this device.": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
     ]
@@ -10730,7 +10735,7 @@
       "components/UpdateBanner.tsx"
     ]
   },
-  "The update to RaptHooker {version} didn't work.": {
+  "The update to BrewHooker {version} didn't work.": {
     "files": [
       "components/UpdateBanner.tsx"
     ]
@@ -10790,14 +10795,14 @@
       "pages/devices/AddDevice.tsx"
     ]
   },
-  "These have been confirmed working. RaptHooker puts its own firmware on them and looks after them from here.": {
-    "files": [
-      "pages/screens/SupportedScreens.tsx"
-    ]
-  },
-  "These RaptHooker screens aren't this hub's yet.": {
+  "These BrewHooker screens aren't this hub's yet.": {
     "files": [
       "pages/screens/FoundScreens.tsx"
+    ]
+  },
+  "These have been confirmed working. BrewHooker puts its own firmware on them and looks after them from here.": {
+    "files": [
+      "pages/screens/SupportedScreens.tsx"
     ]
   },
   "They all go in one request.": {
@@ -10820,7 +10825,7 @@
       "pages/screens/ScreensPage.tsx"
     ]
   },
-  "This board can't keep its settings: RaptHooker's firmware went on it without the flash layout it needs (as an update over ESPHome, say). Install it again over USB, plugged into the hub or a computer.": {
+  "This board can't keep its settings: BrewHooker's firmware went on it without the flash layout it needs (as an update over ESPHome, say). Install it again over USB, plugged into the hub or a computer.": {
     "files": [
       "pages/screens/strings.ts"
     ]
@@ -10870,7 +10875,7 @@
       "pages/settings/DangerZoneSection.tsx"
     ]
   },
-  "This device can't see a screen RaptHooker knows.": {
+  "This device can't see a screen BrewHooker knows.": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
     ]
@@ -10931,12 +10936,12 @@
       "pages/devices/IspindelTab.tsx"
     ]
   },
-  "This is a GeekMagic {model}, which RaptHooker can't set up: only the Ultra has the hardware its firmware is for.": {
+  "This is a GeekMagic {model}, which BrewHooker can't set up: only the Ultra has the hardware its firmware is for.": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
     ]
   },
-  "This isn't a screen RaptHooker can set up.": {
+  "This isn't a screen BrewHooker can set up.": {
     "files": [
       "pages/screens/strings.ts"
     ]
@@ -11192,7 +11197,7 @@
       "pages/screens/SetupPanel.tsx"
     ]
   },
-  "Try RaptHooker {version}?": {
+  "Try BrewHooker {version}?": {
     "files": [
       "components/UpdateBanner.tsx"
     ]
@@ -11240,7 +11245,7 @@
       "pages/kiosk/Kiosk.tsx"
     ]
   },
-  "Two points give a straight line. Add a third (or more) so RaptHooker can follow the curve.": {
+  "Two points give a straight line. Add a third (or more) so BrewHooker can follow the curve.": {
     "files": [
       "pages/pill/calibration.ts"
     ]
@@ -11260,7 +11265,7 @@
       "pages/pill/CalibrationWizard.tsx"
     ]
   },
-  "Type the hub's IP address, not a name like rapthooker.local: iSpindels can't look those up. Give the hub a fixed address in your router (a DHCP reservation) so it doesn't change.": {
+  "Type the hub's IP address, not a name like brewhooker.local: iSpindels can't look those up. Give the hub a fixed address in your router (a DHCP reservation) so it doesn't change.": {
     "files": [
       "pages/devices/IspindelTab.tsx"
     ]
@@ -11392,7 +11397,7 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
-  "Update to RaptHooker {version}?": {
+  "Update to BrewHooker {version}?": {
     "files": [
       "components/UpdateBanner.tsx"
     ]
@@ -11408,17 +11413,17 @@
       "pages/settings/UpdateSection.tsx"
     ]
   },
+  "Updating BrewHooker to the latest version…": {
+    "files": [
+      "components/UpdateBanner.tsx"
+    ]
+  },
   "Updating itself": {
     "files": [
       "pages/settings/HardwareSection.tsx"
     ]
   },
-  "Updating RaptHooker to the latest version…": {
-    "files": [
-      "components/UpdateBanner.tsx"
-    ]
-  },
-  "Updating to RaptHooker {version}…": {
+  "Updating to BrewHooker {version}…": {
     "files": [
       "components/UpdateBanner.tsx"
     ]
@@ -11597,7 +11602,7 @@
       "pages/pill/Tiles.tsx"
     ]
   },
-  "Velocity (RaptHooker)": {
+  "Velocity (BrewHooker)": {
     "files": [
       "components/Chart.tsx"
     ]
@@ -11803,7 +11808,7 @@
       "pages/settings/BackupSection.tsx"
     ]
   },
-  "Welcome to RaptHooker!": {
+  "Welcome to BrewHooker!": {
     "files": [
       "pages/settings/OwnerSection.tsx"
     ]
@@ -11910,7 +11915,7 @@
       "pages/settings/UpdateSection.tsx"
     ]
   },
-  "What's new in RaptHooker {version}": {
+  "What's new in BrewHooker {version}": {
     "files": [
       "components/UpdateBanner.tsx",
       "components/WhatsNew.tsx"
@@ -12060,7 +12065,7 @@
       "components/ImageLink.tsx"
     ]
   },
-  "With no OG, RaptHooker takes it from the pill once it has settled: the middle reading from its first to third hour in the wort.": {
+  "With no OG, BrewHooker takes it from the pill once it has settled: the middle reading from its first to third hour in the wort.": {
     "files": [
       "pages/pill/StartBrewModal.tsx"
     ]
@@ -12080,28 +12085,28 @@
       "pages/screens/SupportedScreens.tsx"
     ]
   },
-  "worked out by RaptHooker": {
+  "worked out by BrewHooker": {
     "files": [
       "pages/pill/calibration.ts"
     ]
   },
-  "Worked out by RaptHooker": {
+  "Worked out by BrewHooker": {
     "files": [
       "pages/pill/DataSources.tsx"
     ]
   },
-  "worked out by RaptHooker from the tilt": {
+  "worked out by BrewHooker from the tilt": {
     "files": [
       "pages/pill/calibration.ts"
     ]
   },
-  "Worked out by RaptHooker from the tilt": {
+  "Worked out by BrewHooker from the tilt": {
     "files": [
       "pages/pill/DataSources.tsx",
       "pages/pill/Tiles.tsx"
     ]
   },
-  "Worked out by RaptHooker over the last {count} hour|Worked out by RaptHooker over the last {count} hours": {
+  "Worked out by BrewHooker over the last {count} hour|Worked out by BrewHooker over the last {count} hours": {
     "files": [
       "pages/pill/Tiles.tsx"
     ],

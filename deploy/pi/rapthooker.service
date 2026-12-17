@@ -1,5 +1,5 @@
 [Unit]
-Description=RaptHooker (RAPT Pill dashboard, brews and webhooks)
+Description=BrewHooker (RAPT Pill dashboard, brews and webhooks)
 After=network-online.target bluetooth.target
 Wants=network-online.target bluetooth.target
 # Recording must carry on whatever happens: never stop restarting it.

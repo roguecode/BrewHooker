@@ -7,6 +7,11 @@ test('the hub gets a name, and this browser a theme, colours and a language', as
   const name = `Brewery ${project.name} ${repeatEachIndex}.${retry}`;
   await page.goto('/#/settings');
   const hub = page.locator('section.panel').filter({ has: page.getByRole('heading', { level: 2, name: 'Hub' }) });
+  // RaptHooker, the old default name, shows as BrewHooker.
+  await hub.getByRole('textbox', { name: 'Hub name' }).fill('RaptHooker');
+  await hub.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.brand-name')).toHaveText('BrewHooker');
+  await expect(page).toHaveTitle(/BrewHooker/);
   await hub.getByRole('textbox', { name: 'Hub name' }).fill(name);
   await hub.getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('.brand-name')).toHaveText(name);

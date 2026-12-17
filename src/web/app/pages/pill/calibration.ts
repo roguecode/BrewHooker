@@ -12,8 +12,8 @@ export type SourceChoices = Pick<PillModel, 'gravitySource' | 'velocitySource' |
 export const DEFAULT_CHOICES: SourceChoices = { gravitySource: 'pill', velocitySource: 'pill', velocityHours: 24, smoothing: 'off' };
 
 const NAMES = {
-  gravitySource: { pill: tk('from the pill'), tilt: tk('worked out by RaptHooker from the tilt') },
-  velocitySource: { pill: tk('from the pill'), computed: tk('worked out by RaptHooker') },
+  gravitySource: { pill: tk('from the pill'), tilt: tk('worked out by BrewHooker from the tilt') },
+  velocitySource: { pill: tk('from the pill'), computed: tk('worked out by BrewHooker') },
   // i18n: smoothing settings ("off" means no smoothing)
   smoothing: { off: tk('off'), light: tk('light (1-hour average)'), strong: tk('strong (4-hour average)') },
 } as const;
@@ -32,7 +32,7 @@ export function describeChanges(from: SourceChoices, to: SourceChoices): string[
     );
   }
   if (from.velocityHours !== to.velocityHours) {
-    out.push(t("RaptHooker's velocity: over {from} → {to} hours", { from: from.velocityHours, to: to.velocityHours }));
+    out.push(t("BrewHooker's velocity: over {from} → {to} hours", { from: from.velocityHours, to: to.velocityHours }));
   }
   if (from.smoothing !== to.smoothing) {
     out.push(t('Smoothing: {from} → {to}', { from: t(NAMES.smoothing[from.smoothing]), to: t(NAMES.smoothing[to.smoothing]) }));
@@ -148,11 +148,11 @@ export function residualText(pts: number): string {
 export function tiltAdvice(pts: TiltPoint[]): string {
   const n = pts.length;
   if (n === 0) return t('Start with plain water (1.000), then add liquids of higher gravity.');
-  if (!fitTilt(pts)) return t('Add at least one more point, at a different gravity, so RaptHooker can draw a line.');
+  if (!fitTilt(pts)) return t('Add at least one more point, at a different gravity, so BrewHooker can draw a line.');
   const sgs = pts.map((p) => p.sg);
   const spread = Math.max(...sgs) - Math.min(...sgs);
   if (spread < 0.02) return t('Your points are close together: add one with a higher gravity, up to the highest OG you brew.');
-  if (n === 2) return t('Two points give a straight line. Add a third (or more) so RaptHooker can follow the curve.');
+  if (n === 2) return t('Two points give a straight line. Add a third (or more) so BrewHooker can follow the curve.');
   if (n < 6) {
     return tp(
       n,

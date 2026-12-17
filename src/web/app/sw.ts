@@ -20,7 +20,7 @@ interface PushPayload {
 }
 
 self.addEventListener('push', (event) => {
-  let payload: PushPayload = { title: 'RaptHooker', body: 'Alert' };
+  let payload: PushPayload = { title: 'BrewHooker', body: 'Alert' };
   try {
     payload = { ...payload, ...(event.data?.json() as Partial<PushPayload>) };
   } catch {

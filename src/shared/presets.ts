@@ -401,7 +401,7 @@ export const PRESETS: WebhookPreset[] = [
     headers: [],
     bodyFormat: 'json',
     body: `{
-  "username": "RaptHooker",
+  "username": "BrewHooker",
   "content": "🍺 **{{name}}**: {{gravity}} {{gravity_label}}, {{temperature}} °{{temp_unit}}, battery {{battery}}%"
 }`,
     intervalMin: 120,

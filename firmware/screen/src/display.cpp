@@ -276,7 +276,7 @@ void display::showInfo(const String& title, const Line* lines, size_t count, con
   tft.setTextDatum(TL_DATUM);
   tft.setTextFont(4);
   tft.setTextColor(WHITE, TFT_BLACK);
-  tft.drawString("RaptHooker", 86, 16);
+  tft.drawString("BrewHooker", 86, 16);
   tft.setTextFont(2);
   tft.setTextColor(GREY, TFT_BLACK);
   tft.drawString(fit(title, SCREEN_W - 90), 86, 46);
@@ -354,7 +354,7 @@ void display::showIdentify(const String& name) {
   tft.setTextFont(4);
   tft.setTextColor(WHITE, VIOLET);
   tft.drawString("This screen", SCREEN_W / 2, SCREEN_H / 2 - 20);
-  tft.drawString(fit(name.length() ? name : String("RaptHooker"), SCREEN_W - 16), SCREEN_W / 2, SCREEN_H / 2 + 14);
+  tft.drawString(fit(name.length() ? name : String("BrewHooker"), SCREEN_W - 16), SCREEN_W / 2, SCREEN_H / 2 + 14);
   tft.setTextDatum(TL_DATUM);
 }
 
@@ -373,7 +373,7 @@ void display::showPairing(const String& code) {
   tft.setTextSize(1);
   tft.setTextFont(2);
   tft.setTextColor(GREY, TFT_BLACK);
-  tft.drawString("Type it into RaptHooker", SCREEN_W / 2, 200);
+  tft.drawString("Type it into BrewHooker", SCREEN_W / 2, 200);
   tft.setTextDatum(TL_DATUM);
 }
 
@@ -394,7 +394,7 @@ void display::showTest() {
   }
   tft.fillTriangle(0, 0, 28, 0, 0, 28, WHITE);
   tft.setTextColor(WHITE, TFT_BLACK);
-  tft.drawString("RaptHooker", SCREEN_W / 2, SCREEN_H - 66);
+  tft.drawString("BrewHooker", SCREEN_W / 2, SCREEN_H - 66);
   tft.setTextFont(2);
   tft.setTextColor(GREY, TFT_BLACK);
   tft.drawString("Red at the top, words left to right,", SCREEN_W / 2, SCREEN_H - 38);

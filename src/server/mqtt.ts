@@ -2,7 +2,16 @@ import { EventEmitter } from 'node:events';
 import { hostname } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { connect, type IClientOptions, type MqttClient } from 'mqtt';
-import { measuresGravity, sgToPlato, type Brew, type MqttSettings, type MqttStatus, type Pill, type Reading } from '@rapthooker/shared';
+import {
+  measuresGravity,
+  sgToPlato,
+  shownHubName,
+  type Brew,
+  type MqttSettings,
+  type MqttStatus,
+  type Pill,
+  type Reading,
+} from '@rapthooker/shared';
 import type { Logger } from './log.js';
 import type { PillService } from './pills.js';
 import type { BrewService } from './brews.js';
@@ -735,7 +744,7 @@ export class MqttService extends EventEmitter {
   // Home Assistant discovery
 
   private origin() {
-    return { name: 'RaptHooker', sw_version: this.deps.version, support_url: SUPPORT_URL };
+    return { name: 'BrewHooker', sw_version: this.deps.version, support_url: SUPPORT_URL };
   }
 
   private hubTopic(s: MqttSettings): string {
@@ -758,9 +767,9 @@ export class MqttService extends EventEmitter {
       entity_category: 'diagnostic',
       device: {
         identifiers: [this.hubIdentifier],
-        name: this.deps.settings.hub().name,
-        manufacturer: 'RaptHooker',
-        model: 'RaptHooker hub',
+        name: shownHubName(this.deps.settings.hub().name),
+        manufacturer: 'BrewHooker',
+        model: 'BrewHooker hub',
         sw_version: this.deps.version,
       },
       origin: this.origin(),

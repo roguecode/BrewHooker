@@ -238,7 +238,7 @@ describe('notification channels', () => {
     await channels.send([ch.id], FIRED);
     expect(calls[0]!.url).toBe(DISCORD.config.url);
     expect(JSON.parse(calls[0]!.body)).toEqual({
-      username: 'RaptHooker',
+      username: 'BrewHooker',
       embeds: [{ title: 'Too warm', description: FIRED.message, color: 0xfbbf24, timestamp: new Date(NOW).toISOString() }],
       allowed_mentions: { parse: [] },
     });
@@ -441,7 +441,7 @@ describe('notification channels', () => {
     expect(calls[0]!.url).toContain(TELEGRAM.config.botToken);
     expect(JSON.parse(calls[0]!.body)).toMatchObject({
       chat_id: '42',
-      text: '<b>Garage</b>\nRaptHooker test: notifications from Garage work',
+      text: '<b>Garage</b>\nBrewHooker test: notifications from Garage work',
     });
     expect(channels.get(ch.id)!.lastAt).toBeNull();
 
@@ -726,7 +726,7 @@ describe('channel routes', () => {
     const ok = await app.inject({ method: 'POST', url: '/api/channels/test', headers: owner, payload });
     expect(ok.statusCode).toBe(200);
     expect(calls[0]!.url).toContain(TELEGRAM.config.botToken);
-    expect(JSON.parse(calls[0]!.body).text).toContain('RaptHooker test: notifications from RaptHooker work');
+    expect(JSON.parse(calls[0]!.body).text).toContain('BrewHooker test: notifications from BrewHooker work');
 
     status = 401;
     const failed = await app.inject({ method: 'POST', url: '/api/channels/test', headers: owner, payload });

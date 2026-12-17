@@ -134,7 +134,7 @@ export function PillSettings({ pill }: { pill: Pill }) {
                 ? t('Added to every reading, including history and webhooks.')
                 : pill.kind === 'ispindel'
                   ? t(
-                      "Added to every reading, including history and webhooks. 1 point = 0.001 SG, so −2 turns 1.012 into 1.010. Use the iSpindel's own formula, or RaptHooker's calibration wizard, first; this is for fine-tuning.",
+                      "Added to every reading, including history and webhooks. 1 point = 0.001 SG, so −2 turns 1.012 into 1.010. Use the iSpindel's own formula, or BrewHooker's calibration wizard, first; this is for fine-tuning.",
                     )
                   : tilt
                     ? t(

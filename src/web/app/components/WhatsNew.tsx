@@ -94,7 +94,7 @@ export function WhatsNew() {
       onClose={close}
       title={
         <span className="whats-new-title">
-          <Icon name="sparkles" /> {t("What's new in RaptHooker {version}", { version: shown.version.replace(/-.*$/, '') })}
+          <Icon name="sparkles" /> {t("What's new in BrewHooker {version}", { version: shown.version.replace(/-.*$/, '') })}
         </span>
       }
     >

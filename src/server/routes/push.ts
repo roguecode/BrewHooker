@@ -20,7 +20,7 @@ export function pushRoutes({ app, s, sessionOf, owner }: RouteContext): void {
   });
 
   app.post('/api/push/test', owner, async (_req, reply) => {
-    await push.send({ title: 'RaptHooker', body: 'Notifications are working 🎉', tag: 'rapthooker-test', url: '/#/alerts' });
+    await push.send({ title: 'BrewHooker', body: 'Notifications are working 🎉', tag: 'rapthooker-test', url: '/#/alerts' });
     return reply.code(204).send();
   });
 }

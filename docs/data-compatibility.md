@@ -1,6 +1,6 @@
 # Keeping people's data
 
-People record real brews with RaptHooker, some of them for years. An update must never lose, change or orphan any of
+People record real brews with BrewHooker, some of them for years. An update must never lose, change or orphan any of
 it: not the readings, not the brews, not the settings, not the things people have set up around the hub (Home
 Assistant, webhooks, scripts using the API). This page is the checklist for any change to how things are stored,
 identified or sent, and for adding a new kind of device.

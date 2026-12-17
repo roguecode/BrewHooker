@@ -73,7 +73,7 @@ export function UpdateNowButton({
       </button>
       {confirming && (
         <Confirm
-          title={t('Update to RaptHooker {version}?', { version: info.latest ?? '' })}
+          title={t('Update to BrewHooker {version}?', { version: info.latest ?? '' })}
           body={
             <>
               <p>
@@ -115,7 +115,7 @@ export function SwitchToReleaseButton({ info, onChange }: { info: UpdateInfo; on
       </button>
       {confirming && (
         <Confirm
-          title={t('Switch to RaptHooker {version}?', { version })}
+          title={t('Switch to BrewHooker {version}?', { version })}
           body={
             <>
               <p>
@@ -166,7 +166,7 @@ export function InstallVersionButton({
       </button>
       {confirming && (
         <Confirm
-          title={beta ? t('Try RaptHooker {version}?', { version }) : t('Go back to RaptHooker {version}?', { version })}
+          title={beta ? t('Try BrewHooker {version}?', { version }) : t('Go back to BrewHooker {version}?', { version })}
           body={
             beta ? (
               <>
@@ -254,7 +254,7 @@ function buildId(info: UpdateInfo): string {
 /** Release notes in a dialog. */
 export function ReleaseNotes({ info, onClose }: { info: UpdateInfo; onClose: () => void }) {
   return (
-    <Modal wide title={t("What's new in RaptHooker {version}", { version: info.latest ?? '' })} onClose={onClose}>
+    <Modal wide title={t("What's new in BrewHooker {version}", { version: info.latest ?? '' })} onClose={onClose}>
       {info.notes ? (
         <Markdown text={info.notes} className="release-notes" />
       ) : (
@@ -301,7 +301,7 @@ export function UpdateBanner() {
         <Icon name="refresh" className="update-spin" />
         <p className="grow">
           <strong>
-            {target ? t('Updating to RaptHooker {version}…', { version: target }) : t('Updating RaptHooker to the latest version…')}
+            {target ? t('Updating to BrewHooker {version}…', { version: target }) : t('Updating BrewHooker to the latest version…')}
           </strong>{' '}
           {back
             ? t('The hub restarts by itself when the new version is in; this page reconnects when it is back.')
@@ -316,7 +316,7 @@ export function UpdateBanner() {
       <div className="notice update-banner" role="status">
         <Icon name="sparkles" />
         <p className="grow">
-          <strong>{t('RaptHooker has been updated to {version}.', { version: info.current })}</strong> {t('Reload to use the new version.')}
+          <strong>{t('BrewHooker has been updated to {version}.', { version: info.current })}</strong> {t('Reload to use the new version.')}
         </p>
         <button type="button" className="btn primary small" onClick={() => window.location.reload()}>
           <Icon name="refresh" size={15} /> {t('Reload')}
@@ -332,7 +332,7 @@ export function UpdateBanner() {
         <Icon name="alert" />
         <p className="grow">
           <strong>
-            {target ? t("The update to RaptHooker {version} didn't work.", { version: target }) : t("The update didn't work.")}
+            {target ? t("The update to BrewHooker {version} didn't work.", { version: target }) : t("The update didn't work.")}
           </strong>{' '}
           {info.error}
         </p>
@@ -365,7 +365,7 @@ export function UpdateBanner() {
     <div className="notice update-banner" role="status">
       <Icon name="sparkles" />
       <p className="grow">
-        <strong>{t('RaptHooker {version} is available.', { version: latest })}</strong>{' '}
+        <strong>{t('BrewHooker {version} is available.', { version: latest })}</strong>{' '}
         <span className="muted">{t('You have {version}.', { version: info.current })}</span>
       </p>
       <div className="update-actions">

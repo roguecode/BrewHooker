@@ -43,4 +43,4 @@ printf 'version=%s\ninstalled=%s\nrepo=%s\nimage=yes\n' "$version" "$(date -u +%
 chmod 644 /opt/rapthooker/.installer
 
 rm -rf /opt/rapthooker.image
-echo "RaptHooker ${version} is in the image"
+echo "BrewHooker ${version} is in the image"

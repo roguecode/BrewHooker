@@ -268,7 +268,7 @@ function MaintenancePanel() {
     }
     if (!supervised) {
       setPhase('stopped');
-      toast({ tone: 'warning', title: t('RaptHooker has stopped'), body: t("It doesn't restart by itself here: start it again.") });
+      toast({ tone: 'warning', title: t('BrewHooker has stopped'), body: t("It doesn't restart by itself here: start it again.") });
       return;
     }
     setPhase('restarting');
@@ -286,7 +286,7 @@ function MaintenancePanel() {
           if (before !== null && s.startedAt === before) return;
           window.clearInterval(polling.current);
           setPhase('idle');
-          toast({ tone: 'success', title: t('RaptHooker is back') });
+          toast({ tone: 'success', title: t('BrewHooker is back') });
         },
         () => undefined,
       );
@@ -306,7 +306,7 @@ function MaintenancePanel() {
       <div className="sys-action">
         <div className="grow">
           <h3>{t('Restart the hub')}</h3>
-          <p>{t('Starts RaptHooker again. Recording pauses for a few seconds; your data and brews carry on.')}</p>
+          <p>{t('Starts BrewHooker again. Recording pauses for a few seconds; your data and brews carry on.')}</p>
           {phase === 'restarting' && <p className="sys-status">{t('Restarting… this page reconnects by itself.')}</p>}
           {phase === 'stopped' && <p className="sys-status">{t('Stopped. Start it again, then reload this page.')}</p>}
         </div>
@@ -343,7 +343,7 @@ function MaintenancePanel() {
         <Confirm
           title={t('Restart the hub?')}
           body={t(
-            'Recording pauses for a few seconds while RaptHooker starts again (a reading sent just then may be missed). Your data and running brews are kept.',
+            'Recording pauses for a few seconds while BrewHooker starts again (a reading sent just then may be missed). Your data and running brews are kept.',
           )}
           confirm={t('Restart')}
           onConfirm={restart}

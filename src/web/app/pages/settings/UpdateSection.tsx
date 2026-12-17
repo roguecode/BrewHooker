@@ -61,7 +61,7 @@ function Betas({ info, onChange }: { info: UpdateInfo; onChange: (info: UpdateIn
             {info.betas.map((b) => (
               <li key={b.version} className="update-beta">
                 <div className="update-beta-head">
-                  <strong>RaptHooker {b.version}</strong>
+                  <strong>BrewHooker {b.version}</strong>
                   {isThisHub(b.version) && <span className="chip success">{t('This hub')}</span>}
                   {b.version === info.newerBeta && <span className="chip warning">{t('Newer')}</span>}
                   {b.publishedAt !== null && <span className="muted">{timeAgo(b.publishedAt, now)}</span>}
@@ -144,14 +144,14 @@ export function UpdateSection() {
           <h2>
             <Icon name="download" /> {t('Updates')}
           </h2>
-          <p>{t('New versions of RaptHooker, and what changed.')}</p>
+          <p>{t('New versions of BrewHooker, and what changed.')}</p>
         </div>
         {status}
       </div>
 
       <dl className="kv">
         <dt>{t('This hub')}</dt>
-        <dd>RaptHooker {info.current}</dd>
+        <dd>BrewHooker {info.current}</dd>
         {build && (
           <>
             <dt>{t('Build')}</dt>

@@ -117,7 +117,7 @@ export function StartBrewModal({ pill, onClose }: { pill: Pill; onClose: () => v
         {!og.trim() && (
           <p className="hint" style={{ margin: 0 }}>
             {t(
-              'With no OG, RaptHooker takes it from the pill once it has settled: the middle reading from its first to third hour in the wort.',
+              'With no OG, BrewHooker takes it from the pill once it has settled: the middle reading from its first to third hour in the wort.',
             )}
           </p>
         )}

@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { plausibleGravity, type Pill } from '@rapthooker/shared';
+import { plausibleGravity, shownHubName, type Pill } from '@rapthooker/shared';
 import { useLive } from '../../live';
 import { useUnits, volumeNumber } from '../../units';
 import { useCardHistory, useCardRange } from '../../hooks';
@@ -168,7 +168,7 @@ export function Kiosk({ offline }: { offline: boolean }) {
       <header className="kiosk-head">
         <h1 id={titleId} className="kiosk-brand">
           <img src="/icons/icon.svg" alt="" />
-          <span className="kiosk-name">{hub.name}</span>
+          <span className="kiosk-name">{shownHubName(hub.name)}</span>
           <span className="sr-only"> {t('TV mode')}</span>
         </h1>
         {offline && (

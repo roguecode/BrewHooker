@@ -3,7 +3,7 @@
 # upgrades, keeping your data and settings.
 #
 #   curl -fsSL https://raw.githubusercontent.com/roguecode/BrewHooker/main/deploy/install.sh | sudo bash
-#   curl -fsSL https://raw.githubusercontent.com/roguecode/BrewHooker/main/deploy/install.sh | sudo bash -s -- --version 0.3.0 --hostname rapthooker --tailscale
+#   curl -fsSL https://raw.githubusercontent.com/roguecode/BrewHooker/main/deploy/install.sh | sudo bash -s -- --version 0.3.0 --tailscale
 #
 # Supported: Raspberry Pi 3, 4, 5 and Zero 2 W with Raspberry Pi OS (64-bit recommended), or another Debian-based Linux
 # with systemd and Bluetooth (or without it, with --no-bluetooth: in a container, say). Not the original Pi Zero W / Pi 1
@@ -38,7 +38,7 @@ die() {
 
 usage() {
   cat <<EOF
-Installs or updates RaptHooker from https://github.com/$REPO/releases
+Installs or updates BrewHooker from https://github.com/$REPO/releases
 
   curl -fsSL https://raw.githubusercontent.com/$REPO/main/deploy/install.sh | sudo bash -s -- [options]
   sudo bash /opt/rapthooker/deploy/install.sh [options]
@@ -124,13 +124,13 @@ check_system() {
     aarch64 | arm64) ;;
     armv7l) warn "32-bit Raspberry Pi OS works, but the 64-bit version is recommended." ;;
     armv6l)
-      die "This looks like an original Pi Zero W or Pi 1 (ARMv6). Current Node.js doesn't run on those, so RaptHooker needs a Pi 3, 4, 5 or Zero 2 W."
+      die "This looks like an original Pi Zero W or Pi 1 (ARMv6). Current Node.js doesn't run on those, so BrewHooker needs a Pi 3, 4, 5 or Zero 2 W."
       ;;
-    x86_64) warn "This isn't a Raspberry Pi. RaptHooker should still work on Debian-based Linux with Bluetooth." ;;
+    x86_64) warn "This isn't a Raspberry Pi. BrewHooker should still work on Debian-based Linux with Bluetooth." ;;
     *) die "Unsupported processor ($arch). RaptHooker needs a Raspberry Pi 3, 4, 5 or Zero 2 W." ;;
   esac
   if [[ ! -r /etc/os-release ]] || ! command -v apt-get >/dev/null || ! command -v systemctl >/dev/null; then
-    die "RaptHooker installs on Raspberry Pi OS or another Debian-based Linux with systemd."
+    die "BrewHooker installs on Raspberry Pi OS or another Debian-based Linux with systemd."
   fi
   local id like
   # shellcheck source=/dev/null
@@ -159,7 +159,7 @@ ensure_tools() {
 
 lock() {
   exec 9>/run/rapthooker-install.lock
-  flock -n 9 || die "Another RaptHooker install or update is running. Try again when it has finished."
+  flock -n 9 || die "Another BrewHooker install or update is running. Try again when it has finished."
 }
 
 # GitHub's API first; the releases page's redirect if the API is rate limited.
@@ -196,7 +196,7 @@ verify() {
 
 download() {
   local name="rapthooker-$VERSION.tar.gz" base="https://github.com/$REPO/releases/download/v$VERSION"
-  say "Downloading RaptHooker $VERSION"
+  say "Downloading BrewHooker $VERSION"
   curl -fSL --retry 3 --connect-timeout 15 -o "$WORK_DIR/$name" "$base/$name" ||
     die "Couldn't download $name. Does release v$VERSION exist? See https://github.com/$REPO/releases"
   curl -fsSL --retry 3 --connect-timeout 15 -o "$WORK_DIR/SHA256SUMS" "$base/SHA256SUMS" ||
@@ -212,7 +212,7 @@ unpack() {
   mkdir -p "$into"
   tar -xzf "$ARCHIVE" -C "$into" --no-same-owner --no-same-permissions
   [[ -f "$into/server/rapthooker.cjs" && -d "$into/web/dist" && -f "$into/deploy/pi/setup.sh" ]] ||
-    die "$(basename "$ARCHIVE") doesn't look like a RaptHooker release."
+    die "$(basename "$ARCHIVE") doesn't look like a BrewHooker release."
   rm -f "$into/.installer"
   chown -R root:root "$into"
   chmod -R u=rwX,go=rX "$into"
@@ -224,7 +224,7 @@ unpack() {
   fi
   # Releases from before --bluetooth / --no-bluetooth would stop setting up at the option, after the swap.
   if [[ -n "$BLUETOOTH" ]] && ! grep -qF -- '--no-bluetooth)' "$into/deploy/pi/setup.sh"; then
-    die "RaptHooker ${VERSION:-in $(basename "$ARCHIVE")} can't switch Bluetooth off or on when installing (later versions can): leave out --bluetooth and --no-bluetooth. Nothing was changed."
+    die "BrewHooker ${VERSION:-in $(basename "$ARCHIVE")} can't switch Bluetooth off or on when installing (later versions can): leave out --bluetooth and --no-bluetooth. Nothing was changed."
   fi
 }
 
@@ -341,7 +341,7 @@ rollback() {
   warn "$reason Going back to ${back:-the previous version}."
   bash "$APP_DIR/deploy/pi/setup.sh" --keep-hostname </dev/null || warn "Setting up the previous version again didn't finish."
   if restart_and_wait "$back" 60; then
-    die "$reason RaptHooker ${back:-(the previous version)} is running again."
+    die "$reason BrewHooker ${back:-(the previous version)} is running again."
   fi
   die "$reason Went back to the previous version, but it didn't answer either. See: journalctl -u rapthooker -n 50"
 }
@@ -350,7 +350,7 @@ print_addresses() {
   local port ip
   port="$(hub_port)"
   echo
-  echo "RaptHooker ${VERSION} is running. Open it in a browser on the same network:"
+  echo "BrewHooker ${VERSION} is running. Open it in a browser on the same network:"
   echo "  http://$(hostname).local:$port"
   for ip in $(hostname -I 2>/dev/null || true); do
     if [[ "$ip" != *:* ]]; then echo "  http://$ip:$port"; fi
@@ -375,7 +375,7 @@ do_rollback() {
   VERSION="$(installed_version)"
   say "Going back from ${FROM:-this version} to ${VERSION:-the previous version}"
   bash "$APP_DIR/deploy/pi/setup.sh" --keep-hostname </dev/null
-  restart_and_wait "$VERSION" 90 || die "RaptHooker didn't start. See: journalctl -u rapthooker -n 50"
+  restart_and_wait "$VERSION" 90 || die "BrewHooker didn't start. See: journalctl -u rapthooker -n 50"
   print_addresses
 }
 
@@ -404,7 +404,7 @@ main() {
   else
     if [[ -z "$VERSION" ]]; then VERSION="$(latest_version)"; fi
     if [[ $UPDATE -eq 1 && "$FROM" == "$VERSION" ]] && running_version_is "$VERSION"; then
-      echo "RaptHooker $VERSION is already installed and running."
+      echo "BrewHooker $VERSION is already installed and running."
       return
     fi
     download
@@ -412,21 +412,21 @@ main() {
   unpack
 
   if [[ -n "$FROM" && "$FROM" != "$VERSION" ]]; then
-    say "Updating RaptHooker from $FROM to ${VERSION:-a new version}"
+    say "Updating BrewHooker from $FROM to ${VERSION:-a new version}"
   else
-    say "Installing RaptHooker ${VERSION}"
+    say "Installing BrewHooker ${VERSION}"
   fi
   swap_in
-  if ! run_setup; then rollback "Setting up RaptHooker ${VERSION} didn't finish."; fi
+  if ! run_setup; then rollback "Setting up BrewHooker ${VERSION} didn't finish."; fi
   mark_installed
-  say "Starting RaptHooker"
+  say "Starting BrewHooker"
   local limit=90
   if [[ $UPDATE -eq 1 ]]; then limit=60; fi
   if ! restart_and_wait "$VERSION" "$limit"; then
-    rollback "RaptHooker ${VERSION} didn't start within $limit seconds."
+    rollback "BrewHooker ${VERSION} didn't start within $limit seconds."
   fi
   if [[ $UPDATE -eq 1 ]]; then
-    echo "RaptHooker $VERSION is running."
+    echo "BrewHooker $VERSION is running."
   else
     print_addresses
   fi

@@ -1,9 +1,9 @@
 # Docker
 
 > Docker support hasn't been tested on real hardware yet. The Raspberry Pi install ([pi-setup.md](pi-setup.md)) is
-> the tested way to run RaptHooker.
+> the tested way to run BrewHooker.
 
-RaptHooker can run in a container on a Linux machine with Bluetooth (x86-64 or 64-bit ARM). The container doesn't
+BrewHooker can run in a container on a Linux machine with Bluetooth (x86-64 or 64-bit ARM). The container doesn't
 touch the Bluetooth hardware itself: it talks to the **host's BlueZ** over the host's system D-Bus socket, which is
 mounted into the container.
 
@@ -35,7 +35,7 @@ Pi's paths don't exist in the container.
 
 ## Notes
 
-- RaptHooker shares BlueZ happily with other programs (e.g. Home Assistant): each D-Bus client gets its own discovery
+- BrewHooker shares BlueZ happily with other programs (e.g. Home Assistant): each D-Bus client gets its own discovery
   session.
 - In a container the host's clock is trusted as it is, so make sure the host keeps network time.
 - [Screens](./rapthooker-screens.md) are set up from a browser (`screens.wifi` is `off` in the container's config), and
@@ -43,5 +43,5 @@ Pi's paths don't exist in the container.
   `"screens": { "wifi": "off", "hubUrl": "http://192.168.1.20:8080" }`, so screens know where to fetch their pictures.
   Finding screens on the network (mDNS) needs `network_mode: host`; without it, type the address a screen shows under
   **Find on network**. Setting ESP32 boards up over USB is off in the
-  container (`screens.usb`): set one up from a Pi or a computer running RaptHooker, then add it from **Found on your
+  container (`screens.usb`): set one up from a Pi or a computer running BrewHooker, then add it from **Found on your
   network**.

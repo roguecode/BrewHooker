@@ -53,7 +53,7 @@ describe('Settings: Updates', () => {
     expect(screen.queryByText(/wasn't set up with the one-line installer/)).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Switch to release 0.2.1' }));
-    const dialog = screen.getByRole('dialog', { name: 'Switch to RaptHooker 0.2.1?' });
+    const dialog = screen.getByRole('dialog', { name: 'Switch to BrewHooker 0.2.1?' });
     expect(dialog.textContent).toContain('goes back to this build by itself');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Switch to the release' }));
 
@@ -121,11 +121,11 @@ describe('Settings: Updates', () => {
     await screen.findByText('Beta versions');
     expect(screen.queryByText('This hub runs a beta.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Look for betas' }));
-    await screen.findByText('RaptHooker 0.3.0-beta.1');
+    await screen.findByText('BrewHooker 0.3.0-beta.1');
     expect(view.calls('POST /api/update/betas')).toHaveLength(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Try this beta' }));
-    const dialog = screen.getByRole('dialog', { name: 'Try RaptHooker 0.3.0-beta.1?' });
+    const dialog = screen.getByRole('dialog', { name: 'Try BrewHooker 0.3.0-beta.1?' });
     expect(dialog.textContent).toContain('you can go back to the latest release');
     expect(dialog.textContent).toContain('goes back to 0.2.1 by itself');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Install the beta' }));
@@ -179,7 +179,7 @@ describe('Settings: Updates', () => {
     expect(screen.getAllByRole('button', { name: 'Try this beta' })).toHaveLength(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Go back to release 0.2.1' }));
-    const dialog = screen.getByRole('dialog', { name: 'Go back to RaptHooker 0.2.1?' });
+    const dialog = screen.getByRole('dialog', { name: 'Go back to BrewHooker 0.2.1?' });
     expect(dialog.textContent).toContain('Everything recorded on the beta stays.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Go back to the release' }));
 
@@ -200,7 +200,7 @@ describe('Settings: Updates', () => {
         }),
       },
     });
-    await screen.findByText('RaptHooker 0.3.0-beta.1', { selector: 'strong' });
+    await screen.findByText('BrewHooker 0.3.0-beta.1', { selector: 'strong' });
     expect(screen.queryByText('This hub', { selector: '.chip' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Try this beta' }));
     // Its version number doesn't say what it runs: if the beta doesn't start, it's this build that comes back.

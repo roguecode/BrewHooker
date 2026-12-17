@@ -1,5 +1,5 @@
 [Unit]
-Description=Watch for RaptHooker update requests from the app
+Description=Watch for BrewHooker update requests from the app
 Documentation=https://github.com/roguecode/BrewHooker/blob/main/docs/updating.md
 
 [Path]
