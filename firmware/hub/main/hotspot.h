@@ -25,12 +25,14 @@ typedef struct {
 
 /** The hub's address on its hotspot: the page is at http://192.168.4.1/. */
 #define HOTSPOT_IP "192.168.4.1"
+/** The hotspot's password on a board without a screen to show one on (its docs say it). */
+#define HOTSPOT_FIXED_PASS "brewhooker"
 
-/** Starts the hotspot (WPA2, a new password each time): for the first set-up, or for firmware and logs. */
+/** Starts the hotspot (WPA2, a new password each time, or the fixed one): for the first set-up, or for firmware and logs. */
 esp_err_t hotspot_start(bool setup);
 void hotspot_stop(void);
 void hotspot_info(hotspot_info_t *out);
-/** A board without a screen: the hotspot comes on by itself (open) when it's on no network, and goes off after. */
+/** A board without a screen: the hotspot comes on by itself when it's on no network, and goes off after. */
 void hotspot_auto(void);
 
 /** For the web server (js_http.c): requests that come over the hotspot are its page's, whatever they ask for. */

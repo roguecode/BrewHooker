@@ -466,8 +466,6 @@
           return;
         }
         for (const el of document.querySelectorAll('[data-setup]')) el.hidden = !info.setup;
-        // An open hotspot (a board without a screen): no firmware or logs over it.
-        $('advanced').hidden = info.open;
         $('asset').textContent = info.asset;
         if (info.setup) {
           $('intro').textContent = 'Fill this in and the hub joins your Wi-Fi.';
@@ -480,8 +478,8 @@
           }
         } else {
           $('title').textContent = info.name || 'BrewHooker';
-          $('intro').textContent = info.open
-            ? "It can't reach its network. Pick a Wi-Fi network for it here."
+          $('intro').textContent = !info.connected
+            ? "It can't reach its network. Pick a Wi-Fi network for it here, or put firmware on it and take its logs under Advanced."
             : info.network
               ? `On ${info.network}. Change its Wi-Fi here, or put firmware on it and take its logs under Advanced.`
               : 'Not on Wi-Fi.';
