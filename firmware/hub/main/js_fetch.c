@@ -397,8 +397,11 @@ static void client_task(void *arg)
         }
         heap_caps_free(j->data);
         j->data = NULL;
-        if (!j->has_funcs || !js_host_post(finish, j)) {
-            // Nothing waits for it (or the engine's queue is full, which leaves its promise pending).
+        // Its promise is settled whatever: the engine's queue being full a moment mustn't leave it waiting for ever.
+        bool posted = false;
+        for (int i = 0; j->has_funcs && i < 600 && !(posted = js_host_post(finish, j)); i++) vTaskDelay(pdMS_TO_TICKS(50));
+        if (!posted) {
+            // Nothing waits for it.
             client_unref(j->cl);
             job_free(j);
         }

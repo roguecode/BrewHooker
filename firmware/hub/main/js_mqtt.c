@@ -40,6 +40,7 @@ typedef struct {
     char code[40];
     int number;  // the broker's refusal (1-5), when that's what it is
     char message[160];
+    void *client;  // EV_END: the client, let go of on JavaScript's task
 } mq_event_t;
 
 typedef struct {
@@ -68,9 +69,20 @@ static void ev_free(mq_event_t *e)
     free(e);
 }
 
+/** On JavaScript's task (which looks clients up), once the client's stopped. */
+static void client_free(mq_t *m)
+{
+    for (int i = 0; i < MAX_CLIENTS; i++)
+        if (s_clients[i] == m) s_clients[i] = NULL;
+    free(m->topic);
+    heap_caps_free(m->data);
+    free(m);
+}
+
 static void deliver(JSContext *ctx, void *arg)
 {
     mq_event_t *e = arg;
+    if (e->type == EV_END && e->client) client_free(e->client);
     if (JS_IsFunction(ctx, s_handler)) {
         JSValue args[5];
         int n = 2;
@@ -286,12 +298,13 @@ static void close_task(void *arg)
     esp_mqtt_client_stop(m->c);
     esp_mqtt_client_destroy(m->c);
     mq_event_t *e = new_event(m, EV_END);
-    for (int i = 0; i < MAX_CLIENTS; i++)
-        if (s_clients[i] == m) s_clients[i] = NULL;
-    free(m->topic);
-    heap_caps_free(m->data);
-    free(m);
-    if (e) post(e);
+    if (e) {
+        // JavaScript's task lets go of the client (deliver): it may be looking it up this moment.
+        e->client = m;
+        while (!js_host_post(deliver, e)) vTaskDelay(pdMS_TO_TICKS(100));
+    } else {
+        client_free(m);
+    }
     vTaskDelete(NULL);
 }
 

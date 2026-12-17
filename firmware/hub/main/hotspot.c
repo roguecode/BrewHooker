@@ -254,6 +254,11 @@ static void join_task(void *arg)
 {
     esp_err_t e = net_try_wifi(H.network, H.join_pass, 30000);
     memset(H.join_pass, 0, sizeof(H.join_pass));
+    // The hotspot was put off meanwhile: it stays off.
+    if (H.state != HOTSPOT_JOINING) {
+        vTaskDelete(NULL);
+        return;
+    }
     if (e == ESP_OK) {
         H.state = HOTSPOT_JOINED;
         ESP_LOGI(TAG, "the phone put the hub on %s", H.network);
@@ -498,16 +503,19 @@ static esp_err_t post_firmware(httpd_req_t *req)
     esp_ota_handle_t ota = 0;
     esp_app_desc_t desc = {0};
     size_t done = 0, have = 0;
+    int waits = 0;
     const char *problem = NULL;
     // Listening for Bluetooth slows the Wi-Fi down.
     js_ble_hold(true);
     while (!problem && done < req->content_len) {
         int n = httpd_req_recv(req, (char *)buf + have, len - have);
-        if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
+        // 10 s each: a phone that's gone mustn't hold the web server (and Bluetooth) for ever.
+        if (n == HTTPD_SOCK_ERR_TIMEOUT && ++waits < 3) continue;
         if (n <= 0) {
             problem = "The file stopped arriving part way.";
             break;
         }
+        waits = 0;
         have += n;
         // The firmware's description, before anything is written: it has to be this hub's.
         if (!ota && have < head && done + have < req->content_len) continue;
@@ -573,6 +581,11 @@ esp_err_t hotspot_handle(httpd_req_t *req)
         return httpd_resp_send(req, NULL, 0);
     }
     if (req->method == HTTP_POST) {
+        // Only from this page: not from a website the phone has open over its mobile data.
+        char origin[64] = "";
+        if (httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof(origin)) != ESP_ERR_NOT_FOUND &&
+            strcmp(origin, "http://" HOTSPOT_IP))
+            return send_error(req, "403 Forbidden", "Not from another page.");
         if (!strcmp(path, "/setup/save")) return post_save(req);
         if (!strcmp(path, "/setup/firmware")) return post_firmware(req);
         return send_error(req, "404 Not Found", "Not here.");
@@ -599,7 +612,7 @@ static void auto_task(void *arg)
             offline_since = now;
             setup_online();
             // On a network again (a cable, the router back): off, unless a phone's on it.
-            if (H.automatic && H.state == HOTSPOT_WAITING) hotspot_stop();
+            if (H.automatic && (H.state == HOTSPOT_WAITING || (H.state == HOTSPOT_FAILED && !H.phones))) hotspot_stop();
             continue;
         }
         if (H.state != HOTSPOT_OFF) continue;

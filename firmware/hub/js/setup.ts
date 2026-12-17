@@ -2,7 +2,7 @@
  * Before the hub's code starts on the ESP32: its folder on the microSD card and its config file, made the first time
  * with what suits the board. The config file is the owner's after that (as on a Pi) and is never rewritten.
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from './node/fs.js';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from './node/fs.js';
 import { DATA_DIR } from './runtime.js';
 
 declare const __RAPTHOOKER_ESP_RELEASE__: boolean | undefined;
@@ -20,7 +20,9 @@ const DEFAULT_CONFIG = {
 
 mkdirSync(DATA_DIR, { recursive: true });
 mkdirSync('/sd/tmp', { recursive: true });
-if (!existsSync(CONFIG_FILE)) writeFileSync(CONFIG_FILE, `${JSON.stringify(DEFAULT_CONFIG, null, 2)}\n`);
+// Empty when the power went as it was first made: made again (an owner's config is never empty).
+if (!existsSync(CONFIG_FILE) || statSync(CONFIG_FILE).size === 0)
+  writeFileSync(CONFIG_FILE, `${JSON.stringify(DEFAULT_CONFIG, null, 2)}\n`);
 process.env.RAPTHOOKER_CONFIG = CONFIG_FILE;
 // The time zone set in Settings → Hardware (main/tz.c), for Intl as the C library has it.
 process.env.TZ = __node.timeZone() || 'UTC';

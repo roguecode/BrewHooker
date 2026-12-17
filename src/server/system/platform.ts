@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { cpus, hostname, totalmem } from 'node:os';
 import type { HardwareFeatureId, HardwareFeatureNote, HubPlatform, HubSettings } from '@rapthooker/shared';
+import { mdnsName } from './addresses.js';
 
 /** What was chosen when a hub was set up on its own screen or from a phone. */
 export interface SetupChoices {
@@ -92,7 +93,7 @@ export function detectPlatform(probe: Probe = { exists: existsSync, read: readTe
     memoryBytes,
     networkName: (() => {
       try {
-        return hostname();
+        return mdnsName(hostname());
       } catch {
         return null;
       }

@@ -272,6 +272,7 @@ static void io_read(job_t *j)
         fclose(f);
         heap_caps_free(buf);
         if (!ok) {
+            unlink(j->file);
             j->error = -1;
             snprintf(j->message, sizeof(j->message), got == SIZE_MAX ? "Couldn't save the upload" : "The upload was cut short");
             return;
@@ -364,7 +365,10 @@ static void io_task(void *arg)
         }
         heap_caps_free(j->data);
         j->data = NULL;
-        if (j->kind == JOB_ABANDON || !js_host_post(finish_job, j)) {
+        // Its promise is settled whatever: the engine's queue being full a moment mustn't leave it waiting for ever.
+        bool posted = false;
+        for (int i = 0; j->kind != JOB_ABANDON && i < 600 && !(posted = js_host_post(finish_job, j)); i++) vTaskDelay(pdMS_TO_TICKS(50));
+        if (!posted) {
             heap_caps_free(j->out);
             heap_caps_free(j->file);
             req_unref(r);
@@ -591,6 +595,8 @@ static esp_err_t ws_handler(httpd_req_t *req)
     if (hotspot_owns(req) || !s_listening) return ESP_FAIL;
     httpd_ws_frame_t f = {0};
     if (httpd_ws_recv_frame(req, &f, 0) != ESP_OK) return ESP_FAIL;
+    // The app sends nothing big: a frame that says it is isn't the app's.
+    if (f.len > 1024) return ESP_FAIL;
     if (f.len) {
         uint8_t *buf = ps_malloc(f.len);
         if (!buf) return ESP_ERR_NO_MEM;

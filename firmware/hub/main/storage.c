@@ -2,6 +2,7 @@
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include "storage.h"
@@ -9,6 +10,8 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_vfs_fat.h"
+#include "diskio_sdmmc.h"
+#include "ff.h"
 #include "driver/sdmmc_host.h"
 #include "sdmmc_cmd.h"
 #include "sd_pwr_ctrl_by_on_chip_ldo.h"
@@ -106,6 +109,95 @@ static bool exists(const char *path)
     return stat(path, &st) == 0;
 }
 
+// ---------------------------------------------------------------- one file under two names
+
+// FatFs's rename writes the new name, then removes the old one: two writes, when they're in different sectors of the
+// folder. A power cut between them leaves the file under both names, on the same data. Deleting either name would
+// free that data while the other still has it, and the card would give it to other files (the database's, say). So
+// before a name goes, its folder is checked for another name on the same data: that one keeps it, and this one is
+// taken off it first.
+
+typedef struct {
+    FIL f;
+    FF_DIR d, scan;
+    FILINFO fi;
+    char path[PATH_LEN], dir[PATH_LEN], other[PATH_LEN];
+} look_t;
+
+/** FatFs's own name for a path on the card ("0:/logs/hub.log"). */
+static bool ff_path(const char *path, char *out, size_t len)
+{
+    size_t root = strlen(STORAGE_ROOT);
+    if (!s_card || strncmp(path, STORAGE_ROOT, root) || path[root] != '/') return false;
+    return snprintf(out, len, "%u:%s", (unsigned)ff_diskio_get_pdrv_card(s_card), path + root) < (int)len;
+}
+
+/** Where a file's or folder's data starts on the card: 0 when it has none, or it can't be looked at. */
+static uint32_t first_cluster(look_t *l, const char *ffp)
+{
+    uint32_t c = 0;
+    if (f_opendir(&l->d, ffp) == FR_OK) {
+        c = l->d.obj.sclust;
+        f_closedir(&l->d);
+    } else if (f_open(&l->f, ffp, FA_READ) == FR_OK) {
+        c = l->f.obj.sclust;
+        f_close(&l->f);
+    }
+    return c;
+}
+
+/** Another name in l->path's folder on the data starting at `c`, into l->other. */
+static bool twin(look_t *l, uint32_t c)
+{
+    const char *slash = strrchr(l->path, '/');
+    if (!slash) return false;
+    int n = slash - l->path;
+    // The card's top folder is "0:/", not "0:".
+    snprintf(l->dir, sizeof(l->dir), "%.*s", l->path[n - 1] == ':' ? n + 1 : n, l->path);
+    bool found = false;
+    if (f_opendir(&l->scan, l->dir) != FR_OK) return false;
+    while (!found && f_readdir(&l->scan, &l->fi) == FR_OK && l->fi.fname[0]) {
+        if (snprintf(l->other, sizeof(l->other), "%.*s/%s", n, l->path, l->fi.fname) >= (int)sizeof(l->other)) continue;
+        found = strcasecmp(l->other, l->path) && first_cluster(l, l->other) == c;
+    }
+    f_closedir(&l->scan);
+    return found;
+}
+
+/** Takes l->path's name off its data (its entry then says it has none), leaving the data to its twin. */
+static bool detach(look_t *l)
+{
+    if (f_open(&l->f, l->path, FA_WRITE | FA_OPEN_EXISTING) != FR_OK) return false;
+    l->f.obj.sclust = 0;
+    l->f.obj.objsize = 0;
+    // FA_MODIFIED (ff.c's own): f_close then writes the entry back with these.
+    l->f.flag |= 0x40;
+    bool ok = f_close(&l->f) == FR_OK;
+    return ok && first_cluster(l, l->path) == 0;
+}
+
+static int remove_name(const char *path, bool folder)
+{
+    look_t *l = heap_caps_calloc(1, sizeof(*l), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    uint32_t c = l && ff_path(path, l->path, sizeof(l->path)) ? first_cluster(l, l->path) : 0;
+    if (c && twin(l, c)) {
+        ESP_LOGW(TAG, "%s is also " STORAGE_ROOT "%s (the power went during a rename): only its name goes", path, strchr(l->other, '/'));
+        // A folder can't be taken off its data this way: it stays, which loses nothing.
+        if (folder || !detach(l)) {
+            ESP_LOGE(TAG, "%s is left as it is, so " STORAGE_ROOT "%s keeps its data", path, strchr(l->other, '/'));
+            heap_caps_free(l);
+            errno = EBUSY;
+            return -1;
+        }
+    }
+    heap_caps_free(l);
+    return folder ? rmdir(path) : unlink(path);
+}
+
+int storage_unlink(const char *path) { return remove_name(path, false); }
+
+int storage_rmdir(const char *path) { return remove_name(path, true); }
+
 int storage_replace(const char *from, const char *to)
 {
     struct stat st;
@@ -116,7 +208,7 @@ int storage_replace(const char *from, const char *to)
         return -1;
     }
     // Left by one that finished but couldn't remove it (`to` is there, so it's the new file).
-    unlink(aside);
+    storage_unlink(aside);
     // FatFs writes the folder out at each rename and unlink, so each step is on the card before the next.
     if (rename(to, aside) != 0) return -1;
     if (rename(from, to) != 0) {
@@ -151,7 +243,7 @@ static void recover(const char *dir, int depth)
         if (n <= suffix || strcmp(path + n - suffix, STORAGE_ASIDE)) continue;
         snprintf(to, sizeof(to), "%.*s", (int)(n - suffix), path);
         if (exists(to)) {
-            unlink(path);
+            storage_unlink(path);
             ESP_LOGI(TAG, "finished replacing %s", to);
         } else if (rename(path, to) == 0) {
             ESP_LOGW(TAG, "put %s back: the power went while it was being replaced", to);
@@ -170,7 +262,7 @@ static void clear_tmp(void)
     int n = 0;
     while ((e = readdir(d))) {
         if (e->d_type == DT_DIR) continue;
-        if (snprintf(path, sizeof(path), STORAGE_ROOT "/tmp/%s", e->d_name) < (int)sizeof(path) && unlink(path) == 0) n++;
+        if (snprintf(path, sizeof(path), STORAGE_ROOT "/tmp/%s", e->d_name) < (int)sizeof(path) && storage_unlink(path) == 0) n++;
     }
     closedir(d);
     if (n) ESP_LOGI(TAG, "removed %d temporary file(s) left from before", n);

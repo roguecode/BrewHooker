@@ -665,6 +665,8 @@ export class Instance {
     const reply = new Reply(handle, req, this);
     const path = info.url.split('?')[0]!;
     const found = this.match(info.method, path);
+    // An upload spooled to the card: removed once the request's done, whether or not the route read it.
+    let upload: Readable | null = null;
     try {
       for (const hook of (found?.route.scope ?? this).hookChain('onRequest')) {
         await hook(req, reply);
@@ -678,12 +680,14 @@ export class Instance {
       const { route } = found;
       req.params = found.params;
       req.routeOptions = { url: route.url, method: route.method, config: route.options.config ?? {} };
-      if (info.length > 0 || info.headers['content-type']) await this.readBody(handle, req, info, route);
+      // Before the body (unlike Fastify): the checks there (the owner's) don't read it, and a refused upload then never
+      // reaches the card or memory.
       const pre = [...route.scope.hookChain('preHandler'), ...[route.options.preHandler ?? []].flat()];
       for (const hook of pre) {
         await hook(req, reply);
         if (reply.sent) return await reply.finished;
       }
+      if (info.length > 0 || info.headers['content-type']) upload = await this.readBody(handle, req, info, route);
       const result = await (route.handler as Handler)(req, reply);
       if (!reply.sent && result !== undefined && result !== reply) reply.send(result);
       else if (!reply.sent && result === undefined) reply.code(204).send();
@@ -691,9 +695,11 @@ export class Instance {
       await this.fail(err as Error & { statusCode?: number }, req, reply);
     }
     await reply.finished;
+    if (upload && !upload.destroyed) upload.destroy();
   }
 
-  private async readBody(handle: object, req: Request, info: Incoming, route: Route): Promise<void> {
+  /** Reads the request's body into req.body: the spooled upload's stream when the route's parser takes one. */
+  private async readBody(handle: object, req: Request, info: Incoming, route: Route): Promise<Readable | null> {
     const type = (info.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
     const custom = route.scope.parserFor(type);
     const limit = custom?.limit ?? route.options.bodyLimit ?? BODY_LIMIT;
@@ -707,7 +713,7 @@ export class Instance {
         const r = custom.fn(req, stream, (err, body) => (err ? reject(err) : resolve(body)));
         if (r && typeof (r as Promise<unknown>).then === 'function') (r as Promise<unknown>).then(resolve, reject);
       });
-      return;
+      return stream;
     }
     if (info.length > MEMORY_BODY && !custom) throw httpError(413, 'FST_ERR_CTP_BODY_TOO_LARGE', 'Request body is too large');
     const bytes = info.length > 0 ? ((await __http.read(handle, limit)) as Uint8Array) : new Uint8Array(0);
@@ -717,7 +723,7 @@ export class Instance {
         const r = custom.fn(req, buf, (err, body) => (err ? reject(err) : resolve(body)));
         if (r && typeof (r as Promise<unknown>).then === 'function') (r as Promise<unknown>).then(resolve, reject);
       });
-      return;
+      return null;
     }
     const text = new TextDecoder().decode(bytes);
     if (type === 'application/json' || type.endsWith('+json')) {
@@ -735,6 +741,7 @@ export class Instance {
     } else {
       throw httpError(415, 'FST_ERR_CTP_INVALID_MEDIA_TYPE', `Unsupported Media Type: ${type}`);
     }
+    return null;
   }
 
   private async fail(err: Error & { statusCode?: number; code?: string }, req: Request, reply: Reply): Promise<void> {

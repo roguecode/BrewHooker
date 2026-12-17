@@ -226,8 +226,20 @@ static struct {
 
 static void fill_width(void *obj, int32_t v) { lv_obj_set_width(obj, v); }
 
+static void cancel_hold(void)
+{
+    lv_anim_delete(R.fill, fill_width);
+    ui_label_text(R.label, "Hold to reset");
+    ui_anim(R.fill, fill_width, lv_obj_get_width(R.fill), 0, 220, 0, NULL);
+}
+
 static void reset_now(lv_anim_t *a)
 {
+    // Only while it's still held: a scroll that began on the button takes the press off it without letting go.
+    if (!lv_obj_has_state(R.button, LV_STATE_PRESSED)) {
+        cancel_hold();
+        return;
+    }
     R.done = true;
     ui_label_text(R.label, "Resetting\xe2\x80\xa6");
     lv_obj_t *cover = ui_box(lv_layer_top());
@@ -264,9 +276,14 @@ static void hold(lv_event_t *e)
         lv_anim_start(&a);
     } else {
         // Let go (or scrolled away) too soon: nothing happens.
-        ui_label_text(R.label, "Hold to reset");
-        ui_anim(R.fill, fill_width, lv_obj_get_width(R.fill), 0, 220, 0, NULL);
+        cancel_hold();
     }
+}
+
+/** The sheet scrolling from a press on the button: no reset. */
+static void scrolled(lv_event_t *e)
+{
+    if (!R.done && R.fill && lv_anim_get(R.fill, fill_width)) cancel_hold();
 }
 
 static void danger_zone(lv_obj_t *parent)
@@ -293,6 +310,7 @@ static void danger_zone(lv_obj_t *parent)
     lv_obj_add_event_cb(R.button, hold, LV_EVENT_PRESSED, NULL);
     lv_obj_add_event_cb(R.button, hold, LV_EVENT_RELEASED, NULL);
     lv_obj_add_event_cb(R.button, hold, LV_EVENT_PRESS_LOST, NULL);
+    lv_obj_add_event_cb(parent, scrolled, LV_EVENT_SCROLL_BEGIN, NULL);
 }
 
 static lv_obj_t *section(lv_obj_t *parent, const char *title)

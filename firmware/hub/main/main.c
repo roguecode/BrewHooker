@@ -1,9 +1,11 @@
 #include <stdio.h>
 #include "sdkconfig.h"
+#include "cJSON.h"
 #include "console.h"
 #include "display.h"
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_psram.h"
@@ -26,8 +28,14 @@ static const char *TAG = "hub";
 extern const char app_js_start[] asm("_binary_app_js_start");
 extern const char app_js_end[] asm("_binary_app_js_end");
 
+// cJSON's many small pieces (the screen's updates) in PSRAM: malloc would put them in internal RAM, which the Wi-Fi
+// and the card's DMA need.
+static void *json_malloc(size_t n) { return heap_caps_malloc_prefer(n, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT, MALLOC_CAP_8BIT); }
+
 void app_main(void)
 {
+    cJSON_Hooks hooks = {.malloc_fn = json_malloc, .free_fn = heap_caps_free};
+    cJSON_InitHooks(&hooks);
     // Everything logged from here is kept for the card (/sd/logs), for when someone sends their log in.
     log_file_start();
     esp_err_t e = nvs_flash_init();

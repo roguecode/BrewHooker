@@ -48,6 +48,7 @@ typedef struct {
     size_t len;
     char code[40];
     char message[200];
+    void *conn;  // EV_CLOSE: the connection, let go of on JavaScript's task
 } net_event_t;
 
 typedef struct {
@@ -62,6 +63,7 @@ typedef struct {
     mbedtls_ssl_context ssl;
     mbedtls_ssl_config conf;
     QueueHandle_t q;
+    net_event_t *closed;  // made with it, so the last event can't fail
 } conn_t;
 
 static conn_t *s_conns[MAX_CONNS];
@@ -77,9 +79,23 @@ static void ev_free(net_event_t *e)
     free(e);
 }
 
+/** On JavaScript's task (the only one that writes to a connection), once its task has finished with it. */
+static void conn_free(conn_t *c)
+{
+    taskENTER_CRITICAL(&s_lock);
+    for (int i = 0; i < MAX_CONNS; i++)
+        if (s_conns[i] == c) s_conns[i] = NULL;
+    taskEXIT_CRITICAL(&s_lock);
+    cmd_t cmd;
+    while (xQueueReceive(c->q, &cmd, 0) == pdTRUE) heap_caps_free(cmd.data);
+    vQueueDelete(c->q);
+    free(c);
+}
+
 static void deliver(JSContext *ctx, void *arg)
 {
     net_event_t *e = arg;
+    if (e->type == EV_CLOSE && e->conn) conn_free(e->conn);
     if (JS_IsFunction(ctx, s_handler)) {
         static const char *NAMES[] = {"connect", "secure", "data", "error", "close"};
         JSValue args[3];
@@ -340,13 +356,8 @@ static void conn_task(void *arg)
         mbedtls_ssl_config_free(&c->conf);
     }
     if (c->fd >= 0) close(c->fd);
-    post(c, EV_CLOSE, NULL, 0);
-    taskENTER_CRITICAL(&s_lock);
-    for (int i = 0; i < MAX_CONNS; i++)
-        if (s_conns[i] == c) s_conns[i] = NULL;
-    taskEXIT_CRITICAL(&s_lock);
-    vQueueDelete(c->q);
-    free(c);
+    // JavaScript's task lets go of the connection (deliver): it may be writing to it this moment.
+    while (!js_host_post(deliver, c->closed)) vTaskDelay(pdMS_TO_TICKS(50));
     vTaskDelete(NULL);
 }
 
@@ -394,8 +405,15 @@ static JSValue js_open(JSContext *ctx, JSValueConst this_val, int argc, JSValueC
     c->timeout_ms = timeout > 0 ? timeout : 30000;
     c->want_tls = JS_ToBool(ctx, argv[2]);
     c->q = xQueueCreate(16, sizeof(cmd_t));
-    if (!c->q || xTaskCreate(conn_task, "js-conn", 8192, c, 4, NULL) != pdPASS) {
+    c->closed = calloc(1, sizeof(net_event_t));
+    if (c->closed) {
+        c->closed->id = c->id;
+        c->closed->type = EV_CLOSE;
+        c->closed->conn = c;
+    }
+    if (!c->q || !c->closed || xTaskCreate(conn_task, "js-conn", 8192, c, 4, NULL) != pdPASS) {
         if (c->q) vQueueDelete(c->q);
+        free(c->closed);
         taskENTER_CRITICAL(&s_lock);
         s_conns[slot] = NULL;
         taskEXIT_CRITICAL(&s_lock);

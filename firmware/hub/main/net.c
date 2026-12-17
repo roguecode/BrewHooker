@@ -357,6 +357,22 @@ static void retry(void *arg)
     if (!s_connected && s_configured) esp_wifi_connect();
 }
 
+/** Points the Wi-Fi at `wc`. It leaves whatever it's on or still joining first: the C6 won't change it mid-join. */
+static esp_err_t set_sta(wifi_config_t *wc)
+{
+    s_retry_ms = 1000;
+    esp_timer_stop(s_retry);
+    esp_wifi_disconnect();
+    s_connected = false;
+    esp_err_t e = esp_wifi_set_config(WIFI_IF_STA, wc);
+    for (int i = 0; e == ESP_ERR_WIFI_STATE && i < 10; i++) {
+        vTaskDelay(pdMS_TO_TICKS(100));
+        e = esp_wifi_set_config(WIFI_IF_STA, wc);
+    }
+    if (e != ESP_OK) ESP_LOGW(TAG, "couldn't point the Wi-Fi at another network: %s", esp_err_to_name(e));
+    return e;
+}
+
 static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
@@ -542,11 +558,7 @@ esp_err_t net_set_wifi(const char *ssid, const char *password)
     s_hotspot = false;
     esp_timer_stop(s_away);
     s_configured = load_wifi(&wc);
-    s_retry_ms = 1000;
-    esp_timer_stop(s_retry);
-    if (s_connected) esp_wifi_disconnect();
-    s_connected = false;
-    ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA, &wc), TAG, "Wi-Fi config");
+    ESP_RETURN_ON_ERROR(set_sta(&wc), TAG, "Wi-Fi config");
     return esp_wifi_connect();
 }
 
@@ -609,11 +621,7 @@ esp_err_t net_try_wifi(const char *ssid, const char *password, int timeout_ms)
     esp_timer_stop(s_away);
     s_configured = true;
     s_last_reason = 0;
-    s_retry_ms = 1000;
-    esp_timer_stop(s_retry);
-    if (s_connected) esp_wifi_disconnect();
-    s_connected = false;
-    esp_err_t e = esp_wifi_set_config(WIFI_IF_STA, &wc);
+    esp_err_t e = set_sta(&wc);
     if (e == ESP_OK) esp_wifi_connect();
     for (int ms = 0; e == ESP_OK && !s_connected && ms < timeout_ms; ms += 250) vTaskDelay(pdMS_TO_TICKS(250));
     if (e == ESP_OK && s_connected) {
@@ -634,13 +642,14 @@ esp_err_t net_try_wifi(const char *ssid, const char *password, int timeout_ms)
     }
     // Back to the network that was saved (if any): a mistyped password mustn't lose the one that works.
     ESP_LOGW(TAG, "couldn't join %s; back to the saved network", ssid);
-    esp_timer_stop(s_retry);
-    esp_wifi_disconnect();
-    s_retry_ms = 1000;
     wifi_config_t old;
     s_configured = load_wifi(&old);
-    if (s_configured && esp_wifi_set_config(WIFI_IF_STA, &old) == ESP_OK) esp_wifi_connect();
-    if (!s_configured) s_ssid[0] = 0;
+    if (s_configured && set_sta(&old) == ESP_OK) esp_wifi_connect();
+    if (!s_configured) {
+        esp_timer_stop(s_retry);
+        esp_wifi_disconnect();
+        s_ssid[0] = 0;
+    }
     return ESP_ERR_TIMEOUT;
 }
 
@@ -649,12 +658,8 @@ bool net_time_synced(void) { return s_synced; }
 /** Joins `wc` and waits up to `timeout_ms` for an address on it. */
 static esp_err_t join_and_wait(const wifi_config_t *wc, int timeout_ms)
 {
-    s_retry_ms = 1000;
-    esp_timer_stop(s_retry);
-    if (s_connected) esp_wifi_disconnect();
-    s_connected = false;
     wifi_config_t c = *wc;
-    esp_err_t e = esp_wifi_set_config(WIFI_IF_STA, &c);
+    esp_err_t e = set_sta(&c);
     if (e != ESP_OK) return e;
     // An error here (already on its way) still ends in an address or a retry.
     esp_wifi_connect();
@@ -679,11 +684,7 @@ static esp_err_t back_home(int timeout_ms)
     s_configured = true;
     ESP_LOGI(TAG, "back to %s", s_saved_ssid);
     if (timeout_ms > 0) return join_and_wait(&wc, timeout_ms);
-    s_retry_ms = 1000;
-    esp_timer_stop(s_retry);
-    esp_wifi_disconnect();
-    s_connected = false;
-    if (esp_wifi_set_config(WIFI_IF_STA, &wc) == ESP_OK) esp_wifi_connect();
+    if (set_sta(&wc) == ESP_OK) esp_wifi_connect();
     return ESP_OK;
 }
 

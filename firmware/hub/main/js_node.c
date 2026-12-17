@@ -306,8 +306,8 @@ static JSValue js_read_file(JSContext *ctx, JSValueConst this_val, int argc, JSV
         return e;
     }
     struct stat st;
-    if (fstat(fd, &st) != 0 || S_ISDIR(st.st_mode)) {
-        int err = S_ISDIR(st.st_mode) ? EISDIR : errno;
+    int err = fstat(fd, &st) != 0 ? errno : S_ISDIR(st.st_mode) ? EISDIR : 0;
+    if (err) {
         close(fd);
         JSValue e = throw_errno(ctx, err, "read", path);
         JS_FreeCString(ctx, path);
@@ -323,7 +323,16 @@ static JSValue js_read_file(JSContext *ctx, JSValueConst this_val, int argc, JSV
     size_t got = 0;
     while (got < size) {
         ssize_t r = read(fd, buf + got, size - got);
-        if (r <= 0) break;
+        if (r == 0) break;
+        // Not part of it: a file read short (the card failing a moment) isn't the file.
+        if (r < 0) {
+            err = errno;
+            close(fd);
+            js_free(ctx, buf);
+            JSValue e = throw_errno(ctx, err ? err : EIO, "read", path);
+            JS_FreeCString(ctx, path);
+            return e;
+        }
         got += r;
     }
     close(fd);
@@ -394,7 +403,7 @@ static JSValue js_rename(JSContext *ctx, JSValueConst this_val, int argc, JSValu
 static JSValue js_unlink(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     PATH_ARG(0);
-    JSValue v = unlink(path) == 0 ? JS_UNDEFINED : throw_errno(ctx, errno, "unlink", path);
+    JSValue v = storage_unlink(path) == 0 ? JS_UNDEFINED : throw_errno(ctx, errno, "unlink", path);
     JS_FreeCString(ctx, path);
     return v;
 }
@@ -403,7 +412,7 @@ static JSValue js_unlink(JSContext *ctx, JSValueConst this_val, int argc, JSValu
 static JSValue js_rmdir(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     PATH_ARG(0);
-    JSValue v = rmdir(path) == 0 ? JS_UNDEFINED : throw_errno(ctx, errno, "rmdir", path);
+    JSValue v = storage_rmdir(path) == 0 ? JS_UNDEFINED : throw_errno(ctx, errno, "rmdir", path);
     JS_FreeCString(ctx, path);
     return v;
 }

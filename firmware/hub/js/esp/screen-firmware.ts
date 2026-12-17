@@ -9,7 +9,7 @@
 import type { FirmwareFile } from '../../../../src/server/screens/firmware-files.js';
 import { loadFirmware as fromFiles, type FirmwareImage } from '../../../../src/server/screens/firmware.js';
 import { createHash } from '../node/crypto.js';
-import { existsSync, mkdirSync, readFileSync, renameSync, statfsSync, writeFileSync } from '../node/fs.js';
+import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from '../node/fs.js';
 
 export * from '../../../../src/server/screens/firmware.js';
 
@@ -96,10 +96,8 @@ async function fetchMissing(): Promise<void> {
     const data = new Uint8Array(await res.arrayBuffer());
     if (data.length !== f.size || sha256(data) !== f.sha256)
       throw new Error(`${f.name} from GitHub isn't the one this firmware was built with`);
-    // In /sd/tmp, which is emptied at every start, until it's whole.
-    const tmp = `/sd/tmp/screen-${f.name}`;
-    writeFileSync(tmp, data);
-    renameSync(tmp, `${DIR}/${f.name}`);
+    // Straight into place: a file the power cut short fails its hash check above, and is fetched again.
+    writeFileSync(`${DIR}/${f.name}`, data);
     console.log(`[screens] fetched ${f.name} (${data.length} bytes)`);
   }
   refresh();

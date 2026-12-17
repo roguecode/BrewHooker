@@ -2532,5 +2532,8 @@
   "The hub's Wi-Fi, name and time zone go too: it leaves your network and starts its set-up on its screen, as when it was new. The firmware stays.": "O Wi-Fi, o nome e o fuso horário do hub também são apagados: ele sai da sua rede e inicia a configuração na própria tela, como quando era novo. O firmware continua.",
   "This deletes everything on the hub's microSD card, for good.": "Isto apaga para sempre tudo o que há no cartão microSD do hub.",
   "To keep any of it, download a backup first. It can be restored on this hub or another.": "Para guardar algo, baixe um backup antes. Ele pode ser restaurado neste hub ou em outro.",
-  "Type {word} to confirm": "Digite {word} para confirmar"
+  "Type {word} to confirm": "Digite {word} para confirmar",
+  "The hub is emptying its microSD card and restarting as new. It forgets your Wi-Fi: on a network cable it's back at brewhooker.local, otherwise it opens its set-up hotspot.": "O hub está apagando o cartão microSD e reiniciando como novo. Ele esquece o seu Wi-Fi: com um cabo de rede ele volta em brewhooker.local; sem cabo, abre o hotspot de configuração.",
+  "The hub's Wi-Fi, name and time zone go too: it starts its set-up, as when it was new. The firmware stays.": "O Wi-Fi, o nome e o fuso horário do hub também são apagados: ele inicia a configuração, como quando era novo. O firmware continua.",
+  "Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up, as when it was new.": "Apaga tudo do cartão microSD e volta todas as configurações ao padrão de fábrica. Depois o hub inicia a configuração, como quando era novo."
 }

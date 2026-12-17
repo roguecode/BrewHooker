@@ -3397,6 +3397,11 @@
       "pages/settings/DangerZoneSection.tsx"
     ]
   },
+  "Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up, as when it was new.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
   "Deleting a brew keeps the pill's readings; only the brew record (and its events) goes.": {
     "files": [
       "pages/brews/BrewPage.tsx"
@@ -10396,6 +10401,11 @@
       "pages/screens/SetupPanel.tsx"
     ]
   },
+  "The hub is emptying its microSD card and restarting as new. It forgets your Wi-Fi: on a network cable it's back at brewhooker.local, otherwise it opens its set-up hotspot.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
   "The hub is emptying its microSD card and restarting as new. It leaves your Wi-Fi, so this page won't reach it again: its screen shows the set-up.": {
     "files": [
       "pages/settings/DangerZoneSection.tsx"
@@ -10492,6 +10502,11 @@
     ]
   },
   "The hub's Wi-Fi, name and time zone go too: it leaves your network and starts its set-up on its screen, as when it was new. The firmware stays.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
+  "The hub's Wi-Fi, name and time zone go too: it starts its set-up, as when it was new. The firmware stays.": {
     "files": [
       "pages/settings/DangerZoneSection.tsx"
     ]

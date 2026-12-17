@@ -26,3 +26,10 @@ esp_err_t storage_format(void);
  */
 int storage_replace(const char *from, const char *to);
 #define STORAGE_ASIDE ".rh-old"
+/**
+ * unlink(path) and rmdir(path) that never free data another name still has: a power cut part way through a rename can
+ * leave one file under two names (storage.c). Then only `path`'s name goes (a folder stays). Return 0, or -1 with
+ * errno set.
+ */
+int storage_unlink(const char *path);
+int storage_rmdir(const char *path);

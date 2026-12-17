@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "board.h"
+#include "c6.h"
 #include "esp_app_desc.h"
 #include "esp_crt_bundle.h"
 #include "esp_https_ota.h"
@@ -20,6 +21,7 @@
 #include "js_ble.h"
 #include "js_host.h"
 #include "js_ota.h"
+#include "log_file.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "ota";
@@ -194,6 +196,12 @@ static JSValue js_state(JSContext *ctx, JSValueConst this_val, int argc, JSValue
     return JS_NewString(ctx, s_on_trial ? "trial" : "confirmed");
 }
 
+static void restart_for_c6(void *arg)
+{
+    log_file_flush(500);
+    esp_restart();
+}
+
 static esp_err_t confirm_job(void *arg)
 {
     esp_err_t e = esp_ota_mark_app_valid_cancel_rollback();
@@ -201,6 +209,12 @@ static esp_err_t confirm_job(void *arg)
         if (s_trial) esp_timer_stop(s_trial);
         s_on_trial = false;
         ESP_LOGI(TAG, "this firmware is confirmed");
+        if (c6_update_waiting()) {
+            ESP_LOGW(TAG, "restarting to update the ESP32-C6");
+            static esp_timer_handle_t t;
+            const esp_timer_create_args_t a = {.callback = restart_for_c6, .name = "c6-restart"};
+            if (t || esp_timer_create(&a, &t) == ESP_OK) esp_timer_start_once(t, 3000 * 1000);
+        }
     }
     return e;
 }

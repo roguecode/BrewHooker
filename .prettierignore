@@ -14,6 +14,7 @@ playwright-report
 firmware/screen/bin
 firmware/screen/.pio
 firmware/hub/build
+firmware/hub/build-*
 firmware/hub/managed_components
 # C font data from TFT_eSPI, which Prettier would take for HTML (.inc).
 firmware/screen/src/fonts

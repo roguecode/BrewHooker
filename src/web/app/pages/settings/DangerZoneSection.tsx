@@ -10,7 +10,7 @@ import './DangerZoneSection.css';
 /** What has to be typed before it goes ahead (the API wants the same). */
 const WORD = 'wipe';
 
-function ResetModal({ onClose }: { onClose: () => void }) {
+function ResetModal({ screen, onClose }: { screen: boolean; onClose: () => void }) {
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -34,9 +34,13 @@ function ResetModal({ onClose }: { onClose: () => void }) {
       <Modal title={t('Resetting the hub')} onClose={onClose}>
         <div className="stack">
           <p>
-            {t(
-              "The hub is emptying its microSD card and restarting as new. It leaves your Wi-Fi, so this page won't reach it again: its screen shows the set-up.",
-            )}
+            {screen
+              ? t(
+                  "The hub is emptying its microSD card and restarting as new. It leaves your Wi-Fi, so this page won't reach it again: its screen shows the set-up.",
+                )
+              : t(
+                  "The hub is emptying its microSD card and restarting as new. It forgets your Wi-Fi: on a network cable it's back at brewhooker.local, otherwise it opens its set-up hotspot.",
+                )}
           </p>
           <div className="modal-actions">
             <button type="button" className="btn" onClick={onClose}>
@@ -61,9 +65,11 @@ function ResetModal({ onClose }: { onClose: () => void }) {
               )}
             </p>
             <p>
-              {t(
-                "The hub's Wi-Fi, name and time zone go too: it leaves your network and starts its set-up on its screen, as when it was new. The firmware stays.",
-              )}
+              {screen
+                ? t(
+                    "The hub's Wi-Fi, name and time zone go too: it leaves your network and starts its set-up on its screen, as when it was new. The firmware stays.",
+                  )
+                : t("The hub's Wi-Fi, name and time zone go too: it starts its set-up, as when it was new. The firmware stays.")}
             </p>
           </div>
         </div>
@@ -122,6 +128,7 @@ export function DangerZoneSection() {
     };
   }, []);
   if (!info?.factoryResettable || !isOwner) return null;
+  const screen = info.features.some((f) => f.id === 'ownScreen' && f.available);
 
   return (
     <section className="panel danger-zone">
@@ -137,16 +144,20 @@ export function DangerZoneSection() {
         <div className="grow">
           <h3>{t('Reset to factory settings')}</h3>
           <p>
-            {t(
-              'Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up on its screen, as when it was new.',
-            )}
+            {screen
+              ? t(
+                  'Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up on its screen, as when it was new.',
+                )
+              : t(
+                  'Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up, as when it was new.',
+                )}
           </p>
         </div>
         <button type="button" className="btn danger" onClick={() => setOpen(true)}>
           <Icon name="trash" size={16} /> {t('Reset…')}
         </button>
       </div>
-      {open && <ResetModal onClose={() => setOpen(false)} />}
+      {open && <ResetModal screen={screen} onClose={() => setOpen(false)} />}
     </section>
   );
 }

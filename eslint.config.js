@@ -17,6 +17,7 @@ export default tseslint.config(
       'src/web/public/**',
       'firmware/screen/.pio/**',
       'firmware/hub/build/**',
+      'firmware/hub/build-*/**',
       'firmware/hub/managed_components/**',
     ],
   },

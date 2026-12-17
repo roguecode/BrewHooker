@@ -19,6 +19,7 @@
 #include "js_http.h"
 #include "js_node.h"
 #include "js_sqlite.h"
+#include "storage.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -527,7 +528,7 @@ static void write_cache(const char *path, const uint8_t *bc, size_t len)
         char old[300];
         while ((e = readdir(d))) {
             snprintf(old, sizeof(old), CACHE_DIR "/%s", e->d_name);
-            if (strcmp(old, path)) unlink(old);
+            if (strcmp(old, path)) storage_unlink(old);
         }
         closedir(d);
     }

@@ -106,7 +106,7 @@ static void rotate(void)
     close_file();
     char from[40], to[40];
     path(to, sizeof(to), FILES - 1);
-    unlink(to);
+    storage_unlink(to);
     for (int i = FILES - 2; i >= 0; i--) {
         path(from, sizeof(from), i);
         path(to, sizeof(to), i + 1);

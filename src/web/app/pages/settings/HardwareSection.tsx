@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { HardwareFeatureId, HardwareFeatureNote, HardwareInfo, HubPlatform } from '@rapthooker/shared';
 import { errorText, http } from '../../api';
+import { bytes } from '../../format';
 import { useLive } from '../../live';
 import { t, tk } from '../../i18n';
 import { Icon } from '../../components/Icon';
@@ -41,8 +42,6 @@ const NOTES: Record<HardwareFeatureNote, string> = {
   off: tk('Switched off'),
   setup: tk('Needs setting up'),
 };
-
-const gb = (bytes: number) => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`);
 
 /** The time zones this browser knows, with the hub's own among them. */
 function zoneList(current: string | null): string[] {
@@ -115,7 +114,7 @@ export function HardwareSection() {
     [t('Runs on'), info.model ? `${PLATFORMS[info.platform]}: ${info.model}` : PLATFORMS[info.platform]],
     [t('System'), info.os],
     [t('Processor'), info.cpu],
-    [t('Memory'), info.memoryBytes ? gb(info.memoryBytes) : null],
+    [t('Memory'), info.memoryBytes ? bytes(info.memoryBytes) : null],
   ];
   const current = info.networkName ? `${info.networkName}.local` : null;
 

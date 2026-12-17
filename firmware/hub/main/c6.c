@@ -7,6 +7,7 @@
 #include "esp_hosted.h"
 #include "esp_hosted_ota.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -30,6 +31,9 @@ typedef struct __attribute__((packed)) {
 #define MAX_TRIES 3
 
 static char s_version[33];
+static bool s_waiting;
+
+bool c6_update_waiting(void) { return s_waiting; }
 
 static const c6_head_t *head(void)
 {
@@ -83,6 +87,14 @@ void c6_update_if_older(void)
     if (tries(version, false) >= MAX_TRIES) {
         ESP_LOGW(TAG, "putting firmware %s on the C6 failed %d times: leaving it on %lu.%lu.%lu", version, MAX_TRIES,
                  (unsigned long)now.major1, (unsigned long)now.minor1, (unsigned long)now.patch1);
+        return;
+    }
+    // Restarting now would send a firmware still on trial back to the one before: it's done once this one's kept.
+    const esp_partition_t *running = esp_ota_get_running_partition();
+    esp_ota_img_states_t st;
+    if (running && esp_ota_get_state_partition(running, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY) {
+        ESP_LOGW(TAG, "the C6 gets firmware %s once this firmware is kept", version);
+        s_waiting = true;
         return;
     }
     tries(version, true);
