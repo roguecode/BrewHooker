@@ -119,6 +119,8 @@ interface NodeNatives {
   timeZone(): string;
   /** Saves the time zone with its POSIX rule, and uses it for local time from now on. */
   setTimeZone(name: string, rule: string): void;
+  /** Everything on the card and every setting goes at the restart, a second from now (main/factory_reset.c). */
+  factoryReset(): void;
   scrypt(password: Bytes, salt: Bytes, keylen: number, N: number, r: number, p: number): Uint8Array;
   /** A new P-256 key pair: the uncompressed public point (65 bytes) and the private key (32 bytes). */
   ecKeys(): { publicKey: Uint8Array; privateKey: Uint8Array };

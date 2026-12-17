@@ -22,6 +22,11 @@ export interface Platform {
   timeZone: string | null;
   /** Sets the time zone from now on, where the hub can (an ESP32 board); null where it can't (a computer). */
   setTimeZone: ((zone: string) => void) | null;
+  /**
+   * Empties the hub (its data and settings) and restarts it as new, where it can (an ESP32 board, before it goes to
+   * someone else); null on a computer, whose owner does that there.
+   */
+  factoryReset: (() => void) | null;
   /** Features this kind of machine hasn't got, whatever the settings. */
   missing: Partial<Record<HardwareFeatureId, HardwareFeatureNote>>;
 }
@@ -91,6 +96,7 @@ export function detectPlatform(probe: Probe = { exists: existsSync, read: readTe
       }
     })(),
     setTimeZone: null,
+    factoryReset: null,
     missing,
   };
 }

@@ -1,10 +1,11 @@
-// The hub's own sheet, from the top bar's button: how to open the app (a QR code), its status, the screen's settings
-// and the Wi-Fi. It slides up over the dashboard, and down again with the button, a tap above it or a swipe down, as a
-// picture of itself (ui_shot.c). Also the view menu, from the top bar's other button.
+// The hub's own sheet, from the top bar's button: how to open the app (a QR code), its status, the screen's settings,
+// the Wi-Fi and, held down, the factory reset. It slides up over the dashboard, and down again with the button, a tap
+// above it or a swipe down, as a picture of itself (ui_shot.c). Also the view menu, from the top bar's other button.
 #include <stdio.h>
 #include <string.h>
 #include "display.h"
 #include "esp_timer.h"
+#include "factory_reset.h"
 #include "net.h"
 #include "ui_internal.h"
 
@@ -162,6 +163,88 @@ static void toggle_demo(lv_event_t *e)
     p.demo = !p.demo;
     ui_prefs_set(&p);
     sheet_close();
+}
+
+// ---------------------------------------------------------------- the factory reset: held for 3 seconds
+
+#define HOLD_MS 3000
+
+static lv_obj_t *section(lv_obj_t *parent, const char *title);
+
+static struct {
+    lv_obj_t *button, *fill, *label;
+    bool done;
+} R;
+
+static void fill_width(void *obj, int32_t v) { lv_obj_set_width(obj, v); }
+
+static void reset_now(lv_anim_t *a)
+{
+    R.done = true;
+    ui_label_text(R.label, "Resetting\xe2\x80\xa6");
+    lv_obj_t *cover = ui_box(lv_layer_top());
+    lv_obj_set_size(cover, UI_W, UI_H);
+    lv_obj_set_style_bg_color(cover, C(COL_BG), 0);
+    lv_obj_set_style_bg_opa(cover, LV_OPA_COVER, 0);
+    lv_obj_set_clickable(cover, true);
+    lv_obj_set_flex_flow(cover, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(cover, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(cover, 12, 0);
+    ui_label(cover, F_NAME_M, COL_TEXT, "Resetting to factory settings");
+    ui_label(cover, F_BODY, COL_MUTED, "The hub starts as new in a moment.");
+    if (factory_reset_request() != ESP_OK) {
+        ui_label(cover, F_BODY, COL_DANGER, "That didn't work. Restart the hub and try again.");
+        R.done = false;
+    }
+}
+
+static void hold(lv_event_t *e)
+{
+    if (R.done) return;
+    lv_event_code_t code = lv_event_get_code(e);
+    lv_anim_delete(R.fill, fill_width);
+    if (code == LV_EVENT_PRESSED) {
+        ui_label_text(R.label, "Keep holding\xe2\x80\xa6");
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, R.fill);
+        lv_anim_set_exec_cb(&a, fill_width);
+        lv_anim_set_values(&a, lv_obj_get_width(R.fill), lv_obj_get_width(R.button));
+        lv_anim_set_duration(&a, HOLD_MS);
+        lv_anim_set_path_cb(&a, lv_anim_path_linear);
+        lv_anim_set_completed_cb(&a, reset_now);
+        lv_anim_start(&a);
+    } else {
+        // Let go (or scrolled away) too soon: nothing happens.
+        ui_label_text(R.label, "Hold to reset");
+        ui_anim(R.fill, fill_width, lv_obj_get_width(R.fill), 0, 220, 0, NULL);
+    }
+}
+
+static void danger_zone(lv_obj_t *parent)
+{
+    lv_obj_t *c = section(parent, "DANGER ZONE");
+    lv_obj_set_style_border_color(c, C(COL_DANGER), 0);
+    ui_label(c, F_BODY, COL_TEXT, "Reset to factory settings");
+    lv_obj_t *what = ui_label(c, F_SMALL, COL_MUTED,
+                              "Deletes everything on the microSD card (devices, brews, readings, settings and backups) and the Wi-Fi. "
+                              "The hub then starts as new, with its set-up. Hold the button for 3 seconds.");
+    lv_obj_set_width(what, LV_PCT(100));
+    R.button = ui_button(c, IC_ALERT, NULL, false, NULL, NULL);
+    lv_obj_set_width(R.button, LV_PCT(100));
+    lv_obj_set_style_clip_corner(R.button, true, 0);
+    lv_obj_set_style_border_color(R.button, C(COL_DANGER), 0);
+    // Behind the icon and the words, filling up while it's held.
+    R.fill = ui_box(R.button);
+    lv_obj_set_ignore_layout(R.fill, true);
+    lv_obj_move_to_index(R.fill, 0);
+    lv_obj_set_size(R.fill, 0, LV_PCT(100));
+    lv_obj_set_style_bg_color(R.fill, C(COL_DANGER), 0);
+    lv_obj_set_style_bg_opa(R.fill, LV_OPA_50, 0);
+    R.label = ui_label(R.button, F_BODY, COL_DANGER, "Hold to reset");
+    lv_obj_add_event_cb(R.button, hold, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(R.button, hold, LV_EVENT_RELEASED, NULL);
+    lv_obj_add_event_cb(R.button, hold, LV_EVENT_PRESS_LOST, NULL);
 }
 
 static lv_obj_t *section(lv_obj_t *parent, const char *title)
@@ -355,6 +438,7 @@ void sheet_create(void)
     lv_obj_t *hint3 = ui_label(S.body, F_SMALL, COL_FAINT, "Made-up brews, to show the screen off. Your own devices keep recording.");
     lv_obj_set_width(hint3, LV_PCT(100));
     lv_obj_set_style_pad_hor(hint3, 6, 0);
+    danger_zone(S.body);
     ui_hide(S.root, true);
 }
 

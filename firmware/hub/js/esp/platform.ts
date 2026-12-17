@@ -41,6 +41,7 @@ export function detectPlatform(): Platform {
       __node.setTimeZone(zone, rule);
       process.env.TZ = zone;
     },
+    factoryReset: () => __node.factoryReset(),
     missing: BOARDS[b.id] ?? {},
   };
 }

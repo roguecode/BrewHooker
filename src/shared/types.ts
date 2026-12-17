@@ -997,5 +997,7 @@ export interface HardwareInfo {
   timeZone: string | null;
   /** The time zone can be set in Settings (an ESP32 hub); on a computer it's the computer's own. */
   timeZoneEditable: boolean;
+  /** It can be emptied and put back as it came, from Settings (an ESP32 hub). */
+  factoryResettable: boolean;
   features: HardwareFeature[];
 }

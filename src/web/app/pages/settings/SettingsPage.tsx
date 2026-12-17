@@ -9,6 +9,7 @@ import { UpdateSection } from './UpdateSection';
 import { HardwareSection } from './HardwareSection';
 import { SystemSection } from './SystemSection';
 import { StatusSection } from './StatusSection';
+import { DangerZoneSection } from './DangerZoneSection';
 import { t } from '../../i18n';
 
 export function SettingsPage() {
@@ -31,6 +32,7 @@ export function SettingsPage() {
       <HardwareSection />
       <SystemSection />
       <StatusSection />
+      <DangerZoneSection />
       <footer className="footer">
         {t('RaptHooker is free software under the GPL-3.0. Not affiliated with KegLand or RAPT.')}{' '}
         <a href="/LICENSE-lucide.txt">{t('Icon licence')}</a>

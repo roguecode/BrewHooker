@@ -2468,5 +2468,19 @@
   "Time zone": "Fuso orario",
   "Daily backups go by it.": "I backup giornalieri seguono questo fuso.",
   "Time zone saved": "Fuso orario salvato",
-  "Couldn't save the time zone": "Impossibile salvare il fuso orario"
+  "Couldn't save the time zone": "Impossibile salvare il fuso orario",
+  "Danger zone": "Zona pericolosa",
+  "Delete everything and reset": "Cancella tutto e ripristina",
+  "Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up on its screen, as when it was new.": "Cancella tutto sulla scheda microSD e riporta ogni impostazione com'era in origine. Poi l'hub avvia la configurazione sul suo schermo, come da nuovo.",
+  "Every device, brew and reading, webhooks, alerts, settings and the owner PIN, and the backups and logs on the card. There is no undo.": "Tutti i dispositivi, le cotte e le letture, i webhook, gli avvisi, le impostazioni e il PIN del proprietario, oltre ai backup e ai log sulla scheda. Non si può annullare.",
+  "For when the hub goes to someone else.": "Per quando l'hub passa a qualcun altro.",
+  "Reset to factory settings": "Ripristina le impostazioni di fabbrica",
+  "Reset to factory settings?": "Ripristinare le impostazioni di fabbrica?",
+  "Reset…": "Ripristina…",
+  "Resetting the hub": "Ripristino dell'hub",
+  "The hub is emptying its microSD card and restarting as new. It leaves your Wi-Fi, so this page won't reach it again: its screen shows the set-up.": "L'hub sta svuotando la scheda microSD e si riavvia come nuovo. Lascia il tuo Wi-Fi, quindi questa pagina non lo raggiungerà più: il suo schermo mostra la configurazione.",
+  "The hub's Wi-Fi, name and time zone go too: it leaves your network and starts its set-up on its screen, as when it was new. The firmware stays.": "Anche il Wi-Fi, il nome e il fuso orario dell'hub vengono cancellati: lascia la tua rete e avvia la configurazione sul suo schermo, come da nuovo. Il firmware resta.",
+  "This deletes everything on the hub's microSD card, for good.": "Questo cancella per sempre tutto ciò che si trova sulla scheda microSD dell'hub.",
+  "To keep any of it, download a backup first. It can be restored on this hub or another.": "Per conservarne qualcosa, scarica prima un backup. Si può ripristinare su questo hub o su un altro.",
+  "Type {word} to confirm": "Digita {word} per confermare"
 }

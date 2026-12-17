@@ -2468,5 +2468,19 @@
   "Time zone": "Tijdzone",
   "Daily backups go by it.": "De dagelijkse back-ups gaan hiervan uit.",
   "Time zone saved": "Tijdzone opgeslagen",
-  "Couldn't save the time zone": "De tijdzone kon niet worden opgeslagen"
+  "Couldn't save the time zone": "De tijdzone kon niet worden opgeslagen",
+  "Danger zone": "Gevarenzone",
+  "Delete everything and reset": "Alles wissen en resetten",
+  "Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up on its screen, as when it was new.": "Wist alles op de microSD-kaart en zet elke instelling terug zoals hij was. Daarna start de hub de installatie op zijn scherm, zoals toen hij nieuw was.",
+  "Every device, brew and reading, webhooks, alerts, settings and the owner PIN, and the backups and logs on the card. There is no undo.": "Alle apparaten, brouwsels en metingen, webhooks, meldingen, instellingen en de eigenaarspincode, en de back-ups en logs op de kaart. Dit kan niet ongedaan worden gemaakt.",
+  "For when the hub goes to someone else.": "Voor als de hub naar iemand anders gaat.",
+  "Reset to factory settings": "Terugzetten naar fabrieksinstellingen",
+  "Reset to factory settings?": "Terugzetten naar fabrieksinstellingen?",
+  "Reset…": "Terugzetten…",
+  "Resetting the hub": "De hub wordt teruggezet",
+  "The hub is emptying its microSD card and restarting as new. It leaves your Wi-Fi, so this page won't reach it again: its screen shows the set-up.": "De hub maakt zijn microSD-kaart leeg en start opnieuw als nieuw. Hij verlaat je wifi, dus deze pagina bereikt hem niet meer: zijn scherm toont de installatie.",
+  "The hub's Wi-Fi, name and time zone go too: it leaves your network and starts its set-up on its screen, as when it was new. The firmware stays.": "De wifi, naam en tijdzone van de hub gaan ook weg: hij verlaat je netwerk en start de installatie op zijn scherm, zoals toen hij nieuw was. De firmware blijft.",
+  "This deletes everything on the hub's microSD card, for good.": "Dit wist alles op de microSD-kaart van de hub, voorgoed.",
+  "To keep any of it, download a backup first. It can be restored on this hub or another.": "Wil je iets bewaren, download dan eerst een back-up. Die kan op deze of een andere hub worden teruggezet.",
+  "Type {word} to confirm": "Typ {word} om te bevestigen"
 }

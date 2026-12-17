@@ -27,6 +27,8 @@ const networkNameSchema = z.object({
 
 const timeZoneSchema = z.object({ timeZone: z.string().max(64) });
 
+const factoryResetSchema = z.object({ confirm: z.literal('wipe') });
+
 /** Hub addresses with QR codes, the hardware, the log viewer, restarting and the diagnostics bundle. */
 export function systemRoutes({ app, s, owner, isOwner }: RouteContext): void {
   let platform: Platform | null = null;
@@ -57,6 +59,16 @@ export function systemRoutes({ app, s, owner, isOwner }: RouteContext): void {
     set(zone);
     platform = null;
     return hardware();
+  });
+
+  // Everything goes: the body has to say so.
+  app.post('/api/system/factory-reset', owner, async (req, reply) => {
+    const reset = machine().factoryReset;
+    if (!reset) return reply.code(409).send({ error: "This hub runs on a computer: its data is in the hub's data folder there." });
+    if (!factoryResetSchema.safeParse(req.body).success) return reply.code(400).send({ error: 'Send { "confirm": "wipe" }' });
+    req.log.warn('factory reset asked for: the hub empties itself and restarts as new');
+    reset();
+    return reply.code(202).send({ resetting: true });
   });
 
   const qrCache = new Map<string, string>();

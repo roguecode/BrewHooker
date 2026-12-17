@@ -2468,5 +2468,19 @@
   "Time zone": "Zeitzone",
   "Daily backups go by it.": "Die täglichen Backups richten sich danach.",
   "Time zone saved": "Zeitzone gespeichert",
-  "Couldn't save the time zone": "Die Zeitzone konnte nicht gespeichert werden"
+  "Couldn't save the time zone": "Die Zeitzone konnte nicht gespeichert werden",
+  "Danger zone": "Gefahrenbereich",
+  "Delete everything and reset": "Alles löschen und zurücksetzen",
+  "Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up on its screen, as when it was new.": "Löscht alles auf der microSD-Karte und setzt alle Einstellungen auf den Auslieferungszustand zurück. Danach startet der Hub die Einrichtung auf seinem Bildschirm, wie im Neuzustand.",
+  "Every device, brew and reading, webhooks, alerts, settings and the owner PIN, and the backups and logs on the card. There is no undo.": "Alle Geräte, Sude und Messwerte, Webhooks, Alarme, Einstellungen und die Besitzer-PIN sowie die Backups und Logs auf der Karte. Das lässt sich nicht rückgängig machen.",
+  "For when the hub goes to someone else.": "Für den Fall, dass der Hub an jemand anderen geht.",
+  "Reset to factory settings": "Auf Werkseinstellungen zurücksetzen",
+  "Reset to factory settings?": "Auf Werkseinstellungen zurücksetzen?",
+  "Reset…": "Zurücksetzen…",
+  "Resetting the hub": "Hub wird zurückgesetzt",
+  "The hub is emptying its microSD card and restarting as new. It leaves your Wi-Fi, so this page won't reach it again: its screen shows the set-up.": "Der Hub leert seine microSD-Karte und startet wie neu. Er verlässt dein WLAN, deshalb erreicht ihn diese Seite nicht mehr: Sein Bildschirm zeigt die Einrichtung.",
+  "The hub's Wi-Fi, name and time zone go too: it leaves your network and starts its set-up on its screen, as when it was new. The firmware stays.": "WLAN, Name und Zeitzone des Hubs werden ebenfalls gelöscht: Er verlässt dein Netzwerk und startet die Einrichtung auf seinem Bildschirm, wie im Neuzustand. Die Firmware bleibt.",
+  "This deletes everything on the hub's microSD card, for good.": "Das löscht alles auf der microSD-Karte des Hubs, endgültig.",
+  "To keep any of it, download a backup first. It can be restored on this hub or another.": "Wenn du etwas davon behalten willst, lade vorher ein Backup herunter. Es lässt sich auf diesem oder einem anderen Hub wiederherstellen.",
+  "Type {word} to confirm": "Zur Bestätigung {word} eingeben"
 }

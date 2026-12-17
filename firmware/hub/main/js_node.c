@@ -17,6 +17,7 @@
 #include "esp_timer.h"
 #include "esp_vfs_fat.h"
 #include "flash_job.h"
+#include "factory_reset.h"
 #include "js_node.h"
 #include "mbedtls/ecp.h"
 #include "mbedtls/md.h"
@@ -631,6 +632,14 @@ static JSValue js_time_zone(JSContext *ctx, JSValueConst this_val, int argc, JSV
     return JS_NewString(ctx, tz_name());
 }
 
+/** factoryReset(): everything on the card and every setting goes at the restart, a second from now. */
+static JSValue js_factory_reset(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    esp_err_t e = factory_reset_request();
+    if (e != ESP_OK) return JS_ThrowInternalError(ctx, "Couldn't start the factory reset: %s", esp_err_to_name(e));
+    return JS_UNDEFINED;
+}
+
 /** setTimeZone(name, rule): saved, and local time from now on; rule is its POSIX TZ ("CET-1CEST,M3.5.0,M10.5.0/3"). */
 static JSValue js_set_time_zone(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
@@ -672,6 +681,7 @@ static const JSCFunctionListEntry FUNCS[] = {
     JS_CFUNC_DEF("setNetworkName", 1, js_set_network_name),
     JS_CFUNC_DEF("timeZone", 0, js_time_zone),
     JS_CFUNC_DEF("setTimeZone", 2, js_set_time_zone),
+    JS_CFUNC_DEF("factoryReset", 0, js_factory_reset),
 };
 
 void js_node_install(JSContext *ctx)

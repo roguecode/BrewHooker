@@ -2254,6 +2254,7 @@
       "pages/pill/StartBrewModal.tsx",
       "pages/screens/ScreenEditor.tsx",
       "pages/settings/BackupSection.tsx",
+      "pages/settings/DangerZoneSection.tsx",
       "pages/settings/OwnerSection.tsx",
       "pages/webhooks/WebhookEditor.tsx"
     ]
@@ -2438,7 +2439,8 @@
     "files": [
       "components/Chart.tsx",
       "components/ui.tsx",
-      "pages/settings/BackupSection.tsx"
+      "pages/settings/BackupSection.tsx",
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "Cloud": {
@@ -3160,6 +3162,11 @@
       "pages/settings/HardwareSection.tsx"
     ]
   },
+  "Danger zone": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
   "Dark": {
     "files": [
       "components/PictureDesigner.tsx",
@@ -3290,9 +3297,19 @@
       "pages/settings/PillsSection.tsx"
     ]
   },
+  "Delete everything and reset": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
   "Delete the point at {tilt}°": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
+    ]
+  },
+  "Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up on its screen, as when it was new.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "Deleting a brew keeps the pill's readings; only the brew record (and its events) goes.": {
@@ -3484,7 +3501,8 @@
   },
   "Download a copy now": {
     "files": [
-      "pages/settings/BackupSection.tsx"
+      "pages/settings/BackupSection.tsx",
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "Download diagnostics": {
@@ -3853,6 +3871,11 @@
   "Every board plugged in is one of your screens already. Plug a new one in and look again.": {
     "files": [
       "pages/screens/AddScreen.tsx"
+    ]
+  },
+  "Every device, brew and reading, webhooks, alerts, settings and the owner PIN, and the backups and logs on the card. There is no undo.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "Every hour (battery lasts months)": {
@@ -4289,6 +4312,11 @@
   "For when something seems stuck, or you'd like help with a problem.": {
     "files": [
       "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "For when the hub goes to someone else.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "For: {names}": {
@@ -8575,9 +8603,29 @@
       "pages/screens/BrowserSetup.tsx"
     ]
   },
+  "Reset to factory settings": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
+  "Reset to factory settings?": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
   "Reset zoom": {
     "files": [
       "pages/brews/BrewPage.tsx"
+    ]
+  },
+  "Reset…": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
+  "Resetting the hub": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "Response": {
@@ -10043,7 +10091,8 @@
   },
   "That didn't work.": {
     "files": [
-      "pages/settings/BackupSection.tsx"
+      "pages/settings/BackupSection.tsx",
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "That file is bigger than 500 MB, which is more than a RaptHooker backup should ever be": {
@@ -10347,6 +10396,11 @@
       "pages/screens/SetupPanel.tsx"
     ]
   },
+  "The hub is emptying its microSD card and restarting as new. It leaves your Wi-Fi, so this page won't reach it again: its screen shows the set-up.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
   "The hub is listening now.": {
     "files": [
       "pages/dashboard/FirstRunGuide.tsx"
@@ -10435,6 +10489,11 @@
   "The hub's Wi-Fi is busy setting something else up. Wait for it to finish.": {
     "files": [
       "pages/devices/ispindelApi.ts"
+    ]
+  },
+  "The hub's Wi-Fi, name and time zone go too: it leaves your network and starts its set-up on its screen, as when it was new. The firmware stays.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "The iSpindel didn't take the settings. Put it in setup mode again and try again.": {
@@ -10806,6 +10865,11 @@
       "pages/pill/PillSettings.tsx"
     ]
   },
+  "This deletes everything on the hub's microSD card, for good.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
   "This device can't see a screen RaptHooker knows.": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
@@ -11084,6 +11148,11 @@
       "pages/settings/UpdateSection.tsx"
     ]
   },
+  "To keep any of it, download a backup first. It can be restored on this hub or another.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
   "To should be email addresses separated by commas": {
     "files": [
       "pages/alerts/strings.ts"
@@ -11174,6 +11243,11 @@
   "Two points give a straight line. Add a third (or more) so RaptHooker can follow the curve.": {
     "files": [
       "pages/pill/calibration.ts"
+    ]
+  },
+  "Type {word} to confirm": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "Type the gravity you measured and press Add point.": {

@@ -107,5 +107,13 @@ describe('hardware', () => {
       expect((await a.inject(zone)).statusCode).toBe(403);
       expect((await a.inject({ ...zone, headers: { 'x-owner': '1' } })).statusCode).toBe(409);
     });
+
+    it('never empties a hub on a computer, even when the owner asks', async () => {
+      const a = await routes();
+      expect(((await a.inject({ url: '/api/system/hardware' })).json() as HardwareInfo).factoryResettable).toBe(false);
+      const reset = { method: 'POST' as const, url: '/api/system/factory-reset', payload: { confirm: 'wipe' } };
+      expect((await a.inject(reset)).statusCode).toBe(403);
+      expect((await a.inject({ ...reset, headers: { 'x-owner': '1' } })).statusCode).toBe(409);
+    });
   });
 });

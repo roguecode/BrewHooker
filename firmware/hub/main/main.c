@@ -7,6 +7,7 @@
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_psram.h"
+#include "factory_reset.h"
 #include "js_host.h"
 #include "js_ota.h"
 #include "log_file.h"
@@ -46,6 +47,8 @@ void app_main(void)
              chip.revision % 100, (unsigned)(esp_psram_get_size() / (1024 * 1024)));
 
     storage_mount();
+    // Asked for from the web app or the screen: the card and the settings emptied, then a fresh start.
+    factory_reset_check();
     log_file_started();
     // SQLite's temporary files (big sorts, VACUUM) on the card, outside the hub's data folder.
     sqlite_esp_init(STORAGE_ROOT "/tmp");

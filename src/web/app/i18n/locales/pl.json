@@ -2566,5 +2566,19 @@
   "Time zone": "Strefa czasowa",
   "Daily backups go by it.": "Według niej wykonywane są codzienne kopie zapasowe.",
   "Time zone saved": "Strefa czasowa zapisana",
-  "Couldn't save the time zone": "Nie udało się zapisać strefy czasowej"
+  "Couldn't save the time zone": "Nie udało się zapisać strefy czasowej",
+  "Danger zone": "Strefa zagrożenia",
+  "Delete everything and reset": "Usuń wszystko i zresetuj",
+  "Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up on its screen, as when it was new.": "Usuwa wszystko z karty microSD i przywraca wszystkie ustawienia do stanu fabrycznego. Potem hub uruchamia konfigurację na swoim ekranie, jak nowy.",
+  "Every device, brew and reading, webhooks, alerts, settings and the owner PIN, and the backups and logs on the card. There is no undo.": "Wszystkie urządzenia, warki i odczyty, webhooki, alerty, ustawienia i PIN właściciela, a także kopie zapasowe i logi na karcie. Nie da się tego cofnąć.",
+  "For when the hub goes to someone else.": "Na wypadek, gdy hub trafia do kogoś innego.",
+  "Reset to factory settings": "Przywróć ustawienia fabryczne",
+  "Reset to factory settings?": "Przywrócić ustawienia fabryczne?",
+  "Reset…": "Resetuj…",
+  "Resetting the hub": "Resetowanie huba",
+  "The hub is emptying its microSD card and restarting as new. It leaves your Wi-Fi, so this page won't reach it again: its screen shows the set-up.": "Hub opróżnia kartę microSD i uruchamia się ponownie jak nowy. Opuszcza twoją sieć Wi-Fi, więc ta strona już się z nim nie połączy: jego ekran pokazuje konfigurację.",
+  "The hub's Wi-Fi, name and time zone go too: it leaves your network and starts its set-up on its screen, as when it was new. The firmware stays.": "Sieć Wi-Fi, nazwa i strefa czasowa huba też znikają: opuszcza twoją sieć i uruchamia konfigurację na swoim ekranie, jak nowy. Firmware zostaje.",
+  "This deletes everything on the hub's microSD card, for good.": "To trwale usuwa wszystko z karty microSD huba.",
+  "To keep any of it, download a backup first. It can be restored on this hub or another.": "Aby cokolwiek zachować, najpierw pobierz kopię zapasową. Można ją przywrócić na tym lub innym hubie.",
+  "Type {word} to confirm": "Wpisz {word}, aby potwierdzić"
 }

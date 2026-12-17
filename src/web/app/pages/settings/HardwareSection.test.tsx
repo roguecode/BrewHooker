@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { HARDWARE_FEATURES, type HardwareInfo } from '@rapthooker/shared';
 import { renderWithHub, toastTexts } from '../../test/render';
 import { HardwareSection } from './HardwareSection';
+import { DangerZoneSection } from './DangerZoneSection';
 
 const info = (patch: Partial<HardwareInfo> = {}): HardwareInfo => ({
   platform: 'raspberry-pi',
@@ -16,6 +17,7 @@ const info = (patch: Partial<HardwareInfo> = {}): HardwareInfo => ({
   networkNamePending: null,
   timeZone: 'Europe/Berlin',
   timeZoneEditable: false,
+  factoryResettable: false,
   features: HARDWARE_FEATURES.map((id) => ({ id, available: id !== 'ownScreen', note: id === 'ownScreen' ? 'hardware' : null })),
   ...patch,
 });
@@ -62,5 +64,28 @@ describe('Settings: Hardware', () => {
     await waitFor(() => expect(toastTexts().some((t) => t.startsWith('Time zone saved'))).toBe(true));
     expect(view.calls('PUT /api/system/hardware/time-zone')[0]!.body).toEqual({ timeZone: 'Pacific/Auckland' });
     expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('Settings: Danger zone', () => {
+  it("isn't there on a computer", async () => {
+    const view = await renderWithHub(<DangerZoneSection />, { routes: { 'GET /api/system/hardware': info() } });
+    await waitFor(() => expect(view.calls('GET /api/system/hardware')).toHaveLength(1));
+    expect(view.container.querySelector('.danger-zone')).toBeNull();
+  });
+
+  it('resets an ESP32 hub only once the owner types the word', async () => {
+    const esp = info({ platform: 'esp32', factoryResettable: true });
+    const view = await renderWithHub(<DangerZoneSection />, {
+      routes: { 'GET /api/system/hardware': esp, 'POST /api/system/factory-reset': { resetting: true } },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset…' }));
+    const go = screen.getByRole('button', { name: 'Delete everything and reset' }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Wipe' } });
+    expect(go.disabled).toBe(false);
+    fireEvent.click(go);
+    expect(await screen.findByText(/emptying its microSD card/)).toBeTruthy();
+    expect(view.calls('POST /api/system/factory-reset')[0]!.body).toEqual({ confirm: 'wipe' });
   });
 });
