@@ -20,6 +20,7 @@
 #include "scrypt.h"
 #include "sqlite_esp.h"
 #include "storage.h"
+#include "usb_serial.h"
 
 static int cmd_wifi(int argc, char **argv)
 {
@@ -47,6 +48,14 @@ static int cmd_wifi(int argc, char **argv)
     printf("Saved. Joining %s...\n", argv[1]);
     return 0;
 }
+
+#if CONFIG_RH_HAS_USB_DRIVE
+static int cmd_usb(int argc, char **argv)
+{
+    usb_serial_describe();
+    return 0;
+}
+#endif
 
 static int cmd_hotspot(int argc, char **argv)
 {
@@ -268,6 +277,9 @@ esp_err_t console_start(void)
         {.command = "lookup", .help = "Ask the network who <name>.local is: lookup <name>", .func = cmd_lookup},
         {.command = "name", .help = "The hub's name on the network: name [new-name]", .func = cmd_name},
         {.command = "hotspot", .help = "The hub's own Wi-Fi, for a phone: hotspot [setup|off]", .func = cmd_hotspot},
+#if CONFIG_RH_HAS_USB_DRIVE
+        {.command = "usb", .help = "What's plugged into the USB-C host port", .func = cmd_usb},
+#endif
 #if CONFIG_RH_HAS_SCREEN
         {.command = "shot", .help = "Print what the screen shows (for tools/screen_shot.py)", .func = cmd_shot},
         {.command = "tap", .help = "Touch the screen: tap x y | tap x1 y1 x2 y2 [ms]", .func = cmd_tap},

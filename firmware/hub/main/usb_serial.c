@@ -18,6 +18,7 @@
 #include "freertos/task.h"
 #include "js_host.h"
 #include "miniz.h"
+#include "soc/reg_base.h"
 #include "usb/cdc_acm_host.h"
 #include "usb/usb_helpers.h"
 #include "usb/usb_host.h"
@@ -760,6 +761,40 @@ static void worker(void *arg)
         s_busy = false;
         while (!js_host_post(done_js, j)) vTaskDelay(pdMS_TO_TICKS(100));
     }
+}
+
+/** For the console's `usb`: the port's state, as the controller has it, and the devices on it. */
+void usb_serial_describe(void)
+{
+    // The high-speed controller's port register (HPRT): connected, line state, powered, speed.
+    uint32_t hprt = *(volatile uint32_t *)(DR_REG_USB2_BASE + 0x440);
+    static const char *const LINES[] = {"both low (nothing pulling them up)", "D+ high (a full-speed device)", "D- high (a low-speed device)", "both high"};
+    static const char *const SPEEDS[] = {"high", "full", "low", "?"};
+    printf("port: %s, %s, data lines %s", hprt & (1 << 12) ? "powered" : "not powered", hprt & 1 ? "a device is connected" : "nothing connected",
+           LINES[(hprt >> 10) & 3]);
+    if (hprt & 1) printf(", %s speed", SPEEDS[(hprt >> 17) & 3]);
+    printf("\n");
+    if (!s_ready) {
+        printf("the USB host didn't start\n");
+        return;
+    }
+    uint8_t addrs[MAX_PORTS];
+    int n = 0;
+    usb_host_device_addr_list_fill(MAX_PORTS, addrs, &n);
+    for (int i = 0; i < n; i++) {
+        usb_device_handle_t h;
+        if (usb_host_device_open(s_client, addrs[i], &h) != ESP_OK) continue;
+        const usb_device_desc_t *dd;
+        if (usb_host_get_device_descriptor(h, &dd) == ESP_OK) {
+            char name[64], path[12];
+            name_of(h, dd->idVendor, dd->idProduct, name, sizeof(name));
+            path_of(addrs[i], path, sizeof(path));
+            bool serial = vcp(dd->idVendor, dd->idProduct) || has_cdc_data(h);
+            printf("%s: %s (%04x:%04x)%s\n", path, name, dd->idVendor, dd->idProduct, serial ? ", a serial port" : "");
+        }
+        usb_host_device_close(s_client, h);
+    }
+    if (!n) printf("no devices\n");
 }
 
 esp_err_t usb_serial_start(void)
