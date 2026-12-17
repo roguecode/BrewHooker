@@ -130,22 +130,28 @@ static slotc_t *slotc_build(lv_obj_t *slot)
     return s;
 }
 
-static void fill(lv_obj_t *slot, int page, bool rebuild)
+static bool fill(lv_obj_t *slot, int page, bool rebuild)
 {
     slotc_t *s = lv_obj_get_user_data(slot);
-    if (!s || s->view != V.view || s->per != V.per || s->cols != V.cols || s->rows != V.rows) s = slotc_build(slot);
-    if (!s) return;
+    bool changed = rebuild;
+    if (!s || s->view != V.view || s->per != V.per || s->cols != V.cols || s->rows != V.rows) {
+        s = slotc_build(slot);
+        changed = true;
+    }
+    if (!s) return true;
     if (V.view == VIEW_LIST) {
         if (s->n_rows != g_n_cards) {
             for (int i = 0; i < s->n_rows; i++) rowv_delete(s->row[i]);
             s->n_rows = 0;
             for (int i = 0; i < g_n_cards; i++) s->row[s->n_rows++] = rowv_create(s->list, V.w - 2 * UI_PAD);
+            changed = true;
         }
-        for (int i = 0; i < s->n_rows; i++) rowv_fill(s->row[i], i);
+        for (int i = 0; i < s->n_rows; i++) changed |= rowv_fill(s->row[i], i);
         if (rebuild) lv_obj_scroll_to_y(s->list, 0, LV_ANIM_OFF);
-        return;
+        return changed;
     }
-    for (int i = 0; i < s->per && i < GRID_MAX; i++) cardw_fill(s->cw[i], page * s->per + i);
+    for (int i = 0; i < s->per && i < GRID_MAX; i++) changed |= cardw_fill(s->cw[i], page * s->per + i);
+    return changed;
 }
 
 // ---------------------------------------------------------------- with no devices
@@ -276,9 +282,16 @@ static void shot_y(void *var, int32_t v)
 /** The picture in place of the page, to move it (LVGL leaves the page be meanwhile). */
 static void as_picture(void)
 {
-    if (!D.shot.fresh) ui_shot_take(&D.shot, D.panel);
+    ui_cover_dashboard(-1);
+    if (!D.shot.fresh) ui_shot_step(&D.shot, D.panel, 0);
     ui_quietly(lv_obj_set_hidden, D.panel, true);
     ui_rise_begin(&D.shot, D.y);
+}
+
+/** Changed while it's open and still: its picture's drawn again a strip at a time, so closing it doesn't wait. */
+static void redraw_picture(lv_timer_t *t)
+{
+    if (D.open && !D.closing && !D.moving && !D.shot.fresh && !lv_obj_is_hidden(D.panel)) ui_shot_step(&D.shot, D.panel, 120);
 }
 
 /** Both frame buffers have the page where it stopped: the page itself again, without LVGL drawing it. */
@@ -289,6 +302,7 @@ static void settled(void)
     // Filled again while it moved: drawn afresh.
     if (D.shot.fresh) ui_quietly(lv_obj_set_hidden, D.panel, false);
     else lv_obj_set_hidden(D.panel, false);
+    ui_cover_dashboard(0);
 }
 
 static void still(lv_anim_t *a) { ui_settle(settled); }
@@ -384,6 +398,7 @@ static void detail_build(void)
     D.cw = cardw_create(D.panel, V.w - 2 * UI_PAD, UI_H - UI_TOP - UI_PAD, CARD_FOCUS);
     lv_obj_set_pos(cardw_obj(D.cw), UI_PAD, UI_TOP + 4);
     ui_hide(D.root, true);
+    lv_timer_create(redraw_picture, 40, NULL);
 }
 
 void detail_open(int card)
@@ -396,7 +411,7 @@ void detail_open(int card)
     ui_quietly(lv_obj_set_hidden, D.panel, true);
     ui_quietly(lv_obj_set_hidden, D.root, false);
     cardw_fill(D.cw, card);
-    D.shot.fresh = false;
+    ui_shot_stale(&D.shot);
     D.open = true;
     D.closing = false;
     D.y = UI_H;
@@ -411,10 +426,7 @@ void detail_refresh(void)
     if (!D.open || D.closing) return;
     for (int i = 0; i < g_n_cards; i++)
         if (!strcmp(g_cards[i].id, D.id)) {
-            cardw_fill(D.cw, i);
-            // Drawn now, while it's still, so closing it doesn't wait for it.
-            D.shot.fresh = false;
-            if (!D.moving) ui_shot_take(&D.shot, D.panel);
+            if (cardw_fill(D.cw, i)) ui_shot_stale(&D.shot);
             return;
         }
     detail_close();

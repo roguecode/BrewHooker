@@ -4,6 +4,7 @@
 // pages sliding, pages and sheets rising and falling. Once it stops, it's the real thing again.
 #include <string.h>
 #include "display.h"
+#include "lvgl_private.h"
 #include "ui_internal.h"
 
 // A see-through object: put over an area and invalidated, LVGL draws what's under it there again.
@@ -88,6 +89,84 @@ bool ui_shot_take(ui_shot_t *s, lv_obj_t *obj)
     if (hidden) ui_quietly(lv_obj_set_hidden, obj, true);
     if (r != LV_RESULT_OK) return false;
     s->ext = (s->buf->header.w - lv_obj_get_width(obj)) / 2;
+    s->fresh = true;
+    s->next = 0;
+    return true;
+}
+
+/** Draws rows y0 to y1 (of the picture, not including y1) of `obj` into `buf`: as lv_snapshot does, clipped to them. */
+static bool draw_rows(lv_obj_t *obj, lv_draw_buf_t *buf, int32_t ext, int32_t y0, int32_t y1)
+{
+    lv_area_t area, clip;
+    lv_obj_get_coords(obj, &area);
+    lv_area_increase(&area, ext, ext);
+    clip = area;
+    clip.y1 = area.y1 + y0;
+    clip.y2 = area.y1 + y1 - 1;
+    lv_layer_t layer;
+    lv_layer_init(&layer);
+    layer.draw_buf = buf;
+    layer.display = lv_obj_get_display(obj);
+    layer.buf_area = area;
+    layer.color_format = LV_COLOR_FORMAT_RGB565;
+    layer._clip_area = clip;
+    layer.phy_clip_area = clip;
+    lv_draw_unit_send_event(NULL, LV_EVENT_CHILD_CREATED, &layer);
+    lv_display_t *d = layer.display, *was = lv_refr_get_disp_refreshing();
+    lv_layer_t *head = d->layer_head;
+    d->layer_head = &layer;
+    lv_refr_set_disp_refreshing(d);
+    lv_obj_redraw(&layer, obj);
+    layer.all_tasks_added = true;
+    // Without an OS each dispatch draws what it can; one that can't (no memory for a layer) would wait forever.
+    bool ok = true;
+    lv_draw_task_t *last = NULL;
+    uint32_t since = lv_tick_get();
+    while (layer.draw_task_head && ok) {
+        lv_draw_dispatch();
+        if (layer.draw_task_head != last) {
+            last = layer.draw_task_head;
+            since = lv_tick_get();
+        } else if (lv_tick_elaps(since) > 500) {
+            lv_draw_wait_for_finish();
+            ok = false;
+        }
+    }
+    d->layer_head = head;
+    lv_refr_set_disp_refreshing(was);
+    lv_draw_unit_send_event(NULL, LV_EVENT_SCREEN_LOAD_START, &layer);
+    lv_draw_unit_send_event(NULL, LV_EVENT_CHILD_DELETED, &layer);
+    return ok;
+}
+
+bool ui_shot_step(ui_shot_t *s, lv_obj_t *obj, int32_t rows)
+{
+    if (s->fresh) return true;
+    lv_obj_update_layout(obj);
+    int32_t ext = lv_obj_get_ext_draw_size(obj);
+    if (s->next == 0) {
+        if (s->buf && lv_snapshot_reshape_draw_buf(obj, s->buf) != LV_RESULT_OK) {
+            lv_draw_buf_destroy(s->buf);
+            s->buf = NULL;
+        }
+        if (!s->buf) s->buf = lv_snapshot_create_draw_buf(obj, LV_COLOR_FORMAT_RGB565);
+        if (!s->buf) return false;
+    }
+    int32_t h = s->buf->header.h;
+    if (s->buf->header.w != lv_obj_get_width(obj) + 2 * ext || h != lv_obj_get_height(obj) + 2 * ext) {
+        // Its size changed since the first strip: from the top again.
+        s->next = 0;
+        return false;
+    }
+    int32_t end = rows <= 0 || s->next + rows > h ? h : s->next + rows;
+    bool hidden = lv_obj_is_hidden(obj);
+    if (hidden) ui_quietly(lv_obj_set_hidden, obj, false);
+    bool ok = draw_rows(obj, s->buf, ext, s->next, end);
+    if (hidden) ui_quietly(lv_obj_set_hidden, obj, true);
+    s->next = ok ? end : 0;
+    if (!ok || end < h) return false;
+    s->next = 0;
+    s->ext = ext;
     s->fresh = true;
     return true;
 }

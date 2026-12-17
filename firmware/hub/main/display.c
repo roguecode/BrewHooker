@@ -309,6 +309,8 @@ static esp_err_t touch_init(void)
     lv_indev_t *indev = lvgl_port_add_touch(&tcfg);
     if (!indev) return ESP_FAIL;
     lv_indev_set_read_cb(indev, touch_read);
+    // The GT911 has a new reading every 10 ms or so: reading it every 1 ms only took the task's time over I2C.
+    lv_timer_set_period(lv_indev_get_read_timer(indev), 10);
     return ESP_OK;
 }
 

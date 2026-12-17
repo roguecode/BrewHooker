@@ -6,6 +6,7 @@
 #include <limits.h>
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 #include "display.h"
 #include "esp_timer.h"
 #include "ui_internal.h"
@@ -15,6 +16,7 @@
 #define FLICK 0.35f        // px/ms: a flick turns the page however short it was
 #define DOT 8
 #define DOT_ON 26
+#define STRIP_ROWS 120     // a picture's rows drawn between frames: a page's take a frame's time or so
 
 static struct {
     lv_obj_t *area, *slot[SLOTS], *dots, *dot[UI_MAX_CARDS];
@@ -111,20 +113,42 @@ static void place(void)
     dots_update();
 }
 
-/** Draws the slot's picture: the page as it rests, over the background behind it there. */
-static bool picture(int k)
+/**
+ * Draws the slot's picture, the next `rows` of it (0: the rest): the page as it rests, over the background behind it
+ * there. True once it's all drawn.
+ */
+static bool picture(int k, int32_t rows)
 {
     lv_obj_t *c = content(k);
     if (!c) return false;
-    lv_obj_update_layout(c);
-    lv_obj_get_coords(c, &P.rect[k]);
-    // Where it rests in its slot (the slot may be off to a side).
-    lv_area_t slot;
-    lv_obj_get_coords(P.slot[k], &slot);
-    lv_area_move(&P.rect[k], -slot.x1, -slot.y1);
-    bool ok = ui_shot_take(&P.shot[k], c);
-    if (ok) lv_area_increase(&P.rect[k], P.shot[k].ext, P.shot[k].ext);
-    return ok;
+    if (P.shot[k].fresh) return true;
+    // Two pages: the one before is the one after, so a picture of it is copied (a few ms, not most of a tenth).
+    for (int j = 0; j < SLOTS; j++) {
+        const lv_draw_buf_t *o = P.shot[j].buf;
+        if (j == k || P.slot_page[j] != P.slot_page[k] || !P.shot[j].fresh || !o) continue;
+        lv_draw_buf_t *b = P.shot[k].buf;
+        if (b && b->header.w == o->header.w && b->header.h == o->header.h && b->data_size == o->data_size) {
+            memcpy(b->data, o->data, o->data_size);
+        } else {
+            if (b) lv_draw_buf_destroy(b);
+            P.shot[k].buf = b = lv_draw_buf_dup(o);
+            if (!b) break;
+        }
+        P.shot[k] = (ui_shot_t){.buf = b, .ext = P.shot[j].ext, .fresh = true};
+        P.rect[k] = P.rect[j];
+        return true;
+    }
+    if (!P.shot[k].next) {
+        lv_obj_update_layout(c);
+        lv_obj_get_coords(c, &P.rect[k]);
+        // Where it rests in its slot (the slot may be off to a side).
+        lv_area_t slot;
+        lv_obj_get_coords(P.slot[k], &slot);
+        lv_area_move(&P.rect[k], -slot.x1, -slot.y1);
+    }
+    bool done = ui_shot_step(&P.shot[k], c, rows);
+    if (done) lv_area_increase(&P.rect[k], P.shot[k].ext, P.shot[k].ext);
+    return done;
 }
 
 /** The pictures in place of the pages, to move them. */
@@ -132,7 +156,7 @@ static void pictures_on(void)
 {
     if (P.pictures) return;
     for (int k = 0; k < SLOTS; k++)
-        if (content(k) && !P.shot[k].fresh) picture(k);
+        if (content(k) && !P.shot[k].fresh) picture(k, 0);
     P.pictures = true;
     display_set_composer(compose, NULL);
     place();
@@ -169,7 +193,10 @@ static void settled(void)
     pictures_off(P.shot[1].fresh);
 }
 
-/** While the screen is still, the pictures of pages that changed are drawn again: the next page's first. */
+/**
+ * While the screen is still, the pictures of pages that changed are drawn again, a strip at a time (the next page's
+ * first): a whole page takes most of a tenth of a second, which a finger would feel.
+ */
 static void redraw_pictures(lv_timer_t *t)
 {
     if (P.pressing || P.animating || P.pictures) return;
@@ -177,18 +204,28 @@ static void redraw_pictures(lv_timer_t *t)
     for (int i = 0; i < SLOTS; i++) {
         int k = ORDER[i];
         if (content(k) && !P.shot[k].fresh) {
-            picture(k);
+            picture(k, STRIP_ROWS);
             return;
         }
     }
 }
 
+/** A page scrolled (the List view): its picture is drawn again. */
+static void on_scrolled(lv_event_t *e)
+{
+    lv_obj_t *o = lv_event_get_target_obj(e);
+    for (; o && o != P.area; o = lv_obj_get_parent(o))
+        for (int k = 0; k < SLOTS; k++)
+            if (o == P.slot[k]) ui_shot_stale(&P.shot[k]);
+}
+
 static void fill(int k, int page, bool rebuild)
 {
+    bool moved = P.slot_page[k] != page;
     P.slot_page[k] = page;
     ui_hide(P.slot[k], page < 0);
-    if (page >= 0 && P.fill) P.fill(P.slot[k], page, rebuild);
-    P.shot[k].fresh = false;
+    bool changed = page >= 0 && P.fill ? P.fill(P.slot[k], page, rebuild) : true;
+    if (changed || moved || rebuild) ui_shot_stale(&P.shot[k]);
 }
 
 static void anim_exec(void *var, int32_t v)
@@ -373,9 +410,10 @@ void pager_create(lv_obj_t *parent, int w, int h, lv_obj_t *dots, pager_fill_cb 
     lv_obj_add_event_cb(P.area, on_touch, LV_EVENT_PRESSING, NULL);
     lv_obj_add_event_cb(P.area, on_touch, LV_EVENT_RELEASED, NULL);
     lv_obj_add_event_cb(P.area, on_touch, LV_EVENT_PRESS_LOST, NULL);
+    lv_obj_add_event_cb(P.area, on_scrolled, LV_EVENT_SCROLL_END, NULL);
     lv_obj_set_flex_flow(P.dots, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(P.dots, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_timer_create(redraw_pictures, 150, NULL);
+    lv_timer_create(redraw_pictures, 40, NULL);
 }
 
 void pager_reset(int count, int page)
@@ -421,7 +459,7 @@ static void entered(lv_anim_t *a) { ui_settle(settled); }
 void pager_enter(void)
 {
     if (P.count <= 0 || P.pressing || P.animating || !content(1)) return;
-    if (!P.shot[1].fresh) picture(1);
+    if (!P.shot[1].fresh) picture(1, 0);
     P.alpha = 0;
     P.dy = 18;
     P.animating = true;

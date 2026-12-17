@@ -136,6 +136,11 @@ void ui_hide(lv_obj_t *obj, bool hidden);
 bool ui_label_text(lv_obj_t *label, const char *text);
 /** One line, ending in "..." when it doesn't fit (a label only does that at a fixed height). */
 void ui_one_line(lv_obj_t *label);
+/**
+ * Over a solid colour, see-through backgrounds (cards, buttons) are made solid in the colour they'd show: the same
+ * look, which LVGL draws without blending each pixel (scrolling the sheet is drawn a frame at a time). Children too.
+ */
+void ui_flatten(lv_obj_t *obj, lv_color_t under);
 
 /** A full-screen step (the Wi-Fi's, the set-up's): a column with the background, hidden until it slides in. */
 lv_obj_t *ui_view(void);
@@ -164,8 +169,16 @@ void ui_enter(lv_obj_t *obj, uint32_t ms, int dy);
 typedef struct {
     lv_draw_buf_t *buf;
     int ext;
-    bool fresh;  // drawn since the object last changed
+    bool fresh;    // drawn since the object last changed
+    int32_t next;  // drawn a strip at a time (ui_shot_step): the rows drawn so far
 } ui_shot_t;
+
+/** The object changed: its picture must be drawn again (from the top). */
+static inline void ui_shot_stale(ui_shot_t *s)
+{
+    s->fresh = false;
+    s->next = 0;
+}
 
 /**
  * The screen's background as an object's own bottom layer, lined up with the screen when the object rests at (x, y):
@@ -174,6 +187,11 @@ typedef struct {
 lv_obj_t *ui_backdrop(lv_obj_t *parent, int32_t x, int32_t y);
 /** Draws `obj` (opaque: with a backdrop) as it looks into the shot. */
 bool ui_shot_take(ui_shot_t *s, lv_obj_t *obj);
+/**
+ * Draws the next `rows` of a picture of `obj` (0: the rest): a picture drawn while the screen is still, between its
+ * frames, so it never waits for a whole one. True once it's all drawn (fresh).
+ */
+bool ui_shot_step(ui_shot_t *s, lv_obj_t *obj, int32_t rows);
 /** One full-screen view slides in (from the right going forward), the other out, as pictures. */
 void ui_slide_views(lv_obj_t *in, lv_obj_t *out, bool forward, lv_anim_completed_cb_t done);
 /** A full-width picture (a page or a sheet over the dashboard) at `y`, moving: LVGL draws what it uncovers. */
@@ -213,6 +231,7 @@ typedef struct {
     int n_main, n_second;
     int16_t chart_main[UI_CHART_POINTS], chart_second[UI_CHART_POINTS];  // 0 (bottom) to 1000 (top), or CHART_SKIP/GAP
     uint32_t chart_hash;                                     // changes when the chart does
+    uint32_t hash;                                           // changes when anything does
 } ui_card_t;
 
 typedef struct {
@@ -246,14 +265,14 @@ typedef enum { CARD_FOCUS, CARD_TILE } card_size_t;
 typedef struct cardw cardw_t;
 
 cardw_t *cardw_create(lv_obj_t *parent, int w, int h, card_size_t size);
-/** Shows g_cards[card]; the chart and the big reading are drawn again only when they changed. */
-void cardw_fill(cardw_t *cw, int card);
+/** Shows g_cards[card]; the chart and the big reading are drawn again only when they changed. False if nothing did. */
+bool cardw_fill(cardw_t *cw, int card);
 void cardw_delete(cardw_t *cw);
 lv_obj_t *cardw_obj(cardw_t *cw);
 
 typedef struct rowv rowv_t;
 rowv_t *rowv_create(lv_obj_t *parent, int w);
-void rowv_fill(rowv_t *r, int card);
+bool rowv_fill(rowv_t *r, int card);
 void rowv_delete(rowv_t *r);
 
 /** A sparkline as the web's (components/Sparkline.tsx), drawn into an ARGB8888 buffer. */
@@ -261,8 +280,8 @@ void chart_draw(lv_draw_buf_t *buf, const ui_card_t *c, lv_color_t color, float 
 
 // ---------------------------------------------------------------- the pages (ui_pager.c)
 
-/** Fills a page's slot: `rebuild` when the slot showed another page (or nothing) before. */
-typedef void (*pager_fill_cb)(lv_obj_t *slot, int page, bool rebuild);
+/** Fills a page's slot: `rebuild` when the slot showed another page (or nothing) before. False if nothing changed. */
+typedef bool (*pager_fill_cb)(lv_obj_t *slot, int page, bool rebuild);
 
 void pager_create(lv_obj_t *parent, int w, int h, lv_obj_t *dots, pager_fill_cb fill);
 /** Starts over with `count` pages, on `page`. */
@@ -341,6 +360,12 @@ void ui_show_dashboard(void);
 lv_obj_t *ui_dashboard_view(void);
 /** Something's over the dashboard (or moving on the screen): it mustn't be drawn over it. */
 bool ui_dashboard_covered(void);
+/**
+ * The sheet or a device's card covers the dashboard from `y` down and is still. LVGL draws the screen under its top
+ * layer whatever is over it, so for each frame of what's on top (scrolling the sheet, a card's readings) it would draw
+ * the dashboard too: a blind there stops it. -1 takes the blind away, before what's on top moves.
+ */
+void ui_cover_dashboard(int32_t y);
 void ui_set_view(ui_view_t v);
 /** The top bar's view button shows the view. */
 void ui_topbar_refresh(void);

@@ -34,7 +34,7 @@ static volatile uint32_t s_serial;
 static int64_t s_turned_us;
 
 static struct {
-    lv_obj_t *dash, *top, *name, *clock, *status, *wifi, *bt, *demo, *view_btn, *view_icon, *area, *dots;
+    lv_obj_t *dash, *top, *name, *clock, *status, *wifi, *bt, *demo, *view_btn, *view_icon, *area, *dots, *blind;
 } T;
 
 static const icon_t VIEW_ICONS[VIEW_COUNT] = {IC_TV, IC_GRID, IC_ROWS};
@@ -179,6 +179,26 @@ static void build_dashboard(void)
     lv_obj_set_pos(T.dots, 0, UI_H - UI_DOTS);
     lv_obj_set_size(T.dots, UI_W, UI_DOTS);
     views_create(T.area, T.dots);
+    // Opaque, over the dashboard while something covers it (ui_cover_dashboard).
+    T.blind = ui_box(T.dash);
+    lv_obj_set_style_bg_color(T.blind, C(COL_BG), 0);
+    lv_obj_set_style_bg_opa(T.blind, LV_OPA_COVER, 0);
+    lv_obj_set_hidden(T.blind, true);
+}
+
+void ui_cover_dashboard(int32_t y)
+{
+    if (!T.blind || (y < 0 && lv_obj_is_hidden(T.blind))) return;
+    // Nothing on the screen changes: the cover is over it.
+    lv_display_t *d = lv_display_get_default();
+    lv_display_enable_invalidation(d, false);
+    if (y >= 0) {
+        lv_obj_set_pos(T.blind, 0, y);
+        lv_obj_set_size(T.blind, UI_W, UI_H - y);
+        lv_obj_move_foreground(T.blind);
+    }
+    lv_obj_set_hidden(T.blind, y < 0);
+    lv_display_enable_invalidation(d, true);
 }
 
 void ui_show_dashboard(void)
@@ -314,6 +334,8 @@ static void parse_card(ui_card_t *k, const cJSON *c)
     uint32_t h = hash(2166136261u, k->chart_main, k->n_main * sizeof(int16_t));
     h = hash(h, &k->n_main, sizeof(k->n_main));
     k->chart_hash = hash(h, k->chart_second, k->n_second * sizeof(int16_t)) | 1;
+    // Zeroed above, so the same card is the same bytes.
+    k->hash = hash(2166136261u, k, sizeof(*k)) | 1;
 }
 
 static void apply(void)

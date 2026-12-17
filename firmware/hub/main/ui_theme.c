@@ -459,6 +459,26 @@ void ui_hide(lv_obj_t *obj, bool hidden)
     if (lv_obj_is_hidden(obj) != hidden) lv_obj_set_hidden(obj, hidden);
 }
 
+static void flatten(lv_obj_t *obj, lv_color_t under)
+{
+    lv_opa_t opa = lv_obj_get_style_bg_opa(obj, LV_PART_MAIN);
+    if (opa > LV_OPA_TRANSP) {
+        // Over a gradient, what shows through isn't one colour: left as it is.
+        if (lv_obj_get_style_bg_grad_dir(obj, LV_PART_MAIN) != LV_GRAD_DIR_NONE) return;
+        lv_color_t c = lv_obj_get_style_bg_color(obj, LV_PART_MAIN);
+        if (opa < LV_OPA_MAX) {
+            c = lv_color_mix(c, under, opa);
+            lv_obj_set_style_bg_color(obj, c, LV_PART_MAIN);
+            lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
+        }
+        under = c;
+    }
+    uint32_t n = lv_obj_get_child_count(obj);
+    for (uint32_t i = 0; i < n; i++) flatten(lv_obj_get_child(obj, i), under);
+}
+
+void ui_flatten(lv_obj_t *obj, lv_color_t under) { flatten(obj, under); }
+
 // ---------------------------------------------------------------- steps: the Wi-Fi and the hub's set-up
 
 lv_obj_t *ui_view(void)

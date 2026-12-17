@@ -20,12 +20,13 @@ struct cardw {
     lv_obj_t *stat[UI_MAX_STATS], *stat_label[UI_MAX_STATS], *stat_value[UI_MAX_STATS], *stat_small[UI_MAX_STATS],
         *stat_dot[UI_MAX_STATS];
     lv_draw_buf_t *chart_buf, *read_buf;
-    uint32_t chart_hash, chart_color, read_color;
+    uint32_t chart_hash, chart_color, read_color, shown;  // shown: the hash of the card it shows
     char read_text[40];
 };
 
 struct rowv {
     int card;
+    uint32_t shown;
     lv_obj_t *obj, *bar, *name, *sub, *dot, *seen, *big, *tail, *unit, *second;
 };
 
@@ -312,18 +313,23 @@ cardw_t *cardw_create(lv_obj_t *parent, int w, int h, card_size_t size)
     return cw;
 }
 
-void cardw_fill(cardw_t *cw, int card)
+bool cardw_fill(cardw_t *cw, int card)
 {
-    if (!cw) return;
+    if (!cw) return false;
     if (card < 0 || card >= g_n_cards) {
+        bool was = !lv_obj_is_hidden(cw->obj);
         cw->card = -1;
+        cw->shown = 0;
         ui_hide(cw->obj, true);
-        return;
+        return was;
     }
-    ui_hide(cw->obj, false);
     const ui_card_t *c = &g_cards[card];
-    bool focus = cw->size == CARD_FOCUS;
+    bool same = cw->card == card && cw->shown == c->hash;
     cw->card = card;
+    if (same) return false;
+    cw->shown = c->hash;
+    ui_hide(cw->obj, false);
+    bool focus = cw->size == CARD_FOCUS;
     lv_obj_set_style_image_recolor(cw->glow, C(c->color), 0);
     // Not heard from lately: greyer, as the web's .kiosk-tile.offline.
     lv_obj_set_style_opa(cw->glow, c->online ? LV_OPA_COVER : LV_OPA_50, 0);
@@ -360,6 +366,7 @@ void cardw_fill(cardw_t *cw, int card)
         ui_label_text(cw->seen, c->seen);
     }
     chart_fill(cw, c);
+    return true;
 }
 
 void cardw_delete(cardw_t *cw)
@@ -425,11 +432,14 @@ rowv_t *rowv_create(lv_obj_t *parent, int w)
     return r;
 }
 
-void rowv_fill(rowv_t *r, int card)
+bool rowv_fill(rowv_t *r, int card)
 {
-    if (!r || card < 0 || card >= g_n_cards) return;
+    if (!r || card < 0 || card >= g_n_cards) return false;
     const ui_card_t *c = &g_cards[card];
+    bool same = r->card == card && r->shown == c->hash;
     r->card = card;
+    if (same) return false;
+    r->shown = c->hash;
     lv_obj_set_style_bg_color(r->bar, C(c->color), 0);
     lv_obj_set_style_bg_opa(r->bar, c->online ? LV_OPA_COVER : LV_OPA_40, 0);
     ui_label_text(r->name, c->name);
@@ -444,6 +454,7 @@ void rowv_fill(rowv_t *r, int card)
     ui_label_text(r->unit, c->unit);
     ui_label_text(r->second, c->second);
     ui_hide(r->second, !c->second[0]);
+    return true;
 }
 
 void rowv_delete(rowv_t *r)

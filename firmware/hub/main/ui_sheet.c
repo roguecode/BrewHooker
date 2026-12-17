@@ -35,6 +35,7 @@ static void shot_y(void *var, int32_t v)
 /** The picture in place of the sheet, to move it. Drawn now: what the sheet shows changes every second. */
 static void as_picture(void)
 {
+    ui_cover_dashboard(-1);
     ui_hide(S.dim, true);
     ui_shot_take(&S.shot, S.panel);
     ui_quietly(lv_obj_set_hidden, S.panel, true);
@@ -53,6 +54,8 @@ static void settled(void)
     // dashboard under it every frame.
     ui_hide(S.dim, false);
     ui_anim(S.dim, ui_set_opa, 0, 255, 160, 0, NULL);
+    // Below its rounded corners.
+    ui_cover_dashboard(SHEET_TOP + 28);
 }
 
 static void still(lv_anim_t *a) { ui_settle(settled); }
@@ -76,6 +79,7 @@ void sheet_close(void)
 static void hide_now(void)
 {
     lv_anim_delete(&S, shot_y);
+    ui_cover_dashboard(-1);
     ui_rise_end();
     ui_quietly(lv_obj_set_hidden, S.root, true);
     S.open = S.closing = false;
@@ -238,13 +242,13 @@ static void danger_zone(lv_obj_t *parent)
     lv_obj_set_width(what, LV_PCT(100));
     R.button = ui_button(c, IC_ALERT, NULL, false, NULL, NULL);
     lv_obj_set_width(R.button, LV_PCT(100));
-    lv_obj_set_style_clip_corner(R.button, true, 0);
     lv_obj_set_style_border_color(R.button, C(COL_DANGER), 0);
-    // Behind the icon and the words, filling up while it's held.
+    // Behind the icon and the words, filling up while it's held: rounded as the button, so it needn't be clipped.
     R.fill = ui_box(R.button);
     lv_obj_set_ignore_layout(R.fill, true);
     lv_obj_move_to_index(R.fill, 0);
     lv_obj_set_size(R.fill, 0, LV_PCT(100));
+    lv_obj_set_style_radius(R.fill, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(R.fill, C(COL_DANGER), 0);
     lv_obj_set_style_bg_opa(R.fill, LV_OPA_50, 0);
     R.label = ui_label(R.button, F_BODY, COL_DANGER, "Hold to reset");
@@ -308,21 +312,32 @@ void sheet_create(void)
     lv_obj_set_style_bg_color(S.dim, C(0x050414), 0);
     lv_obj_set_style_bg_opa(S.dim, 170, 0);
 
-    // Taller than the screen, so its bottom corners are off it.
+    // Taller than the screen, so its bottom is off it (and dragging it up a little shows more of it). See-through
+    // itself: its rounded top is a cap of its own and the rest is the body and a foot, all solid, so the body
+    // scrolling is drawn alone (LVGL draws everything on the top layer, whatever covers it).
     S.panel = ui_box(S.root);
     lv_obj_set_pos(S.panel, 0, SHEET_TOP);
     lv_obj_set_size(S.panel, UI_W, UI_H - SHEET_TOP + 40);
-    lv_obj_set_style_bg_color(S.panel, C(COL_SURFACE_SOLID), 0);
-    lv_obj_set_style_bg_opa(S.panel, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(S.panel, 28, 0);
-    lv_obj_set_style_border_color(S.panel, C(COL_BORDER), 0);
-    lv_obj_set_style_border_opa(S.panel, OPA_BORDER_STRONG, 0);
-    lv_obj_set_style_border_width(S.panel, 1, 0);
-    lv_obj_set_style_border_side(S.panel, LV_BORDER_SIDE_TOP, 0);
     lv_obj_set_flex_flow(S.panel, LV_FLEX_FLOW_COLUMN);
     // Presses anywhere on the sheet are the sheet's (not the catcher's behind it, which closes it).
     lv_obj_set_clickable(S.panel, true);
     lv_obj_set_event_bubble(S.panel, false);
+    lv_obj_t *cap = ui_box(S.panel);
+    lv_obj_set_ignore_layout(cap, true);
+    lv_obj_set_size(cap, UI_W, 76 + 28);
+    lv_obj_set_style_bg_color(cap, C(COL_SURFACE_SOLID), 0);
+    lv_obj_set_style_bg_opa(cap, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(cap, 28, 0);
+    lv_obj_set_style_border_color(cap, C(COL_BORDER), 0);
+    lv_obj_set_style_border_opa(cap, OPA_BORDER_STRONG, 0);
+    lv_obj_set_style_border_width(cap, 1, 0);
+    lv_obj_set_style_border_side(cap, LV_BORDER_SIDE_TOP, 0);
+    lv_obj_t *foot = ui_box(S.panel);
+    lv_obj_set_ignore_layout(foot, true);
+    lv_obj_set_pos(foot, 0, UI_H - SHEET_TOP);
+    lv_obj_set_size(foot, UI_W, 40);
+    lv_obj_set_style_bg_color(foot, C(COL_SURFACE_SOLID), 0);
+    lv_obj_set_style_bg_opa(foot, LV_OPA_COVER, 0);
 
     lv_obj_t *head = ui_box(S.panel);
     lv_obj_set_clickable(head, true);
@@ -353,6 +368,9 @@ void sheet_create(void)
     ui_icon_button(head, IC_X, close_clicked, NULL);
 
     S.body = ui_box(S.panel);
+    // Solid and square, so a frame of it scrolling starts here: LVGL draws neither the panel nor what's under it.
+    lv_obj_set_style_bg_color(S.body, C(COL_SURFACE_SOLID), 0);
+    lv_obj_set_style_bg_opa(S.body, LV_OPA_COVER, 0);
     lv_obj_set_clickable(S.body, true);
     lv_obj_set_scrollable(S.body, true);
     lv_obj_set_scroll_elastic(S.body, true);
@@ -452,6 +470,7 @@ void sheet_create(void)
     lv_obj_set_width(hint4, LV_PCT(100));
     lv_obj_set_style_pad_hor(hint4, 6, 0);
     danger_zone(S.body);
+    ui_flatten(S.body, C(COL_SURFACE_SOLID));
     ui_hide(S.root, true);
 }
 
@@ -484,7 +503,7 @@ void sheet_refresh(void)
     changed |= ui_label_text(S.devices, g_hub.known ? text : "\xe2\x80\x93");
     changed |= ui_label_text(S.version, g_hub.known ? g_hub.version : "\xe2\x80\x93");
     // Its picture's out of date if it's moving.
-    if (changed && lv_obj_is_hidden(S.panel)) S.shot.fresh = false;
+    if (changed && lv_obj_is_hidden(S.panel)) ui_shot_stale(&S.shot);
 }
 
 void sheet_open(void)
