@@ -36,6 +36,10 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
   database itself is damaged.
 - Setup installs `sqlite3`, which the repair uses (so does the Docker image)
 
+### Fixed
+
+- Signing in just after the hub starts, before its clock is set, no longer signs you out once it is
+
 ## [0.12.1] - 2026-12-11
 
 ### Added

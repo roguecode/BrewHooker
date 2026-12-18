@@ -107,3 +107,48 @@ if(NOT "${td_out}" IN_LIST td_sources)
     message(FATAL_ERROR "Couldn't put the patched transport_drv.c in ESP-Hosted's sources (firmware/hub/CMakeLists.txt)")
 endif()
 set_property(TARGET ${hosted} PROPERTY SOURCES ${td_sources})
+
+# ESP-Hosted hands a call to the co-processor whichever answer is first in line, not the one to that call: an answer
+# that comes after its call gave up waiting goes to the next call, which reads it as its own answer (and the board
+# crashed copying a "station info" out of a scan's). In a copy of rpc_core.c made here, each call takes its own answer:
+# another call's goes back in line, one no call waits for any more is dropped. A call that couldn't be sent gets its
+# failure as its own too.
+set(rc_src "${hosted_dir}/host/drivers/rpc/core/rpc_core.c")
+set(rc_out "${CMAKE_BINARY_DIR}/esp_hosted-patched/rpc_core.c")
+file(READ "${rc_src}" rc)
+set(rc_take "\t/* Fetch response from `esp_queue` */\n\tif (g_h.funcs->_h_dequeue_item(rpc_rx_q, &elem, HOSTED_BLOCK_MAX)) {\n\t\tESP_LOGE(TAG, \"rpc Rx Q Failed to dequeue\");\n\t\treturn NULL;\n\t}\n")
+set(rc_fail "\t\t// same as process_rpc_rx_msg() for failed condition\n")
+foreach(rc_from "${rc_take}" "${rc_fail}")
+    string(FIND "${rc}" "${rc_from}" rc_at)
+    if(rc_at EQUAL -1)
+        message(FATAL_ERROR "ESP-Hosted's RPC answers have changed: check firmware/hub/CMakeLists.txt")
+    endif()
+endforeach()
+string(REPLACE "${rc_take}" "\t/* Fetch response from `esp_queue` (RaptHooker: this call's own, firmware/hub/CMakeLists.txt) */
+\tfor (;;) {
+\t\tif (g_h.funcs->_h_dequeue_item(rpc_rx_q, &elem, HOSTED_BLOCK_MAX)) {
+\t\t\tESP_LOGE(TAG, \"rpc Rx Q Failed to dequeue\");
+\t\t\treturn NULL;
+\t\t}
+\t\tctrl_cmd_t *rh_resp = (ctrl_cmd_t *)elem.buf;
+\t\tif (!elem.buf_len || !rh_resp || rh_resp->uid == app_req->uid)
+\t\t\tbreak;
+\t\tif (rh_resp->uid && CALLBACK_AVAILABLE == is_sync_resp_sem_available(rh_resp->uid)) {
+\t\t\tif (g_h.funcs->_h_queue_item(rpc_rx_q, &elem, HOSTED_BLOCK_MAX)) {
+\t\t\t\tCLEANUP_APP_MSG(rh_resp);
+\t\t\t}
+\t\t} else {
+\t\t\tESP_LOGW(TAG, \"dropped an answer that came too late [0x%x]\", rh_resp->msg_id);
+\t\t\tCLEANUP_APP_MSG(rh_resp);
+\t\t}
+\t}
+" rc "${rc}")
+string(REPLACE "${rc_fail}" "\t\tapp_resp->uid = app_req->uid;\n${rc_fail}" rc "${rc}")
+file(WRITE "${rc_out}.new" "${rc}")
+configure_file("${rc_out}.new" "${rc_out}" COPYONLY)
+get_target_property(rc_sources ${hosted} SOURCES)
+list(TRANSFORM rc_sources REPLACE "(^|.*/)host/drivers/rpc/core/rpc_core\\.c$" "${rc_out}")
+if(NOT "${rc_out}" IN_LIST rc_sources)
+    message(FATAL_ERROR "Couldn't put the patched rpc_core.c in ESP-Hosted's sources (firmware/hub/CMakeLists.txt)")
+endif()
+set_property(TARGET ${hosted} PROPERTY SOURCES ${rc_sources})

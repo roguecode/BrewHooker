@@ -129,7 +129,9 @@ static void dns_task(void *arg)
 // The ESP32-C5 (newer ESP32-P4-NANO boards) can't take a phone onto its hotspot while it listens for Bluetooth, even a
 // little, and switching its Wi-Fi's mode while it listens can stop it answering altogether (ESP-IDF's coexistence: a
 // SoftAP with BLE is "unstable" on the C5). The C6 has neither problem. So on a C5 Bluetooth stops before the hotspot
-// comes on and starts again after it's off: see auto_task for how readings keep coming in meanwhile.
+// comes on and starts again after it's off: see auto_task for how readings keep coming in meanwhile. Nor can a C5 take
+// a phone while it's on a network, or join one with a phone on: the hotspot and the network take turns (start,
+// join_task).
 static struct {
     bool held;  // our hold on Bluetooth (js_ble_hold), changed only with lock taken: it has to stay paired
     SemaphoreHandle_t lock;
@@ -389,16 +391,20 @@ static esp_err_t start(bool setup, bool automatic)
     memcpy(ap.ap.password, H.pass, strlen(H.pass));
     ap.ap.authmode = WIFI_AUTH_WPA2_PSK;
     ap.ap.max_connection = 4;
-    // On the hub's network's channel, which a hotspot beside it has to share.
-    ap.ap.channel = net_channel() ? net_channel() : 6;
+    // On the hub's network's channel, which a hotspot beside it has to share. A C5 leaves its network meanwhile: it
+    // can't take a phone while it's on one (see join_task).
+    bool c5 = shares_radio();
+    ap.ap.channel = net_channel() && !c5 ? net_channel() : 6;
     // On a C5, Bluetooth stops first (quiet).
     quiet(true);
+    if (c5) net_hold_wifi(true);
     esp_err_t e = esp_wifi_set_mode(WIFI_MODE_APSTA);
     if (e == ESP_OK) e = esp_wifi_set_config(WIFI_IF_AP, &ap);
     if (e != ESP_OK) {
         ESP_LOGE(TAG, "the hotspot didn't start: %s", esp_err_to_name(e));
         esp_wifi_set_mode(WIFI_MODE_STA);
         quiet(false);
+        if (c5) net_hold_wifi(false);
         return e;
     }
     H.state = HOTSPOT_WAITING;
@@ -421,6 +427,7 @@ void hotspot_stop(void)
     esp_wifi_set_mode(WIFI_MODE_STA);
     // After the mode's changed (quiet).
     quiet(false);
+    if (shares_radio()) net_hold_wifi(false);
     ESP_LOGI(TAG, "%s is off", H.ssid);
 }
 
@@ -438,7 +445,19 @@ void hotspot_info(hotspot_info_t *out)
 
 static void join_task(void *arg)
 {
-    esp_err_t e = net_try_wifi(H.network, H.join_pass, 30000);
+    // A C5 can't join a network while a phone's on its hotspot, nor take a phone while it's on one: the hotspot's off
+    // while it joins, and back if it couldn't, off the network again (quiet keeps Bluetooth stopped meanwhile).
+    bool c5 = shares_radio();
+    wifi_config_t ap;
+    if (c5 && esp_wifi_get_config(WIFI_IF_AP, &ap) == ESP_OK) {
+        // Once the page has heard it's joining, and where the hub will be.
+        vTaskDelay(pdMS_TO_TICKS(2000));
+        esp_wifi_set_mode(WIFI_MODE_STA);
+    } else {
+        c5 = false;
+    }
+    // A C5 looks on both bands, which takes it longer.
+    esp_err_t e = net_try_wifi(H.network, H.join_pass, c5 ? 45000 : 30000);
     memset(H.join_pass, 0, sizeof(H.join_pass));
     // The hotspot was put off meanwhile: it stays off.
     if (H.state != HOTSPOT_JOINING) {
@@ -448,10 +467,16 @@ static void join_task(void *arg)
     if (e == ESP_OK) {
         H.state = HOTSPOT_JOINED;
         ESP_LOGI(TAG, "the phone put the hub on %s", H.network);
-        stay_on(H.setup || H.automatic ? DONE_OFF_US : IDLE_OFF_US);
+        if (c5) hotspot_stop();
+        else stay_on(H.setup || H.automatic ? DONE_OFF_US : IDLE_OFF_US);
     } else {
         int why = net_last_failure();
         snprintf(H.error, sizeof(H.error), "Couldn't join %s: %s.", H.network, why ? net_reason_text(why) : "it didn't answer");
+        if (c5) {
+            net_hold_wifi(true);
+            if (esp_wifi_set_mode(WIFI_MODE_APSTA) != ESP_OK || esp_wifi_set_config(WIFI_IF_AP, &ap) != ESP_OK)
+                ESP_LOGE(TAG, "the hotspot didn't come back");
+        }
         H.state = HOTSPOT_FAILED;
         ESP_LOGW(TAG, "%s", H.error);
     }
@@ -524,6 +549,7 @@ static esp_err_t get_info(httpd_req_t *req)
     // The card the hub keeps everything on: without a usable one it can't start.
     cJSON_AddStringToObject(o, "card", storage_mounted() ? "ok" : storage_unformatted() ? "unformatted" : "none");
     cJSON_AddBoolToObject(o, "fiveGhz", !strcmp(c6_chip_name(), "ESP32-C5"));
+    cJSON_AddBoolToObject(o, "offWhileJoining", shares_radio());
     cJSON_AddStringToObject(o, "state", state_name(H.state));
     cJSON_AddStringToObject(o, "name", name[0] ? name : "BrewHooker");
     cJSON_AddStringToObject(o, "zone", tz_name()[0] ? tz_name() : "UTC");
@@ -574,13 +600,20 @@ static esp_err_t get_zones(httpd_req_t *req)
     return httpd_resp_send_chunk(req, NULL, 0);
 }
 
+/** The hub's web app's address on the network (the name it has there, or the one it'll ask for). */
+static void hub_url(char *out, size_t len)
+{
+    char name[48];
+    net_get_name(name, sizeof(name));
+    const char *has = net_current_name();
+    snprintf(out, len, "http://%s.local", has[0] ? has : name);
+}
+
 static esp_err_t get_status(httpd_req_t *req)
 {
     cJSON *o = cJSON_CreateObject();
-    char name[48], url[80], ip[20];
-    net_get_name(name, sizeof(name));
-    const char *has = net_current_name();
-    snprintf(url, sizeof(url), "http://%s.local", has[0] ? has : name);
+    char url[80], ip[20];
+    hub_url(url, sizeof(url));
     net_wifi_ip(ip, sizeof(ip));
     cJSON_AddStringToObject(o, "state", state_name(H.state));
     cJSON_AddStringToObject(o, "network", H.network);
@@ -660,6 +693,10 @@ static esp_err_t post_save(httpd_req_t *req)
     }
     cJSON *r = cJSON_CreateObject();
     cJSON_AddBoolToObject(r, "ok", true);
+    // Where to find it once it's on the network: the phone may hear nothing more from it (a C5 puts its hotspot off).
+    char url[80];
+    hub_url(url, sizeof(url));
+    cJSON_AddStringToObject(r, "url", url);
     return send_json(req, r);
 }
 

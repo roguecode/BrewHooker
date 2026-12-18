@@ -11,6 +11,8 @@ esp_err_t net_start(void);
 esp_err_t net_set_wifi(const char *ssid, const char *password);
 /** Joins a network and saves it once it's on it; otherwise goes back to the saved one. Blocks up to `timeout_ms`. */
 esp_err_t net_try_wifi(const char *ssid, const char *password, int timeout_ms);
+/** Off its Wi-Fi network for now (true), without forgetting it, and back (false). Joining a network ends it too. */
+void net_hold_wifi(bool hold);
 /** Puts the saved network aside (as on a new board) and back, joining it through net_try_wifi. */
 esp_err_t net_forget_wifi(void);
 esp_err_t net_restore_wifi(void);
@@ -61,8 +63,11 @@ typedef struct {
 
 /** Looks for networks (a few seconds): the strongest first, one entry per name. Returns how many, or -1. */
 int net_scan(net_ap_t *out, int max);
-/** As net_scan, with every access point (a mesh's, or several devices' hotspots of the same name). */
-int net_scan_all(net_ap_t *out, int max);
+/**
+ * Every access point on 2.4 GHz, where devices' hotspots (screens, iSpindels) are: a mesh's, or several devices'
+ * hotspots of the same name. Strongest first. Returns how many, or -1.
+ */
+int net_scan_devices(net_ap_t *out, int max);
 
 /**
  * Joins a device's open hotspot for now (to set a screen or an iSpindel up), without saving it: the hub goes back to

@@ -57,4 +57,5 @@ With a cable in it's on your network straight away: open `brewhooker.local` and 
 own Wi-Fi (`BrewHooker-XXXX`, password `brewhooker` until you change it in Settings > Hardware) comes on after half a
 minute for a phone to set it up, and again if it's been off its network for 10 minutes. The password is also in
 `hotspot-password.txt` on its microSD card. If the card isn't FAT32 (cards over 32 GB come as exFAT), its Wi-Fi comes
-on too, and its page formats the card.
+on too, and its page formats the card. With a C5, the board is off your network and doesn't record while its own Wi-Fi
+is on, and your phone loses it while the board joins your Wi-Fi: the page tells you where to find it after.

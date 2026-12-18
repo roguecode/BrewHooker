@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BACKUP_SETTINGS, DEFAULT_HUB_SETTINGS } from '@rapthooker/shared';
 import { parseConfig } from '../config.js';
 import { ClockGuard } from '../clock.js';
@@ -245,6 +245,30 @@ describe('API', () => {
     const cookie = login.cookies.find((c) => c.name === 'rapthooker_pin')!;
     const session = await app.inject({ url: '/api/session', cookies: { rapthooker_pin: cookie.value } });
     expect(session.json()).toMatchObject({ role: 'owner', via: 'pin' });
+  });
+
+  it('keeps a sign-in made before the clock was set, dated once it is', async () => {
+    const { app } = await setup();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      // An ESP32 hub just after it's switched on: 1970 until the network sets its clock.
+      vi.setSystemTime(60_000);
+      await app.inject({ method: 'POST', url: '/api/owner-pin', payload: { pin: '2468' } });
+      const login = await app.inject({ method: 'POST', url: '/api/login', payload: { pin: '2468' } });
+      const early = login.cookies.find((c) => c.name === 'rapthooker_pin')!.value;
+      vi.setSystemTime(Date.UTC(2026, 11, 18));
+      const first = await app.inject({ url: '/api/session', cookies: { rapthooker_pin: early } });
+      expect(first.json()).toMatchObject({ role: 'owner', via: 'pin' });
+      const dated = first.cookies.find((c) => c.name === 'rapthooker_pin')!.value;
+      // Dated now, it lasts as long as any sign-in and no longer.
+      vi.setSystemTime(Date.UTC(2027, 1, 1));
+      expect((await app.inject({ url: '/api/session', cookies: { rapthooker_pin: dated } })).json()).toMatchObject({ role: 'owner' });
+      expect((await app.inject({ url: '/api/session', cookies: { rapthooker_pin: dated } })).cookies).toHaveLength(0);
+      vi.setSystemTime(Date.UTC(2027, 3, 1));
+      expect((await app.inject({ url: '/api/session', cookies: { rapthooker_pin: dated } })).json()).toMatchObject({ role: 'viewer' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('adds a nearby pill, records it, runs a brew and exports CSV', async () => {

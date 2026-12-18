@@ -2,6 +2,7 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypt
 import type { FastifyRequest } from 'fastify';
 import { ISPINDEL_PATH, type ApiToken, type Session, type TokenScope } from '@rapthooker/shared';
 import type { Config } from './config.js';
+import { PLAUSIBLE_AFTER } from './clock.js';
 import { bearer } from './tokens.js';
 
 export const PIN_COOKIE = 'rapthooker_pin';
@@ -170,14 +171,28 @@ export class Auth {
     return `ok.${now}.${this.fingerprint()}`;
   }
 
-  private hasValidPinCookie(req: FastifyRequest): boolean {
-    if (!this.pinSet()) return false;
+  /** When the request's PIN cookie was signed in, if it's a good one for this PIN; otherwise null. */
+  private pinCookieIssued(req: FastifyRequest): number | null {
+    if (!this.pinSet()) return null;
     const raw = req.cookies[PIN_COOKIE];
-    if (!raw) return false;
+    if (!raw) return null;
     const unsigned = req.unsignCookie(raw);
-    if (!unsigned.valid || !unsigned.value) return false;
+    if (!unsigned.valid || !unsigned.value) return null;
     const [tag, issued, fp] = unsigned.value.split('.');
-    return tag === 'ok' && fp === this.fingerprint() && Number.isFinite(Number(issued)) && Date.now() - Number(issued) < PIN_TTL_MS;
+    return tag === 'ok' && fp === this.fingerprint() && Number.isFinite(Number(issued)) ? Number(issued) : null;
+  }
+
+  private hasValidPinCookie(req: FastifyRequest): boolean {
+    const issued = this.pinCookieIssued(req);
+    // Signed in before the clock was set (an ESP32 hub just after it's switched on): good until renewedPinCookie dates
+    // it, the first time it's used once the clock is right.
+    return issued !== null && (issued < PLAUSIBLE_AFTER || Date.now() - issued < PIN_TTL_MS);
+  }
+
+  /** A new cookie value for a sign-in made before the clock was set, once it is; otherwise null. */
+  renewedPinCookie(req: FastifyRequest, now = Date.now()): string | null {
+    const issued = this.pinCookieIssued(req);
+    return issued !== null && issued < PLAUSIBLE_AFTER && now >= PLAUSIBLE_AFTER ? this.cookieValue(now) : null;
   }
 
   /** Changing the PIN signs everyone out. */

@@ -30,7 +30,7 @@ import { ProfileError, ProfileService } from './profiles.js';
 import type { Logger } from './log.js';
 import type { LogBuffer } from './logbuffer.js';
 import type { RouteContext } from './routes/context.js';
-import { sessionRoutes } from './routes/session.js';
+import { sessionRoutes, setPinCookie } from './routes/session.js';
 import { pillRoutes } from './routes/pills.js';
 import { brewRoutes } from './routes/brews.js';
 import { webhookRoutes } from './routes/webhooks.js';
@@ -105,7 +105,11 @@ export async function buildServer(s: Services, opts: { logger?: FastifyBaseLogge
     if (crossSiteRequest(req)) {
       return reply.code(403).send({ error: 'Changes can only be made from the BrewHooker app itself, not from another website.' });
     }
-    (req as FastifyRequest & { session: Session }).session = auth.session(req);
+    const session = auth.session(req);
+    (req as FastifyRequest & { session: Session }).session = session;
+    // A sign-in from before the clock was set, now that it is: dated, so it lasts as long as any other.
+    const renewed = session.via === 'pin' ? auth.renewedPinCookie(req) : null;
+    if (renewed) setPinCookie(reply, auth, renewed, session.secure);
   });
   const sessionOf = (req: FastifyRequest) => (req as FastifyRequest & { session: Session }).session;
   const isOwner = (req: FastifyRequest) => sessionOf(req).role === 'owner';

@@ -38,6 +38,7 @@ static volatile bool s_connected;
 static volatile bool s_synced;
 static volatile bool s_scanning;  // net_scan: joining waits
 static volatile bool s_hotspot;   // on a device's open hotspot for now (net_join_hotspot)
+static volatile bool s_held;      // off its network for now (net_hold_wifi)
 static bool s_configured;
 static bool s_sntp_up;
 static uint32_t s_retry_ms = 1000;
@@ -198,14 +199,19 @@ int net_rssi(void)
     return s_connected && esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.rssi : 0;
 }
 
-/** Scans (a few seconds) and gives every access point seen, in `*out` (free it). -1 when it couldn't. */
-static int scan_records(wifi_ap_record_t **out)
+/**
+ * Scans (a few seconds) and gives every access point seen, in `*out` (free it). -1 when it couldn't. `only_24`: 2.4 GHz
+ * only (a C5 takes far longer over both bands, off its network meanwhile).
+ */
+static int scan_records(wifi_ap_record_t **out, bool only_24)
 {
     // Scanning fails while it's trying to join a network: stop trying meanwhile.
     s_scanning = true;
     esp_timer_stop(s_retry);
     if (!s_connected) esp_wifi_disconnect();
     wifi_scan_config_t cfg = {.show_hidden = false};
+    // Bit 0: none of the band's channels.
+    if (only_24 && !strcmp(c6_chip_name(), "ESP32-C5")) cfg.channel_bitmap.ghz_5_channels = 1;
     esp_err_t e = esp_wifi_scan_start(&cfg, true);
     uint16_t n = 0;
     wifi_ap_record_t *aps = NULL;
@@ -214,7 +220,7 @@ static int scan_records(wifi_ap_record_t **out)
         if (!aps || esp_wifi_scan_get_ap_records(&n, aps) != ESP_OK) n = 0;
     }
     s_scanning = false;
-    if (!s_connected && s_configured) esp_wifi_connect();
+    if (!s_connected && s_configured && !s_held) esp_wifi_connect();
     if (e != ESP_OK) {
         free(aps);
         ESP_LOGW(TAG, "couldn't look for networks: %s", esp_err_to_name(e));
@@ -249,7 +255,7 @@ static void strongest_first(net_ap_t *out, int count)
 int net_scan(net_ap_t *out, int max)
 {
     wifi_ap_record_t *aps = NULL;
-    int n = scan_records(&aps);
+    int n = scan_records(&aps, false);
     if (n < 0) return -1;
     int count = 0;
     for (int i = 0; i < n; i++) {
@@ -269,10 +275,10 @@ int net_scan(net_ap_t *out, int max)
     return count;
 }
 
-int net_scan_all(net_ap_t *out, int max)
+int net_scan_devices(net_ap_t *out, int max)
 {
     wifi_ap_record_t *aps = NULL;
-    int n = scan_records(&aps);
+    int n = scan_records(&aps, true);
     if (n < 0) return -1;
     int count = 0;
     for (int i = 0; i < n && count < max; i++)
@@ -322,7 +328,8 @@ const char *net_reason_text(int reason)
     case WIFI_REASON_MIC_FAILURE:
         return "the password looks wrong";
     case WIFI_REASON_NO_AP_FOUND:
-        return "the network wasn't found (out of range, switched off, or 5 GHz only)";
+        return strcmp(c6_chip_name(), "ESP32-C5") ? "the network wasn't found (out of range, switched off, or 5 GHz only)"
+                                                  : "the network wasn't found (out of range or switched off)";
     case WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY:
     case WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD:
         return "the network's security isn't one the hub can use";
@@ -332,8 +339,10 @@ const char *net_reason_text(int reason)
         return "the signal was lost";
     case WIFI_REASON_ASSOC_TOOMANY:
         return "the router has too many devices on it";
-    case WIFI_REASON_CONNECTION_FAIL:
     case WIFI_REASON_AUTH_EXPIRE:
+        // What a wrong password on a WPA3 network ends in, as well as a weak signal.
+        return "the router didn't let it in (is the password right?)";
+    case WIFI_REASON_CONNECTION_FAIL:
     case WIFI_REASON_ASSOC_EXPIRE:
         return "the router didn't answer";
     default:
@@ -354,7 +363,7 @@ static void on_network(void)
 
 static void retry(void *arg)
 {
-    if (!s_connected && s_configured) esp_wifi_connect();
+    if (!s_connected && s_configured && !s_held) esp_wifi_connect();
 }
 
 /** Points the Wi-Fi at `wc`. It leaves whatever it's on or still joining first: the C6 won't change it mid-join. */
@@ -376,23 +385,31 @@ static esp_err_t set_sta(wifi_config_t *wc)
 static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
-        if (s_configured) esp_wifi_connect();
+        if (s_configured && !s_held) esp_wifi_connect();
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_CONNECTED) {
+        // A join that was on its way when it was held (net_hold_wifi).
+        if (s_held && !s_hotspot) esp_wifi_disconnect();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         const wifi_event_sta_disconnected_t *e = data;
         // Not when it left on purpose (to try another network): that's no reason the network gave.
-        if (e->reason != WIFI_REASON_ASSOC_LEAVE) s_last_reason = e->reason;
+        bool left = e->reason == WIFI_REASON_ASSOC_LEAVE || e->reason == WIFI_REASON_STA_LEAVING;
+        if (!left) s_last_reason = e->reason;
         if (s_connected) ESP_LOGW(TAG, "lost the Wi-Fi: %s (reason %d)", net_reason_text(e->reason), e->reason);
-        else
+        else if (!left && s_configured && !s_scanning && !s_held)
             ESP_LOGW(TAG, "couldn't join %s: %s (reason %d); trying again in %lu s", s_ssid, net_reason_text(e->reason), e->reason,
                      (unsigned long)(s_retry_ms / 1000));
         s_connected = false;
-        if (s_configured && !s_scanning) {
+        if (s_configured && !s_scanning && !s_held) {
             esp_timer_stop(s_retry);
             esp_timer_start_once(s_retry, (uint64_t)s_retry_ms * 1000);
             s_retry_ms = s_retry_ms * 2 > RETRY_MAX_MS ? RETRY_MAX_MS : s_retry_ms * 2;
         }
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         const ip_event_got_ip_t *e = data;
+        if (s_held && !s_hotspot) {
+            esp_wifi_disconnect();
+            return;
+        }
         s_ip = e->ip_info.ip;
         s_connected = true;
         s_retry_ms = 1000;
@@ -556,10 +573,26 @@ esp_err_t net_set_wifi(const char *ssid, const char *password)
     ESP_RETURN_ON_ERROR(e, TAG, "saving the Wi-Fi");
     wifi_config_t wc;
     s_hotspot = false;
+    s_held = false;
     esp_timer_stop(s_away);
     s_configured = load_wifi(&wc);
     ESP_RETURN_ON_ERROR(set_sta(&wc), TAG, "Wi-Fi config");
     return esp_wifi_connect();
+}
+
+void net_hold_wifi(bool hold)
+{
+    if (s_held == hold) return;
+    s_held = hold;
+    if (hold) {
+        esp_timer_stop(s_retry);
+        bool was = s_connected;
+        s_connected = false;
+        esp_wifi_disconnect();
+        if (was) ESP_LOGI(TAG, "off %s for now", s_ssid);
+    } else if (s_configured && !s_connected) {
+        esp_wifi_connect();
+    }
 }
 
 bool net_connected(void) { return s_connected || s_eth_up; }
@@ -618,6 +651,7 @@ esp_err_t net_try_wifi(const char *ssid, const char *password, int timeout_ms)
     wifi_config_t wc;
     fill_config(&wc, ssid, password);
     s_hotspot = false;
+    s_held = false;
     esp_timer_stop(s_away);
     s_configured = true;
     s_last_reason = 0;

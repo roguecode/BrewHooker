@@ -307,7 +307,7 @@ declare var __pictures: PicturesNatives;
 
 /** Setting screens and iSpindels up over Wi-Fi: see ../main/js_wifi.c. */
 interface WifiNatives {
-  /** Every access point seen, strongest first. */
+  /** Every access point seen on 2.4 GHz (where screens and iSpindels are), strongest first. */
   scan(): Promise<{ ssid: string; bssid: string; rssi: number; channel: number; secure: boolean }[]>;
   /** Onto an open hotspot for now (never saved), with an address on it within timeoutMs. */
   join(ssid: string, timeoutMs: number): Promise<{ ok: boolean; error?: string; ip: string }>;

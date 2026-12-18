@@ -80,7 +80,7 @@ static void worker(void *arg)
         if (xQueueReceive(s_jobs, &j, portMAX_DELAY) != pdTRUE) continue;
         switch (j->kind) {
             case JOB_SCAN:
-                j->count = net_scan_all(j->aps, MAX_APS);
+                j->count = net_scan_devices(j->aps, MAX_APS);
                 break;
             case JOB_JOIN:
                 j->err = net_join_hotspot(j->ssid, j->timeout_ms);
@@ -116,7 +116,7 @@ static JSValue queue(JSContext *ctx, kind_t kind, const char *ssid, int timeout_
     return p;
 }
 
-/** scan(): every access point it sees, strongest first. */
+/** scan(): every access point it sees on 2.4 GHz, strongest first. */
 static JSValue js_scan(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
     return queue(ctx, JOB_SCAN, NULL, 0);
