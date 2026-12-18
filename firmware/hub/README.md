@@ -62,8 +62,8 @@ it can use, it comes on after 30 seconds whatever the network, and its page says
 With an ESP32-C5 the hotspot and the network take turns, as the C5 can't take a phone while it's on a network (or join
 one with a phone on), and its hotspot can't share the radio with Bluetooth. While the hotspot's on, the board is off its
 network and listens for no Bluetooth; when it joins the network picked on the page, the hotspot goes off, and comes back
-if it couldn't. Off its network, the hotspot's on for 5 minutes in every 30 unless a phone's on it, so devices keep
-recording.
+if it couldn't. Off its network, the hotspot stays on until its page has gone unused for 5 minutes, then is off for 25,
+so devices keep recording.
 
 ## Power cuts
 

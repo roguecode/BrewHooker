@@ -10,7 +10,9 @@
 #include "diskio_impl.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "js_host.h"
 #include "usb/msc_host.h"
 #include "usb/msc_host_vfs.h"
 #include "usb/usb_host.h"
@@ -23,6 +25,27 @@ static msc_host_device_handle_t s_dev;
 static msc_host_vfs_handle_t s_vfs;
 static volatile bool s_mounted;
 static char s_label[24];
+// Files on the stick JavaScript has open. Only it uses the stick, on its own task, which is where the stick's file
+// system is let go of (let_go): never while one of them is open, or in the middle of a call.
+static int s_open_fd[16];
+static int s_open_n;
+static SemaphoreHandle_t s_gone;
+
+void usb_drive_opened(const char *path, int fd)
+{
+    if (fd < 0 || strncmp(path, USB_DRIVE_ROOT "/", strlen(USB_DRIVE_ROOT "/"))) return;
+    if (s_open_n < (int)(sizeof(s_open_fd) / sizeof(s_open_fd[0]))) s_open_fd[s_open_n++] = fd;
+}
+
+void usb_drive_closed(int fd)
+{
+    for (int i = 0; i < s_open_n; i++) {
+        if (s_open_fd[i] == fd) {
+            s_open_fd[i] = s_open_fd[--s_open_n];
+            return;
+        }
+    }
+}
 
 static void host_task(void *arg)
 {
@@ -75,6 +98,14 @@ static void attach(uint8_t address)
     ESP_LOGI(TAG, "the %s stick is at %s", USB_DRIVE_LABEL, USB_DRIVE_ROOT);
 }
 
+/** On JavaScript's task, between its turns: the stick's file system goes once none of its files there is open. */
+static void let_go(JSContext *ctx, void *arg)
+{
+    if (s_open_n) return;
+    unmount();
+    xSemaphoreGive(s_gone);
+}
+
 static void drive_task(void *arg)
 {
     msc_host_event_t ev;
@@ -82,7 +113,14 @@ static void drive_task(void *arg)
         if (ev.event == MSC_DEVICE_CONNECTED) attach(ev.device.address);
         else if (ev.event == MSC_DEVICE_DISCONNECTED && s_dev) {
             ESP_LOGI(TAG, "the USB drive was taken out");
-            unmount();
+            s_mounted = false;
+            // Not from under a copy that was under way: it fails, and closes its files, first.
+            if (!s_vfs) unmount();
+            while (s_dev) {
+                if (!js_host_started()) unmount();
+                else if (js_host_post(let_go, NULL)) xSemaphoreTake(s_gone, pdMS_TO_TICKS(1000));
+                if (s_dev) vTaskDelay(pdMS_TO_TICKS(1000));
+            }
         }
     }
 }
@@ -90,7 +128,8 @@ static void drive_task(void *arg)
 esp_err_t usb_drive_start(void)
 {
     s_events = xQueueCreate(4, sizeof(msc_host_event_t));
-    if (!s_events) return ESP_ERR_NO_MEM;
+    s_gone = xSemaphoreCreateBinary();
+    if (!s_events || !s_gone) return ESP_ERR_NO_MEM;
     const usb_host_config_t host = {.intr_flags = ESP_INTR_FLAG_LEVEL1};
     esp_err_t e = usb_host_install(&host);
     if (e != ESP_OK) return e;

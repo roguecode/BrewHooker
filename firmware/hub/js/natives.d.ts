@@ -147,8 +147,8 @@ interface HttpNatives {
   listen(
     port: number,
     onRequest: (handle: object, info: HttpIncoming) => void,
-    onWsOpen: (fd: number, info: HttpIncoming) => void,
-    onWsClose: (fd: number) => void,
+    onWsOpen: (id: number, info: HttpIncoming) => void,
+    onWsClose: (id: number) => void,
   ): void;
   /** The response's status line ("200 OK") and headers, before it's sent. */
   head(handle: object, status: string, headers: [string, string][]): void;
@@ -157,9 +157,11 @@ interface HttpNatives {
   send(handle: object, body: string | Uint8Array): Promise<void>;
   chunk(handle: object, body: string | Uint8Array): Promise<void>;
   end(handle: object): Promise<void>;
+  /** A response that failed half-way: a 500 if nothing's gone, otherwise it ends without its last chunk. */
+  abort(handle: object): Promise<void>;
   /** False when the socket has gone. */
-  wsSend(fd: number, text: string): boolean;
-  wsClose(fd: number): void;
+  wsSend(id: number, text: string): boolean;
+  wsClose(id: number): void;
 }
 
 // eslint-disable-next-line no-var

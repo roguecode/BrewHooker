@@ -301,6 +301,11 @@ export class Reply {
       capture({ statusCode: this.statusCode, body, json: () => JSON.parse(body) as never });
       return;
     }
+    // A HEAD has the GET's head and no body: one sent anyway would be read as the start of the next answer.
+    if (this.request.method === 'HEAD') {
+      if (isStream(payload)) (payload as { destroy?: () => void }).destroy?.();
+      payload = '';
+    }
     if (isStream(payload)) {
       if (!this.hasHeader('content-type')) this.type('application/octet-stream');
       __http.head(this.handle, this.statusLine(), this.headerList);
@@ -309,9 +314,13 @@ export class Reply {
           const bytes = typeof chunk === 'string' ? chunk : toBytes(chunk);
           if (bytes.length) await __http.chunk(this.handle, bytes);
         }
-      } finally {
-        await __http.end(this.handle);
+      } catch (err) {
+        // Cut short (a read error half-way through a backup, say): without its last chunk, so the client sees it
+        // failed rather than taking what came for the whole file.
+        await __http.abort(this.handle);
+        throw err;
       }
+      await __http.end(this.handle);
       return;
     }
     let body: string | Uint8Array;

@@ -17,5 +17,11 @@ esp_err_t js_host_start(const char *app, size_t len);
 /** Runs fn(ctx, arg) on the engine's task, after what's already waiting. False if too much is waiting already. */
 bool js_host_post(js_host_fn fn, void *arg);
 
+/** The engine's task is there to post to (js_host_start has run). */
+bool js_host_started(void);
+
+/** Room to post to it, with some to spare for what natives post back. */
+bool js_host_has_room(void);
+
 /** Evaluates `code` (malloc'd; the host frees it) on the engine's task and prints the result. */
 bool js_host_eval_async(char *code);

@@ -17,6 +17,7 @@
 #include "freertos/task.h"
 #include "js_fetch.h"
 #include "js_host.h"
+#include "storage.h"
 
 static const char *TAG = "fetch";
 
@@ -292,6 +293,7 @@ static void do_read(job_t *j)
     client_t *cl = j->cl;
     FILE *f = NULL;
     if (j->file) {
+        storage_clear(j->file);
         f = fopen(j->file, "wb");
         if (!f) {
             snprintf(j->code, sizeof(j->code), "ENOENT");

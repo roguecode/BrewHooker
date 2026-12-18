@@ -260,6 +260,9 @@ describe('API', () => {
       const first = await app.inject({ url: '/api/session', cookies: { rapthooker_pin: early } });
       expect(first.json()).toMatchObject({ role: 'owner', via: 'pin' });
       const dated = first.cookies.find((c) => c.name === 'rapthooker_pin')!.value;
+      // The one signed before the clock was set holds a few minutes more, for the app to take the new one.
+      vi.setSystemTime(Date.UTC(2026, 11, 18, 0, 11));
+      expect((await app.inject({ url: '/api/session', cookies: { rapthooker_pin: early } })).json()).toMatchObject({ role: 'viewer' });
       // Dated now, it lasts as long as any sign-in and no longer.
       vi.setSystemTime(Date.UTC(2027, 1, 1));
       expect((await app.inject({ url: '/api/session', cookies: { rapthooker_pin: dated } })).json()).toMatchObject({ role: 'owner' });

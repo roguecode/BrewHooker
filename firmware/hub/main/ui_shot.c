@@ -178,6 +178,7 @@ static struct {
     lv_obj_t *in_obj, *out_obj;
     int32_t in_x, out_x;
     bool forward;
+    bool sliding;
     lv_anim_completed_cb_t done;
 } V;
 
@@ -205,6 +206,7 @@ static void slide_exec(void *var, int32_t v)
 
 static void slide_finish(void)
 {
+    V.sliding = false;
     display_end_composer(slide_compose);
     // Both frame buffers show the new view: it's put back without LVGL drawing it.
     lv_display_t *d = lv_display_get_default();
@@ -222,6 +224,16 @@ static void slide_done(lv_anim_t *a) { ui_settle(slide_finish); }
 
 void ui_slide_views(lv_obj_t *in, lv_obj_t *out, bool forward, lv_anim_completed_cb_t done)
 {
+    if (V.sliding) {
+        // A second tap on the way: it's going there already.
+        if (in == V.in_obj && !out) {
+            if (done) done(NULL);
+            return;
+        }
+        // Somewhere else: what that slide was leaving goes now, as its end would have done (this one replaces it).
+        if (V.out_obj && V.out_obj != in && V.out_obj != out) lv_obj_set_hidden(V.out_obj, true);
+        V.sliding = false;
+    }
     V.in_obj = in;
     V.out_obj = out;
     V.forward = forward;
@@ -242,6 +254,7 @@ void ui_slide_views(lv_obj_t *in, lv_obj_t *out, bool forward, lv_anim_completed
     // LVGL leaves both be until it's over: the composer draws the whole screen.
     slide_exec(NULL, 0);
     display_set_composer(slide_compose, NULL);
+    V.sliding = true;
     ui_anim(&V, slide_exec, 0, 1000, 360, 0, slide_done);
 }
 

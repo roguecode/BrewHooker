@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "storage.h"
+#include "log_file.h"
 #include "esp_check.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -200,6 +201,12 @@ int storage_unlink(const char *path) { return remove_name(path, false); }
 
 int storage_rmdir(const char *path) { return remove_name(path, true); }
 
+void storage_clear(const char *path)
+{
+    struct stat st;
+    if (stat(path, &st) == 0 && S_ISREG(st.st_mode)) storage_unlink(path);
+}
+
 int storage_replace(const char *from, const char *to)
 {
     struct stat st;
@@ -219,7 +226,8 @@ int storage_replace(const char *from, const char *to)
         errno = err;
         return -1;
     }
-    unlink(aside);
+    // A name that was a second one for the new file's data (the power went in another replace) only loses its name.
+    storage_unlink(aside);
     return 0;
 }
 
@@ -331,5 +339,9 @@ esp_err_t storage_format(void)
         ESP_RETURN_ON_ERROR(mount(true), TAG, "SD card");
     }
     ESP_LOGW(TAG, "formatting the microSD card");
-    return esp_vfs_fat_sdcard_format(STORAGE_ROOT, s_card);
+    // The log's file closed first, and nothing written to the card meanwhile.
+    log_file_pause();
+    esp_err_t e = esp_vfs_fat_sdcard_format(STORAGE_ROOT, s_card);
+    log_file_resume();
+    return e;
 }

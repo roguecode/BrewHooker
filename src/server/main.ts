@@ -99,7 +99,8 @@ async function main(): Promise<void> {
   const settings = new Settings(store);
   if (store.created) settings.nameNewHub();
   // A hub set up on its own screen or from a phone (an ESP32 board): the name and units chosen there.
-  detectPlatform().onSetupChoices?.((choices) => settings.setHub({ ...settings.hub(), ...choices }));
+  const machine = detectPlatform();
+  machine.onSetupChoices?.((choices) => settings.setHub({ ...settings.hub(), ...choices }));
   const pills = new PillService(store, clock, log.child({ svc: 'pills' }), Date.now, { holdMs: 2500 });
   const brews = new BrewService(store, pills, log.child({ svc: 'brews' }));
   brews.abvFormula = () => settings.hub().abvFormula;
@@ -141,6 +142,7 @@ async function main(): Promise<void> {
     build: BUILD,
     // Without the build's stamp, this is the dev server running the source.
     fromSource: BUILD === undefined,
+    asset: machine.updateAsset ?? undefined,
   });
   const tokens = new TokenService(store);
 

@@ -35,3 +35,8 @@ int storage_replace(const char *from, const char *to);
  */
 int storage_unlink(const char *path);
 int storage_rmdir(const char *path);
+/**
+ * Before a file is written afresh (opened with "w" or O_TRUNC): removes it if it's there, with storage_unlink, so a
+ * name that's a second one for another file's data only loses its name instead of that data being freed.
+ */
+void storage_clear(const char *path);

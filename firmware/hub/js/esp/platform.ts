@@ -29,6 +29,9 @@ const BOARDS: Record<string, Partial<Record<HardwareFeatureId, HardwareFeatureNo
 
 const mb = (n: number) => `${Math.round(n / (1024 * 1024))} MB`;
 
+/** This board's firmware in a release (for its chip revision too), as .github/workflows/release.yml attaches it. */
+export const firmwareName = (version: string): string => `rapthooker-${version}-${__ota.asset()}.bin`;
+
 export function detectPlatform(): Platform {
   const b = __node.board();
   const name = () => __node.networkName();
@@ -73,6 +76,7 @@ export function detectPlatform(): Platform {
       take();
       setInterval(take, 3000);
     },
+    updateAsset: firmwareName,
     missing: BOARDS[b.id] ?? {},
   };
 }

@@ -44,6 +44,11 @@ export interface Platform {
    * board), now and whenever they're chosen again; null on a computer.
    */
   onSetupChoices: ((apply: (choices: SetupChoices) => void) => void) | null;
+  /**
+   * The file a release has to have for this hub to update to it (an ESP32 board's firmware, attached a few minutes
+   * after the release is published); null on a computer, which installs the release's archive.
+   */
+  updateAsset: ((version: string) => string) | null;
   /** Features this kind of machine hasn't got, whatever the settings. */
   missing: Partial<Record<HardwareFeatureId, HardwareFeatureNote>>;
 }
@@ -116,6 +121,7 @@ export function detectPlatform(probe: Probe = { exists: existsSync, read: readTe
     factoryReset: null,
     hotspot: null,
     onSetupChoices: null,
+    updateAsset: null,
     missing,
   };
 }

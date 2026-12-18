@@ -336,7 +336,9 @@ static void on_touch(lv_event_t *e)
             P.dy = 0;
         }
         P.pressing = true;
-        P.decided = P.horizontal = P.moved = false;
+        P.decided = P.horizontal = false;
+        // Pressed before the page under the finger has settled (its slots still the last page's): not a tap.
+        P.moved = P.pictures;
         P.start = p;
         P.start_off = P.off;
         P.last_us = now;
@@ -354,7 +356,8 @@ static void on_touch(lv_event_t *e)
                 if (pressed) lv_obj_remove_state(pressed, LV_STATE_PRESSED);
                 pictures_on();
             } else if (abs(dy) > LOCK_PX) {
-                P.decided = true;
+                // Up or down: nothing scrolls, but it's no tap either.
+                P.decided = P.moved = true;
             }
             return;
         }

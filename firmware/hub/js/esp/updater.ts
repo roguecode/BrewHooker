@@ -8,6 +8,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from '../node/fs.js';
 import { hubApp } from '../node/fastify.js';
 import { UPDATER_DIR, dataDir } from '../setup.js';
+import { firmwareName } from './platform.js';
 
 declare const __RAPTHOOKER_VERSION__: string | undefined;
 
@@ -63,7 +64,7 @@ async function firmwareUrl(version: string): Promise<string> {
   if (res.status === 404) throw new Error(`There's no BrewHooker ${version} on GitHub.`);
   if (!res.ok) throw new Error(`GitHub answered ${res.status}. Try again later.`);
   const release = (await res.json()) as { assets?: { name?: string; browser_download_url?: string }[] };
-  const name = `rapthooker-${version}-${__ota.asset()}.bin`;
+  const name = firmwareName(version);
   const asset = release.assets?.find((a) => a.name === name);
   if (!asset?.browser_download_url) throw new Error(`BrewHooker ${version} has no firmware for this board (${name}).`);
   return asset.browser_download_url;

@@ -38,6 +38,7 @@ static const char *TAG = "log";
 #define FILES 8
 #define EVERY_MS 5000
 #define FLUSHED BIT0
+#define PAUSED BIT1
 
 static char *s_ring;
 // Positions in the stream of everything logged: the ring holds [head - RING, head); [flushed, head) isn't on the card.
@@ -50,6 +51,7 @@ static EventGroupHandle_t s_events;
 static FILE *s_file;
 static long s_size;
 static volatile bool s_paused;
+static int s_pauses;
 
 static void append(const char *text, size_t n)
 {
@@ -139,7 +141,8 @@ static void write_out(void)
         uint32_t from = s_flushed;
         xSemaphoreGive(s_lock);
         if (!n) return;
-        if (!open_file()) return;
+        // Paused meanwhile: the rest waits (the writer closes the file).
+        if (s_paused || !open_file()) return;
         bool ok = fwrite(s_chunk, 1, n, s_file) == n && fflush(s_file) == 0 && fsync(fileno(s_file)) == 0;
         if (!ok) {
             // The card's gone, or full: the lines wait in the ring for the next try.
@@ -159,7 +162,12 @@ static void writer(void *arg)
 {
     for (;;) {
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(EVERY_MS));
-        write_out();
+        if (s_paused) {
+            close_file();
+            xEventGroupSetBits(s_events, PAUSED);
+        } else {
+            write_out();
+        }
         xEventGroupSetBits(s_events, FLUSHED);
     }
 }
@@ -180,17 +188,20 @@ static void before_restart(void)
 
 void log_file_pause(void)
 {
+    // Pauses nest (a factory reset's, and the format it does): the first one stops the writer.
+    if (s_pauses++) return;
     log_file_flush(1000);
     s_paused = true;
-    // The writer may be in the middle of a write: it's done before the file is closed.
-    xSemaphoreTake(s_lock, portMAX_DELAY);
-    xSemaphoreGive(s_lock);
-    vTaskDelay(pdMS_TO_TICKS(50));
-    close_file();
+    if (!s_task) return;
+    // The writer closes the file itself, between writes, and says so.
+    xEventGroupClearBits(s_events, PAUSED);
+    xTaskNotifyGive(s_task);
+    xEventGroupWaitBits(s_events, PAUSED, pdFALSE, pdTRUE, pdMS_TO_TICKS(10000));
 }
 
 void log_file_resume(void)
 {
+    if (s_pauses <= 0 || --s_pauses) return;
     s_paused = false;
     if (s_task) xTaskNotifyGive(s_task);
 }

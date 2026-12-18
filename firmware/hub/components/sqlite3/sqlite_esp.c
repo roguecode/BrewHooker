@@ -140,6 +140,10 @@ typedef struct inode {
     // own idea of the size and clusters), and pread/pwrite don't depend on a shared position. Opened again when FatFs
     // fails it (failed()).
     int fd;
+    // Handles FatFs failed (failed()), kept open until the last connection lets go: a call that read n->fd just before
+    // can still be using one, and a closed one's number would go to the next file opened anywhere.
+    int stale[4];
+    int n_stale;
     bool readonly;
     // Database locks (SQLite's SHARED, RESERVED, PENDING and EXCLUSIVE). Only one handle can hold RESERVED or more.
     int shared;
@@ -212,6 +216,7 @@ static bool inode_put(inode_t *n)
         }
     }
     if (n->fd >= 0) close(n->fd);
+    for (int i = 0; i < n->n_stale; i++) close(n->stale[i]);
     shm_free(n);
     heap_caps_free(n);
     return true;
@@ -232,7 +237,13 @@ static void failed(inode_t *n, int fd, int err)
         int again = open(n->path, n->readonly ? O_RDONLY : O_RDWR);
         if (again >= 0) {
             n->fd = again;
-            close(fd);
+            // Kept (n->stale); only a card failing over and over runs out of room for them.
+            if (n->n_stale == (int)(sizeof(n->stale) / sizeof(n->stale[0]))) {
+                close(n->stale[0]);
+                memmove(n->stale, n->stale + 1, sizeof(n->stale) - sizeof(n->stale[0]));
+                n->n_stale--;
+            }
+            n->stale[n->n_stale++] = fd;
             ESP_LOGW(TAG, "%s failed (%s): opened it again", n->path, strerror(err));
         } else {
             ESP_LOGE(TAG, "%s failed (%s) and couldn't be opened again (%s)", n->path, strerror(err), strerror(errno));
@@ -295,7 +306,10 @@ static int x_truncate(sqlite3_file *f, sqlite3_int64 size)
 {
     esp_file_t *p = (esp_file_t *)f;
     int fd = p->inode->fd;
-    if (ftruncate(fd, (off_t)size) == 0) return SQLITE_OK;
+    // Synced at once: FatFs frees the clusters in its table straight away, but the file's entry keeps pointing at them
+    // until it's synced, so a cut before that (the WAL emptied, and no commit yet) leaves a file in clusters that are
+    // free, or another file's.
+    if (ftruncate(fd, (off_t)size) == 0 && fsync(fd) == 0) return SQLITE_OK;
     failed(p->inode, fd, errno);
     return SQLITE_IOERR_TRUNCATE;
 }

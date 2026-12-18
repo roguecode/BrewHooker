@@ -23,6 +23,7 @@ const ADAPTER = 'esp32-c6';
 
 /** What's been heard, for the console (`js __bleHeard`): address → adverts, last signal and data. */
 const heard = new Map<string, { adverts: number; rssi: number; at: number; data: string }>();
+const HEARD_MAX = 64;
 (globalThis as Record<string, unknown>).__bleHeard = heard;
 
 const hex = (mfr: [number, Uint8Array][]): string =>
@@ -76,7 +77,10 @@ export class BluezScanner extends EventEmitter implements Scanner {
     const at = Date.now();
     this.status.lastAdvertAt = at;
     const h = heard.get(address);
+    // The most recent ones only: addresses can be made up as fast as they're sent.
+    heard.delete(address);
     heard.set(address, { adverts: (h?.adverts ?? 0) + 1, rssi, at, data: hex(mfr) });
+    if (heard.size > HEARD_MAX) heard.delete(heard.keys().next().value!);
     this.emit('advert', {
       address,
       rssi,

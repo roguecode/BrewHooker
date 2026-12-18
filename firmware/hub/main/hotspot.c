@@ -75,6 +75,8 @@ static struct {
     esp_timer_handle_t off;
     char join_pass[65];
     bool events;
+    // When its page was last used (or it came on): on a C5, an idle phone doesn't keep it on (auto_task).
+    int64_t used_us;
 } H;
 
 // ---------------------------------------------------------------- the DNS server: every name is the hub
@@ -251,6 +253,7 @@ static esp_err_t write_password(const char *pass)
 {
     if (!storage_mounted()) return ESP_ERR_INVALID_STATE;
     static const char TMP[] = HOTSPOT_PASS_FILE ".partial";
+    storage_clear(TMP);
     FILE *f = fopen(TMP, "w");
     if (!f) return ESP_FAIL;
     // For reading on any computer (so \r\n).
@@ -372,6 +375,7 @@ static esp_err_t start(bool setup, bool automatic)
     H.setup = setup;
     H.automatic = automatic;
     H.phones = 0;
+    H.used_us = esp_timer_get_time();
     H.network[0] = H.error[0] = 0;
 
     // Phones are told the hub is their DNS server, and where the page is (RFC 8910).
@@ -453,6 +457,8 @@ static void join_task(void *arg)
         // Once the page has heard it's joining, and where the hub will be.
         vTaskDelay(pdMS_TO_TICKS(2000));
         esp_wifi_set_mode(WIFI_MODE_STA);
+        // Off with it, whether or not each phone's leaving was heard.
+        H.phones = 0;
     } else {
         c5 = false;
     }
@@ -476,6 +482,8 @@ static void join_task(void *arg)
             net_hold_wifi(true);
             if (esp_wifi_set_mode(WIFI_MODE_APSTA) != ESP_OK || esp_wifi_set_config(WIFI_IF_AP, &ap) != ESP_OK)
                 ESP_LOGE(TAG, "the hotspot didn't come back");
+            // Time for the phone to come back to it and see why.
+            H.used_us = esp_timer_get_time();
         }
         H.state = HOTSPOT_FAILED;
         ESP_LOGW(TAG, "%s", H.error);
@@ -866,6 +874,8 @@ esp_err_t hotspot_handle(httpd_req_t *req)
         httpd_resp_set_hdr(req, "Cache-Control", "no-store");
         return httpd_resp_send(req, NULL, 0);
     }
+    // Someone's on the page (not just a phone checking for a captive portal, which it does by itself).
+    H.used_us = esp_timer_get_time();
     if (req->method == HTTP_POST) {
         // Only from this page: not from a website the phone has open over its mobile data.
         char origin[64] = "";
@@ -892,7 +902,7 @@ esp_err_t hotspot_handle(httpd_req_t *req)
 
 static void auto_task(void *arg)
 {
-    int64_t offline_since = esp_timer_get_time(), on_since = 0, next = 0;
+    int64_t offline_since = esp_timer_get_time(), next = 0;
     bool cycle = false;
     // Without a card it can use the hub can't start: the hotspot's page says why (and formats one that needs it), on a
     // network or not.
@@ -908,11 +918,12 @@ static void auto_task(void *arg)
             continue;
         }
         if (H.state != HOTSPOT_OFF) {
-            // On a C5 it listens for no Bluetooth while the hotspot's on (quiet): off its network with pills to listen
-            // for, the hotspot's on for a few minutes at a time, then off a while, unless a phone's on it.
-            if (cycle && H.automatic && !H.phones && (H.state == HOTSPOT_WAITING || H.state == HOTSPOT_FAILED) &&
-                now - on_since > C5_ON_US) {
-                ESP_LOGI(TAG, "no phone came: the hotspot's off for a while, for Bluetooth");
+            // On a C5 it listens for no Bluetooth and is off its network while the hotspot's on (quiet, start): off its
+            // network with pills to listen for, the hotspot's on until its page has gone unused for a few minutes (a
+            // phone left on it doesn't count), then off a while.
+            if (cycle && H.automatic && (H.state == HOTSPOT_WAITING || H.state == HOTSPOT_PHONE || H.state == HOTSPOT_FAILED) &&
+                now - H.used_us > C5_ON_US) {
+                ESP_LOGI(TAG, "its page went unused: the hotspot's off for a while, for Bluetooth and the network");
                 hotspot_stop();
                 next = now + C5_OFF_US;
             }
@@ -925,7 +936,6 @@ static void auto_task(void *arg)
         ESP_LOGW(TAG, "%s: the hotspot's on, for a phone",
                  !card ? "no microSD card it can use" : fresh ? "new and on no network" : "off its network for a while");
         start(fresh && card, true);
-        on_since = now;
     }
 }
 

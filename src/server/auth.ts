@@ -7,6 +7,8 @@ import { bearer } from './tokens.js';
 
 export const PIN_COOKIE = 'rapthooker_pin';
 const PIN_TTL_MS = 90 * 24 * 3_600_000;
+/** How long a sign-in made before the clock was set holds once it is: the app renews it within seconds. */
+const EARLY_GRACE_MS = 10 * 60_000;
 const MAX_FAILURES = 5;
 const LOCKOUT_MS = 5 * 60_000;
 const PIN_KEY = 'ownerPinHash';
@@ -95,12 +97,26 @@ function tokenSession(tokens: TokenVerifier, req: FastifyRequest, token: string)
  */
 export class Auth {
   private readonly failures = new Map<string, { count: number; until: number }>();
+  /** Tells this run's sign-ins made before the clock was set from any other's. */
+  private readonly runId = randomBytes(6).toString('hex');
+  /** When this run first saw the clock set (earlySignIn). */
+  private clockSetAt: number | null = null;
 
   constructor(
     private readonly cfg: Config['auth'],
     private readonly store: MetaStore,
     private readonly tokens?: TokenVerifier,
-  ) {}
+  ) {
+    // A hub that starts before its clock is set (an ESP32 board): when it is, for earlySignIn.
+    if (Date.now() < PLAUSIBLE_AFTER) {
+      const timer = setInterval(() => {
+        if (Date.now() < PLAUSIBLE_AFTER) return;
+        this.clockSetAt ??= Date.now();
+        clearInterval(timer);
+      }, 5000);
+      timer.unref();
+    }
+  }
 
   session(req: FastifyRequest): Session {
     const remote = req.socket.remoteAddress ?? '';
@@ -168,31 +184,42 @@ export class Auth {
   }
 
   private cookieValue(now: number): string {
-    return `ok.${now}.${this.fingerprint()}`;
+    // Signed in before the clock was set: only this run of the hub knows when that was.
+    return now < PLAUSIBLE_AFTER ? `ok.${now}.${this.fingerprint()}.${this.runId}` : `ok.${now}.${this.fingerprint()}`;
   }
 
-  /** When the request's PIN cookie was signed in, if it's a good one for this PIN; otherwise null. */
-  private pinCookieIssued(req: FastifyRequest): number | null {
+  /** The request's PIN cookie, if it's a good one for this PIN; otherwise null. */
+  private pinCookie(req: FastifyRequest): { issued: number; run: string | undefined } | null {
     if (!this.pinSet()) return null;
     const raw = req.cookies[PIN_COOKIE];
     if (!raw) return null;
     const unsigned = req.unsignCookie(raw);
     if (!unsigned.valid || !unsigned.value) return null;
-    const [tag, issued, fp] = unsigned.value.split('.');
-    return tag === 'ok' && fp === this.fingerprint() && Number.isFinite(Number(issued)) ? Number(issued) : null;
+    const [tag, issued, fp, run] = unsigned.value.split('.');
+    return tag === 'ok' && fp === this.fingerprint() && Number.isFinite(Number(issued)) ? { issued: Number(issued), run } : null;
   }
 
-  private hasValidPinCookie(req: FastifyRequest): boolean {
-    const issued = this.pinCookieIssued(req);
-    // Signed in before the clock was set (an ESP32 hub just after it's switched on): good until renewedPinCookie dates
-    // it, the first time it's used once the clock is right.
-    return issued !== null && (issued < PLAUSIBLE_AFTER || Date.now() - issued < PIN_TTL_MS);
+  /**
+   * A sign-in made before the clock was set (an ESP32 hub just after it's switched on) holds while it isn't, and for a
+   * few minutes once it is, in this run only: renewedPinCookie dates it meanwhile.
+   */
+  private earlySignIn(c: { issued: number; run: string | undefined }, now: number): boolean {
+    if (c.issued >= PLAUSIBLE_AFTER || c.run !== this.runId) return false;
+    if (now < PLAUSIBLE_AFTER) return true;
+    this.clockSetAt ??= now;
+    return now - this.clockSetAt < EARLY_GRACE_MS;
+  }
+
+  private hasValidPinCookie(req: FastifyRequest, now = Date.now()): boolean {
+    const c = this.pinCookie(req);
+    if (!c) return false;
+    return c.issued < PLAUSIBLE_AFTER ? this.earlySignIn(c, now) : now - c.issued < PIN_TTL_MS;
   }
 
   /** A new cookie value for a sign-in made before the clock was set, once it is; otherwise null. */
   renewedPinCookie(req: FastifyRequest, now = Date.now()): string | null {
-    const issued = this.pinCookieIssued(req);
-    return issued !== null && issued < PLAUSIBLE_AFTER && now >= PLAUSIBLE_AFTER ? this.cookieValue(now) : null;
+    const c = this.pinCookie(req);
+    return c && now >= PLAUSIBLE_AFTER && this.earlySignIn(c, now) ? this.cookieValue(now) : null;
   }
 
   /** Changing the PIN signs everyone out. */

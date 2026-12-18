@@ -22,7 +22,10 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 - API: `POST /api/system/factory-reset` and `factoryResettable` in `GET /api/system/hardware`, for the ESP32 board's
   factory reset (Settings > Danger zone). A computer's hub answers 409 and never empties itself.
 - API: `PUT /api/system/hardware/hotspot-password` and `hotspot` in `GET /api/system/hardware` (the owner's only), for
-  the hotspot password of an ESP32 board without a screen. A computer's hub answers 409; `hotspot` is null.
+  the hotspot password of an ESP32 board without a screen. A computer's hub answers 409; `hotspot` is null. While it's
+  the default, the owner's `GET /api/status` has a `hotspot-password` warning.
+- API: `PUT /api/system/hardware/name` and `PUT /api/system/hardware/time-zone`, for an ESP32 board's name on the
+  network and time zone. A computer's hub answers 409.
 
 ### Changed
 
@@ -39,6 +42,8 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Signing in just after the hub starts, before its clock is set, no longer signs you out once it is
+- The weekly CSV backup no longer loses a file to another whose name differs only in capitals (IPA and ipa) on a USB
+  stick
 
 ## [0.12.1] - 2026-12-11
 

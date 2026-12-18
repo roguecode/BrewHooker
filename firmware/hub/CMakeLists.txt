@@ -108,42 +108,59 @@ if(NOT "${td_out}" IN_LIST td_sources)
 endif()
 set_property(TARGET ${hosted} PROPERTY SOURCES ${td_sources})
 
-# ESP-Hosted hands a call to the co-processor whichever answer is first in line, not the one to that call: an answer
-# that comes after its call gave up waiting goes to the next call, which reads it as its own answer (and the board
-# crashed copying a "station info" out of a scan's). In a copy of rpc_core.c made here, each call takes its own answer:
-# another call's goes back in line, one no call waits for any more is dropped. A call that couldn't be sent gets its
-# failure as its own too.
+# ESP-Hosted gives a call to the co-processor whichever answer is first in its queue, not that call's own: one that came
+# after its call gave up waiting goes to the next call, which reads it as its own (the board crashed copying a "station
+# info" out of a scan's), and three of them fill the queue, which stops every answer and Wi-Fi event after. In a copy of
+# rpc_core.c made here, an answer goes straight to its own call, in that call's slot of the table of calls waiting, or
+# is dropped when no call waits for it any more; so does a call's failure to be sent.
 set(rc_src "${hosted_dir}/host/drivers/rpc/core/rpc_core.c")
 set(rc_out "${CMAKE_BINARY_DIR}/esp_hosted-patched/rpc_core.c")
 file(READ "${rc_src}" rc)
-set(rc_take "\t/* Fetch response from `esp_queue` */\n\tif (g_h.funcs->_h_dequeue_item(rpc_rx_q, &elem, HOSTED_BLOCK_MAX)) {\n\t\tESP_LOGE(TAG, \"rpc Rx Q Failed to dequeue\");\n\t\treturn NULL;\n\t}\n")
-set(rc_fail "\t\t// same as process_rpc_rx_msg() for failed condition\n")
-foreach(rc_from "${rc_take}" "${rc_fail}")
-    string(FIND "${rc}" "${rc_from}" rc_at)
-    if(rc_at EQUAL -1)
+function(rc_patch from to)
+    string(FIND "${rc}" "${from}" at)
+    if(at EQUAL -1)
         message(FATAL_ERROR "ESP-Hosted's RPC answers have changed: check firmware/hub/CMakeLists.txt")
     endif()
-endforeach()
-string(REPLACE "${rc_take}" "\t/* Fetch response from `esp_queue` (RaptHooker: this call's own, firmware/hub/CMakeLists.txt) */
-\tfor (;;) {
-\t\tif (g_h.funcs->_h_dequeue_item(rpc_rx_q, &elem, HOSTED_BLOCK_MAX)) {
-\t\t\tESP_LOGE(TAG, \"rpc Rx Q Failed to dequeue\");
-\t\t\treturn NULL;
-\t\t}
-\t\tctrl_cmd_t *rh_resp = (ctrl_cmd_t *)elem.buf;
-\t\tif (!elem.buf_len || !rh_resp || rh_resp->uid == app_req->uid)
+    string(REPLACE "${from}" "${to}" out "${rc}")
+    set(rc "${out}" PARENT_SCOPE)
+endfunction()
+# Each call's slot holds its answer.
+rc_patch("typedef struct {\n\tuint32_t uid;\n\tvoid * sem;\n} sync_rsp_t;\n"
+         "typedef struct {\n\tuint32_t uid;\n\tvoid * sem;\n\tctrl_cmd_t *resp; /* RaptHooker: its answer */\n} sync_rsp_t;\n")
+rc_patch("static int post_sync_resp_sem(ctrl_cmd_t *app_resp);\n" "static int post_sync_resp_sem(ctrl_cmd_t *app_resp);
+
+/* RaptHooker (firmware/hub/CMakeLists.txt): an answer into its own call's slot, and the call woken; 0 when no call
+ * waits for it any more. ESP-Hosted's own way (a queue every call takes from) is left unused. */
+static int rh_hand_over(ctrl_cmd_t *resp)
+{
+\tint ok = 0;
+\t(void)is_sync_resp_sem_available;
+\t(void)post_sync_resp_sem;
+\tg_h.funcs->_h_lock_mutex(sync_rsp_table_mutex, HOSTED_BLOCK_MAX);
+\tfor (int i = 0; i < MAX_SYNC_RPC_TRANSACTIONS; i++) {
+\t\tif (resp->uid && sync_rsp_table[i].uid == resp->uid && sync_rsp_table[i].sem && !sync_rsp_table[i].resp) {
+\t\t\tsync_rsp_table[i].resp = resp;
+\t\t\tg_h.funcs->_h_post_semaphore(sync_rsp_table[i].sem);
+\t\t\tok = 1;
 \t\t\tbreak;
-\t\tif (rh_resp->uid && CALLBACK_AVAILABLE == is_sync_resp_sem_available(rh_resp->uid)) {
-\t\t\tif (g_h.funcs->_h_queue_item(rpc_rx_q, &elem, HOSTED_BLOCK_MAX)) {
-\t\t\t\tCLEANUP_APP_MSG(rh_resp);
-\t\t\t}
-\t\t} else {
-\t\t\tESP_LOGW(TAG, \"dropped an answer that came too late [0x%x]\", rh_resp->msg_id);
-\t\t\tCLEANUP_APP_MSG(rh_resp);
 \t\t}
 \t}
-" rc "${rc}")
-string(REPLACE "${rc_fail}" "\t\tapp_resp->uid = app_req->uid;\n${rc_fail}" rc "${rc}")
+\tg_h.funcs->_h_unlock_mutex(sync_rsp_table_mutex);
+\treturn ok;
+}
+")
+# An answer from the co-processor.
+rc_patch("\t\t\telem.buf = app_resp;\n\t\t\telem.buf_len = sizeof(ctrl_cmd_t);\n\n\t\t\tif (g_h.funcs->_h_queue_item(rpc_rx_q, &elem, HOSTED_BLOCK_MAX)) {\n\t\t\t\tESP_LOGE(TAG, \"RPC Q put fail\");\n\t\t\t\tgoto free_buffers;\n\t\t\t}\n\n\t\t\t/* Call up rx ind to unblock caller */\n\t\t\tif (CALLBACK_AVAILABLE == is_sync_resp_sem_available(app_resp->uid))\n\t\t\t\tpost_sync_resp_sem(app_resp);\n"
+         "\t\t\t/* RaptHooker: straight to its own call (rh_hand_over), or dropped */\n\t\t\t(void)elem;\n\t\t\tif (!rh_hand_over(app_resp)) {\n\t\t\t\tESP_LOGW(TAG, \"dropped an answer that came too late [0x%x]\", app_resp->msg_id);\n\t\t\t\tCLEANUP_APP_MSG(app_resp);\n\t\t\t}\n")
+# A call that couldn't be sent.
+rc_patch("\t\t// same as process_rpc_rx_msg() for failed condition\n\t\tesp_queue_elem_t elem = {0};\n\t\telem.buf = app_resp;\n\t\telem.buf_len = sizeof(ctrl_cmd_t);\n\n\t\tif (g_h.funcs->_h_queue_item(rpc_rx_q, &elem, HOSTED_BLOCK_MAX)) {\n\t\t\tESP_LOGE(TAG, \"RPC Q put fail\");\n\t\t} else if (CALLBACK_AVAILABLE == is_sync_resp_sem_available(app_resp->uid)) {\n\t\t\tESP_LOGV(TAG, \"trigger semaphore to react to failed message uid %ld\", app_resp->uid);\n\t\t\tpost_sync_resp_sem(app_resp);\n\t\t} else {\n\t\t\tESP_LOGE(TAG, \"no sync resp callback to react to failed message uid %ld\", app_resp->uid);\n\t\t}\n"
+         "\t\t/* RaptHooker: to its own call (rh_hand_over), which needn't wait for it to time out */\n\t\tapp_resp->uid = app_req->uid;\n\t\tif (!rh_hand_over(app_resp)) {\n\t\t\tESP_LOGE(TAG, \"no sync resp callback to react to failed message uid %ld\", app_resp->uid);\n\t\t\tCLEANUP_APP_MSG(app_resp);\n\t\t}\n")
+# Woken with its answer, a call keeps its slot for get_response; one that timed out leaves it, and an answer just too late.
+rc_patch("\t\t\tif (sync_rsp_table[i].uid == app_req->uid) {\n\t\t\t\t// clear table entry\n\t\t\t\tsync_rsp_table[i].uid = 0;\n\t\t\t\tsync_rsp_table[i].sem = NULL;\n\t\t\t\tentry_cleared = true;\n\t\t\t\tbreak;\n\t\t\t}\n"
+         "\t\t\tif (sync_rsp_table[i].uid == app_req->uid) {\n\t\t\t\t/* RaptHooker: answered, the entry and its answer are get_response's */\n\t\t\t\tif (!ret && sync_rsp_table[i].resp)\n\t\t\t\t\tbreak;\n\t\t\t\t// clear table entry (with an answer that came just too late)\n\t\t\t\tif (sync_rsp_table[i].resp) {\n\t\t\t\t\tCLEANUP_APP_MSG(sync_rsp_table[i].resp);\n\t\t\t\t}\n\t\t\t\tsync_rsp_table[i].resp = NULL;\n\t\t\t\tsync_rsp_table[i].uid = 0;\n\t\t\t\tsync_rsp_table[i].sem = NULL;\n\t\t\t\tentry_cleared = true;\n\t\t\t\tbreak;\n\t\t\t}\n")
+# The answer, from the call's slot.
+rc_patch("\t/* Fetch response from `esp_queue` */\n\tif (g_h.funcs->_h_dequeue_item(rpc_rx_q, &elem, HOSTED_BLOCK_MAX)) {\n\t\tESP_LOGE(TAG, \"rpc Rx Q Failed to dequeue\");\n\t\treturn NULL;\n\t}\n"
+         "\t/* RaptHooker: this call's own answer, from its slot (rh_hand_over) */\n\tvoid *rh_sem = NULL;\n\tg_h.funcs->_h_lock_mutex(sync_rsp_table_mutex, HOSTED_BLOCK_MAX);\n\tfor (int i = 0; i < MAX_SYNC_RPC_TRANSACTIONS; i++) {\n\t\tif (sync_rsp_table[i].uid == app_req->uid) {\n\t\t\telem.buf = sync_rsp_table[i].resp;\n\t\t\telem.buf_len = elem.buf ? sizeof(ctrl_cmd_t) : 0;\n\t\t\trh_sem = sync_rsp_table[i].sem;\n\t\t\tsync_rsp_table[i].resp = NULL;\n\t\t\tsync_rsp_table[i].uid = 0;\n\t\t\tsync_rsp_table[i].sem = NULL;\n\t\t\tbreak;\n\t\t}\n\t}\n\tg_h.funcs->_h_unlock_mutex(sync_rsp_table_mutex);\n\tif (rh_sem)\n\t\tg_h.funcs->_h_destroy_semaphore(rh_sem);\n")
 file(WRITE "${rc_out}.new" "${rc}")
 configure_file("${rc_out}.new" "${rc_out}" COPYONLY)
 get_target_property(rc_sources ${hosted} SOURCES)

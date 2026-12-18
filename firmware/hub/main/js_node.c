@@ -28,6 +28,7 @@
 #include "sdkconfig.h"
 #include "storage.h"
 #include "tz.h"
+#include "usb_drive.h"
 
 // ---------------------------------------------------------------- errors, like Node's (code, errno, syscall, path)
 
@@ -355,6 +356,7 @@ static JSValue js_write_file(JSContext *ctx, JSValueConst this_val, int argc, JS
         return JS_EXCEPTION;
     }
     bool append = argc > 2 && JS_ToBool(ctx, argv[2]);
+    if (!append) storage_clear(path);
     int fd = open(path, O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC), 0644);
     int err = errno;
     bool ok = fd >= 0;
@@ -445,7 +447,9 @@ static JSValue js_open(JSContext *ctx, JSValueConst this_val, int argc, JSValueC
             : !strcmp(f, "wx") ? O_WRONLY | O_CREAT | O_EXCL
             : !strcmp(f, "a")  ? O_WRONLY | O_CREAT | O_APPEND
                                : O_RDONLY;
+    if (o & O_TRUNC) storage_clear(path);
     int fd = open(path, o, 0644);
+    usb_drive_opened(path, fd);
     JSValue v = fd >= 0 ? JS_NewInt32(ctx, fd) : throw_errno(ctx, errno, "open", path);
     if (flags) JS_FreeCString(ctx, flags);
     JS_FreeCString(ctx, path);
@@ -506,6 +510,7 @@ static JSValue js_fd_close(JSContext *ctx, JSValueConst this_val, int argc, JSVa
 {
     int32_t fd;
     if (JS_ToInt32(ctx, &fd, argv[0])) return JS_EXCEPTION;
+    usb_drive_closed(fd);
     return close(fd) == 0 ? JS_UNDEFINED : throw_errno(ctx, errno, "close", NULL);
 }
 

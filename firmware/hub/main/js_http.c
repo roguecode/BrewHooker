@@ -17,6 +17,7 @@
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/idf_additions.h"
 #include "freertos/queue.h"
@@ -26,6 +27,7 @@
 #include "js_http.h"
 #include "hotspot.h"
 #include "lwip/sockets.h"
+#include "storage.h"
 
 static const char *TAG = "http";
 
@@ -145,6 +147,8 @@ typedef struct {
     int refs;               // the JavaScript object, and each job in flight
     bool started;           // a chunked response's headers have gone
     bool held;              // Bluetooth listening is paused for this response (js_ble_hold)
+    bool body_done;         // its body has been read (or it had none): otherwise its connection closes after it
+    bool cut;               // a chunked response cut short (js_abort): its connection closes without the last chunk
     size_t sent;            // bytes of a chunked response so far
     char status[40];
     char *type;
@@ -153,7 +157,7 @@ typedef struct {
     char *values[16];
 } http_req_t;
 
-typedef enum { JOB_READ, JOB_RESPOND, JOB_CHUNK, JOB_END, JOB_ABANDON, JOB_STATIC } job_kind_t;
+typedef enum { JOB_READ, JOB_RESPOND, JOB_CHUNK, JOB_END, JOB_ABANDON, JOB_STATIC, JOB_ABORT, JOB_BUSY } job_kind_t;
 
 typedef struct {
     job_kind_t kind;
@@ -172,6 +176,10 @@ typedef struct {
 } job_t;
 
 static portMUX_TYPE s_ref_lock = portMUX_INITIALIZER_UNLOCKED;
+// API requests handed to JavaScript and not answered yet: kept under the server's sockets, so it always has an idle one
+// to close for a new connection.
+#define MAX_IN_FLIGHT 16
+static int s_in_flight;
 
 static void req_ref(http_req_t *r)
 {
@@ -208,8 +216,20 @@ static void complete(http_req_t *r)
         r->held = false;
     }
     if (!r->req) return;
+    // Its body unread (refused, too big) or the response cut short: the connection isn't used again. What's left of
+    // the body would otherwise be read as the next request (and one in it get past the checks on this one): the
+    // socket's read side is shut, and what the server had read ahead of the body (it keeps a little) read and dropped.
+    if (!r->body_done || r->cut) {
+        shutdown(httpd_req_to_sockfd(r->req), SHUT_RD);
+        char drop[256];
+        for (int i = 0; i < 64 && httpd_req_recv(r->req, drop, sizeof(drop)) > 0; i++) {
+        }
+    }
     httpd_req_async_handler_complete(r->req);
     r->req = NULL;
+    taskENTER_CRITICAL(&s_ref_lock);
+    s_in_flight--;
+    taskEXIT_CRITICAL(&s_ref_lock);
     req_free_response(r);
 }
 
@@ -218,6 +238,7 @@ static void apply_head(http_req_t *r)
     httpd_resp_set_status(r->req, r->status);
     if (r->type) httpd_resp_set_type(r->req, r->type);
     for (int i = 0; i < r->n_headers; i++) httpd_resp_set_hdr(r->req, r->names[i], r->values[i]);
+    if (!r->body_done) httpd_resp_set_hdr(r->req, "Connection", "close");
 }
 
 static void finish_job(JSContext *ctx, void *arg);
@@ -234,6 +255,7 @@ static void io_read(job_t *j)
     FILE *f = NULL;
     uint8_t *buf;
     if (j->file) {
+        storage_clear(j->file);
         f = fopen(j->file, "wb");
         buf = ps_malloc(READ_CHUNK);
         if (!f || !buf) {
@@ -253,7 +275,10 @@ static void io_read(job_t *j)
     }
     size_t got = 0;
     int timeouts = 0;
+    // However it trickles in: 30 s, and a second more for each 16 KB (a slow client mustn't keep a worker for ever).
+    int64_t deadline = esp_timer_get_time() + (30LL + total / (16 * 1024)) * 1000000LL;
     while (got < total) {
+        if (esp_timer_get_time() > deadline) break;
         size_t want = total - got;
         uint8_t *into = buf + (f ? 0 : got);
         if (f && want > READ_CHUNK) want = READ_CHUNK;
@@ -278,6 +303,7 @@ static void io_read(job_t *j)
             return;
         }
         j->out_len = total;
+        j->r->body_done = true;
         return;
     }
     if (got != total) {
@@ -288,6 +314,7 @@ static void io_read(job_t *j)
     }
     j->out = buf;
     j->out_len = total;
+    j->r->body_done = true;
 }
 
 static void io_task(void *arg)
@@ -359,6 +386,18 @@ static void io_task(void *arg)
                 else httpd_resp_send_chunk(r->req, NULL, 0);
                 complete(r);
                 break;
+            case JOB_ABORT:
+                // Cut short: a 500 if nothing's gone yet, otherwise the connection closes without the last chunk.
+                if (!r->started) httpd_resp_send_500(r->req);
+                else r->cut = true;
+                complete(r);
+                break;
+            case JOB_BUSY:
+                httpd_resp_set_status(r->req, "503 Service Unavailable");
+                httpd_resp_set_type(r->req, "application/json");
+                httpd_resp_sendstr(r->req, "{\"error\":\"The hub is busy: try again in a moment\"}");
+                complete(r);
+                break;
             default:
                 break;
             }
@@ -366,9 +405,13 @@ static void io_task(void *arg)
         heap_caps_free(j->data);
         j->data = NULL;
         // Its promise is settled whatever: the engine's queue being full a moment mustn't leave it waiting for ever.
+        bool js = j->kind != JOB_ABANDON && j->kind != JOB_BUSY;
         bool posted = false;
-        for (int i = 0; j->kind != JOB_ABANDON && i < 600 && !(posted = js_host_post(finish_job, j)); i++) vTaskDelay(pdMS_TO_TICKS(50));
+        for (int i = 0; js && i < 600 && !(posted = js_host_post(finish_job, j)); i++) vTaskDelay(pdMS_TO_TICKS(50));
         if (!posted) {
+            // Never to be told (its promise is left, with the engine stuck): the response ends here, so its
+            // connection and any pause of Bluetooth don't wait for ever.
+            if (js) complete(r);
             heap_caps_free(j->out);
             heap_caps_free(j->file);
             req_unref(r);
@@ -419,6 +462,7 @@ static const char *const HEADERS[] = {
 typedef struct {
     http_req_t *r;
     int fd;
+    int32_t ws_id;  // a WebSocket's (ws_add)
     char method[8];
     char *uri;
     char ip[48];
@@ -510,46 +554,85 @@ static void deliver_request(JSContext *ctx, void *arg)
     incoming_free(in);
 }
 
+/**
+ * A request whose body comes in chunks (Transfer-Encoding), which esp_http_server doesn't read: refused, and its
+ * connection closed (returning ESP_FAIL), so the body isn't then read as more requests.
+ */
+static bool refuse_chunked(httpd_req_t *req)
+{
+    if (!httpd_req_get_hdr_value_len(req, "Transfer-Encoding")) return false;
+    httpd_resp_set_status(req, "411 Length Required");
+    httpd_resp_set_hdr(req, "Connection", "close");
+    httpd_resp_sendstr(req, "A request body needs a Content-Length");
+    return true;
+}
+
+/** "Busy", straight away on the server's task (it reads and drops the body itself, the request not being async). */
+static esp_err_t busy(httpd_req_t *req)
+{
+    httpd_resp_set_status(req, "503 Service Unavailable");
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, "{\"error\":\"The hub is busy: try again in a moment\"}");
+}
+
 static esp_err_t api_handler(httpd_req_t *req)
 {
+    if (refuse_chunked(req)) return ESP_FAIL;
     if (hotspot_owns(req)) return hotspot_handle(req);
     // Before JavaScript is listening (the hotspot started the server): nothing to answer with yet.
     if (!s_listening) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "The hub is still starting");
+    // Asked before the request's taken on: an async one can't be finished on this task (it can wait on itself).
+    if (s_in_flight >= MAX_IN_FLIGHT || !js_host_has_room()) return busy(req);
     incoming_t *in = capture(req);
     http_req_t *r = heap_caps_calloc(1, sizeof(*r), PSRAM);
     httpd_req_t *copy = NULL;
     if (!in || !r || httpd_req_async_handler_begin(req, &copy) != ESP_OK) {
         if (in) incoming_free(in);
         heap_caps_free(r);
-        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Busy");
+        return busy(req);
     }
     r->req = copy;
     r->refs = 1;  // the JavaScript object
+    r->body_done = req->content_len == 0;
     snprintf(r->status, sizeof(r->status), "200 OK");
+    taskENTER_CRITICAL(&s_ref_lock);
+    s_in_flight++;
+    taskEXIT_CRITICAL(&s_ref_lock);
     in->r = r;
     if (!js_host_post(deliver_request, in)) {
-        // The engine is swamped: answer straight away.
+        // The engine filled up just now: a worker answers.
+        incoming_free(in);
+        job_t *j = heap_caps_calloc(1, sizeof(*j), PSRAM);
+        if (j) {
+            j->kind = JOB_BUSY;
+            j->r = r;
+            if (xQueueSend(s_io, &j, 0) == pdTRUE) return ESP_OK;
+            heap_caps_free(j);
+        }
         httpd_resp_set_status(copy, "503 Service Unavailable");
         httpd_resp_sendstr(copy, "{\"error\":\"The hub is busy: try again in a moment\"}");
-        httpd_req_async_handler_complete(copy);
-        incoming_free(in);
-        heap_caps_free(r);
+        complete(r);
+        req_unref(r);
     }
     return ESP_OK;
 }
 
 static esp_err_t static_handler(httpd_req_t *req)
 {
+    if (refuse_chunked(req)) return ESP_FAIL;
     if (hotspot_owns(req)) return hotspot_handle(req);
+    // Pages and files have no body to send: one that comes is read and dropped here (the request not yet async).
+    if (req->content_len) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Not a request with a body");
+    if (!uxQueueSpacesAvailable(s_io)) return busy(req);
     httpd_req_t *copy = NULL;
     job_t *j = heap_caps_calloc(1, sizeof(*j), PSRAM);
     if (!j || httpd_req_async_handler_begin(req, &copy) != ESP_OK) {
         heap_caps_free(j);
-        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Busy");
+        return busy(req);
     }
     j->kind = JOB_STATIC;
     j->static_req = copy;
-    if (xQueueSend(s_io, &j, pdMS_TO_TICKS(1000)) != pdTRUE) {
+    if (xQueueSend(s_io, &j, 0) != pdTRUE) {
         httpd_resp_send_err(copy, HTTPD_500_INTERNAL_SERVER_ERROR, "Busy");
         httpd_req_async_handler_complete(copy);
         heap_caps_free(j);
@@ -559,10 +642,67 @@ static esp_err_t static_handler(httpd_req_t *req)
 
 // ---------------------------------------------------------------- the WebSocket
 
+// Each by an id of its own, as JavaScript knows it: a closed socket's number goes to the next connection, which must
+// never get what was meant for the one before (an owner's live updates, say), nor be closed in its place.
+#define WS_MAX 24
+static struct {
+    int fd;
+    int32_t id;
+} s_ws[WS_MAX];
+static int32_t s_ws_next = 1;
+static portMUX_TYPE s_ws_lock = portMUX_INITIALIZER_UNLOCKED;
+
+static int32_t ws_add(int fd)
+{
+    int32_t id = 0;
+    taskENTER_CRITICAL(&s_ws_lock);
+    for (int i = 0; i < WS_MAX; i++) {
+        if (!s_ws[i].id) {
+            id = s_ws_next;
+            s_ws_next = s_ws_next >= INT32_MAX - 1 ? 1 : s_ws_next + 1;
+            s_ws[i].id = id;
+            s_ws[i].fd = fd;
+            break;
+        }
+    }
+    taskEXIT_CRITICAL(&s_ws_lock);
+    return id;
+}
+
+/** The socket's id, which it no longer has: 0 when it wasn't one. */
+static int32_t ws_remove(int fd)
+{
+    int32_t id = 0;
+    taskENTER_CRITICAL(&s_ws_lock);
+    for (int i = 0; i < WS_MAX; i++) {
+        if (s_ws[i].id && s_ws[i].fd == fd) {
+            id = s_ws[i].id;
+            s_ws[i].id = 0;
+            break;
+        }
+    }
+    taskEXIT_CRITICAL(&s_ws_lock);
+    return id;
+}
+
+static int ws_fd(int32_t id)
+{
+    int fd = -1;
+    taskENTER_CRITICAL(&s_ws_lock);
+    for (int i = 0; id && i < WS_MAX; i++) {
+        if (s_ws[i].id == id) {
+            fd = s_ws[i].fd;
+            break;
+        }
+    }
+    taskEXIT_CRITICAL(&s_ws_lock);
+    return fd;
+}
+
 static void deliver_ws_open(JSContext *ctx, void *arg)
 {
     incoming_t *in = arg;
-    JSValue argv[2] = {JS_NewInt32(ctx, in->fd), incoming_info(ctx, in)};
+    JSValue argv[2] = {JS_NewInt32(ctx, in->ws_id), incoming_info(ctx, in)};
     call_js(ctx, s_on_ws_open, 2, argv);
     JS_FreeValue(ctx, argv[1]);
     incoming_free(in);
@@ -570,8 +710,8 @@ static void deliver_ws_open(JSContext *ctx, void *arg)
 
 static void deliver_ws_close(JSContext *ctx, void *arg)
 {
-    JSValue fd = JS_NewInt32(ctx, (int)(intptr_t)arg);
-    call_js(ctx, s_on_ws_close, 1, &fd);
+    JSValue id = JS_NewInt32(ctx, (int32_t)(intptr_t)arg);
+    call_js(ctx, s_on_ws_close, 1, &id);
 }
 
 // ESP-IDF 5.5 no longer calls a WebSocket's handler after the handshake: it says so here.
@@ -585,7 +725,13 @@ static esp_err_t ws_opened(httpd_req_t *req)
     // The hotspot's page has no live updates.
     if (hotspot_owns(req) || !s_listening) return ESP_FAIL;
     incoming_t *in = capture(req);
-    if (in && !js_host_post(deliver_ws_open, in)) incoming_free(in);
+    if (!in) return ESP_FAIL;
+    in->ws_id = ws_add(in->fd);
+    if (!in->ws_id || !js_host_post(deliver_ws_open, in)) {
+        ws_remove(in->fd);
+        incoming_free(in);
+        return ESP_FAIL;
+    }
     return ESP_OK;
 }
 
@@ -610,12 +756,15 @@ static esp_err_t ws_handler(httpd_req_t *req)
 
 static void on_close(httpd_handle_t hd, int fd)
 {
-    if (httpd_ws_get_fd_info(hd, fd) == HTTPD_WS_CLIENT_WEBSOCKET) js_host_post(deliver_ws_close, (void *)(intptr_t)fd);
+    // Its id goes first: nothing more is sent to (or closes) the next connection given this number. JavaScript is
+    // told; if it isn't (its queue full), its next send to it fails, which tells it too.
+    int32_t id = ws_remove(fd);
+    if (id) js_host_post(deliver_ws_close, (void *)(intptr_t)id);
     close(fd);
 }
 
 typedef struct {
-    int fd;
+    int32_t id;
     size_t len;
     uint8_t data[];
 } ws_send_t;
@@ -623,11 +772,19 @@ typedef struct {
 static void ws_send_work(void *arg)
 {
     ws_send_t *m = arg;
-    if (httpd_ws_get_fd_info(s_server, m->fd) == HTTPD_WS_CLIENT_WEBSOCKET) {
+    // On the server's task, as on_close is: the socket is still this WebSocket's.
+    int fd = ws_fd(m->id);
+    if (fd >= 0 && httpd_ws_get_fd_info(s_server, fd) == HTTPD_WS_CLIENT_WEBSOCKET) {
         httpd_ws_frame_t f = {.final = true, .type = HTTPD_WS_TYPE_TEXT, .payload = m->data, .len = m->len};
-        if (httpd_ws_send_frame_async(s_server, m->fd, &f) != ESP_OK) httpd_sess_trigger_close(s_server, m->fd);
+        if (httpd_ws_send_frame_async(s_server, fd, &f) != ESP_OK) httpd_sess_trigger_close(s_server, fd);
     }
     heap_caps_free(m);
+}
+
+static void ws_close_work(void *arg)
+{
+    int fd = ws_fd((int32_t)(intptr_t)arg);
+    if (fd >= 0) httpd_sess_trigger_close(s_server, fd);
 }
 
 // ---------------------------------------------------------------- natives
@@ -651,8 +808,7 @@ static void req_finalizer(JSRuntime *rt, JSValueConst v)
             if (xQueueSend(s_io, &j, 0) == pdTRUE) return;  // the job lets go of it
             heap_caps_free(j);
         }
-        httpd_req_async_handler_complete(r->req);
-        r->req = NULL;
+        complete(r);
     }
     req_unref(r);
 }
@@ -670,7 +826,8 @@ static JSValue queue_job(JSContext *ctx, job_t *j)
         return promise;
     }
     req_ref(j->r);
-    if (xQueueSend(s_io, &j, pdMS_TO_TICKS(5000)) != pdTRUE) {
+    // Never long: the workers' queue full means clients are holding them up, and the engine mustn't wait on them.
+    if (xQueueSend(s_io, &j, pdMS_TO_TICKS(100)) != pdTRUE) {
         JSValue e = JS_NewError(ctx);
         JS_SetPropertyStr(ctx, e, "message", JS_NewString(ctx, "The web server is too busy"));
         JSValue r = JS_Call(ctx, j->funcs[1], JS_UNDEFINED, 1, &e);
@@ -815,18 +972,28 @@ static JSValue js_end(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
     return queue_job(ctx, j);
 }
 
-/** wsSend(fd, text) */
+/** abort(request): a response that failed half-way: a 500 if nothing's gone, otherwise it ends without its last chunk */
+static JSValue js_abort(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    job_t *j = new_job(ctx, argv[0], JOB_ABORT);
+    if (!j) return JS_EXCEPTION;
+    return queue_job(ctx, j);
+}
+
+/** wsSend(id, text) */
 static JSValue js_ws_send(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    int32_t fd;
-    if (!s_server || JS_ToInt32(ctx, &fd, argv[0])) return JS_FALSE;
+    int32_t id;
+    if (!s_server || JS_ToInt32(ctx, &id, argv[0])) return JS_FALSE;
+    // Gone already (its close not yet heard): false, as for a socket that's closed.
+    if (ws_fd(id) < 0) return JS_FALSE;
     size_t len;
     const char *s = JS_ToCStringLen(ctx, &len, argv[1]);
     if (!s) return JS_EXCEPTION;
     ws_send_t *m = ps_malloc(sizeof(*m) + len);
     bool ok = false;
     if (m) {
-        m->fd = fd;
+        m->id = id;
         m->len = len;
         memcpy(m->data, s, len);
         ok = httpd_queue_work(s_server, ws_send_work, m) == ESP_OK;
@@ -836,17 +1003,18 @@ static JSValue js_ws_send(JSContext *ctx, JSValueConst this_val, int argc, JSVal
     return JS_NewBool(ctx, ok);
 }
 
-/** wsClose(fd) */
+/** wsClose(id) */
 static JSValue js_ws_close(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
 {
-    int32_t fd;
-    if (s_server && !JS_ToInt32(ctx, &fd, argv[0])) httpd_sess_trigger_close(s_server, fd);
+    int32_t id;
+    if (s_server && !JS_ToInt32(ctx, &id, argv[0])) httpd_queue_work(s_server, ws_close_work, (void *)(intptr_t)id);
     return JS_UNDEFINED;
 }
 
 /** Anything else (a POST that isn't under /api): the hotspot's page's, or nothing here. */
 static esp_err_t other_handler(httpd_req_t *req)
 {
+    if (refuse_chunked(req)) return ESP_FAIL;
     if (hotspot_owns(req)) return hotspot_handle(req);
     return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "Not found");
 }
@@ -924,6 +1092,7 @@ static const JSCFunctionListEntry FUNCS[] = {
     JS_CFUNC_DEF("send", 2, js_send),
     JS_CFUNC_DEF("chunk", 2, js_chunk),
     JS_CFUNC_DEF("end", 1, js_end),
+    JS_CFUNC_DEF("abort", 1, js_abort),
     JS_CFUNC_DEF("wsSend", 2, js_ws_send),
     JS_CFUNC_DEF("wsClose", 1, js_ws_close),
 };

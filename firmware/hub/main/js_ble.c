@@ -49,6 +49,9 @@ static int s_holds;
 static volatile bool s_held;
 static esp_timer_handle_t s_resume_timer;
 #define RESUME_AFTER_US (1500 * 1000)
+// Adverts posted to JavaScript and not yet taken.
+#define MAX_WAITING 32
+static int s_waiting;
 
 // ---------------------------------------------------------------- to JavaScript
 
@@ -71,6 +74,9 @@ typedef struct {
 static void deliver_advert(JSContext *ctx, void *arg)
 {
     advert_t *a = arg;
+    taskENTER_CRITICAL(&s_hold_lock);
+    s_waiting--;
+    taskEXIT_CRITICAL(&s_hold_lock);
     if (JS_IsFunction(ctx, s_on_advert)) {
         JSValue list = JS_NewArray(ctx);
         for (int i = 0; i < a->n_mfr; i++) {
@@ -149,11 +155,21 @@ static void on_report(const uint8_t *addr, int8_t rssi, const uint8_t *data, uin
     snprintf(a.address, sizeof(a.address), "%02X:%02X:%02X:%02X:%02X:%02X", addr[5], addr[4], addr[3], addr[2], addr[1],
              addr[0]);
     a.rssi = rssi;
+    // Only so many wait for JavaScript: a flood of them (anyone nearby can send a RAPT company id) mustn't fill its
+    // queue, which requests and everything else go through. Dropped ones are repeated soon enough.
+    taskENTER_CRITICAL(&s_hold_lock);
+    bool room = s_waiting < MAX_WAITING;
+    if (room) s_waiting++;
+    taskEXIT_CRITICAL(&s_hold_lock);
+    if (!room) return;
     advert_t *copy = heap_caps_malloc(sizeof(a), PSRAM);
-    if (!copy) return;
-    *copy = a;
-    // A full queue drops it: the next one will do.
-    if (!js_host_post(deliver_advert, copy)) heap_caps_free(copy);
+    if (copy) *copy = a;
+    if (!copy || !js_host_post(deliver_advert, copy)) {
+        heap_caps_free(copy);
+        taskENTER_CRITICAL(&s_hold_lock);
+        s_waiting--;
+        taskEXIT_CRITICAL(&s_hold_lock);
+    }
 }
 
 static int on_gap(struct ble_gap_event *event, void *arg);
@@ -176,6 +192,9 @@ static void start_scan(void)
     if (rc != 0) {
         ESP_LOGW(TAG, "couldn't start scanning (%d)", rc);
         post_state("error", "Couldn't start listening (NimBLE error %d)", rc);
+    } else if (s_held) {
+        // Held just as it started (js_ble_hold saw no scan to stop): stopped again.
+        ble_gap_disc_cancel();
     } else {
         post_state("scanning", NULL);
     }

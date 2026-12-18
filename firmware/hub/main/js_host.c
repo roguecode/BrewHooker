@@ -534,6 +534,7 @@ static void write_cache(const char *path, const uint8_t *bc, size_t len)
     }
     char tmp[96];
     snprintf(tmp, sizeof(tmp), "%s.partial", path);
+    storage_clear(tmp);
     FILE *f = fopen(tmp, "wb");
     if (!f) return;
     cache_head_t h = {.magic = CACHE_MAGIC, .len = len, .crc = esp_rom_crc32_le(0, bc, len)};
@@ -650,5 +651,9 @@ bool js_host_post(js_host_fn fn, void *arg)
     js_event_t ev = {.fn = fn, .arg = arg};
     return s_queue && xQueueSend(s_queue, &ev, 0) == pdTRUE;
 }
+
+bool js_host_started(void) { return s_queue != NULL; }
+
+bool js_host_has_room(void) { return s_queue && uxQueueSpacesAvailable(s_queue) > 8; }
 
 bool js_host_eval_async(char *code) { return js_host_post(eval_and_print, code); }

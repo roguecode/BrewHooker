@@ -126,6 +126,11 @@ static void join_watch(lv_timer_t *t)
 
 static void join(lv_event_t *e)
 {
+    // The keyboard's ✓ after the network's name: on to its password.
+    if (lv_event_get_code(e) == LV_EVENT_READY && lv_keyboard_get_textarea(W.kb) == W.ssid) {
+        lv_keyboard_set_textarea(W.kb, W.pass);
+        return;
+    }
     const char *ssid = lv_textarea_get_text(W.ssid);
     if (!ssid[0] || W.join_state == 1) return;
     snprintf(W.join_ssid, sizeof(W.join_ssid), "%s", ssid);
