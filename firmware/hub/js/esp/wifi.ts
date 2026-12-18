@@ -17,6 +17,8 @@ const LEAVE_AFTER_MS = 1500;
 
 /** Signal strength in percent from dBm, as NetworkManager gives it. */
 const percent = (dbm: number): number => Math.max(0, Math.min(100, 2 * (dbm + 100)));
+/** 2.4 GHz channels go up to 14. */
+const bandOf = (channel: number): 2.4 | 5 => (channel > 14 ? 5 : 2.4);
 
 export class NetworkManagerWifi implements WifiController {
   readonly name = 'esp32';
@@ -33,8 +35,8 @@ export class NetworkManagerWifi implements WifiController {
       reason: null,
       ssid,
       channel: ssid && s.channel ? s.channel : null,
-      // The ESP32-C6 has 2.4 GHz only.
-      band: ssid ? 2.4 : null,
+      // The ESP32-C6 has 2.4 GHz only; the ESP32-C5 (newer ESP32-P4-NANO boards) 5 GHz too.
+      band: ssid ? bandOf(s.channel) : null,
       // On a cable too, the hub stays on the network while its Wi-Fi is on a device's hotspot.
       goesOffline: ssid !== null && !s.ethernet,
       knowsPassword: ssid !== null && s.knowsPassword,
@@ -53,7 +55,7 @@ export class NetworkManagerWifi implements WifiController {
             bssid: a.bssid,
             signal: percent(a.rssi),
             channel: a.channel,
-            band: 2.4,
+            band: bandOf(a.channel),
             secure: a.secure,
             kind: hotspotKind(a.ssid),
             current: s.connected && a.ssid === s.ssid,

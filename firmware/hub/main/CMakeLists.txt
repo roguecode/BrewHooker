@@ -43,8 +43,12 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
     # The page a phone gets on the hub's own hotspot (hotspot.c).
     target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/hotspot.html" TEXT)
 
-    # The ESP32-C6's firmware (c6/build.py), put on the C6 when it runs an older one (c6.c).
+    # The co-processor's firmware (c6/build.py), put on it when it runs an older one (c6.c): the ESP32-C6's, and on the
+    # ESP32-P4-NANO, which may have an ESP32-C5 instead, the C5's too.
     target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/../c6/network_adapter.rhc6" BINARY)
+    if(CONFIG_RH_BOARD_ESP32_P4_NANO)
+        target_add_binary_data(${COMPONENT_LIB} "${COMPONENT_DIR}/../c6/network_adapter_c5.rhc6" BINARY)
+    endif()
 
     # The web app's icons and logo, for the board's own screen (ui_theme.c draws them when it starts).
     set(UI_ASSETS "${CMAKE_CURRENT_BINARY_DIR}/ui_assets.c")

@@ -52,7 +52,9 @@ Boards come with a v1.3 or a v3 ESP32-P4 chip. Both work, each with its own firm
 it updates. Newer boards have v3, which is a little faster.
 
 The [Waveshare ESP32-P4-NANO](https://www.waveshare.com/wiki/ESP32-P4-NANO) is the same without a screen, with an
-Ethernet port. With a cable in it's on your network straight away: open `brewhooker.local` and set it up in the app.
-Without one, its own Wi-Fi (`BrewHooker-XXXX`, password `brewhooker` until you change it in Settings > Hardware) comes
-on after half a minute for a phone to set it up, and again if it's been off its network for 10 minutes. The password is
-also in `hotspot-password.txt` on its microSD card.
+Ethernet port. Newer ones have an ESP32-C5 in place of the C6, with 5 GHz Wi-Fi too; the same firmware runs on both.
+With a cable in it's on your network straight away: open `brewhooker.local` and set it up in the app. Without one, its
+own Wi-Fi (`BrewHooker-XXXX`, password `brewhooker` until you change it in Settings > Hardware) comes on after half a
+minute for a phone to set it up, and again if it's been off its network for 10 minutes. The password is also in
+`hotspot-password.txt` on its microSD card. If the card isn't FAT32 (cards over 32 GB come as exFAT), its Wi-Fi comes
+on too, and its page formats the card.

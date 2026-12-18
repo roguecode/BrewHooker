@@ -19,6 +19,7 @@
 #include <strings.h>
 #include <unistd.h>
 #include "sdkconfig.h"
+#include "c6.h"
 #include "cJSON.h"
 #include "dhcpserver/dhcpserver.h"
 #include "esp_app_desc.h"
@@ -57,6 +58,9 @@ static const char *TAG = "hotspot";
 #define AUTO_NEW_US (30LL * 1000 * 1000)
 /** ...or has been off its network this long. */
 #define AUTO_LOST_US (10LL * 60 * 1000 * 1000)
+/** On an ESP32-C5, off its network: the hotspot's on this long (when no phone comes), then off this long (quiet). */
+#define C5_ON_US (5LL * 60 * 1000 * 1000)
+#define C5_OFF_US (25LL * 60 * 1000 * 1000)
 
 extern const char page_start[] asm("_binary_hotspot_html_start");
 extern const char page_end[] asm("_binary_hotspot_html_end");
@@ -118,6 +122,33 @@ static void dns_task(void *arg)
     }
     close(s);
     vTaskDelete(NULL);
+}
+
+// ---------------------------------------------------------------- Bluetooth, on an ESP32-C5
+
+// The ESP32-C5 (newer ESP32-P4-NANO boards) can't take a phone onto its hotspot while it listens for Bluetooth, even a
+// little, and switching its Wi-Fi's mode while it listens can stop it answering altogether (ESP-IDF's coexistence: a
+// SoftAP with BLE is "unstable" on the C5). The C6 has neither problem. So on a C5 Bluetooth stops before the hotspot
+// comes on and starts again after it's off: see auto_task for how readings keep coming in meanwhile.
+static struct {
+    bool held;  // our hold on Bluetooth (js_ble_hold), changed only with lock taken: it has to stay paired
+    SemaphoreHandle_t lock;
+} Q;
+
+static bool shares_radio(void) { return !strcmp(c6_chip_name(), "ESP32-C5"); }
+
+static void quiet(bool on)
+{
+    if (!shares_radio()) return;
+    if (!Q.lock && !(Q.lock = xSemaphoreCreateMutex())) return;
+    xSemaphoreTake(Q.lock, portMAX_DELAY);
+    if (on != Q.held) {
+        Q.held = on;
+        js_ble_hold(on);
+        // Its Bluetooth settles before its Wi-Fi changes.
+        if (on) vTaskDelay(pdMS_TO_TICKS(500));
+    }
+    xSemaphoreGive(Q.lock);
 }
 
 // ---------------------------------------------------------------- the hotspot
@@ -360,11 +391,14 @@ static esp_err_t start(bool setup, bool automatic)
     ap.ap.max_connection = 4;
     // On the hub's network's channel, which a hotspot beside it has to share.
     ap.ap.channel = net_channel() ? net_channel() : 6;
+    // On a C5, Bluetooth stops first (quiet).
+    quiet(true);
     esp_err_t e = esp_wifi_set_mode(WIFI_MODE_APSTA);
     if (e == ESP_OK) e = esp_wifi_set_config(WIFI_IF_AP, &ap);
     if (e != ESP_OK) {
         ESP_LOGE(TAG, "the hotspot didn't start: %s", esp_err_to_name(e));
         esp_wifi_set_mode(WIFI_MODE_STA);
+        quiet(false);
         return e;
     }
     H.state = HOTSPOT_WAITING;
@@ -385,6 +419,8 @@ void hotspot_stop(void)
     H.automatic = false;
     esp_timer_stop(H.off);
     esp_wifi_set_mode(WIFI_MODE_STA);
+    // After the mode's changed (quiet).
+    quiet(false);
     ESP_LOGI(TAG, "%s is off", H.ssid);
 }
 
@@ -485,6 +521,9 @@ static esp_err_t get_info(httpd_req_t *req)
 #endif
     cJSON_AddStringToObject(o, "ssid", H.ssid);
     cJSON_AddBoolToObject(o, "defaultPassword", hotspot_password_default());
+    // The card the hub keeps everything on: without a usable one it can't start.
+    cJSON_AddStringToObject(o, "card", storage_mounted() ? "ok" : storage_unformatted() ? "unformatted" : "none");
+    cJSON_AddBoolToObject(o, "fiveGhz", !strcmp(c6_chip_name(), "ESP32-C5"));
     cJSON_AddStringToObject(o, "state", state_name(H.state));
     cJSON_AddStringToObject(o, "name", name[0] ? name : "BrewHooker");
     cJSON_AddStringToObject(o, "zone", tz_name()[0] ? tz_name() : "UTC");
@@ -667,6 +706,42 @@ static void restart(void *arg)
     esp_restart();
 }
 
+/** In a moment: the page hears it's done first. */
+static void restart_soon(void)
+{
+    static esp_timer_handle_t t;
+    const esp_timer_create_args_t a = {.callback = restart, .name = "restart"};
+    if (!t && esp_timer_create(&a, &t) != ESP_OK) restart(NULL);
+    esp_timer_start_once(t, 1500 * 1000);
+}
+
+/** A card the hub can't read (no FAT file system): formatted FAT32, then the hub starts again with it. */
+static esp_err_t post_format(httpd_req_t *req)
+{
+    if (!storage_unformatted()) return send_error(req, "409 Conflict", "The card doesn't need formatting.");
+    if (req->content_len > 256) return send_error(req, "413 Payload Too Large", "That's too much.");
+    char body[257];
+    if (!read_body(req, body)) return send_error(req, "400 Bad Request", "The page's request didn't arrive whole.");
+    cJSON *o = cJSON_Parse(body);
+    const char *confirm = str_of(o, "confirm");
+    bool sure = confirm && !strcmp(confirm, "format");
+    cJSON_Delete(o);
+    if (!sure) return send_error(req, "400 Bad Request", "Send { \"confirm\": \"format\" }");
+    ESP_LOGW(TAG, "formatting the microSD card, from a phone");
+    js_ble_hold(true);
+    esp_err_t e = storage_format();
+    js_ble_hold(false);
+    if (e != ESP_OK) {
+        ESP_LOGE(TAG, "the microSD card couldn't be formatted: %s", esp_err_to_name(e));
+        return send_error(req, "500 Internal Server Error", "The card couldn't be formatted: try another card.");
+    }
+    cJSON *r = cJSON_CreateObject();
+    cJSON_AddBoolToObject(r, "ok", true);
+    send_json(req, r);
+    restart_soon();
+    return ESP_OK;
+}
+
 static esp_err_t post_firmware(httpd_req_t *req)
 {
     const esp_partition_t *slot = esp_ota_get_next_update_partition(NULL);
@@ -736,10 +811,7 @@ static esp_err_t post_firmware(httpd_req_t *req)
     cJSON_AddBoolToObject(r, "ok", true);
     cJSON_AddStringToObject(r, "version", desc.version);
     send_json(req, r);
-    static esp_timer_handle_t t;
-    const esp_timer_create_args_t a = {.callback = restart, .name = "restart"};
-    if (!t && esp_timer_create(&a, &t) != ESP_OK) restart(NULL);
-    esp_timer_start_once(t, 1500 * 1000);
+    restart_soon();
     return ESP_OK;
 }
 
@@ -765,6 +837,7 @@ esp_err_t hotspot_handle(httpd_req_t *req)
             return send_error(req, "403 Forbidden", "Not from another page.");
         if (!strcmp(path, "/setup/save")) return post_save(req);
         if (!strcmp(path, "/setup/password")) return post_password(req);
+        if (!strcmp(path, "/setup/format")) return post_format(req);
         if (!strcmp(path, "/setup/firmware")) return post_firmware(req);
         return send_error(req, "404 Not Found", "Not here.");
     }
@@ -782,22 +855,40 @@ esp_err_t hotspot_handle(httpd_req_t *req)
 
 static void auto_task(void *arg)
 {
-    int64_t offline_since = esp_timer_get_time();
+    int64_t offline_since = esp_timer_get_time(), on_since = 0, next = 0;
+    bool cycle = false;
+    // Without a card it can use the hub can't start: the hotspot's page says why (and formats one that needs it), on a
+    // network or not.
+    bool card = storage_mounted();
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(2000));
         int64_t now = esp_timer_get_time();
-        if (net_connected()) {
+        if (net_connected()) setup_online();
+        if (net_connected() && card) {
             offline_since = now;
-            setup_online();
             // On a network again (a cable, the router back): off, unless a phone's on it.
             if (H.automatic && (H.state == HOTSPOT_WAITING || (H.state == HOTSPOT_FAILED && !H.phones))) hotspot_stop();
             continue;
         }
-        if (H.state != HOTSPOT_OFF) continue;
+        if (H.state != HOTSPOT_OFF) {
+            // On a C5 it listens for no Bluetooth while the hotspot's on (quiet): off its network with pills to listen
+            // for, the hotspot's on for a few minutes at a time, then off a while, unless a phone's on it.
+            if (cycle && H.automatic && !H.phones && (H.state == HOTSPOT_WAITING || H.state == HOTSPOT_FAILED) &&
+                now - on_since > C5_ON_US) {
+                ESP_LOGI(TAG, "no phone came: the hotspot's off for a while, for Bluetooth");
+                hotspot_stop();
+                next = now + C5_OFF_US;
+            }
+            continue;
+        }
         bool fresh = !setup_was_online();
-        if (now - offline_since < (fresh ? AUTO_NEW_US : AUTO_LOST_US)) continue;
-        ESP_LOGW(TAG, "%s: the hotspot's on, for a phone", fresh ? "new and on no network" : "off its network for a while");
-        start(fresh, true);
+        if (now - offline_since < (fresh || !card ? AUTO_NEW_US : AUTO_LOST_US)) continue;
+        cycle = card && !fresh && shares_radio();
+        if (cycle && now < next) continue;
+        ESP_LOGW(TAG, "%s: the hotspot's on, for a phone",
+                 !card ? "no microSD card it can use" : fresh ? "new and on no network" : "off its network for a while");
+        start(fresh && card, true);
+        on_since = now;
     }
 }
 

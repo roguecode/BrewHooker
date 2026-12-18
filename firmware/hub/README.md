@@ -17,24 +17,26 @@ So far the hub starts and records on the microSD card, and the web app and API w
 - [Guition JC4880P443C](https://github.com/bigbag/JC4880P443C-examples/blob/main/docs/device-specs.md): ESP32-P4, 32 MB
   PSRAM, 16 MB flash, ESP32-C6 for Wi-Fi and Bluetooth, microSD, 4.3" touch screen.
 - [Waveshare ESP32-P4-NANO](https://www.waveshare.com/wiki/ESP32-P4-NANO): the same without a screen, with Ethernet
-  (IP101) and a USB-A port. Its USB-C port is a USB-UART (CH343P), and the console is on it.
+  (IP101) and a USB-A port. Its USB-C port is a USB-UART (CH343P), and the console is on it. Newer boards have an
+  ESP32-C5 in place of the C6, which has 5 GHz Wi-Fi too: the same firmware runs on both (ESP-Hosted is told to take
+  either, in `CMakeLists.txt`, and the board carries both chips' firmware).
 
 P4 chips of revision v1.x and v3.x need different builds: `sdkconfig.rev1` or `sdkconfig.rev3` (esptool prints the
 revision).
 
 ## Installing
 
-Put a microSD card in (FAT32), plug the board's console port (on the JC4880P443C the one that shows up as "USB Serial
-Device", on the ESP32-P4-NANO its USB-C port) into a computer and flash the release's full image for the board and its
-chip, `p4rev1` or `p4rev3`:
+Put a microSD card in (FAT32: a board without a screen formats one that isn't on its hotspot's page), plug the board's
+console port (on the JC4880P443C the one that shows up as "USB Serial Device", on the ESP32-P4-NANO its USB-C port)
+into a computer and flash the release's full image for the board and its chip, `p4rev1` or `p4rev3`:
 
 ```sh
 esptool.py --chip esp32p4 write_flash 0x0 rapthooker-<version>-jc4880p443c-p4rev1-full.bin
 esptool.py --chip esp32p4 write_flash 0x0 rapthooker-<version>-esp32-p4-nano-p4rev3-full.bin
 ```
 
-Its screen then sets it up (one without a screen: see below). The ESP32-C6 is updated by the board itself the first
-time. Firmware put on a board, by an update or by hand, has to be that board's (`ota_image_for_board` in
+Its screen then sets it up (one without a screen: see below). The ESP32-C6 (or C5) is updated by the board itself the
+first time. Firmware put on a board, by an update or by hand, has to be that board's (`ota_image_for_board` in
 `main/js_ota.c`).
 
 ## Setting it up
@@ -53,7 +55,9 @@ your own: in the app (Settings > Hardware), or on the hotspot's page, which warn
 `hotspot-password.txt`, to read on a computer if it's forgotten; without that file it's `brewhooker` again. With an
 Ethernet cable in, it's on the network straight away (at `brewhooker.local`) and is set up in the app. Otherwise its
 hotspot comes on by itself: on a new board after 30 seconds on no network, and on one that's been off its network for
-10 minutes; it goes off once the hub's on a network again (`hotspot_auto` in `main/hotspot.c`).
+10 minutes; it goes off once the hub's on a network again (`hotspot_auto` in `main/hotspot.c`). Without a microSD card
+it can use, it comes on after 30 seconds whatever the network, and its page says what's wrong: a card that isn't FAT32
+(cards over 32 GB come as exFAT) can be formatted there.
 
 ## Power cuts
 

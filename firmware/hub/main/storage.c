@@ -30,6 +30,8 @@ static const char *TAG = "storage";
 #define SD_LDO_CHAN 4
 
 static sdmmc_card_t *s_card;
+// Why the card didn't mount, when it didn't: ESP_FAIL is a card with no FAT file system the hub can read.
+static esp_err_t s_error = ESP_ERR_INVALID_STATE;
 static sd_pwr_ctrl_handle_t s_pwr;
 static sdmmc_host_t s_host;
 
@@ -284,8 +286,9 @@ esp_err_t storage_mount(void)
         reset_chip();
     }
     started = true;
+    s_error = e;
     if (e != ESP_OK) {
-        if (e == ESP_FAIL) ESP_LOGE(TAG, "the microSD card has no FAT file system the hub can read (format it with `sd format yes`)");
+        if (e == ESP_FAIL) ESP_LOGE(TAG, "the microSD card has no FAT file system the hub can read (format it on the hotspot's page, or with `sd format yes`)");
         else ESP_LOGE(TAG, "no microSD card (%s)", esp_err_to_name(e));
         return e;
     }
@@ -298,6 +301,8 @@ esp_err_t storage_mount(void)
 }
 
 bool storage_mounted(void) { return s_card != NULL; }
+
+bool storage_unformatted(void) { return !s_card && s_error == ESP_FAIL; }
 
 esp_err_t storage_space(uint64_t *free_bytes, uint64_t *total_bytes)
 {

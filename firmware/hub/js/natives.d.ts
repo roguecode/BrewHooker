@@ -108,8 +108,10 @@ interface NodeNatives {
     firmware: string;
     psramBytes: number;
     flashBytes: number;
-    /** The ESP32-C6's ESP-Hosted firmware version. */
+    /** The co-processor's ESP-Hosted firmware version. */
     radioFirmware: string;
+    /** The co-processor: "ESP32-C6", or "ESP32-C5" on newer ESP32-P4-NANO boards. */
+    radioChip: string;
   };
   /** The name saved for the hub on the network, the one it asked for when it joined, and the one it has. */
   networkName(): { want: string; asked: string; has: string };

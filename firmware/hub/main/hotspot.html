@@ -220,6 +220,13 @@
       <h1 id="title">Set up your hub</h1>
       <p class="muted" id="intro"></p>
 
+      <div class="card warn" id="card" hidden>
+        <h2 id="cardTitle"></h2>
+        <p class="hint" id="cardText"></p>
+        <button type="button" id="format" hidden>Format the card</button>
+        <p id="formatText"></p>
+      </div>
+
       <div class="card warn" id="pw" hidden>
         <h2>Anyone can look up this password</h2>
         <p class="hint">
@@ -252,7 +259,7 @@
         <label for="pass">Password</label>
         <input id="pass" type="password" maxlength="63" placeholder="Blank if it's open" />
         <label class="check"><input type="checkbox" id="show" /> Show the password</label>
-        <p class="hint">The hub uses 2.4 GHz Wi-Fi.</p>
+        <p class="hint" id="band">The hub uses 2.4 GHz Wi-Fi.</p>
         <div data-setup>
           <label for="zone">Time zone</label>
           <select id="zone"></select>
@@ -473,6 +480,27 @@
         x.send(file);
       });
 
+      $('format').addEventListener('click', async () => {
+        if (!confirm('Delete everything on the card and format it for the hub?')) return;
+        $('format').disabled = true;
+        $('formatText').className = '';
+        $('formatText').innerHTML = '<span class="spin"></span>Formatting it (it can take a minute)...';
+        try {
+          const r = await fetch('/setup/format', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ confirm: 'format' }),
+          });
+          if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+          $('formatText').className = 'ok';
+          $('formatText').textContent = 'Formatted. The hub is restarting with it: this page comes back in a minute.';
+        } catch (err) {
+          $('formatText').className = 'error';
+          $('formatText').textContent = err.message;
+          $('format').disabled = false;
+        }
+      });
+
       $('setPass').addEventListener('click', async () => {
         const password = $('newPass').value;
         $('passText').className = 'error';
@@ -512,6 +540,19 @@
         for (const el of document.querySelectorAll('[data-setup]')) el.hidden = !info.setup;
         $('asset').textContent = info.asset;
         $('pw').hidden = !info.defaultPassword;
+        $('band').hidden = !!info.fiveGhz;
+        if (info.card === 'unformatted') {
+          $('card').hidden = false;
+          $('cardTitle').textContent = "The hub can't read its microSD card";
+          $('cardText').textContent =
+            "It needs FAT32, and cards over 32 GB usually come as exFAT. Formatting it here deletes everything on it: if it holds a hub's data, copy what you can on a computer first.";
+          $('format').hidden = false;
+        } else if (info.card === 'none') {
+          $('card').hidden = false;
+          $('cardTitle').textContent = 'No microSD card';
+          $('cardText').textContent =
+            "The hub keeps everything on one, so it can't start without it. Put one in (8 to 32 GB), then restart the hub.";
+        }
         if (info.setup) {
           $('intro').textContent = 'Fill this in and the hub joins your Wi-Fi.';
           $('name').value = info.name || 'BrewHooker';

@@ -13,6 +13,8 @@
  */
 esp_err_t storage_mount(void);
 bool storage_mounted(void);
+/** A card is in, but it has no FAT file system the hub can read (exFAT, say): formatting it would make it usable. */
+bool storage_unformatted(void);
 /** Free and total bytes on the card. */
 esp_err_t storage_space(uint64_t *free_bytes, uint64_t *total_bytes);
 /** The card's name and size for the log and diagnostics. */

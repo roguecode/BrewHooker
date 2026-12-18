@@ -526,7 +526,7 @@ esp_err_t net_start(void)
     esp_hosted_coprocessor_fwver_t ver = {0};
     if (esp_hosted_get_coprocessor_fwversion(&ver) == ESP_OK) {
         snprintf(s_cp_fw, sizeof(s_cp_fw), "%u.%u.%u", (unsigned)ver.major1, (unsigned)ver.minor1, (unsigned)ver.patch1);
-        ESP_LOGI(TAG, "the ESP32-C6 runs ESP-Hosted %s", s_cp_fw);
+        ESP_LOGI(TAG, "the %s runs ESP-Hosted %s", c6_chip_name(), s_cp_fw);
     }
     // Restarts the board when it updates the C6.
     c6_update_if_older();
@@ -751,8 +751,10 @@ void net_describe(char *out, size_t len)
     char ip[16];
     net_wifi_ip(ip, sizeof(ip));
     if (s_connected && esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
-        snprintf(out, len, "%s, %s, %d dBm, channel %d, C6 ESP-Hosted %s", s_ssid, ip, ap.rssi, ap.primary, s_cp_fw[0] ? s_cp_fw : "?");
+        snprintf(out, len, "%s, %s, %d dBm, channel %d, %s ESP-Hosted %s", s_ssid, ip, ap.rssi, ap.primary, c6_chip_name(),
+                 s_cp_fw[0] ? s_cp_fw : "?");
     } else {
-        snprintf(out, len, "%s, C6 ESP-Hosted %s", s_configured ? "not connected" : "no Wi-Fi saved", s_cp_fw[0] ? s_cp_fw : "?");
+        snprintf(out, len, "%s, %s ESP-Hosted %s", s_configured ? "not connected" : "no Wi-Fi saved", c6_chip_name(),
+                 s_cp_fw[0] ? s_cp_fw : "?");
     }
 }

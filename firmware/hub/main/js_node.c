@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "board.h"
+#include "c6.h"
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
 #include "esp_flash.h"
@@ -606,6 +607,7 @@ static JSValue js_board(JSContext *ctx, JSValueConst this_val, int argc, JSValue
     esp_flash_get_size(NULL, &flash);
     JS_SetPropertyStr(ctx, o, "flashBytes", JS_NewInt64(ctx, flash));
     JS_SetPropertyStr(ctx, o, "radioFirmware", JS_NewString(ctx, net_radio_firmware()));
+    JS_SetPropertyStr(ctx, o, "radioChip", JS_NewString(ctx, c6_chip_name()));
     return o;
 }
 

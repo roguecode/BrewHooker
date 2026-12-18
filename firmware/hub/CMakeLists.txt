@@ -75,3 +75,35 @@ if(NOT "${qjs_out}" IN_LIST qjs_sources)
     message(FATAL_ERROR "Couldn't put the patched quickjs.c in QuickJS-NG's sources (firmware/hub/CMakeLists.txt)")
 endif()
 set_property(TARGET ${quickjs} PROPERTY SOURCES ${qjs_sources})
+
+# ESP-Hosted stops the board when its co-processor isn't the chip it was built for. The ESP32-P4-NANO comes with an
+# ESP32-C6 or (newer boards) an ESP32-C5, which ESP-Hosted drives alike over the same SDIO: so either is taken for the
+# other, in a copy of transport_drv.c made here, which also says which one answered (rh_hosted_chip, for main/c6.c).
+idf_component_get_property(hosted espressif__esp_hosted COMPONENT_LIB)
+idf_component_get_property(hosted_dir espressif__esp_hosted COMPONENT_DIR)
+set(td_src "${hosted_dir}/host/drivers/transport/transport_drv.c")
+set(td_out "${CMAKE_BINARY_DIR}/esp_hosted-patched/transport_drv.c")
+file(READ "${td_src}" td)
+foreach(td_from "static void verify_host_config_for_slave(uint8_t chip_type)\n{" "if (chip_type!=exp_chip_id) {")
+    string(FIND "${td}" "${td_from}" td_at)
+    if(td_at EQUAL -1)
+        message(FATAL_ERROR "ESP-Hosted's co-processor check has changed: check firmware/hub/CMakeLists.txt")
+    endif()
+endforeach()
+string(REPLACE "static void verify_host_config_for_slave(uint8_t chip_type)\n{" "/* RaptHooker (firmware/hub/CMakeLists.txt): an ESP32-C5 or an ESP32-C6, either one. */
+#define RH_C5_OR_C6(c) ((c) == ESP_PRIV_FIRMWARE_CHIP_ESP32C5 || (c) == ESP_PRIV_FIRMWARE_CHIP_ESP32C6)
+static void verify_host_config_for_slave(uint8_t chip_type)
+{" td "${td}")
+string(REPLACE "if (chip_type!=exp_chip_id) {" "if (chip_type!=exp_chip_id && !(RH_C5_OR_C6(chip_type) && RH_C5_OR_C6(exp_chip_id))) {" td "${td}")
+string(APPEND td "
+/* RaptHooker: the co-processor that answered (ESP_PRIV_FIRMWARE_CHIP_*, 0 until it has). */
+uint8_t rh_hosted_chip(void) { return (uint8_t)chip_type; }
+")
+file(WRITE "${td_out}.new" "${td}")
+configure_file("${td_out}.new" "${td_out}" COPYONLY)
+get_target_property(td_sources ${hosted} SOURCES)
+list(TRANSFORM td_sources REPLACE "(^|.*/)host/drivers/transport/transport_drv\\.c$" "${td_out}")
+if(NOT "${td_out}" IN_LIST td_sources)
+    message(FATAL_ERROR "Couldn't put the patched transport_drv.c in ESP-Hosted's sources (firmware/hub/CMakeLists.txt)")
+endif()
+set_property(TARGET ${hosted} PROPERTY SOURCES ${td_sources})

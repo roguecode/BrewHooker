@@ -17,7 +17,8 @@ const BOARDS: Record<string, Partial<Record<HardwareFeatureId, HardwareFeatureNo
     usbBackups: 'coming',
     remoteAccess: 'coming',
   },
-  // Waveshare ESP32-P4-NANO: the same with Ethernet and a USB-A port, and no screen.
+  // Waveshare ESP32-P4-NANO: the same with Ethernet and a USB-A port, and no screen. Newer boards have an ESP32-C5 (5 GHz
+  // Wi-Fi too) in place of the C6.
   'esp32-p4-nano': {
     notifications: 'coming',
     usbBackups: 'coming',
@@ -34,7 +35,7 @@ export function detectPlatform(): Platform {
   return {
     platform: 'esp32',
     model: b.name,
-    os: `ESP-IDF ${b.idf}${b.radioFirmware ? `, ESP32-C6 ESP-Hosted ${b.radioFirmware}` : ''}`,
+    os: `ESP-IDF ${b.idf}${b.radioFirmware ? `, ${b.radioChip} ESP-Hosted ${b.radioFirmware}` : ''}`,
     cpu: `${b.cores} × ${b.chip.toUpperCase()} rev ${Math.floor(b.revision / 100)}.${b.revision % 100} at ${b.mhz} MHz, ${mb(b.flashBytes)} flash`,
     memoryBytes: b.psramBytes,
     // As they are now: the board's set-up can change them while the hub runs.
