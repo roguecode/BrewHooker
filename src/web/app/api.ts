@@ -20,6 +20,8 @@ import type {
   GravityUnit,
   TemperatureUnit,
 } from '@rapthooker/shared';
+import { isDemoId } from '@rapthooker/shared';
+import { DemoBlockedError, handleDemoRequest, isDemoMode } from './demo';
 import { t } from './i18n';
 
 export class ApiError extends Error {
@@ -32,6 +34,15 @@ export class ApiError extends Error {
 }
 
 export async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  if (isDemoMode() || url.split(/[/?]/).some((seg) => isDemoId(seg))) {
+    try {
+      const demo = handleDemoRequest(method, url, body);
+      if (demo.handled) return demo.data as T;
+    } catch (err) {
+      if (err instanceof DemoBlockedError) throw new ApiError(err.message, err.status);
+      throw err;
+    }
+  }
   let res: Response;
   try {
     res = await fetch(url, {

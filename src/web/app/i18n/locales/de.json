@@ -2601,5 +2601,12 @@
   "Solid: gravity · dashed: wort temp": "Durchgezogen: Dichte · gestrichelt: Würzetemp.",
   "Their gravity and wort temperature appear together on this controller’s chart.": "Ihre Dichte und Würzetemperatur erscheinen gemeinsam im Diagramm dieses Reglers.",
   "With linked pills": "Mit verknüpften Pills",
-  "Wort temp": "Würzetemp."
+  "Wort temp": "Würzetemp.",
+  "Demo mode": "Demomodus",
+  "Demo mode is on — leave demo mode to change your hub.": "Der Demomodus ist aktiv – verlasse ihn, um deinen Hub zu ändern.",
+  "Leave demo mode": "Demomodus verlassen",
+  "Show demo data": "Demodaten anzeigen",
+  "Showing sample devices in this tab only. Your real devices carry on recording untouched.": "Zeigt Beispielgeräte nur in diesem Tab. Deine echten Geräte zeichnen unverändert weiter auf.",
+  "Try sample devices without touching your data": "Beispielgeräte testen, ohne deine Daten zu verändern",
+  "Use sample brew.rapt.io page": "Beispielseite von brew.rapt.io verwenden"
 }

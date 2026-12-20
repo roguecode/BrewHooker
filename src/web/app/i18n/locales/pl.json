@@ -2705,5 +2705,12 @@
   "Solid: gravity · dashed: wort temp": "Ciągła: gęstość · przerywana: temp. brzeczki",
   "Their gravity and wort temperature appear together on this controller’s chart.": "Ich gęstość i temperatura brzeczki pojawiają się razem na wykresie tego sterownika.",
   "With linked pills": "Z powiązanymi Pillami",
-  "Wort temp": "Temp. brzeczki"
+  "Wort temp": "Temp. brzeczki",
+  "Demo mode": "Tryb demo",
+  "Demo mode is on — leave demo mode to change your hub.": "Tryb demo jest włączony — wyjdź z niego, aby zmienić ustawienia huba.",
+  "Leave demo mode": "Wyjdź z trybu demo",
+  "Show demo data": "Pokaż dane demo",
+  "Showing sample devices in this tab only. Your real devices carry on recording untouched.": "Pokazuje przykładowe urządzenia wyłącznie w tej karcie. Twoje prawdziwe urządzenia nagrywają dalej bez zmian.",
+  "Try sample devices without touching your data": "Wypróbuj przykładowe urządzenia bez ruszania swoich danych",
+  "Use sample brew.rapt.io page": "Użyj przykładowej strony brew.rapt.io"
 }

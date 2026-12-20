@@ -2601,5 +2601,12 @@
   "Solid: gravity · dashed: wort temp": "Continua: densità · tratteggio: temp. mosto",
   "Their gravity and wort temperature appear together on this controller’s chart.": "La loro densità e temperatura del mosto appaiono insieme sul grafico di questo regolatore.",
   "With linked pills": "Con i Pill collegati",
-  "Wort temp": "Temp. mosto"
+  "Wort temp": "Temp. mosto",
+  "Demo mode": "Modalità demo",
+  "Demo mode is on — leave demo mode to change your hub.": "La modalità demo è attiva — esci per modificare il tuo hub.",
+  "Leave demo mode": "Esci dalla modalità demo",
+  "Show demo data": "Mostra dati demo",
+  "Showing sample devices in this tab only. Your real devices carry on recording untouched.": "Mostra dispositivi di esempio solo in questa scheda. I tuoi dispositivi reali continuano a registrare senza modifiche.",
+  "Try sample devices without touching your data": "Prova dispositivi di esempio senza toccare i tuoi dati",
+  "Use sample brew.rapt.io page": "Usa pagina brew.rapt.io di esempio"
 }

@@ -3537,6 +3537,16 @@
       "pages/brews/BrewPage.tsx"
     ]
   },
+  "Demo mode": {
+    "files": [
+      "App.tsx"
+    ]
+  },
+  "Demo mode is on — leave demo mode to change your hub.": {
+    "files": [
+      "demo.ts"
+    ]
+  },
   "Details": {
     "files": [
       "pages/brews/events.tsx",
@@ -6358,6 +6368,12 @@
   "Learning…": {
     "files": [
       "pages/pill/Tiles.tsx"
+    ]
+  },
+  "Leave demo mode": {
+    "files": [
+      "App.tsx",
+      "components/DisplayMenu.tsx"
     ]
   },
   "Leave empty if the server needs no login.": {
@@ -9709,6 +9725,11 @@
       "pages/Dashboard.tsx"
     ]
   },
+  "Show demo data": {
+    "files": [
+      "components/DisplayMenu.tsx"
+    ]
+  },
   "Show it all": {
     "files": [
       "components/Chart.tsx",
@@ -9754,6 +9775,11 @@
   "Show this on a screen": {
     "files": [
       "components/ImageLink.tsx"
+    ]
+  },
+  "Showing sample devices in this tab only. Your real devices carry on recording untouched.": {
+    "files": [
+      "App.tsx"
     ]
   },
   "Shown in the top bar and the browser tab.": {
@@ -11750,6 +11776,11 @@
       "components/UpdateBanner.tsx"
     ]
   },
+  "Try sample devices without touching your data": {
+    "files": [
+      "components/DisplayMenu.tsx"
+    ]
+  },
   "Try this beta": {
     "files": [
       "components/UpdateBanner.tsx"
@@ -12091,6 +12122,11 @@
   "Use one channel (and one webhook) per pill.": {
     "files": [
       "pages/webhooks/strings.ts"
+    ]
+  },
+  "Use sample brew.rapt.io page": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
   "Use the hub's ({units})": {

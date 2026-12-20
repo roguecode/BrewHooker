@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import {
   decryptRaptB1,
+  DEMO_CONTROLLER_PAGE_SOURCE,
   extractRaptThings,
   measuresGravity,
   RAPT_THING_BOOKMARKLET,
@@ -9,6 +10,7 @@ import {
   type NearbyPill,
 } from '@rapthooker/shared';
 import { api, errorText } from '../../api';
+import { useDemoMode } from '../../demo';
 import { useLive } from '../../live';
 import { useUnits } from '../../units';
 import { href, navigate } from '../../router';
@@ -36,6 +38,7 @@ interface EvaluatedNearby {
  */
 export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKind; onAdded: () => void }) {
   const { nearby, pills, ble, isOwner, toast, upsertPill } = useLive();
+  const demo = useDemoMode();
   const u = useUnits();
   const now = useNow(10_000);
   const [paste, setPaste] = useState('');
@@ -211,6 +214,13 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
             />
             <span className="hint">{t('Checked in this browser — only the extracted thingName is saved on your hub.')}</span>
           </label>
+          {demo && !paste && (
+            <div>
+              <button type="button" className="btn small" onClick={() => setPaste(DEMO_CONTROLLER_PAGE_SOURCE)}>
+                <Icon name="flask" size={14} /> {t('Use sample brew.rapt.io page')}
+              </button>
+            </div>
+          )}
 
           {paste.trim() !== '' && !active && (
             <div className="notice warning">

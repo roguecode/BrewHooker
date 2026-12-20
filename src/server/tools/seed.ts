@@ -32,7 +32,7 @@ import {
   simulatedThermometerTemp,
 } from '../ble/mock.js';
 
-const GROUPS = ['pills', 'thermometer', 'laser'] as const;
+const GROUPS = ['pills', 'thermometer', 'chamber', 'laser'] as const;
 const asked = process.argv.slice(2);
 const unknown = asked.filter((a) => !(GROUPS as readonly string[]).includes(a));
 if (unknown.length) {
@@ -108,6 +108,35 @@ if (want('thermometer')) {
     }
   });
   console.log(`Brew fridge: ${readings} readings`);
+}
+
+if (want('chamber')) {
+  const chamberAddr = 'F0:0D:5E:ED:00:52';
+  const chamberId = pillIdFromAddress(chamberAddr);
+  const linked = MOCK_PROFILES.slice(0, 2)
+    .map((p) => pillIdFromAddress(p.address))
+    .filter((id) => pills.has(id));
+  if (!pills.has(chamberId)) {
+    pills.adopt(chamberAddr, {
+      name: 'Lager Chamber',
+      color: PILL_COLORS[2],
+      kind: 'ferm-chamber',
+      thingName: 'FermentationChamber-00000000-1111-4222-8333-444444444444',
+      probeOnly: true,
+      linkedPillId: linked[1] ?? linked[0] ?? null,
+      chamberPillIds: linked,
+    });
+  }
+  let readings = 0;
+  store.transaction(() => {
+    for (let t = now - 3 * DAY; t < now - THERMOMETER_SAMPLE_MS; t += THERMOMETER_SAMPLE_MS) {
+      const lager = simulate(MOCK_PROFILES[1]!, t, false);
+      const probe = Math.round((lager.temp - 0.9 + 0.38 * Math.sin((2 * Math.PI * t) / (48 * 60_000))) * 10) / 10;
+      store.addReading(chamberId, thermometerReading(t, probe, -64));
+      readings++;
+    }
+  });
+  console.log(`Lager Chamber: ${readings} readings`);
 }
 
 if (want('laser')) {

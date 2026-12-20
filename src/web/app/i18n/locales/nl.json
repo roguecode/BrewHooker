@@ -2601,5 +2601,12 @@
   "Solid: gravity · dashed: wort temp": "Doorgetrokken: dichtheid · onderbroken: worttemp.",
   "Their gravity and wort temperature appear together on this controller’s chart.": "Hun dichtheid en worttemperatuur verschijnen samen in de grafiek van deze regelaar.",
   "With linked pills": "Met gekoppelde Pills",
-  "Wort temp": "Worttemp."
+  "Wort temp": "Worttemp.",
+  "Demo mode": "Demomodus",
+  "Demo mode is on — leave demo mode to change your hub.": "Demomodus staat aan — verlaat de demomodus om je hub te wijzigen.",
+  "Leave demo mode": "Demomodus verlaten",
+  "Show demo data": "Demogegevens tonen",
+  "Showing sample devices in this tab only. Your real devices carry on recording untouched.": "Toont alleen in dit tabblad voorbeeldapparaten. Je echte apparaten blijven ongemoeid opnemen.",
+  "Try sample devices without touching your data": "Voorbeeldapparaten proberen zonder je gegevens aan te raken",
+  "Use sample brew.rapt.io page": "Voorbeeldpagina van brew.rapt.io gebruiken"
 }

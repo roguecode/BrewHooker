@@ -2,6 +2,7 @@ import { Component, useEffect, useRef, useState, type ErrorInfo, type ReactNode 
 import { createPortal } from 'react-dom';
 import { shownHubName } from '@rapthooker/shared';
 import { LiveProvider, useLive, type Connection } from './live';
+import { setDemoMode, useDemoMode } from './demo';
 import { UnitsProvider, UnitToggles } from './units';
 import { useRoute, type Route } from './router';
 import { dateTime, timeAgo, useNow } from './format';
@@ -89,6 +90,22 @@ function OfflineNotice({ cachedAt }: { cachedAt: number | null }) {
         )}
         {t('Recording carries on at the hub; this page reconnects by itself.')}
       </p>
+    </div>
+  );
+}
+
+function DemoBanner() {
+  const demo = useDemoMode();
+  if (!demo) return null;
+  return (
+    <div className="notice info" role="status">
+      <Icon name="flask" />
+      <p className="grow">
+        <strong>{t('Demo mode')}</strong> · {t('Showing sample devices in this tab only. Your real devices carry on recording untouched.')}
+      </p>
+      <button type="button" className="btn small" onClick={() => setDemoMode(false)}>
+        {t('Leave demo mode')}
+      </button>
     </div>
   );
 }
@@ -209,6 +226,7 @@ function Shell() {
       <HubWarnings />
 
       <main id="main" ref={main} tabIndex={-1}>
+        <DemoBanner />
         <UpdateBanner />
         <WhatsNew />
         {offline && <OfflineNotice cachedAt={cachedAt} />}
