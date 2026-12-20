@@ -160,3 +160,54 @@
   font-size: 0.8rem;
   overflow-wrap: anywhere;
 }
+
+.bt-thing-box {
+  margin-top: 0.35rem;
+}
+
+.bt-thing-paste {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  resize: vertical;
+}
+
+.bt-thing-clear {
+  margin-top: 0.25rem;
+}
+
+.bt-thing-results {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.45rem;
+}
+
+.bt-thing-match {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface-2, transparent);
+}
+
+.bt-thing-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-bottom: 0.2rem;
+}
+
+.bt-thing-more {
+  margin-top: 0.6rem;
+}
+
+.bt-thing-more summary {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.bt-thing-more .btn {
+  text-decoration: none;
+}

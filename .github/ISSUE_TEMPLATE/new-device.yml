@@ -5,7 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for helping! First record what the device sends: in RaptHooker go to **Settings → Bluetooth → Record a new device**, change what it measures or its settings a few times while it records (adding a note each time), then stop, tick your device and download the file.
+        Thanks for helping! First record what the device sends: in BrewHooker go to **Settings → Bluetooth → Record a new device**, change what it measures or its settings a few times while it records (adding a note each time), then stop, tick your device and download the file.
+
+        **Encrypted RAPT device?** Don't put its `thingName` in this public issue — the RAPT app uses it to connect to the device too. Mention below that you have it and send it privately on [Discord](https://discord.gg/qyaY6QXjdh). How to pull it out of `brew.rapt.io` is under **Record a new device → A RAPT device? Find its thingName**.
   - type: input
     id: device
     attributes:
@@ -21,12 +23,6 @@ body:
       description: Drag the file you downloaded (rapthooker-bluetooth-….json) in here.
     validations:
       required: true
-  - type: input
-    id: thingname
-    attributes:
-      label: thingName (RAPT devices)
-      description: Newer RAPT devices encrypt what they send. How to find it is under Record a new device, in A RAPT device? Send its thingName too.
-      placeholder: FermChamber-1b2c…
   - type: textarea
     id: readings
     attributes:

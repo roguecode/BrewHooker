@@ -2,7 +2,13 @@
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BluetoothRecording, RecordedDevice } from '@rapthooker/shared';
+import {
+  encodeRaptB1,
+  RAPT_THING_BOOKMARKLET,
+  RAPT_THING_CONSOLE_SNIPPET,
+  type BluetoothRecording,
+  type RecordedDevice,
+} from '@rapthooker/shared';
 
 const live = vi.hoisted(() => ({ isOwner: true, toast: vi.fn() }));
 vi.mock('../../live', () => ({ useLive: () => live }));
@@ -43,6 +49,7 @@ const IDLE: BluetoothRecording = {
 const DEVICES = [
   device({ address: 'F0:0D:5E:ED:00:40', name: 'Brew Gadget', manufacturer: { '0xffff': '0107d001' }, rssi: -45, bestRssi: -45 }),
   device({ address: 'F0:0D:5E:ED:00:50', manufacturer: { '0x4152': '5054b2010203' }, rssi: -50, bestRssi: -50 }),
+  device({ address: 'F0:0D:5E:ED:00:07', manufacturer: { '0x4152': '5054b7010203' }, rssi: -65, bestRssi: -65 }),
   device({ address: 'F0:0D:5E:ED:00:03', known: 'pill', manufacturer: { '0x4152': '505402' }, rssi: -70, bestRssi: -70 }),
 ];
 
@@ -52,7 +59,7 @@ describe('RecorderPanel', () => {
     const method = init?.method ?? 'GET';
     if (url === '/api/bluetooth/recording' && method === 'GET') return json(rec);
     if (url === '/api/bluetooth/recording' && method === 'POST') {
-      rec = { ...IDLE, state: 'recording', startedAt: START, endsAt: START + 3_600_000, devices: DEVICES, deviceCount: 3 };
+      rec = { ...IDLE, state: 'recording', startedAt: START, endsAt: START + 3_600_000, devices: DEVICES, deviceCount: 4 };
       return json(rec);
     }
     if (url === '/api/bluetooth/recording/notes' && method === 'POST') {
@@ -87,16 +94,18 @@ describe('RecorderPanel', () => {
 
     const gadget = await screen.findByRole('checkbox', { name: /Brew Gadget/ });
     const unknownRapt = screen.getByRole('checkbox', { name: /F0:0D:5E:ED:00:50/ });
+    const b7Summary = screen.getByRole('checkbox', { name: /F0:0D:5E:ED:00:07/ });
     const pill = screen.getByRole('checkbox', { name: /F0:0D:5E:ED:00:03/ });
-    // A RAPT device the hub can't read yet is the likely one; one it reads already isn't.
-    expect([gadget, unknownRapt, pill].map((c) => (c as HTMLInputElement).checked)).toEqual([false, true, false]);
+    // RAPT devices the hub can't read yet are ticked; one it reads already isn't.
+    expect([gadget, unknownRapt, b7Summary, pill].map((c) => (c as HTMLInputElement).checked)).toEqual([false, true, true, false]);
     expect(screen.getByText('Already supported: RAPT Pill')).toBeTruthy();
-    // "PT" then 0xB2: encrypted, so it needs its thingName.
+    // "PT" then 0xB2: encrypted, so it needs its thingName; 0xB7 is plaintext.
     expect(screen.getAllByText('Encrypted')).toHaveLength(1);
     expect(within(unknownRapt.closest('label')!).getByText('Encrypted')).toBeTruthy();
+    expect(within(b7Summary.closest('label')!).queryByText('Encrypted')).toBeNull();
     expect(screen.getByText('0xffff: 0107d001')).toBeTruthy();
     expect(screen.getByText('RAPT 0x4152: 5054b2010203')).toBeTruthy();
-    expect(screen.getByText(/3 devices heard/)).toBeTruthy();
+    expect(screen.getByText(/4 devices heard/)).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Note'), { target: { value: ' Set to 18 °C ' } });
     fireEvent.click(screen.getByRole('button', { name: /Add note/ }));
@@ -108,6 +117,7 @@ describe('RecorderPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /Stop/ }));
     await screen.findByText('Recorded 1:30');
     expect(screen.queryByLabelText('Note')).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: /F0:0D:5E:ED:00:07/ }));
     fireEvent.click(screen.getByRole('checkbox', { name: /Brew Gadget/ }));
     const download = () => screen.getByRole('link', { name: /Download/ });
     expect(download().textContent).toContain('Download 2 devices');
@@ -117,7 +127,9 @@ describe('RecorderPanel', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /F0:0D:5E:ED:00:50/ }));
     expect(download().textContent).toContain('Download 1 device');
     expect(download().getAttribute('href')).toBe(`/api/bluetooth/recording/file?devices=${encodeURIComponent('F0:0D:5E:ED:00:40')}`);
-    expect(screen.getByRole('link', { name: /Open a GitHub issue/ }).getAttribute('href')).toContain('template=new-device.yml');
+    expect(screen.getByRole('link', { name: /Open a GitHub issue/ }).getAttribute('href')).toBe(
+      'https://github.com/roguecode/BrewHooker/issues/new?template=new-device.yml',
+    );
 
     fireEvent.click(screen.getByRole('button', { name: /Discard/ }));
     await screen.findByRole('button', { name: /Start recording/ });
@@ -132,7 +144,7 @@ describe('RecorderPanel', () => {
       stoppedAt: START + 30_000,
       radioError: "The hub's Bluetooth is switched off in Settings",
       full: true,
-      devices: [DEVICES[2]!],
+      devices: [DEVICES[3]!],
       deviceCount: 1,
     };
     render(createElement(RecorderPanel));
@@ -145,17 +157,63 @@ describe('RecorderPanel', () => {
     );
   });
 
-  it("says how to find a RAPT device's thingName, and copies the line to run", async () => {
+  it('extracts thingName from pasted page source, verifies it against B1 adverts, and offers bookmarklet & console', async () => {
+    const thing = 'TempController-11111111-2222-4333-8444-555555555555';
+    const b1Hex = encodeRaptB1('e0e2e696b610', 'ef1f5c43', '0c8000', thing);
+
+    rec = {
+      ...IDLE,
+      state: 'stopped',
+      startedAt: START,
+      endsAt: START + 3_600_000,
+      stoppedAt: START + 30_000,
+      devices: [device({ address: 'E0:E2:E6:96:B6:12', manufacturer: { '0x4152': b1Hex } })],
+      deviceCount: 1,
+    };
+
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     render(createElement(RecorderPanel));
-    const help = (await screen.findByText('A RAPT device? Send its thingName too')).closest('details')!;
+
+    const help = (await screen.findByText('A RAPT device? Find its thingName')).closest('details') as HTMLDetailsElement;
+    // Hearing an encrypted RAPT device opens the helper automatically.
+    await waitFor(() => expect(help.open).toBe(true));
     expect(within(help).getByRole('link', { name: 'brew.rapt.io' }).getAttribute('href')).toBe('https://brew.rapt.io');
-    const line = 'document.documentElement.outerHTML.match(/"thingName":"([^"]+)"/g)';
-    expect(within(help).getByText(line)).toBeTruthy();
-    fireEvent.click(within(help).getByRole('button', { name: /Copy/ }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(line));
+    expect(within(help).getByRole('link', { name: 'Discord' }).getAttribute('href')).toBe('https://discord.gg/qyaY6QXjdh');
+
+    const pasteBox = within(help).getByLabelText('Page source');
+    fireEvent.change(pasteBox, { target: { value: '<html>nothing here</html>' } });
+    expect(within(help).getByText(/No thingName found in that text/)).toBeTruthy();
+
+    const pageSource =
+      '<script>self.__next_f.push([1,"{\\"detail\\":{\\"macAddress\\":\\"e0-e2-e6-96-b6-10_HASH02FC89B2\\",\\"name\\":\\"AW-TempController\\",\\"thingName\\":\\"' +
+      thing +
+      '\\"}}"])</script>';
+    fireEvent.change(pasteBox, { target: { value: pageSource } });
+    expect(within(help).getByText('AW-TempController · E0:E2:E6:96:B6:10')).toBeTruthy();
+    expect(within(help).getByText('Matches E0:E2:E6:96:B6:12 (20.0 °C)')).toBeTruthy();
+    expect(within(help).getByText(thing)).toBeTruthy();
+
+    const resultCard = within(help).getByText(thing).closest('.bt-thing-match') as HTMLElement;
+    fireEvent.click(within(resultCard).getByRole('button', { name: /Copy/ }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(thing));
     expect(live.toast).toHaveBeenCalledWith({ tone: 'success', title: 'Copied' });
+
+    fireEvent.click(within(help).getByRole('button', { name: 'Clear' }));
+    expect(within(help).queryByText(thing)).toBeNull();
+
+    const bookmarklet = within(help).getByText('Get RAPT thingName').closest('a')!;
+    expect(bookmarklet.getAttribute('href')).toBe(RAPT_THING_BOOKMARKLET);
+    fireEvent.click(bookmarklet);
+    expect(live.toast).toHaveBeenCalledWith({
+      tone: 'info',
+      title: 'Drag this button to your bookmarks bar, then click it on brew.rapt.io',
+    });
+
+    const more = within(help).getByText('Other ways: bookmarklet or browser console').closest('details')!;
+    expect(within(more).getByText(RAPT_THING_CONSOLE_SNIPPET)).toBeTruthy();
+    fireEvent.click(within(more).getByRole('button', { name: /Copy/ }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(RAPT_THING_CONSOLE_SNIPPET));
   });
 });

@@ -1,8 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { BluetoothRecording, DeviceKind, RecordedDevice } from '@rapthooker/shared';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  extractRaptThings,
+  matchRaptThings,
+  RAPT_THING_BOOKMARKLET,
+  RAPT_THING_CONSOLE_SNIPPET,
+  type BluetoothRecording,
+  type DeviceKind,
+  type RecordedDevice,
+} from '@rapthooker/shared';
 import { errorText, http } from '../../api';
 import { useLive } from '../../live';
-import { timeOnly, useNow } from '../../format';
+import { num, timeOnly, useNow } from '../../format';
 import { t, tp } from '../../i18n';
 import { Trans } from '../../i18n/Trans';
 import { Icon } from '../../components/Icon';
@@ -10,10 +18,9 @@ import { SignalBars } from '../../components/ui';
 import { copyText } from './copy';
 
 const URL = '/api/bluetooth/recording';
-const NEW_DEVICE_ISSUE = 'https://github.com/roguecode/RaptHooker/issues/new?template=new-device.yml';
+const NEW_DEVICE_ISSUE = 'https://github.com/roguecode/BrewHooker/issues/new?template=new-device.yml';
+const DISCORD = 'https://discord.gg/qyaY6QXjdh';
 const RAPT_PORTAL = 'https://brew.rapt.io';
-/** Finds a RAPT device's thingName on its page at brew.rapt.io, run in the browser's console. */
-const THING_NAME_SNIPPET = 'document.documentElement.outerHTML.match(/"thingName":"([^"]+)"/g)';
 const POLL_MS = 2000;
 /** Company ids worth naming. A device the hub can't read yet that sends RAPT's or KegLand's is ticked to start with. */
 const COMPANIES: Record<string, string> = { '0x4152': 'RAPT', '0x454b': 'KegLand', '0x004c': 'Apple' };
@@ -34,22 +41,37 @@ const clock = (ms: number) => {
 
 const suggested = (d: RecordedDevice) => !d.known && Object.keys(d.manufacturer).some((id) => KEGLAND.has(id));
 /**
- * RAPT data whose version byte (after "PT") is 0xB_: encrypted with the device's thingName. Pills on newer firmware send
- * one too, beside their usual reading, so only for devices the hub can't read yet.
+ * RAPT data whose version byte (after "PT") is 0xB_, except 0xB7 (a plaintext Pill summary): encrypted with the
+ * device's thingName. Only shown for devices the hub can't read yet.
  */
-const encrypted = (d: RecordedDevice) => !d.known && /^5054b/i.test(d.manufacturer['0x4152'] ?? '');
+const encrypted = (d: RecordedDevice) => !d.known && /^5054b(?!7)[0-9a-f]/i.test(d.manufacturer['0x4152'] ?? '');
 
 /** How to find a RAPT device's thingName, which newer ones encrypt their adverts with. */
-function ThingNameHelp() {
+function ThingNameHelp({ devices }: { devices: readonly RecordedDevice[] }) {
   const { toast } = useLive();
-  const copy = async () => {
-    const ok = await copyText(THING_NAME_SNIPPET);
-    toast(ok ? { tone: 'success', title: t('Copied') } : { tone: 'error', title: t("Couldn't copy"), body: THING_NAME_SNIPPET });
+  const [paste, setPaste] = useState('');
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const autoOpened = useRef(false);
+  const hasEncrypted = devices.some(encrypted);
+
+  useEffect(() => {
+    if (hasEncrypted && !autoOpened.current && detailsRef.current) {
+      autoOpened.current = true;
+      detailsRef.current.open = true;
+    }
+  }, [hasEncrypted]);
+
+  const matches = useMemo(() => (paste.trim() ? matchRaptThings(extractRaptThings(paste), devices) : []), [paste, devices]);
+
+  const copy = async (text: string) => {
+    const ok = await copyText(text);
+    toast(ok ? { tone: 'success', title: t('Copied') } : { tone: 'error', title: t("Couldn't copy"), body: text });
   };
+
   return (
-    <details className="bt-thing">
-      <summary>{t('A RAPT device? Send its thingName too')}</summary>
-      <p>{t('Newer RAPT devices encrypt what they send, and their thingName is the key. To find it:')}</p>
+    <details ref={detailsRef} className="bt-thing">
+      <summary>{t('A RAPT device? Find its thingName')}</summary>
+      <p>{t('Newer RAPT devices encrypt what they send, and their thingName is the key. To get it without developer tools:')}</p>
       <ol>
         <li>
           <Trans
@@ -63,20 +85,114 @@ function ThingNameHelp() {
             }}
           />
         </li>
+        <li>{t('Right-click the page, choose View page source (Ctrl+U, or ⌥⌘U on a Mac), select all and copy.')}</li>
         <li>
-          {t('Press F12, go to the Console tab, paste this in and press Enter:')}
-          <div className="bt-snippet">
-            <code>{THING_NAME_SNIPPET}</code>
-            <button type="button" className="btn small" onClick={() => void copy()}>
-              <Icon name="copy" size={14} /> {t('Copy')}
-            </button>
+          {t('Paste it below — nothing leaves this browser:')}
+          <div className="bt-thing-box">
+            <textarea
+              className="input bt-thing-paste"
+              rows={3}
+              aria-label={t('Page source')}
+              placeholder={t('Paste the page source (or thingName) here…')}
+              value={paste}
+              onChange={(e) => setPaste(e.target.value)}
+              onDrop={(e) => {
+                const file = e.dataTransfer?.files?.[0];
+                if (!file) return;
+                e.preventDefault();
+                void file.text().then(setPaste, () => undefined);
+              }}
+            />
+            {paste && (
+              <div className="bt-thing-clear">
+                <button type="button" className="btn small ghost" onClick={() => setPaste('')}>
+                  {t('Clear')}
+                </button>
+              </div>
+            )}
           </div>
-        </li>
-        <li>
-          <Trans text={t('Copy what looks like {example} into your GitHub issue.')} values={{ example: <code>FermChamber-1b2c…</code> }} />
+          {paste.trim() !== '' &&
+            (matches.length === 0 ? (
+              <p className="bt-warn">
+                {t("No thingName found in that text. Open the device's own page on brew.rapt.io and copy its page source.")}
+              </p>
+            ) : (
+              <div className="bt-thing-results">
+                {matches.map((m) => {
+                  const meta = [m.name ?? m.deviceType, m.mac].filter(Boolean).join(' · ');
+                  return (
+                    <div key={m.thingName} className="bt-thing-match">
+                      {(meta || m.verified) && (
+                        <div className="bt-thing-meta">
+                          {meta && <span>{meta}</span>}
+                          {m.verified && m.matchedAddress && (
+                            <span className="chip success">
+                              {m.temperatureC !== null
+                                ? t('Matches {address} ({temp})', {
+                                    address: m.matchedAddress,
+                                    temp: `${num(m.temperatureC, 1, 1)} °C`,
+                                  })
+                                : t('Matches {address}', { address: m.matchedAddress })}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      <div className="bt-snippet">
+                        <code>{m.thingName}</code>
+                        <button type="button" className="btn small primary" onClick={() => void copy(m.thingName)}>
+                          <Icon name="copy" size={14} /> {t('Copy')}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
         </li>
       </ol>
-      <p className="hint">{t('Nothing found? Open the Network tab, reload the page and search it for thingName (Ctrl+F).')}</p>
+      <p className="bt-warn">
+        <Trans
+          text={t(
+            "Don't post your thingName in a public GitHub issue — the RAPT app uses it to connect to the device too. Send it privately on {discord} instead.",
+          )}
+          values={{
+            discord: (
+              <a href={DISCORD} target="_blank" rel="noreferrer">
+                Discord
+              </a>
+            ),
+          }}
+        />
+      </p>
+      <details className="bt-thing-more">
+        <summary>{t('Other ways: bookmarklet or browser console')}</summary>
+        <p>
+          <Trans
+            text={t("Drag {bookmarklet} to your bookmarks bar, then click it on the device's page at brew.rapt.io.")}
+            values={{
+              bookmarklet: (
+                <a
+                  ref={(a) => a?.setAttribute('href', RAPT_THING_BOOKMARKLET)}
+                  className="btn small"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    toast({ tone: 'info', title: t('Drag this button to your bookmarks bar, then click it on brew.rapt.io') });
+                  }}
+                >
+                  {t('Get RAPT thingName')}
+                </a>
+              ),
+            }}
+          />
+        </p>
+        <p>{t('Or press F12 on that page, open the Console tab and run:')}</p>
+        <div className="bt-snippet">
+          <code>{RAPT_THING_CONSOLE_SNIPPET}</code>
+          <button type="button" className="btn small" onClick={() => void copy(RAPT_THING_CONSOLE_SNIPPET)}>
+            <Icon name="copy" size={14} /> {t('Copy')}
+          </button>
+        </div>
+      </details>
     </details>
   );
 }
@@ -165,7 +281,7 @@ export function RecorderPanel() {
       <h3 className="bt-heading">{t('Record a new device')}</h3>
       <p className="hint">
         {t(
-          "Got a Bluetooth brewing device RaptHooker can't read yet? Record what the hub hears from it and share the file in a GitHub issue, so support can be added.",
+          "Got a Bluetooth brewing device BrewHooker can't read yet? Record what the hub hears from it and share the file in a GitHub issue, so support can be added.",
         )}
       </p>
 
@@ -310,7 +426,7 @@ export function RecorderPanel() {
           )}
         </div>
       )}
-      <ThingNameHelp />
+      <ThingNameHelp devices={rec.devices} />
     </>
   );
 }
