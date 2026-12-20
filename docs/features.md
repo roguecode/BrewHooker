@@ -117,10 +117,10 @@ Everything BrewHooker does, in more detail than the [README](../README.md).
   Dark or Light theme in your choice of colours: Violet, Ocean, Hops, Amber, Rosé or Graphite, and on a big or
   ultrawide screen, Wide or Full width pages with bigger charts (Settings → Hub → This browser, or the top bar menu).
   Opens offline with the last readings this browser saw, clearly marked as saved.
-- **Your dashboard, your way.** Arrange the pills in your own order (drag them, or use the arrow buttons), switch to a
-  compact list, or show only the pills with a brew on the go. A step-by-step guide gets a new hub going, ticking itself
-  off as you create the PIN and add your first pill. Each card's small chart covers its brew (or the beer on tap) from
-  the start, or else the last 24 hours, and TV mode's do the same.
+- **Your dashboard, your way.** Drag the cards into your own order (press and hold one first on a phone), or use
+  Arrange's arrow buttons, switch to a compact list, or show only the pills with a brew on the go. A step-by-step guide
+  gets a new hub going, ticking itself off as you create the PIN and add your first pill. Each card's small chart covers
+  its brew (or the beer on tap) from the start, or else the last 24 hours, and TV mode's do the same.
 - **Open it on your phone** by scanning a QR code of the hub's address (Settings → Open on another device).
 - **Name your hub** and pick its default units, how many decimals readings are shown with (SG to 3 or 4 decimals, °P
   and temperatures to 1 or 2) and the ABV formula (the standard one or one for strong beers). Problems

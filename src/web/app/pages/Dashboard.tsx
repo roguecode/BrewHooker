@@ -8,7 +8,7 @@ import { href } from '../router';
 import { fixed, signalQuality, timeAgo, timeUntil, useNow } from '../format';
 import { t, tp } from '../i18n';
 import { Trans } from '../i18n/Trans';
-import { applyOrder, fullOrder, sameOrder, sortByOrder } from '../order';
+import { applyOrder, fullOrder, placeSubset, sameOrder, sortByOrder } from '../order';
 import { parseFlag, serializeFlag, useStored } from '../storage';
 import { Icon } from '../components/Icon';
 import { ImageLinkButton } from '../components/ImageLink';
@@ -20,6 +20,7 @@ import { BatteryBar, SignalBars } from '../components/ui';
 import { PinNotice } from './settings/OwnerSection';
 import { FirstRunGuide, useGuide } from './dashboard/FirstRunGuide';
 import { ArrangeList } from './dashboard/ArrangeList';
+import { useDragOrder } from './dashboard/useDragOrder';
 import { PillRow, pillStatus } from './dashboard/PillRow';
 import { ThermometerCard } from './dashboard/ThermometerCard';
 import { LaserCard } from './dashboard/LaserCard';
@@ -95,7 +96,7 @@ function useOrderSaver(pills: Pill[], onFailed: () => void) {
 }
 
 export function Dashboard() {
-  const { pills, nearby, ble, loaded, session, isOwner } = useLive();
+  const { pills, nearby, ble, loaded, session, isOwner, cachedAt } = useLive();
   const [view, setView] = useStored('rapthooker.dashboard.view', parseView);
   const [brewingOnly, setBrewingOnly] = useStored('rapthooker.dashboard.brewing', parseFlag, serializeFlag);
   const [arranging, setArranging] = useState(false);
@@ -141,6 +142,19 @@ export function Dashboard() {
   };
   const canArrange = isOwner && active.length > 1;
   if (arranging && !canArrange) setArranging(false);
+  // The owner can drag the cards (or rows) themselves too; while filtered, the hidden ones keep their places.
+  const drag = useDragOrder(
+    shown.map((p) => p.id),
+    canArrange && !arranging && cachedAt === null,
+    (ids, final) =>
+      changeOrder(
+        placeSubset(
+          ordered.map((p) => p.id),
+          ids,
+        ),
+        final,
+      ),
+  );
 
   return (
     <div className="page">
@@ -251,13 +265,13 @@ export function Dashboard() {
               </button>
             </div>
           ) : view === 'compact' ? (
-            <ul className="pill-rows" aria-label={t('Devices')}>
+            <ul ref={drag.ref} className={`pill-rows${drag.className}`} aria-label={t('Devices')} {...drag.handlers}>
               {shown.map((p) => (
                 <PillRow key={p.id} pill={p} />
               ))}
             </ul>
           ) : (
-            <div className="grid cards">
+            <div ref={drag.ref} className={`grid cards${drag.className}`} {...drag.handlers}>
               {shown.map((p) =>
                 p.kind === 'thermometer' ? (
                   <ThermometerCard key={p.id} pill={p} />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyOrder, dropIndex, fullOrder, moveBy, moveItem, sameOrder, sortByOrder } from './order';
+import { applyOrder, dropIndex, fullOrder, moveBy, moveItem, placeSubset, sameOrder, sortByOrder } from './order';
 
 const p = (id: string, order: number) => ({ id, order });
 
@@ -53,6 +53,16 @@ describe('dropIndex', () => {
     expect(dropIndex(middles, 10)).toBe(0);
     expect(dropIndex(middles, 26)).toBe(1);
     expect(dropIndex(middles, 200)).toBe(3);
+  });
+});
+
+describe('placeSubset', () => {
+  it('puts a reordered subset back in the places it held, leaving the rest alone', () => {
+    expect(placeSubset(['a', 'b', 'c', 'd', 'e'], ['e', 'a', 'c'])).toEqual(['e', 'b', 'a', 'd', 'c']);
+  });
+
+  it('ignores ids that are not in the order', () => {
+    expect(placeSubset(['a', 'b', 'c'], ['c', 'gone', 'a'])).toEqual(['c', 'b', 'a']);
   });
 });
 
