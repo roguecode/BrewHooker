@@ -25,12 +25,54 @@
 .compare-key {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.25rem;
   min-width: 0;
-  padding: 0.35rem 0.5rem;
+  padding: 0.2rem 0.3rem 0.2rem 0.2rem;
   border-radius: var(--radius-sm);
   background: var(--surface-2);
   border: 1px solid var(--border);
+  transition: opacity 0.15s;
+}
+
+.compare-key.front {
+  border-color: var(--violet-2);
+}
+
+.compare-key.faded,
+.compare-key.off {
+  opacity: 0.5;
+}
+
+.compare-pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.15rem 0.3rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.compare-pick:disabled {
+  cursor: default;
+}
+
+.compare-key.off .swatch {
+  opacity: 0.3;
+}
+
+.compare-reading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.25;
+  white-space: nowrap;
 }
 
 .compare-key .swatch {
