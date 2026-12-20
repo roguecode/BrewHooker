@@ -11,6 +11,7 @@ import {
   sha256Bytes,
   utf8Bytes,
 } from './raptThing.js';
+import { raptControllerKindFrom } from './devices.js';
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 const unhex = (s: string) => new Uint8Array(s.match(/../g)!.map((b) => parseInt(b, 16)));
@@ -74,17 +75,26 @@ describe('raptThing', () => {
       '\\"}]}\\n"])' +
       'self.__next_f.push([1,"7:[false,{\\"detail\\":{\\"macAddress\\":\\"e0-e2-e6-96-b6-10_HASH02FC89B2\\",\\"name\\":\\"AW-TempController\\",\\"firmwareVersion\\":\\"2.0.1\\",\\"thingName\\":\\"' +
       ctlThing +
-      '\\",\\"deviceType\\":\\"TempController\\"}}"])';
+      '\\",\\"controlDeviceMacAddress\\":\\"c4-5b-be-b2-be-08\\",\\"controlDeviceType\\":\\"PillHydrometer\\",\\"deviceType\\":\\"TempController\\"}}"])';
     expect(extractRaptThings(nextChunk)).toEqual([
-      { thingName: ctlThing, name: 'AW-TempController', mac: 'E0:E2:E6:96:B6:10', deviceType: 'TempController' },
-      { thingName: pillThing, name: null, mac: null, deviceType: null },
+      {
+        thingName: ctlThing,
+        name: 'AW-TempController',
+        mac: 'E0:E2:E6:96:B6:10',
+        deviceType: 'TempController',
+        controlDeviceMac: 'C4:5B:BE:B2:BE:08',
+        controlDeviceType: 'PillHydrometer',
+      },
+      { thingName: pillThing, name: null, mac: null, deviceType: null, controlDeviceMac: null, controlDeviceType: null },
     ]);
 
     // Split right across thingName in two consecutive __next_f.push script tags.
     const htmlSplit =
       '<!doctype html><script>self.__next_f.push([1,"{\\"detail\\":{\\"name\\":\\"Fridge\\",\\"thingName\\":\\"TempCon"])</script>' +
       '<script>self.__next_f.push([1,"troller-11111111-2222-4333-8444-555555555555\\"}}"])</script>';
-    expect(extractRaptThings(htmlSplit)).toEqual([{ thingName: ctlThing, name: 'Fridge', mac: null, deviceType: null }]);
+    expect(extractRaptThings(htmlSplit)).toEqual([
+      { thingName: ctlThing, name: 'Fridge', mac: null, deviceType: null, controlDeviceMac: null, controlDeviceType: null },
+    ]);
 
     // Truncated paste without closing quotes/brackets on the outer push call.
     const truncated = 'self.__next_f.push([1,"{\\"name\\":\\"Fridge\\",\\"thingName\\":\\"' + ctlThing + '\\",\\"rssi\\":null';
@@ -93,10 +103,26 @@ describe('raptThing', () => {
     // Network GraphQL JSON with snake_case fields.
     expect(
       extractRaptThings(JSON.stringify({ data: { twin: { thing_name: ctlThing, mac_address: 'e0:e2:e6:96:b6:10', name: 'Chamber' } } })),
-    ).toEqual([{ thingName: ctlThing, name: 'Chamber', mac: 'E0:E2:E6:96:B6:10', deviceType: null }]);
+    ).toEqual([
+      {
+        thingName: ctlThing,
+        name: 'Chamber',
+        mac: 'E0:E2:E6:96:B6:10',
+        deviceType: null,
+        controlDeviceMac: null,
+        controlDeviceType: null,
+      },
+    ]);
 
     // Bare thingName (with or without quotes).
-    expect(extractRaptThings(`  "${ctlThing}"  `)).toEqual([{ thingName: ctlThing, name: null, mac: null, deviceType: null }]);
+    expect(extractRaptThings(`  "${ctlThing}"  `)).toEqual([
+      { thingName: ctlThing, name: null, mac: null, deviceType: null, controlDeviceMac: null, controlDeviceType: null },
+    ]);
+
+    expect(raptControllerKindFrom(ctlThing, 'TempController')).toBe('temp-controller');
+    expect(raptControllerKindFrom('FermentationChamber-11111111-2222-4333-8444-555555555555', null)).toBe('ferm-chamber');
+    expect(raptControllerKindFrom('FermChamber-abc', 'Fermentation Chamber')).toBe('ferm-chamber');
+    expect(raptControllerKindFrom(pillThing, 'PillHydrometer')).toBeNull();
 
     // Non-matching inputs return empty rather than false positives.
     expect(extractRaptThings('')).toEqual([]);

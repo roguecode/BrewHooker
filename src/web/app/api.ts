@@ -81,7 +81,16 @@ export const api = {
   setPin: (pin: string, currentPin?: string) => post<Session>('/api/owner-pin', { pin, currentPin }),
 
   state: () => get<{ pills: Pill[]; nearby: NearbyPill[]; ble: BleStatus; clockSynced: boolean }>('/api/state'),
-  adopt: (address: string, name?: string) => post<Pill>('/api/pills', { address, name }),
+  adopt: (
+    address: string,
+    name?: string,
+    extra?: {
+      kind?: 'temp-controller' | 'ferm-chamber';
+      thingName?: string;
+      probeOnly?: boolean;
+      linkedPillId?: string | null;
+    },
+  ) => post<Pill>('/api/pills', { address, name, ...extra }),
   updatePill: (id: string, patch: PillPatchBody) => request<Pill>('PATCH', `/api/pills/${encodeURIComponent(id)}`, patch),
   reorderPills: (ids: string[]) => post<void>('/api/pills/order', { ids }),
   deletePill: (id: string) => request<void>('DELETE', `/api/pills/${encodeURIComponent(id)}`),

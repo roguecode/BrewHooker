@@ -36,6 +36,7 @@ scanner.on('advert', (a) => {
     if (d?.kind === 'firmware') text = `firmware ${d.firmware}`;
     else if (d?.kind === 'deviceType') text = `device type ${d.deviceType}`;
     else if (d?.kind === 'thermometer') text = `RAPT Thermometer ${d.temp.toFixed(1)} °C`;
+    else if (d?.kind === 'b1') text = `RAPT B1 (encrypted, MAC ${d.mac})`;
     else if (d?.kind === 'metrics') {
       const m = d.metrics;
       const tilt = tiltOf(m.x, m.y, m.z);

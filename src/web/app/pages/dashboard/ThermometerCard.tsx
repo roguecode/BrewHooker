@@ -47,7 +47,15 @@ export function rangeOf(values: (number | null)[] | undefined): { min: number; m
   return min <= max ? { min, max } : null;
 }
 
-/** A RAPT Thermometer on the dashboard: its temperature, a chart of it, and how well it's heard. */
+/** Badge icon for non-hydrometer devices. */
+export const badgeIconFor = (kind: Pill['kind']): IconName =>
+  kind === 'laser-level' ? 'beer' : kind === 'temp-controller' ? 'controller' : kind === 'ferm-chamber' ? 'chamber' : 'thermometer';
+
+/** Chip label for temperature-only devices. */
+export const temperatureKindLabel = (kind: Pill['kind']): string =>
+  kind === 'temp-controller' ? t('Temp Controller') : kind === 'ferm-chamber' ? t('Ferm Chamber') : t('Thermometer');
+
+/** A RAPT Thermometer, Temperature Controller or Fermentation Chamber on the dashboard. */
 export function ThermometerCard({ pill }: { pill: Pill }) {
   const u = useUnits();
   const { cachedAt } = useLive();
@@ -64,7 +72,7 @@ export function ThermometerCard({ pill }: { pill: Pill }) {
   return (
     <article className={`panel pill-card${pill.live.online ? '' : ' offline'}`} style={{ '--pill': pill.color } as CSSProperties}>
       <div className="pill-card-head">
-        <ThermometerBadge color={pill.color} size={46} offline={!pill.live.online} />
+        <ThermometerBadge color={pill.color} size={46} offline={!pill.live.online} icon={badgeIconFor(pill.kind)} />
         <div style={{ minWidth: 0, flex: 1 }}>
           <h2>
             <a className="card-link" href={href.pill(pill.id)}>
@@ -76,7 +84,7 @@ export function ThermometerCard({ pill }: { pill: Pill }) {
             {status.label} · {timeAgo(pill.live.lastReadingAt, now)}
           </div>
         </div>
-        <span className="chip">{t('Thermometer')}</span>
+        <span className="chip">{temperatureKindLabel(pill.kind)}</span>
       </div>
 
       <div className="big-readings">

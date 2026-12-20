@@ -3,6 +3,7 @@ import {
   defaultScreenOptions,
   fillHistory,
   gravityDecimals,
+  isTemperatureOnly,
   measuresGravity,
   parseScreenQuery,
   shownHubName,
@@ -148,7 +149,7 @@ export class ScreenService {
     const points = Math.max(60, Math.min(360, Math.round(opts.width / 2)));
     const history = chart ? this.history(pill, from, now, points) : null;
     let day: ScreenDevice['day'] = null;
-    if (pill.kind === 'thermometer' && opts.show.includes('stats')) {
+    if (isTemperatureOnly(pill.kind) && opts.show.includes('stats')) {
       const last = history && from === now - DAY ? history : this.history(pill, now - DAY, now, 96);
       let min = Infinity;
       let max = -Infinity;

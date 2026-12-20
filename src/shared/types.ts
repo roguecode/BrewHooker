@@ -20,7 +20,7 @@ export const DEFAULT_DECIMALS: Decimals = { sg: 4, plato: 1, temperature: 1 };
  * A RAPT Pill (hydrometer and thermometer), a RAPT Bluetooth Thermometer (temperature only), an iSpindel (a Wi-Fi
  * hydrometer), a Tilt (a Bluetooth hydrometer, experimental) or a RAPT Laser Level (how full a keg is, experimental).
  */
-export type DeviceKind = 'pill' | 'thermometer' | 'ispindel' | 'tilt' | 'laser-level';
+export type DeviceKind = 'pill' | 'thermometer' | 'temp-controller' | 'ferm-chamber' | 'ispindel' | 'tilt' | 'laser-level';
 
 /**
  * One reading from a pill, with the pill's calibration offsets and data choices applied. A thermometer only has a
@@ -170,6 +170,12 @@ export interface Pill {
   vessel?: Vessel;
   /** A Laser Level's own unit for how much is left (shown when "custom" is picked), if it has one. */
   servingUnit?: ServingUnit | null;
+  /** Whether a RAPT Temperature Controller or Fermentation Chamber has a thingName saved (the key itself is never sent). */
+  hasThingName?: boolean;
+  /** For a RAPT controller/chamber paired with a Pill: record only its built-in probe readings during Pill transmissions. */
+  probeOnly?: boolean;
+  /** The Pill on this hub paired as a RAPT controller/chamber's sensor, when `probeOnly` uses it. */
+  linkedPillId?: string | null;
   live: PillLive;
   /** The brew running on this pill, if any. */
   brew: Brew | null;
@@ -189,6 +195,8 @@ export interface NearbyPill {
   rssi: number | null;
   latest: Reading | null;
   info: PillInfo;
+  /** Latest encrypted `PT B1` manufacturer payload in hex (`5054b1…`), so the browser can match a pasted `thingName`. */
+  b1Hex?: string | null;
 }
 
 /**

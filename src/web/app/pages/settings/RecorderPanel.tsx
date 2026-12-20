@@ -28,6 +28,8 @@ const KEGLAND = new Set(['0x4152', '0x454b']);
 const DEVICES: Record<DeviceKind, string> = {
   pill: 'RAPT Pill',
   thermometer: 'RAPT Thermometer',
+  'temp-controller': 'RAPT Temperature Controller',
+  'ferm-chamber': 'RAPT Fermentation Chamber',
   ispindel: 'iSpindel',
   tilt: 'Tilt',
   'laser-level': 'RAPT Laser Level',

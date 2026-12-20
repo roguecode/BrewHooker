@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { fillHistory, windowsIn, type Pill } from '@rapthooker/shared';
+import { fillHistory, isTemperatureOnly, windowsIn, type Pill } from '@rapthooker/shared';
 import { api, errorText } from '../../api';
 import { historyGapMs, useHistoryRange, useZoomableHistory } from '../../hooks';
 import { useLive } from '../../live';
@@ -31,7 +31,7 @@ const HYDROMETER_SERIES: readonly SeriesKey[] = SERIES.map((s) => s.key).filter(
 
 /** The lines a kind of device can have, where its choice of them is kept, and what's shown at first. */
 const seriesFor = (kind: Pill['kind']): { offered: readonly SeriesKey[]; key: string; fallback: SeriesKey[] } =>
-  kind === 'thermometer'
+  isTemperatureOnly(kind)
     ? { offered: THERMOMETER_SERIES, key: THERMOMETER_SERIES_KEY, fallback: ['temperature'] }
     : kind === 'laser-level'
       ? { offered: LASER_SERIES, key: LASER_SERIES_KEY, fallback: ['volume'] }
@@ -60,7 +60,7 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
   const [open, toggleOpen] = usePanelOpen('pill.history', true);
   const brew = pill.brew;
   const keg = pill.keg ?? null;
-  const thermometer = pill.kind === 'thermometer';
+  const thermometer = isTemperatureOnly(pill.kind);
   const lines = seriesFor(pill.kind);
   const firstAt = Math.min(pill.live.firstReadingAt ?? pill.createdAt, pill.createdAt);
   const { preset, setPreset, custom, setCustom, range } = useHistoryRange({
