@@ -13,6 +13,8 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 - API: while the hub repairs its database, `GET /api/status` answers with `version`, `repairing`, `failed` and
   `message` only
 - On a Pi, Hub status warns when the power supply dips too low (under-voltage), which can damage the SD card
+- Comparing brews shows each brew's events (dry hop, cold crash...) above the chart. Tap a brew in the legend to bring
+  it to the front, or hide it.
 
 ### Changed
 
