@@ -1,6 +1,6 @@
 [Unit]
-Description=Reset the Bluetooth adapter (asked for by RaptHooker when it looks stuck)
-Documentation=https://github.com/roguecode/RaptHooker/blob/main/docs/pi-setup.md
+Description=Reset the Bluetooth adapter (asked for by BrewHooker when it looks stuck)
+Documentation=https://github.com/roguecode/BrewHooker/blob/main/docs/pi-setup.md
 
 [Service]
 Type=oneshot

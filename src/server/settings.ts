@@ -4,6 +4,7 @@ import {
   DEFAULT_HUB_SETTINGS,
   DEFAULT_MQTT_SETTINGS,
   decimalsFrom,
+  NEW_HUB_NAME,
   type BackupSettings,
   type Decimals,
   type GravityUnit,
@@ -50,6 +51,11 @@ export class Settings extends EventEmitter {
     const saved = this.write('hub', hub);
     this.emit('hub', saved);
     return saved;
+  }
+
+  /** For a hub whose database was just created: saves the name new hubs start with, and nothing else. */
+  nameNewHub(): void {
+    this.write('hub', { name: NEW_HUB_NAME });
   }
 
   /** Units for notifications, and for browsers that haven't picked their own. */

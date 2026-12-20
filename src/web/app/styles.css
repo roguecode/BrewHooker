@@ -408,8 +408,9 @@ main:focus,
   gap: 0.6rem;
 }
 
-/* The ⋮ menu has the units too, so on narrower screens the top bar leaves them out to make room. */
-@media (max-width: 1260px) {
+/* The ⋮ menu has the units too, so on narrower screens the top bar leaves them out to make room (for the hub's name at
+   1280 px, a common laptop width). */
+@media (max-width: 1360px) {
   .topbar-units {
     display: none;
   }

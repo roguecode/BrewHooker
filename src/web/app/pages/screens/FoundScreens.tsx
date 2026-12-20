@@ -42,7 +42,7 @@ export function FoundScreens({
         {found.length > 0 ? (
           <>
             <h2>{t('Found on your network')}</h2>
-            <p className="small muted">{t("These RaptHooker screens aren't this hub's yet.")}</p>
+            <p className="small muted">{t("These BrewHooker screens aren't this hub's yet.")}</p>
             <ul className="found-list">
               {found.map((f) => (
                 <FoundRow key={f.id} found={f} />
@@ -50,7 +50,7 @@ export function FoundScreens({
             </ul>
           </>
         ) : (
-          <h2>{t('No other RaptHooker screens on your network')}</h2>
+          <h2>{t('No other BrewHooker screens on your network')}</h2>
         )}
         <ByAddress onFound={onFound} />
       </div>
@@ -80,7 +80,7 @@ function ByAddress({ onFound }: { onFound: (found: FoundScreen) => void }) {
     } catch (err) {
       const code = errorText(err);
       if (code === 'nothing-there') toast({ tone: 'error', title: t('Nothing answered at {address}.', { address: typed }) });
-      else if (code === 'not-a-screen') toast({ tone: 'error', title: t("That's not a RaptHooker screen.") });
+      else if (code === 'not-a-screen') toast({ tone: 'error', title: t("That's not a BrewHooker screen.") });
       else toast({ tone: 'error', title: t("Couldn't look for screens"), body: code });
     } finally {
       setBusy(false);

@@ -2,7 +2,7 @@
 
 A RAPT Pill floating in beer, inside a stainless fermenter or a fridge in the garage, can be too far from the Pi to
 hear. A **relay** is a small Wi-Fi board near the fermenter that listens for the pill (and RAPT Bluetooth Thermometers,
-RAPT Laser Levels and Tilts) and passes what it hears on to RaptHooker. You can have as many as you like, alongside the
+RAPT Laser Levels and Tilts) and passes what it hears on to BrewHooker. You can have as many as you like, alongside the
 Pi's own Bluetooth: every reading is still stored once, however many of them hear it. On a hub with no Bluetooth of its
 own (in a container, say: see [Without Bluetooth](pi-setup.md#without-bluetooth)), relays are how it hears them.
 
@@ -23,7 +23,7 @@ make an HTTP request can be a relay too: see [Posting adverts yourself](#posting
 
 ## Set it up
 
-1. **Create a relay token.** In RaptHooker, open **Settings → API tokens**, give the token a name (e.g. "Shed ESP32"),
+1. **Create a relay token.** In BrewHooker, open **Settings → API tokens**, give the token a name (e.g. "Shed ESP32"),
    choose **Relay** and create it. Copy the token straight away: it's only shown once. A relay token can only post
    adverts; it can't read or change anything.
 2. **Make a folder** for the relay with two files:
@@ -36,23 +36,23 @@ make an HTTP request can be a relay too: see [Posting adverts yourself](#posting
      rapthooker_relay_auth: 'Bearer rh_relay_paste-your-token-here'
      ```
 
-3. **Check the two settings** at the top of `rapt-relay.yaml`: `name` is what RaptHooker will call the relay, and
-   `rapthooker_url` is where RaptHooker is (`http://rapthooker.local:8080/api/relay`; if the ESP32 can't find
-   `rapthooker.local`, use the Pi's IP address instead).
+3. **Check the two settings** at the top of `rapt-relay.yaml`: `name` is what BrewHooker will call the relay, and
+   `rapthooker_url` is where BrewHooker is (`http://brewhooker.local:8080/api/relay`, or `rapthooker.local` for a hub
+   set up before the rename; if the ESP32 can't find it, use the Pi's IP address instead).
 4. **Flash it.** Plug the ESP32 into your computer and run `esphome run rapt-relay.yaml` (or use **Install** in the
    Device Builder). The first time has to be over USB; later updates can go over Wi-Fi.
 5. **Watch it work.** The log shows the ESP32 joining Wi-Fi. After the pill's next transmission, the relay appears in
-   RaptHooker under **Settings → Bluetooth → Relays**, with when it was last heard and how many adverts it has passed
+   BrewHooker under **Settings → Bluetooth → Relays**, with when it was last heard and how many adverts it has passed
    on.
 6. **Put it near the fermenter**, powered from a USB charger. Settings → Bluetooth also shows how many of each pill's
    readings are being caught: it should climb towards 100% over the next day.
 
 ## Troubleshooting
 
-- **"RaptHooker answered 401"** in the ESP32's log: the token is wrong, deleted, or missing the `Bearer ` in front.
-- **"Couldn't reach RaptHooker"**: check `rapthooker_url`. Try the Pi's IP address instead of `rapthooker.local`, and
+- **"BrewHooker answered 401"** in the ESP32's log: the token is wrong, deleted, or missing the `Bearer ` in front.
+- **"Couldn't reach BrewHooker"**: check `rapthooker_url`. Try the Pi's IP address instead of its `.local` name, and
   use `http://` with port 8080 on your home network (not the Tailscale address).
-- **Nothing shows up in RaptHooker**: make sure the pill is in Bluetooth mode, and check the ESP32's log for errors.
+- **Nothing shows up in BrewHooker**: make sure the pill is in Bluetooth mode, and check the ESP32's log for errors.
   The relay only posts when it hears RAPT adverts, so it stays quiet between the pill's transmissions.
 - **To stop a relay**, delete its token under Settings → API tokens. A relay that hasn't posted for a day disappears
   from the list.
@@ -62,7 +62,7 @@ make an HTTP request can be a relay too: see [Posting adverts yourself](#posting
 Anything on your network can post adverts it heard to `POST /api/relay`, with a relay token:
 
 ```bash
-curl -X POST http://rapthooker.local:8080/api/relay \
+curl -X POST http://brewhooker.local:8080/api/relay \
   -H "Authorization: Bearer rh_relay_..." \
   -H "Content-Type: application/json" \
   -d '{"relay": "shed", "adverts": [{"address": "AA:BB:CC:DD:EE:FF", "rssi": -70,
@@ -77,7 +77,7 @@ curl -X POST http://rapthooker.local:8080/api/relay \
   0x004C, starting `02154b6567`), and so does a Tilt's (starting `0215a495bb`). Data under other company ids, and other
   iBeacons, is ignored. Relays set up from an older copy of the ESPHome configuration don't pass Tilts on: update yours
   from [esphome-relay.yaml](esphome-relay.yaml).
-- `ageMs` (optional): how long ago the relay heard the advert, if it collects them before posting. RaptHooker stamps
+- `ageMs` (optional): how long ago the relay heard the advert, if it collects them before posting. BrewHooker stamps
   readings with the time it receives them otherwise.
 - `serviceData` (service UUID mapped to the data in hex), `serviceUuids` and `name` (optional): only kept by a
   [Bluetooth recording](#recording-a-new-device).

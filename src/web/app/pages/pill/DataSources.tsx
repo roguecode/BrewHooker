@@ -119,7 +119,7 @@ export function DataSources({ pill, onCalibrateTilt }: { pill: Pill; onCalibrate
         <Icon name="sliders" size={16} /> {t('Where the numbers come from')}
       </h3>
       <p className="hint source-lead">
-        {t("By default every number is the pill's own. You can let RaptHooker work some of them out instead, and switch back any time.")}
+        {t("By default every number is the pill's own. You can let BrewHooker work some of them out instead, and switch back any time.")}
       </p>
 
       {pill.kind !== 'tilt' && (
@@ -138,9 +138,9 @@ export function DataSources({ pill, onCalibrateTilt }: { pill: Pill; onCalibrate
             },
             {
               id: 'tilt',
-              label: t('Worked out by RaptHooker from the tilt'),
+              label: t('Worked out by BrewHooker from the tilt'),
               hint: canTilt
-                ? t("RaptHooker turns the pill's tilt into gravity using your tilt calibration points.")
+                ? t("BrewHooker turns the pill's tilt into gravity using your tilt calibration points.")
                 : t('Needs a tilt calibration first: at least 2 points.'),
               disabled: !canTilt,
             },
@@ -171,7 +171,7 @@ export function DataSources({ pill, onCalibrateTilt }: { pill: Pill; onCalibrate
           { id: 'pill', label: t('From the pill (default)'), hint: t('The gravity velocity (points per day) the pill works out itself.') },
           {
             id: 'computed',
-            label: t('Worked out by RaptHooker'),
+            label: t('Worked out by BrewHooker'),
             hint: tp(
               next.velocityHours,
               "A straight line through the last {count} hour of readings, leaving out any where the pill wasn't floating.",
@@ -181,13 +181,13 @@ export function DataSources({ pill, onCalibrateTilt }: { pill: Pill; onCalibrate
         ]}
       >
         <p className="source-now num">
-          {t('Right now: pill {pill} · RaptHooker {ours}', {
+          {t('Right now: pill {pill} · BrewHooker {ours}', {
             pill: velocityText(r?.pillVelocity),
             ours: velocityText(pill.live.computedVelocity),
           })}
         </p>
         <label className="field source-hours">
-          <span>{t('Hours of readings RaptHooker uses')}</span>
+          <span>{t('Hours of readings BrewHooker uses')}</span>
           <input
             className="input num"
             type="number"

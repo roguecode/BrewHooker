@@ -1,4 +1,4 @@
-# Brewing with RaptHooker
+# Brewing with BrewHooker
 
 A **brew** marks out one batch on one pill: from when you pitch (or whenever you start it, back-dated if you like) to
 when you end it. The pill records around the clock either way; a brew just gives that stretch a name, its own chart and
@@ -7,7 +7,7 @@ stats, a timeline of what you did, a prediction of where it's heading and a prin
 ## The gravity a brew uses
 
 Everything below uses the gravity your pill's settings choose: the pill's own gravity or, if you've calibrated the tilt
-(pill page → Settings), RaptHooker's gravity from the tilt, with your calibration offset applied. If you turn on
+(pill page → Settings), BrewHooker's gravity from the tilt, with your calibration offset applied. If you turn on
 smoothing, the current and final gravity are smoothed the same way as on the pill page.
 
 Readings that don't look right are left out of every brew figure: a pill lying on its side or out of the liquid, or a
@@ -17,7 +17,7 @@ gravity no beer could have. They're still recorded, and show faded on the charts
 
 If you type in an OG (when you start the brew, or later with **Edit**), that's the one used.
 
-Otherwise RaptHooker takes it from the pill:
+Otherwise BrewHooker takes it from the pill:
 
 1. It finds the brew's first good reading: the moment the pill went into the wort.
 2. It skips the next hour. A pill that has just been dropped in can read high or low while it settles, and bubbles
@@ -55,7 +55,7 @@ once the gravity has stopped moving or the brew has ended. "Stopped moving" mean
 ## Predictions and stages
 
 A fermentation's gravity usually follows an S-shaped curve: a slow start while the yeast gets going, a steep drop,
-then a long slow finish. RaptHooker fits that curve (a four-parameter logistic) to the brew's readings so far:
+then a long slow finish. BrewHooker fits that curve (a four-parameter logistic) to the brew's readings so far:
 
     gravity(t) = FG + (OG − FG) / (1 + e^(k·(t − t_mid)))
 
@@ -147,8 +147,9 @@ crash on day 10), that a brew can start with:
 On the **Brews** page, tap **Compare** and pick two to eight brews, running or finished. Their gravity curves are drawn
 on one chart by **days since each brew started**, each in its own colour, with each brew's OG, FG and ABV in the
 legend. Tap **Temperature** to add their temperatures (dashed). Hover or tap the chart to read every brew's value on the
-same day, in a box beside the pointer and in the legend. The address (`#/brews?compare=…`) keeps your pick, so you can
-bookmark a comparison.
+same day, in a box beside the pointer and in the legend. Each brew's events (dry hop, cold crash...) are marked above
+the chart in its colour. Tap a brew in the legend to bring it to the front, or its eye to hide it. The address
+(`#/brews?compare=…`) keeps your pick, so you can bookmark a comparison.
 
 ## Batch summary
 

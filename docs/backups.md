@@ -1,6 +1,6 @@
 # Backups
 
-RaptHooker keeps everything it records in one SQLite database on the Pi. Every night it saves a copy of it, and it can
+BrewHooker keeps everything it records in one SQLite database on the Pi. Every night it saves a copy of it, and it can
 copy those backups off the Pi too: to a USB stick plugged into the Pi, and to S3-compatible cloud storage. You can also
 download a copy at any time, and restore one from the web app.
 
@@ -64,7 +64,7 @@ it was and the copy is deleted again.
 With **Weekly CSV export** on, every Sunday the hub also saves each brew from the last 60 days and every pill's readings
 from the last 7 days as CSV files (one file each, the same columns as the CSV download on a brew or pill page) in
 `backups/csv/YYYY-MM-DD/`. They're copied to the USB stick and S3 too when those are on. The last 8 weeks are kept
-everywhere. CSV files open in any spreadsheet, so they're handy even without RaptHooker.
+everywhere. CSV files open in any spreadsheet, so they're handy even without BrewHooker.
 
 ## Restore
 
@@ -72,7 +72,7 @@ everywhere. CSV files open in any spreadsheet, so they're handy even without Rap
 
 1. Upload a backup file (from **Download a copy now**, the USB stick or your bucket; up to 500 MB), or pick one of the
    backups on the hub.
-2. The hub checks it's a RaptHooker database it can use: an SQLite file with RaptHooker's tables that passes SQLite's
+2. The hub checks it's a BrewHooker database it can use: an SQLite file with BrewHooker's tables that passes SQLite's
    integrity check. A backup from a newer version (say one taken on a beta, before going back to the release) restores
    too, as every version keeps working on data a newer one has added to. Anything else is turned away and nothing
    changes.
@@ -89,6 +89,9 @@ If anything goes wrong at start-up, the hub carries on with the current database
 
 In development (no config file, not running as a service) the hub can't restart itself: restart it and the backup is
 swapped in then.
+
+Restoring onto a new SD card or another Pi? Give it the old hub's hostname (`rapthooker` for hubs set up before the
+rename to BrewHooker). Bookmarks, relays and Home Assistant's hub device go by that name.
 
 ### Restoring by hand
 
@@ -129,7 +132,7 @@ When no stick is plugged in, the hub simply says so and carries on. Wait a minut
 stick out (it's unmounted after a minute of not being used), or check that the backups list shows the copy.
 
 How it works: `setup.sh` (through `deploy/pi/setup.d/30-usb-backups.sh`) adds this line to `/etc/fstab`, so systemd
-mounts a stick labelled RAPTHOOKER at `/mnt/rapthooker` when RaptHooker uses it, and lets the service write there:
+mounts a stick labelled RAPTHOOKER at `/mnt/rapthooker` when BrewHooker uses it, and lets the service write there:
 
 ```
 LABEL=RAPTHOOKER /mnt/rapthooker auto nofail,noauto,x-systemd.automount,x-systemd.device-timeout=5s,x-systemd.idle-timeout=60,uid=rapthooker,gid=rapthooker,umask=0027 0 0

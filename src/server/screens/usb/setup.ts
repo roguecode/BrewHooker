@@ -126,7 +126,7 @@ export class UsbSetup extends EventEmitter {
       if (!status.canSetUp) throw new SetupError('no-usb', status.reason);
       const model = screenModel(input.model);
       const fw = this.deps.firmware.get(input.model);
-      if (!model || model.install !== 'usb') throw new SetupError('not-supported', `RaptHooker doesn't set ${input.model} up over USB`);
+      if (!model || model.install !== 'usb') throw new SetupError('not-supported', `BrewHooker doesn't set ${input.model} up over USB`);
       if (!fw?.boot) throw new SetupError('not-supported', `The hub has no firmware for ${model.name}`);
       let password = input.password;
       if (!password) {
@@ -176,7 +176,7 @@ export class UsbSetup extends EventEmitter {
       this.step('restart');
       const seen = await this.watch(model.id);
       if (seen) {
-        if (!seen.firmware) throw new SetupError('no-restart', "The board didn't start RaptHooker's firmware");
+        if (!seen.firmware) throw new SetupError('no-restart', "The board didn't start BrewHooker's firmware");
         if (seen.firmware.model !== model.id) throw new SetupError('install-failed', `It started ${seen.firmware.model}`);
         if (seen.noSettings) throw new SetupError('install-failed', "The firmware couldn't read its settings");
         if (!seen.ip) {

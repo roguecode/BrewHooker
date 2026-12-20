@@ -54,7 +54,7 @@ export function usbErrorText(err: unknown): string {
   switch (code) {
     case 'EACCES':
     case 'EPERM':
-      return "RaptHooker isn't allowed to write to the USB stick. Format it as FAT32 or exFAT (see the backups guide).";
+      return "BrewHooker isn't allowed to write to the USB stick. Format it as FAT32 or exFAT (see the backups guide).";
     case 'EROFS':
       return 'The USB stick is read-only (check its lock switch, or it may be failing).';
     case 'ENOSPC':

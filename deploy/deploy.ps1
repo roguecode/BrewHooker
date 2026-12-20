@@ -1,10 +1,11 @@
 <#
 .SYNOPSIS
-  Builds RaptHooker on this PC and installs it on a Raspberry Pi over SSH.
+  Builds BrewHooker on this PC and installs it on a Raspberry Pi over SSH.
 
 .EXAMPLE
-  .\deploy\deploy.ps1 -PiHost raspberrypi.local -Setup       # first time: also runs setup.sh (renames the Pi to rapthooker)
-  .\deploy\deploy.ps1                                         # updates (to rapthooker.local)
+  .\deploy\deploy.ps1 -PiHost raspberrypi.local -Setup       # first time: also runs setup.sh (renames the Pi to brewhooker)
+  .\deploy\deploy.ps1 -PiHost brewhooker.local                # updates
+  .\deploy\deploy.ps1                                         # updates a Pi set up before the name changed (rapthooker.local)
   .\deploy\deploy.ps1 -PiHost mypi.local -Setup -SetupArgs '--keep-hostname'
 #>
 param(

@@ -18,7 +18,7 @@ export const LAST_REPAIR_NAME = 'last-repair.json';
 /** The meta key with how the database was last repaired (a Repaired), for Hub status. */
 export const LAST_REPAIR_KEY = 'lastRepair';
 const RESCUED_NAME = 'repair-rescued.db';
-const DOCS = 'https://github.com/roguecode/RaptHooker/blob/main/docs/backups.md#a-damaged-database';
+const DOCS = 'https://github.com/roguecode/BrewHooker/blob/main/docs/backups.md#a-damaged-database';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -299,7 +299,7 @@ export async function repairDatabase(opts: RepairOptions): Promise<RepairOutcome
   log.error({ problems }, "THE DATABASE IS DAMAGED AND COULDN'T BE REPAIRED: it is left as it is");
   return {
     state: 'failed',
-    message: `RaptHooker's database is damaged and it couldn't repair it (${problems.join('; ')}). Nothing has been changed or deleted.`,
+    message: `BrewHooker's database is damaged and it couldn't repair it (${problems.join('; ')}). Nothing has been changed or deleted.`,
   };
 }
 
@@ -309,8 +309,8 @@ function page(message: string, failed: boolean): string {
   return (
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
     (failed ? '' : '<meta http-equiv="refresh" content="15">') +
-    '<title>RaptHooker</title><style>body{font-family:system-ui,sans-serif;max-width:36rem;margin:15vh auto;padding:0 1.5rem;line-height:1.5}</style>' +
-    `</head><body><h1>RaptHooker</h1><p>${escapeHtml(message)}</p>` +
+    '<title>BrewHooker</title><style>body{font-family:system-ui,sans-serif;max-width:36rem;margin:15vh auto;padding:0 1.5rem;line-height:1.5}</style>' +
+    `</head><body><h1>BrewHooker</h1><p>${escapeHtml(message)}</p>` +
     (failed ? `<p><a href="${DOCS}">What to do</a></p>` : '') +
     '</body></html>'
   );
@@ -325,7 +325,7 @@ export class RepairMode {
   private readonly notifier: SystemdNotifier;
   private pinger: NodeJS.Timeout | undefined;
   private failed = false;
-  private message = 'RaptHooker found its database damaged and is repairing it. That can take a few minutes: this page reloads by itself.';
+  private message = 'BrewHooker found its database damaged and is repairing it. That can take a few minutes: this page reloads by itself.';
   private readonly onSignal = () => process.exit(0);
 
   constructor(private readonly opts: { host: string; port: number; version: string; log: Logger; notifier?: SystemdNotifier }) {

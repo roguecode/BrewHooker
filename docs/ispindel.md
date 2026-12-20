@@ -2,20 +2,20 @@
 
 An [iSpindel](https://www.ispindel.de) is a DIY Wi-Fi hydrometer: an ESP8266, an accelerometer and a temperature sensor
 in a tube that floats in your fermenter. Every so often it wakes up, sends its reading over your Wi-Fi and goes back to
-sleep. RaptHooker takes those readings itself, so an iSpindel is recorded like a pill: dashboard, charts, brews,
+sleep. BrewHooker takes those readings itself, so an iSpindel is recorded like a pill: dashboard, charts, brews,
 calibration, alerts, webhooks, MQTT and Home Assistant, CSV export.
 
 It has been tested with a real iSpindel on firmware 6.5.1, set up both by the hub and by hand. Firmware 7, and other
 firmware that sends the same format (such as GravityMon), should work but haven't been tried: please
-[report back](https://github.com/roguecode/RaptHooker/issues) if you use one.
+[report back](https://github.com/roguecode/BrewHooker/issues) if you use one.
 
 ## What it needs
 
 - **2.4 GHz Wi-Fi that reaches the hub.** iSpindels can't use 5 GHz. Guest and IoT networks often stop devices on them
   from talking to the rest of your network: the iSpindel joins, but its readings never get to the hub.
-- **The hub's IP address**, not `rapthooker.local`: iSpindels can't look up `.local` names. Give the hub a fixed
+- **The hub's IP address**, not `brewhooker.local`: iSpindels can't look up `.local` names. Give the hub a fixed
   address in your router (a DHCP reservation) so it doesn't change.
-- **The hub's iSpindel token.** RaptHooker makes one for you. It's shown under **Add device → iSpindel** (to the
+- **The hub's iSpindel token.** BrewHooker makes one for you. It's shown under **Add device → iSpindel** (to the
   owner) and listed under **Settings → API tokens** as _iSpindels_. It can only post iSpindel readings: it can't read
   anything.
 
@@ -75,11 +75,11 @@ Other firmware that posts the iSpindel's JSON can use the same address. The toke
 ## Its readings
 
 - **Gravity** is what the iSpindel's own formula (its _Polynominal_) gives, turned into SG if it sends °Plato.
-  RaptHooker's calibration works on top, as for a pill: an offset, or the [calibration wizard](calibration.md) working
+  BrewHooker's calibration works on top, as for a pill: an offset, or the [calibration wizard](calibration.md) working
   the gravity out from the tilt.
 - **Tilt** and **battery voltage** are kept with every reading. The battery % is estimated from the voltage.
 - **Signal** is the iSpindel's Wi-Fi signal, not Bluetooth at the hub.
-- **Velocity** is worked out by RaptHooker (an iSpindel doesn't send one).
+- **Velocity** is worked out by BrewHooker (an iSpindel doesn't send one).
 - A reading taken lying flat or standing up (a tilt over 85° or under 5°), or with a gravity no brew could have, is
   marked as looking wrong, like a pill's that isn't floating.
 - A temperature its sensor couldn't read (it says −127 °C) isn't stored.
@@ -94,7 +94,7 @@ Other firmware that posts the iSpindel's JSON can use the same address. The toke
 - **The first reading is late:** it can take a while after setting up (once, a quarter of an hour). The hub still adds
   the iSpindel when it comes, for 2 hours.
 - **Setup mode ran out** without saving (after about 5 minutes): firmware 6.5.1 then sends its next readings with its
-  name and token encoded as on its setup page. RaptHooker decodes them, so they still count.
+  name and token encoded as on its setup page. BrewHooker decodes them, so they still count.
 - **The token was deleted** (Settings → API tokens): every iSpindel set up with it stops sending. The hub makes a new
   one; set them up again.
 

@@ -24,7 +24,7 @@ describe('StartBrewModal', () => {
     expect(button.disabled).toBe(true);
     type(/^Name/, 'West Coast IPA');
     expect(button.disabled).toBe(false);
-    expect(screen.getByText(/With no OG, RaptHooker takes it from the pill/)).toBeTruthy();
+    expect(screen.getByText(/With no OG, BrewHooker takes it from the pill/)).toBeTruthy();
     type(/^Original gravity/, '1.060');
     expect(screen.queryByText(/With no OG/)).toBeNull();
   });

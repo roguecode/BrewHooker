@@ -735,6 +735,17 @@ export const DEFAULT_HUB_SETTINGS: HubSettings = {
   decimals: { ...DEFAULT_DECIMALS },
 };
 
+/**
+ * The name a new hub starts with, saved when its database is created. DEFAULT_HUB_SETTINGS keeps the old one, so hubs
+ * that never saved a name keep sending it in webhooks.
+ */
+export const NEW_HUB_NAME = 'BrewHooker';
+
+/** The hub's name as it's shown (not as webhooks send it): the old default, RaptHooker, shows as BrewHooker. */
+export function shownHubName(name: string): string {
+  return name === DEFAULT_HUB_SETTINGS.name ? NEW_HUB_NAME : name;
+}
+
 export interface MqttSettings {
   enabled: boolean;
   /** mqtt://host:1883 or mqtts://host:8883 */

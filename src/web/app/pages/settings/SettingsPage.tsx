@@ -30,7 +30,7 @@ export function SettingsPage() {
       <SystemSection />
       <StatusSection />
       <footer className="footer">
-        {t('RaptHooker is free software under the GPL-3.0. Not affiliated with KegLand or RAPT.')}{' '}
+        {t('BrewHooker is free software under the GPL-3.0. Not affiliated with KegLand or RAPT.')}{' '}
         <a href="/LICENSE-lucide.txt">{t('Icon licence')}</a>
       </footer>
     </div>

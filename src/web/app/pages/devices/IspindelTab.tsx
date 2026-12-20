@@ -615,7 +615,7 @@ function ManualSetup({ info }: { info: IspindelInfo | null }) {
         <Icon name="info" />
         <p>
           {t(
-            "Type the hub's IP address, not a name like rapthooker.local: iSpindels can't look those up. Give the hub a fixed address in your router (a DHCP reservation) so it doesn't change.",
+            "Type the hub's IP address, not a name like brewhooker.local: iSpindels can't look those up. Give the hub a fixed address in your router (a DHCP reservation) so it doesn't change.",
           )}
         </p>
       </div>

@@ -58,7 +58,7 @@ test('a Discord webhook sends a test to a receiver on this computer', async ({ p
     expect(sent.url).toBe('/api/webhooks/123/e2e-token');
     expect(sent.headers['content-type']).toMatch(/^application\/json/);
     const body = JSON.parse(sent.body) as { username: string; content: string };
-    expect(body.username).toBe('RaptHooker');
+    expect(body.username).toBe('BrewHooker');
     expect(body.content).toMatch(/°C, battery \d+(\.\d)?%$/);
   } finally {
     await receiver.close();

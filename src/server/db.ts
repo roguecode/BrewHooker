@@ -374,8 +374,8 @@ export function checkCompatible(db: DatabaseSync): void {
   const meta = (key: string) => (db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as { value: string } | undefined)?.value;
   if (schema > MIGRATIONS.length && Number(meta(MIN_SCHEMA_KEY) ?? 0) > MIGRATIONS.length) {
     throw new IncompatibleDatabaseError(
-      `The database was upgraded by a newer version of RaptHooker (schema ${schema}) that this one (schema ${MIGRATIONS.length}) ` +
-        "can't use safely. Update RaptHooker again, or restore the copy saved before that update.",
+      `The database was upgraded by a newer version of BrewHooker (schema ${schema}) that this one (schema ${MIGRATIONS.length}) ` +
+        "can't use safely. Update BrewHooker again, or restore the copy saved before that update.",
     );
   }
   let recorded: unknown;
@@ -389,7 +389,7 @@ export function checkCompatible(db: DatabaseSync): void {
     const hash: unknown = recorded[i];
     if (typeof hash === 'string' && hash !== migrationHash(MIGRATIONS[i]!)) {
       throw new IncompatibleDatabaseError(
-        `The database was upgraded by a build of RaptHooker whose database change ${i + 1} isn't the same as this version's ` +
+        `The database was upgraded by a build of BrewHooker whose database change ${i + 1} isn't the same as this version's ` +
           "(a development build, most likely), so this version can't use it safely. Go back to that build, or restore the copy saved before it upgraded the database.",
         'diverged',
       );
@@ -420,6 +420,8 @@ export class Store {
   private readonly insertReadingStmt: StatementSync;
   private readonly upsertRollupStmt: StatementSync;
   private depth = 0;
+  /** Whether the database was created just now, rather than opened. */
+  created = false;
 
   constructor(
     readonly path: string,
@@ -483,6 +485,7 @@ export class Store {
       if (copy) rmSync(copy, { force: true });
       throw err;
     }
+    this.created = from === 0;
     // The write-ahead log grew with the upgrade: give the space back.
     this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   }

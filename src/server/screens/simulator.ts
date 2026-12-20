@@ -474,7 +474,7 @@ export class FakeScreen extends EventEmitter {
       }
       const marker = imageMarker(data);
       if (!marker && url.searchParams.get('force') !== '1')
-        return this.send(res, 400, { ok: false, error: 'not RaptHooker firmware for this screen' });
+        return this.send(res, 400, { ok: false, error: 'not BrewHooker firmware for this screen' });
       this.events.push(`ota ${marker?.version ?? 'stock'}`);
       this.sketchMd5 = md5;
       // An update goes into the other app slot, where the original firmware was.

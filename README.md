@@ -1,8 +1,8 @@
 ✨ Need help or want to chat? Join our new [Discord Server](https://discord.gg/qyaY6QXjdh) ✨
 
-# RaptHooker
+# BrewHooker
 
-RaptHooker - A fully local dashboard for Kegland Rapt devices that runs on a Raspberry Pi.
+BrewHooker (formerly RaptHooker) - A fully local dashboard for Kegland Rapt devices that runs on a Raspberry Pi.
 
 - Track any number of RAPT Pills, RAPT Bluetooth Thermometers and iSpindels, and (experimental) Tilts and RAPT Laser
   Levels
@@ -11,7 +11,7 @@ RaptHooker - A fully local dashboard for Kegland Rapt devices that runs on a Ras
 - Only requires a cheap Raspberry Pi with SD card and power, and a PC to install it for the first time
 - Anytime-calibration, even when the Pill is in a fermenter
 - TV/Kiosk mode for an always-on brewery screen, [image endpoint for simple screens](docs/screens.md),
-  [RaptHooker screens](docs/rapthooker-screens.md) (turn a Smart weather clock or an ESP32-2432S028 board into a display for your pills), predictions, backups and exports, etc.
+  [BrewHooker screens](docs/rapthooker-screens.md) (turn a Smart weather clock or an ESP32-2432S028 board into a display for your pills), predictions, backups and exports, etc.
 
 (Click to play quick description video)
 
@@ -51,7 +51,7 @@ device** and share the file in a [new device issue](https://github.com/roguecode
 
 ### Screens (experimental)
 
-RaptHooker can put its own firmware on these and use them as displays for your pills
+BrewHooker can put its own firmware on these and use them as displays for your pills
 ([guide](docs/rapthooker-screens.md)):
 
 - **Smart weather clock** (unbranded, on "SD Pro" firmware), set up over its own Wi-Fi
@@ -70,7 +70,7 @@ can show a picture from a web address can use an [image link](docs/screens.md) i
 ## Integrations
 
 ✅ Verified against the real service. ❔ Untested: built from the service's documentation, so please
-[report back](https://github.com/roguecode/RaptHooker/issues) if you try one.
+[report back](https://github.com/roguecode/BrewHooker/issues) if you try one.
 
 - ✅ **Home Assistant** by webhook: automations, and sensors for your pills ([guide](docs/home-assistant.md#without-mqtt-a-webhook))
 - ✅ **Grainfather**
@@ -90,14 +90,14 @@ notes for each service are in [docs/webhooks.md](docs/webhooks.md#presets).
 
 ## Experimental
 
-RaptHooker is a Work-In-Progress - features may not all work and may break at any time. Feel free to submit PR's or
-put the details in a [GitHub issue](https://github.com/roguecode/RaptHooker/issues).
+BrewHooker is a Work-In-Progress - features may not all work and may break at any time. Feel free to submit PR's or
+put the details in a [GitHub issue](https://github.com/roguecode/BrewHooker/issues).
 
 ## How it works
 
-![How RaptHooker works](docs/images/how-it-works.png)
+![How BrewHooker works](docs/images/how-it-works.png)
 
-RAPT Pills in Bluetooth mode broadcast their readings; nothing has to pair or connect. RaptHooker, on a Raspberry Pi
+RAPT Pills in Bluetooth mode broadcast their readings; nothing has to pair or connect. BrewHooker, on a Raspberry Pi
 near your fermenters, listens for those broadcasts, decodes them (the format is documented by KegLand, see
 [attribution.md](attribution.md)) and records every reading in a database on the Pi's SD card. From there it shows them
 in the web app and sends them wherever you've asked: webhooks, MQTT (Home Assistant), alerts and backups. An optional
@@ -113,16 +113,16 @@ You need a **Raspberry Pi 3, 4, 5 or Zero 2 W** (not the original Pi Zero W) wit
 of 8 GB or more, and a computer to write the card. It takes about 20 minutes, most of it waiting.
 
 1. Write **Raspberry Pi OS Lite (64-bit)** to the card with
-   [Raspberry Pi Imager](https://www.raspberrypi.com/software/). In its settings, set the hostname to `rapthooker`,
+   [Raspberry Pi Imager](https://www.raspberrypi.com/software/). In its settings, set the hostname to `brewhooker`,
    pick a username and password, add your Wi-Fi and switch SSH on.
-2. Start the Pi, connect to it with `ssh pi@rapthooker.local` (with your username) and run:
+2. Start the Pi, connect to it with `ssh pi@brewhooker.local` (with your username) and run:
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/roguecode/RaptHooker/main/deploy/install.sh | sudo bash
+   curl -fsSL https://raw.githubusercontent.com/roguecode/BrewHooker/main/deploy/install.sh | sudo bash
    ```
 
-3. Open **http://rapthooker.local:8080**, create an owner PIN and add your pill (once it's
-   [set to Bluetooth](#switch-a-rapt-pill-to-bluetooth)).
+3. Open **http://brewhooker.local:8080**, create an owner PIN and add your pill (once it's
+   [set to Bluetooth](#switch-a-rapt-pill-to-bluetooth)). A hub set up before the rename is at `rapthooker.local`.
 
 Every step in detail, with the settings to pick in Imager and what to do if something doesn't work:
 [docs/pi-setup.md](docs/pi-setup.md). It also covers HTTPS and access away from home with Tailscale, installing a
@@ -159,14 +159,14 @@ If your RAPT Pills are currently set to WiFi then you need to switch them to Blu
 
 ### Once it's switched
 
-After its next broadcast, the pill appears on RaptHooker's dashboard under **Found a RAPT Pill nearby**. Name it if you
+After its next broadcast, the pill appears on BrewHooker's dashboard under **Found a RAPT Pill nearby**. Name it if you
 like and select **Add pill**: from then on every reading is recorded.
 
-![RaptHooker showing a RAPT Pill it found nearby, ready to add](docs/images/found-pill.png)
+![BrewHooker showing a RAPT Pill it found nearby, ready to add](docs/images/found-pill.png)
 
 ## Updating
 
-RaptHooker checks for a new version once a day and shows a banner when there is one. Select **Update now** and it
+BrewHooker checks for a new version once a day and shows a banner when there is one. Select **Update now** and it
 updates itself, going back to the version you had if the new one doesn't start. You can also run the install line
 again at any time: your data and settings stay. To try what's coming, pick a beta under Settings → Updates → **Beta
 versions**, and go back to the release from there whenever you like. See [docs/updating.md](docs/updating.md).
@@ -179,13 +179,13 @@ adapters to use, how long to keep raw readings and so on) live in a small file o
 
 ## Develop
 
-RaptHooker is written in TypeScript: a Node.js server and a React web app, with simulated pills so you can work on it
+BrewHooker is written in TypeScript: a Node.js server and a React web app, with simulated pills so you can work on it
 without a Pi or a pill. See [docs/development.md](docs/development.md) for running it on your computer, the tests, and
 building and deploying your own version.
 
 ## Licence and Disclaimer
 
-[GPL-3.0](LICENSE). RaptHooker isn't affiliated with KegLand, RAPT or any of the services it can send data to.
+[GPL-3.0](LICENSE). BrewHooker isn't affiliated with KegLand, RAPT or any of the services it can send data to.
 Credits for the libraries, icons and references it builds on are in [attribution.md](attribution.md).
 
 To the maximum extent permitted by applicable law, you agree to indemnify, defend, and hold harmless the author(s) and maintainers from and against any third-party claims, liabilities, damages, losses, or expenses (including legal fees) arising out of or in connection with your deployment, modification, or use of this software.

@@ -55,7 +55,7 @@ export function PinNotice() {
     <div className="notice">
       <Icon name="lock" />
       <p className="grow">
-        <strong>{t('Welcome to RaptHooker!')}</strong> {t('Create an owner PIN so only you can add pills, brews and webhooks.')}
+        <strong>{t('Welcome to BrewHooker!')}</strong> {t('Create an owner PIN so only you can add pills, brews and webhooks.')}
       </p>
       <a className="btn primary small" href="#/settings">
         {t('Create PIN')}

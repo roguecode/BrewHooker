@@ -644,7 +644,7 @@ export class ScreenManager extends EventEmitter {
       throw new ScreenError("This screen can't be sent firmware from a file: it can go back to its own while it still has it");
     const problems = firmwareProblems(data, model.chip);
     if (problems.length) throw new ScreenError(`That file isn't firmware the screen can take: ${problems.join(', ')}`);
-    if (imageMarker(data)) throw new ScreenError("That's RaptHooker's own firmware, not the screen's original");
+    if (imageMarker(data)) throw new ScreenError("That's BrewHooker's own firmware, not the screen's original");
     if (model.chip === 'esp8266' && data.length > STOCK_OTA_LIMIT) throw new ScreenError('That file is too big for this screen');
     try {
       await (await this.trusted(id)).client.ota(data, md5(data), 1);
@@ -928,7 +928,7 @@ export class ScreenManager extends EventEmitter {
       const found = await identifyGeekmagic(address);
       if (found) {
         if (found.model !== GEEKMAGIC_ULTRA)
-          throw new ScreenError(`This is a GeekMagic ${found.model}: RaptHooker only knows the ${GEEKMAGIC_ULTRA}`);
+          throw new ScreenError(`This is a GeekMagic ${found.model}: BrewHooker only knows the ${GEEKMAGIC_ULTRA}`);
       } else {
         return await this.installStock(address);
       }
@@ -940,7 +940,7 @@ export class ScreenManager extends EventEmitter {
       } catch (err) {
         throw new ScreenError(`The firmware didn't install: ${(err as Error).message}`, 502);
       }
-      this.deps.log.info({ address, found, version: fw.version, confirmed }, 'RaptHooker firmware sent to a GeekMagic on the network');
+      this.deps.log.info({ address, found, version: fw.version, confirmed }, 'BrewHooker firmware sent to a GeekMagic on the network');
       return { found, firmware: this.firmwareFor(fw.model)!, confirmed };
     } finally {
       this.installing = false;
@@ -967,7 +967,7 @@ export class ScreenManager extends EventEmitter {
     }
     this.deps.log.info(
       { address, kind: stock.kind, mac: stock.mac, version: fw.version, confirmed },
-      'RaptHooker firmware sent to a Smart weather clock on the network',
+      'BrewHooker firmware sent to a Smart weather clock on the network',
     );
     return { found: { model: stock.title, version: '' }, firmware: this.firmwareFor(fw.model)!, confirmed };
   }

@@ -70,7 +70,7 @@ describe('screen firmware', () => {
   it('only lets an image that fits go to a stock screen', () => {
     const big = Buffer.concat([fw.data, Buffer.alloc(STOCK_SAFE_SIZE)]);
     expect(stockProblems(big, 'sdpro-240').length).toBeGreaterThan(0);
-    expect(stockProblems(fw.data, 'other-model')).toContain('not RaptHooker firmware for other-model');
+    expect(stockProblems(fw.data, 'other-model')).toContain('not BrewHooker firmware for other-model');
   });
 
   it('compares versions', () => {
@@ -821,7 +821,7 @@ describe('looking after screens', () => {
   it('puts the original firmware back only from a real firmware file', async () => {
     const { fake, screens } = await setUp();
     await expect(screens.restoreStock(fake.id, Buffer.from('hello'))).rejects.toThrow("isn't firmware");
-    await expect(screens.restoreStock(fake.id, fw.data)).rejects.toThrow("RaptHooker's own");
+    await expect(screens.restoreStock(fake.id, fw.data)).rejects.toThrow("BrewHooker's own");
   });
 
   it('keeps a browser set-up waiting until the browser says it worked', async () => {

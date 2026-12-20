@@ -98,6 +98,7 @@ async function main(): Promise<void> {
   const clock = ClockGuard.forPlatform(config.clock.maxSyncWaitMin * 60_000);
   if (!clock.trusted) log.warn("the clock hasn't been synced yet: readings are held until it is");
   const settings = new Settings(store);
+  if (store.created) settings.nameNewHub();
   const pills = new PillService(store, clock, log.child({ svc: 'pills' }), Date.now, { holdMs: 2500 });
   const brews = new BrewService(store, pills, log.child({ svc: 'brews' }));
   brews.abvFormula = () => settings.hub().abvFormula;
@@ -316,7 +317,7 @@ async function main(): Promise<void> {
       pills: pills.list().length,
       ble: scanner.status.state,
     },
-    'RaptHooker started',
+    'BrewHooker started',
   );
   system.ready();
   repair.done();
@@ -353,7 +354,7 @@ main().catch((err: unknown) => {
   if (dataDir && isDamageError(err)) {
     try {
       markForRepair(dataDir, { by: 'start', error: err instanceof Error ? err.message : String(err) });
-      console.error('The database is damaged: RaptHooker repairs it when it next starts (as a service, in a few seconds).');
+      console.error('The database is damaged: BrewHooker repairs it when it next starts (as a service, in a few seconds).');
     } catch (e) {
       console.error(`Couldn't note that the database needs repairing: ${(e as Error).message}`);
     }

@@ -5,6 +5,7 @@ import {
   gravityDecimals,
   measuresGravity,
   parseScreenQuery,
+  shownHubName,
   type History,
   type Pill,
   type ScreenFormat,
@@ -117,7 +118,7 @@ export class ScreenService {
     }
     const alerting = opts.alerts ? (this.deps.alerts?.pillsWithUnacked() ?? new Set<string>()) : new Set<string>();
     return {
-      hubName: settings.hub().name,
+      hubName: shownHubName(settings.hub().name),
       now,
       single: pillId !== null,
       brewingOnly: pillId === null && opts.brewing,

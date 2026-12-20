@@ -1,6 +1,6 @@
-# RaptHooker screen firmware
+# BrewHooker screen firmware
 
-Firmware for the screens RaptHooker sets up ([docs/rapthooker-screens.md](../../docs/rapthooker-screens.md)). It
+Firmware for the screens BrewHooker sets up ([docs/rapthooker-screens.md](../../docs/rapthooker-screens.md)). It
 shows a picture fetched from the hub, and does everything else (set-up, settings, updates) over a small HTTP API the
 hub talks to. One source, one build per model (`RH_MODEL`, a PlatformIO environment each):
 
@@ -52,7 +52,11 @@ so `platformio.ini` (for the compiler) and `tools/postbuild.py` (for the linker)
 the C and C++ libraries are built for the toolchain's default, with atomic and floating-point instructions the chip
 doesn't have. The build fails if the image has any.
 
-Builds are reproducible: the same source gives the same bytes. The `cyd-crashtest` environment (not built by default,
+Builds are reproducible: the same source gives the same bytes. The SDC2's exception: its ESP-IDF components (mDNS,
+LittleFS) come from Espressif's registry at their newest, which pioarduino doesn't let a project pin, so its image
+changes when they do (1.1.3 was built with mdns 1.16.0 and littlefs 1.23.4).
+
+The `cyd-crashtest` environment (not built by default,
 and not copied to `bin/`) crashes 20 s after it starts, to check on a board that a bad update is taken back. ESP32
 images carry the SHA-256 of the whole ELF file, debug information and all, so a change to the source that moves lines
 about changes their bytes even when the code is the same.
@@ -107,7 +111,7 @@ from that address (a second Wi-Fi adapter on the screen's hotspot). On Windows, 
   doesn't use: its own files and settings are left alone, so the original firmware can go back. On the ESP32 it's the
   start of the `rhscreen` partition (0x3D0000), where the hub writes it over USB. On the SDC2, which keeps the stock
   layout, it's a blob in NVS (namespace `rhscreen`, key `sector`), beside the stock firmware's own settings. The sector
-  is wiped when other firmware is installed, so RaptHooker put on again later starts in set-up mode. Keys a newer
+  is wiped when other firmware is installed, so BrewHooker put on again later starts in set-up mode. Keys a newer
   version wrote are kept when an older one saves.
 - **Wi-Fi:** 802.11g by default on the ESP8266 (b/g/n on the ESP32), switching between g and n by itself when it joins
   but gets no address (some mesh routers), or when the router turns it away before it joins for 10 s (some only take
@@ -141,7 +145,7 @@ Port 80, JSON, CORS open (`Access-Control-Allow-Origin: *`) so a browser can set
 | `GET /api/setup`                        | How the try is going: `{ trial: idle/testing/connected/failed, error, ip, saved, channel }`                                                                                                                                                                                                      |
 | `POST /api/setup/finish` 🔑             | Restarts on the network it joined                                                                                                                                                                                                                                                                |
 | `GET`, `POST /api/settings` 🔑          | Reads or changes `name`, `hub`, `imageUrl` (http only), `interval`, `brightness`, `phy`, `txPower`, `token`, `ssid` + `password`, `panel` (with `panel` in `features`); `reboot: true` in the answer when the network changed                                                                    |
-| `POST /api/ota?size=&md5=[&force=1]` 🔑 | Multipart firmware upload. Without `force` only RaptHooker firmware for this model; `force=1` takes other firmware (the original, to put it back) but still checks it's a whole, valid image                                                                                                     |
+| `POST /api/ota?size=&md5=[&force=1]` 🔑 | Multipart firmware upload. Without `force` only BrewHooker firmware for this model; `force=1` takes other firmware (the original, to put it back) but still checks it's a whole, valid image                                                                                                     |
 | `POST /api/adopt`                       | No body: shows a six-digit code for 120 s (the same one while it's up). `{ code, token, hub, name, imageUrl }`: takes the new key if the code is right. Five wrong tries end a code; ten wrong codes in all and it takes none for 15 minutes (429)                                               |
 | `POST /api/identify` 🔑                 | Shows its name for a moment                                                                                                                                                                                                                                                                      |
 | `POST /api/test-pattern` 🔑             | With `test-pattern` in `features`: colour bars and words to check the panel by, for `{ seconds }` (default 60; 0 ends it)                                                                                                                                                                        |
@@ -150,7 +154,7 @@ Port 80, JSON, CORS open (`Access-Control-Allow-Origin: *`) so a browser can set
 | `POST /api/reset` 🔑                    | Forgets its settings and restarts in set-up mode                                                                                                                                                                                                                                                 |
 | `GET /api/scan` 🔑                      | Wi-Fi networks it can see: `{ networks: [{ ssid, rssi, channel, bssid, open }] }`                                                                                                                                                                                                                |
 | `GET /api/log` 🔑                       | Its recent log, as text                                                                                                                                                                                                                                                                          |
-| `GET`, `POST /api/original` 🔑          | With `original` in `features` (the SDC2, while the firmware it came with is still in its other app slot): that firmware, or a restart into it (RaptHooker's settings are wiped, as for other firmware)                                                                                           |
+| `GET`, `POST /api/original` 🔑          | With `original` in `features` (the SDC2, while the firmware it came with is still in its other app slot): that firmware, or a restart into it (BrewHooker's settings are wiped, as for other firmware)                                                                                           |
 
 Picture requests carry `X-Screen-Id` (the id), `X-Screen-Firmware` (`<model>/<version>`) and `X-Screen-Status`
 (`rssi=…;up=…;heap=…;fail=…`), which is how the hub knows a screen is alive without asking it.
@@ -196,7 +200,7 @@ has the key.
 | `otadata`  | 0xE000   | 0x2000   | Which app starts, and whether it's on trial        |
 | `app0`     | 0x10000  | 0x1E0000 | Firmware                                           |
 | `app1`     | 0x1F0000 | 0x1E0000 | Firmware (updates alternate)                       |
-| `rhscreen` | 0x3D0000 | 0x20000  | RaptHooker's settings (the first 4 KB)             |
+| `rhscreen` | 0x3D0000 | 0x20000  | BrewHooker's settings (the first 4 KB)             |
 | `coredump` | 0x3F0000 | 0x10000  | The last crash (read it with esptool, espcoredump) |
 
 The layout is written only at set-up and never changes after: every later firmware has to fit `app0`/`app1`.
@@ -207,7 +211,7 @@ The stock firmware's update page (`POST /update_ota`, multipart, on its hotspot 
 sent and cuts anything past 512 KB short, which would leave a screen that can't start. So the hub only sends an image
 that has passed the checks above, and only to a screen it has identified as a stock Smart weather clock (its `/mac`,
 `/config` and set-up page). The stock firmware sometimes restarts before its `OK` gets out: once the whole image has
-gone, the hub goes by what comes back (RaptHooker's hotspot, or the stock one again). After the image arrives the screen
+gone, the hub goes by what comes back (BrewHooker's hotspot, or the stock one again). After the image arrives the screen
 copies it into place for about 5 seconds, when it mustn't lose power.
 
 ### A genuine GeekMagic Ultra
@@ -219,18 +223,18 @@ differs. Confirmed working on a real one; the details below are from its image (
 - Its hotspot is `GIFTV` (open), at 192.168.4.1. Once it has joined a network it only opens it for a minute after it
   starts, and shows its address on the screen instead.
 - `GET /v.json` says `{"m": "SmallTV-Ultra","v":"Ultra-V9.0.50"}`. The hub only goes on for `SmallTV-Ultra` (the Pro
-  is an ESP32). It has no `/mac`: RaptHooker's hotspot is worked out from GIFTV's BSSID (an ESP8266's access point MAC
-  differs from the station's only in the first byte), or else is the RaptHooker hotspot that wasn't there before.
+  is an ESP32). It has no `/mac`: BrewHooker's hotspot is worked out from GIFTV's BSSID (an ESP8266's access point MAC
+  differs from the station's only in the first byte), or else is the BrewHooker hotspot that wasn't there before.
 - `POST /update` is the Arduino core's updater (multipart, field `firmware`, no password). It checks the magic byte,
   that the image's flash size fits and that it fits the free space (about 0x83000 bytes on V9.0.50), and refuses an image
   that doesn't rather than installing part of it. It answers `Update Success! Rebooting...` or `Update error: …` (both
   200), with `Access-Control-Allow-Origin: *`, so a browser can read it; `/v.json` has no CORS headers.
-- Its layout is 4 MB with LittleFS at 0x100000–0x3FA000, the same as `eagle.flash.4m3m.ld`, so RaptHooker's settings
+- Its layout is 4 MB with LittleFS at 0x100000–0x3FA000, the same as `eagle.flash.4m3m.ld`, so BrewHooker's settings
   sector (0x3FA000) is outside its files, and its own firmware can go back on with its settings as they were.
 
 ### The SDC2
 
-The JUZIPi SDC2 is the Smart weather clock on an ESP32-C2, sold the same way. RaptHooker has been confirmed working on
+The JUZIPi SDC2 is the Smart weather clock on an ESP32-C2, sold the same way. BrewHooker has been confirmed working on
 one (stock firmware SDC2 V1.2.0). What's known:
 
 - From its stock firmware (as read for [yanirta/sdc2-stock-clock](https://github.com/yanirta/sdc2-stock-clock), whose
@@ -251,12 +255,12 @@ one (stock firmware SDC2 V1.2.0). What's known:
   hub asks `/version` (`SDC2 V1.2.0` on an SDC2; an SD Pro has no such page), and only sends the SDC2 image if it
   answers that. A browser can't read the stock page from its hotspot, so an SDC2 is set up from its address on the
   hub's network, and a browser on its hotspot only sends the SD Pro's image (which an SDC2 refuses).
-- Its first RaptHooker firmware goes into `app1`, leaving the stock firmware in `app0`, where `/api/original` reaches it,
-  until the first update replaces it. RaptHooker's hotspot is named after the MAC address its `/mac` gives (the
-  station's, which RaptHooker's firmware reads from the chip: Arduino 3's `WiFi.macAddress()` gives nothing until Wi-Fi
+- Its first BrewHooker firmware goes into `app1`, leaving the stock firmware in `app0`, where `/api/original` reaches it,
+  until the first update replaces it. BrewHooker's hotspot is named after the MAC address its `/mac` gives (the
+  station's, which BrewHooker's firmware reads from the chip: Arduino 3's `WiFi.macAddress()` gives nothing until Wi-Fi
   has started).
 - A copy of a real one's stock firmware (SDC2 V1.2.0, 650,848 bytes, built with Arduino-ESP32) bears this out: its
   hotspot is "Smart weather clock", and it turns down update files not named `SDC2…`.
 - `/api/ota` on the SDC2 only takes a DIO image for 4 MB of flash, and the hub never sends it firmware that isn't
-  RaptHooker's: nothing in a file says it was built for the SDC2's 26 MHz crystal, and with no USB, the wrong one can't
+  BrewHooker's: nothing in a file says it was built for the SDC2's 26 MHz crystal, and with no USB, the wrong one can't
   be put right. Going back to its own firmware is `/api/original`, while it's still there.
