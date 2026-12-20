@@ -16,6 +16,7 @@ import { backupRoutes } from '../routes/backups.js';
 import type { RouteContext } from '../routes/context.js';
 import { S3Client, signV4, testS3 } from '../backup/s3.js';
 import { usbMounted } from '../backup/usb.js';
+import { writeWeeklyCsv } from '../backup/csv.js';
 import { readRepairMark } from '../repair.js';
 import { damageTable, fillStore, silent, tempStore } from './helpers.js';
 
@@ -540,6 +541,17 @@ function addReadings(store: Store, pillId: string, now: number) {
 }
 
 describe('weekly CSV', () => {
+  it('names files that differ only in case apart, as FAT (a card, a stick) would make them one', async () => {
+    const t = temp();
+    const now = SUNDAY.getTime();
+    addReadings(t.store, 'p1', now);
+    const dir = join(t.dir, 'csv-case');
+    const brews = [fakeBrew('b1', 'p1', 'IPA', now - 5 * DAY, null), fakeBrew('b2', 'p1', 'ipa', now - 5 * DAY, null)];
+    const names = await writeWeeklyCsv(t.store, [fakePill('p1', 'Big Stout')], brews, dir, now);
+    expect(new Set(names.map((n) => n.toLowerCase())).size).toBe(3);
+    expect(readdirSync(dir).sort()).toEqual([...names].sort());
+  });
+
   it('saves recent brews and each pill on Sundays, keeping 8 weeks', async () => {
     const t = temp();
     const now = SUNDAY.getTime();

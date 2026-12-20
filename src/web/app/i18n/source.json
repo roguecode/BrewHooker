@@ -597,6 +597,11 @@
       "App.tsx"
     ]
   },
+  "{name}.local from the next restart (now {current}).": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "{offline} ({ago}), saved in this browser.": {
     "files": [
       "App.tsx"
@@ -666,6 +671,16 @@
   "{signIn} to make changes.": {
     "files": [
       "components/ui.tsx"
+    ]
+  },
+  "{ssid} uses it from now on.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "{ssid}, the hub's own Wi-Fi, still has the password anyone can look up ({password}): anyone nearby can join it when it comes on. Give it your own.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "{start} to follow its gravity, ABV and when it's finished.": {
@@ -1049,6 +1064,11 @@
   "Accelerometer Z": {
     "files": [
       "pages/webhooks/strings.ts"
+    ]
+  },
+  "Access away from home (Tailscale)": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Access key ID": {
@@ -1848,6 +1868,16 @@
       "pages/settings/StatusSection.tsx"
     ]
   },
+  "Backups to a USB stick": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "Backups to S3 storage": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Base topic": {
     "files": [
       "pages/settings/MqttSection.tsx"
@@ -2007,9 +2037,19 @@
       "pages/Dashboard.tsx"
     ]
   },
+  "Bluetooth relays": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Bluetooth signal strength: the closer to 0 dBm, the stronger. Anything better than −85 dBm is fine.": {
     "files": [
       "pages/pill/Tiles.tsx"
+    ]
+  },
+  "Bluetooth: pills, thermometers and Tilts": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Board": {
@@ -2243,7 +2283,8 @@
   },
   "Browser notifications": {
     "files": [
-      "pages/alerts/RuleModal.tsx"
+      "pages/alerts/RuleModal.tsx",
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Browser notifications and every service under \"Where alerts go\" that is switched on.": {
@@ -2361,6 +2402,7 @@
       "pages/pill/StartBrewModal.tsx",
       "pages/screens/ScreenEditor.tsx",
       "pages/settings/BackupSection.tsx",
+      "pages/settings/DangerZoneSection.tsx",
       "pages/settings/OwnerSection.tsx",
       "pages/webhooks/WebhookEditor.tsx"
     ]
@@ -2551,7 +2593,8 @@
     "files": [
       "components/Chart.tsx",
       "components/ui.tsx",
-      "pages/settings/BackupSection.tsx"
+      "pages/settings/BackupSection.tsx",
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "Cloud": {
@@ -2619,6 +2662,11 @@
   "Compare": {
     "files": [
       "pages/brews/BrewsPage.tsx"
+    ]
+  },
+  "Compare hardware": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Comparing {count} brew|Comparing {count} brews": {
@@ -3082,6 +3130,11 @@
       "pages/pill/KegPanel.tsx"
     ]
   },
+  "Couldn't save the name": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Couldn't save the order": {
     "files": [
       "pages/Dashboard.tsx"
@@ -3092,9 +3145,19 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
+  "Couldn't save the password": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Couldn't save the screen": {
     "files": [
       "pages/screens/ScreenEditor.tsx"
+    ]
+  },
+  "Couldn't save the time zone": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Couldn't send a test": {
@@ -3272,6 +3335,16 @@
       "pages/webhooks/strings.ts"
     ]
   },
+  "Daily backups go by it.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "Danger zone": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
   "Dark": {
     "files": [
       "components/PictureDesigner.tsx",
@@ -3402,9 +3475,24 @@
       "pages/settings/PillsSection.tsx"
     ]
   },
+  "Delete everything and reset": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
   "Delete the point at {tilt}°": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
+    ]
+  },
+  "Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up on its screen, as when it was new.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
+  "Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up, as when it was new.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "Deleting a brew keeps the pill's readings; only the brew record (and its events) goes.": {
@@ -3612,7 +3700,8 @@
   },
   "Download a copy now": {
     "files": [
-      "pages/settings/BackupSection.tsx"
+      "pages/settings/BackupSection.tsx",
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "Download diagnostics": {
@@ -3802,6 +3891,11 @@
   "Email": {
     "files": [
       "pages/alerts/strings.ts"
+    ]
+  },
+  "Email notifications": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Empty has to be further down than full.": {
@@ -4000,6 +4094,11 @@
       "pages/screens/AddScreen.tsx"
     ]
   },
+  "Every device, brew and reading, webhooks, alerts, settings and the owner PIN, and the backups and logs on the card. There is no undo.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
   "Every hour (battery lasts months)": {
     "files": [
       "pages/devices/ispindelApi.ts"
@@ -4180,6 +4279,11 @@
   "Faster than": {
     "files": [
       "pages/alerts/RuleModal.tsx"
+    ]
+  },
+  "Features": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Ferm Chamber": {
@@ -4416,6 +4520,11 @@
       "units.tsx"
     ]
   },
+  "For {ssid}, the hub's own Wi-Fi, which comes on when it's off its network so a phone can set it up. 8 to 63 characters. It's also on the microSD card, in hotspot-password.txt.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "For 1 day": {
     "files": [
       "pages/webhooks/PauseButton.tsx"
@@ -4444,6 +4553,11 @@
   "For when something seems stuck, or you'd like help with a problem.": {
     "files": [
       "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "For when the hub goes to someone else.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "For: {names}": {
@@ -4942,6 +5056,11 @@
       "pages/pill/calibration.ts"
     ]
   },
+  "Hardware": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "HD TV (720p)": {
     "files": [
       "components/imageLinkOptions.ts"
@@ -5058,6 +5177,11 @@
   "Hops": {
     "files": [
       "theme.ts"
+    ]
+  },
+  "Hotspot password": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Hours of readings BrewHooker uses": {
@@ -5768,6 +5892,11 @@
       "pages/screens/AddScreen.tsx"
     ]
   },
+  "Its own screen": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Its Wi-Fi": {
     "files": [
       "pages/pill/Tiles.tsx"
@@ -6446,6 +6575,11 @@
       "pages/brews/brewText.ts"
     ]
   },
+  "Lower-case letters, digits and hyphens. If another device already has the name, the hub adds -esp to it.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "MAC address": {
     "files": [
       "pages/screens/ScreenEditor.tsx",
@@ -6493,6 +6627,11 @@
   "medium confidence": {
     "files": [
       "pages/brews/brewText.ts"
+    ]
+  },
+  "Memory": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Messages from your own Telegram bot": {
@@ -6615,6 +6754,7 @@
   },
   "MQTT and Home Assistant": {
     "files": [
+      "pages/settings/HardwareSection.tsx",
       "pages/settings/MqttSection.tsx"
     ]
   },
@@ -6726,7 +6866,13 @@
   "Name on the network": {
     "files": [
       "pages/screens/ScreenEditor.tsx",
-      "pages/screens/SetupPanel.tsx"
+      "pages/screens/SetupPanel.tsx",
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "Name saved": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Name, gravity and temperature": {
@@ -6742,6 +6888,11 @@
   "Needs a tilt calibration first: at least 2 points.": {
     "files": [
       "pages/pill/DataSources.tsx"
+    ]
+  },
+  "Needs setting up": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Network name": {
@@ -7134,6 +7285,11 @@
       "pages/brews/events.tsx"
     ]
   },
+  "Not on this hardware": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Not plugged in": {
     "files": [
       "pages/settings/BackupSection.tsx"
@@ -7162,6 +7318,11 @@
   "Not yet": {
     "files": [
       "pages/settings/BackupSection.tsx"
+    ]
+  },
+  "Not yet on this hardware": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Not yours? Hide it": {
@@ -7846,6 +8007,11 @@
       "pages/settings/MqttSection.tsx"
     ]
   },
+  "Password saved": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Paste both here and send a test.": {
     "files": [
       "pages/alerts/strings.ts"
@@ -8004,6 +8170,11 @@
   "Picking the backup": {
     "files": [
       "pages/settings/BackupSection.tsx"
+    ]
+  },
+  "Pictures for screens": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Pill": {
@@ -8296,6 +8467,11 @@
     "files": [
       "pages/screens/ScreenEditor.tsx",
       "pages/settings/UpdateSection.tsx"
+    ]
+  },
+  "Processor": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Profile": {
@@ -8788,9 +8964,29 @@
       "pages/screens/BrowserSetup.tsx"
     ]
   },
+  "Reset to factory settings": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
+  "Reset to factory settings?": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
   "Reset zoom": {
     "files": [
       "pages/brews/BrewPage.tsx"
+    ]
+  },
+  "Reset…": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
+  "Resetting the hub": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "Response": {
@@ -8936,6 +9132,11 @@
       "pages/settings/StatusSection.tsx"
     ]
   },
+  "Runs on": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Runtime": {
     "files": [
       "pages/settings/StatusSection.tsx"
@@ -8958,6 +9159,7 @@
       "pages/pill/PillSettings.tsx",
       "pages/screens/ScreenEditor.tsx",
       "pages/settings/BackupSection.tsx",
+      "pages/settings/HardwareSection.tsx",
       "pages/settings/HubSection.tsx",
       "pages/settings/MqttSection.tsx"
     ]
@@ -9326,6 +9528,16 @@
   "Set up…": {
     "files": [
       "pages/dashboard/NearbyCard.tsx"
+    ]
+  },
+  "Setting iSpindels up": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "Setting screens up": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Setting up {name}": {
@@ -10041,7 +10253,8 @@
   "Switched off": {
     "files": [
       "pages/alerts/ChannelsPanel.tsx",
-      "pages/brews/BrewAlerts.tsx"
+      "pages/brews/BrewAlerts.tsx",
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Switched off in the hub's config file (bluetooth.enabled), for a machine without Bluetooth.": {
@@ -10058,6 +10271,11 @@
   "Synced": {
     "files": [
       "pages/settings/StatusSection.tsx"
+    ]
+  },
+  "System": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Tailscale (HTTPS)": {
@@ -10307,7 +10525,8 @@
   },
   "That didn't work.": {
     "files": [
-      "pages/settings/BackupSection.tsx"
+      "pages/settings/BackupSection.tsx",
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "That file is bigger than 500 MB, which is more than a BrewHooker backup should ever be": {
@@ -10616,6 +10835,16 @@
       "pages/screens/SetupPanel.tsx"
     ]
   },
+  "The hub is emptying its microSD card and restarting as new. It forgets your Wi-Fi: on a network cable it's back at brewhooker.local, otherwise it opens its set-up hotspot.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
+  "The hub is emptying its microSD card and restarting as new. It leaves your Wi-Fi, so this page won't reach it again: its screen shows the set-up.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
   "The hub is listening now.": {
     "files": [
       "pages/dashboard/FirstRunGuide.tsx"
@@ -10686,6 +10915,11 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
+  "The hub uses it once it restarts.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "The hub's only connection is Wi-Fi, so it's off your network for a minute or two while it talks to the screen. This page reconnects by itself.": {
     "files": [
       "pages/screens/AddScreen.tsx"
@@ -10699,6 +10933,16 @@
   "The hub's Wi-Fi is busy setting something else up. Wait for it to finish.": {
     "files": [
       "pages/devices/ispindelApi.ts"
+    ]
+  },
+  "The hub's Wi-Fi, name and time zone go too: it leaves your network and starts its set-up on its screen, as when it was new. The firmware stays.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
+  "The hub's Wi-Fi, name and time zone go too: it starts its set-up, as when it was new. The firmware stays.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "The iSpindel didn't take the settings. Put it in setup mode again and try again.": {
@@ -11083,6 +11327,11 @@
       "pages/pill/PillSettings.tsx"
     ]
   },
+  "This deletes everything on the hub's microSD card, for good.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
   "This device can't see a screen BrewHooker knows.": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
@@ -11320,6 +11569,16 @@
       "components/RangePicker.tsx"
     ]
   },
+  "Time zone": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "Time zone saved": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Timeline": {
     "files": [
       "pages/brews/SummaryPage.tsx",
@@ -11354,6 +11613,11 @@
   "To go back to releases, run the one-line installer on the hub.": {
     "files": [
       "pages/settings/UpdateSection.tsx"
+    ]
+  },
+  "To keep any of it, download a backup first. It can be restored on this hub or another.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "To should be email addresses separated by commas": {
@@ -11446,6 +11710,11 @@
   "Two points give a straight line. Add a third (or more) so BrewHooker can follow the curve.": {
     "files": [
       "pages/pill/calibration.ts"
+    ]
+  },
+  "Type {word} to confirm": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "Type the gravity you measured and press Add point.": {
@@ -11619,6 +11888,11 @@
   "Updating BrewHooker to the latest version…": {
     "files": [
       "components/UpdateBanner.tsx"
+    ]
+  },
+  "Updating itself": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Updating to BrewHooker {version}…": {
@@ -11986,6 +12260,7 @@
   "Webhooks": {
     "files": [
       "App.tsx",
+      "pages/settings/HardwareSection.tsx",
       "pages/webhooks/WebhookEditor.tsx",
       "pages/webhooks/WebhooksPage.tsx"
     ]
@@ -12075,6 +12350,11 @@
   "What the hub has been doing lately, newest first. Click a line with more detail to open it.": {
     "files": [
       "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "What the hub runs on, and what it can do there.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "What the iSpindel sends, using the gravity formula set on it.": {

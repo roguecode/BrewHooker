@@ -11,6 +11,7 @@ import {
   STATUS_FILE,
   UpdateError,
   UpdateService,
+  betasFrom,
   compareVersions,
   isBetaVersion,
   isNewer,
@@ -135,6 +136,21 @@ describe('UpdateService.check', () => {
     expect(url).toBe(LATEST_RELEASE_API);
     expect((init.headers as Record<string, string>)['User-Agent']).toMatch(/^RaptHooker\/0\.2\.0/);
     expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("offers a release only once it has this hub's file (an ESP32 board's firmware), asking again within the hour", async () => {
+    const firmware = (v: string) => `rapthooker-${v}-esp32-p4-nano-p4rev3.bin`;
+    let assets = [{ name: 'rapthooker-0.3.0.tar.gz' }];
+    const fetch = vi.fn(async () => json(release('v0.3.0', { assets })));
+    const { service } = make({ fetch: fetch as unknown as typeof globalThis.fetch, now: () => 1000, asset: firmware });
+    expect(await service.check()).toMatchObject({ latest: null, available: false });
+    expect(JSON.parse(t.store.getMeta('update-check')!).nextAt).toBe(1000 + 3_600_000);
+    assets = [...assets, { name: firmware('0.3.0') }];
+    expect(await service.check()).toMatchObject({ latest: '0.3.0', available: true });
+    const beta = release('v0.4.0-beta.1', { prerelease: true, assets: [{ name: 'rapthooker-0.4.0-beta.1.tar.gz' }] });
+    expect(betasFrom([beta], '0.3.0')).toHaveLength(1);
+    expect(betasFrom([beta], '0.3.0', firmware)).toHaveLength(0);
+    expect(betasFrom([{ ...beta, assets: [{ name: firmware('0.4.0-beta.1') }] }], '0.3.0', firmware)).toHaveLength(1);
   });
 
   it('offers nothing for the same or an older release', async () => {

@@ -1,0 +1,3 @@
+# The hub's settings for an ESP32-C5 (on top of sdkconfig.hub): it's always on mains power, and its Bluetooth's sleep
+# made switching its Wi-Fi's mode now and then stop it answering.
+CONFIG_BT_LE_SLEEP_ENABLE=n

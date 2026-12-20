@@ -4,8 +4,10 @@ The [README](../README.md) says what BrewHooker is and has the short version of 
 
 ## Setting up and running it
 
+- [What to run it on](hardware.md): a Raspberry Pi, Linux, Docker or an ESP32-P4 board, and what each can do
 - [Raspberry Pi setup](pi-setup.md): the install step by step, HTTPS and access away from home, Bluetooth range, and
   what to do when something doesn't work
+- [ESP32-P4 board setup](esp32-setup.md): installing it from a browser, the first start, and moving over from a Pi
 - [Updating](updating.md): from the app or by hand, and going back to the version before
 - [Backups](backups.md): the nightly copies, a USB stick, S3, and restoring
 - [Configuration](configuration.md): the few settings that live in a file on the Pi

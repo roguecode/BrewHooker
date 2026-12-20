@@ -36,6 +36,7 @@ import { createScreens } from './screens/index.js';
 import { FakeScreen } from './screens/simulator.js';
 import { IspindelService } from './ispindel/service.js';
 import { FakeIspindel } from './ispindel/simulator.js';
+import { detectPlatform } from './system/platform.js';
 
 declare const __RAPTHOOKER_VERSION__: string | undefined;
 declare const __RAPTHOOKER_BUILD__: { commit: string | null; changes: boolean; builtAt: number } | undefined;
@@ -99,6 +100,9 @@ async function main(): Promise<void> {
   if (!clock.trusted) log.warn("the clock hasn't been synced yet: readings are held until it is");
   const settings = new Settings(store);
   if (store.created) settings.nameNewHub();
+  // A hub set up on its own screen or from a phone (an ESP32 board): the name and units chosen there.
+  const machine = detectPlatform();
+  machine.onSetupChoices?.((choices) => settings.setHub({ ...settings.hub(), ...choices }));
   const pills = new PillService(store, clock, log.child({ svc: 'pills' }), Date.now, { holdMs: 2500 });
   const brews = new BrewService(store, pills, log.child({ svc: 'brews' }));
   brews.abvFormula = () => settings.hub().abvFormula;
@@ -140,6 +144,7 @@ async function main(): Promise<void> {
     build: BUILD,
     // Without the build's stamp, this is the dev server running the source.
     fromSource: BUILD === undefined,
+    asset: machine.updateAsset ?? undefined,
   });
   const tokens = new TokenService(store);
 
@@ -319,6 +324,9 @@ async function main(): Promise<void> {
     },
     'BrewHooker started',
   );
+  // An ESP32 board says why it started, so a crash or a power dip shows in Settings → Logs.
+  const started = machine.startedAfter;
+  if (started) log[started.unexpected ? 'warn' : 'info'](started.crash ? { crash: started.crash } : {}, `started after ${started.reason}`);
   system.ready();
   repair.done();
 

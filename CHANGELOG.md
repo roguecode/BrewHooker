@@ -24,6 +24,20 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 - API: while the hub repairs its database, `GET /api/status` answers with `version`, `repairing`, `failed` and
   `message` only
 - On a Pi, Hub status warns when the power supply dips too low (under-voltage), which can damage the SD card
+- Settings > Hardware: what the hub runs on, its time zone and which features it has there.
+  [docs/hardware.md](docs/hardware.md) compares a Raspberry Pi, Linux, Docker and the ESP32-P4 board.
+- API: `GET /api/system/hardware`
+- Firmware for running the hub on an ESP32-P4 board with a touch screen (Guition JC4880P443C), or with Ethernet and no
+  screen (Waveshare ESP32-P4-NANO, with an ESP32-C6 or the newer ESP32-C5), attached to each release, and an
+  [installer](https://roguecode.github.io/BrewHooker/) that puts it on a board from Chrome or Edge. Backups move
+  between it and a Pi either way. See [docs/esp32-setup.md](docs/esp32-setup.md).
+- API: `POST /api/system/factory-reset` and `factoryResettable` in `GET /api/system/hardware`, for the ESP32 board's
+  factory reset (Settings > Danger zone). A computer's hub answers 409 and never empties itself.
+- API: `PUT /api/system/hardware/hotspot-password` and `hotspot` in `GET /api/system/hardware` (the owner's only), for
+  the hotspot password of an ESP32 board without a screen. A computer's hub answers 409; `hotspot` is null. While it's
+  the default, the owner's `GET /api/status` has a `hotspot-password` warning.
+- API: `PUT /api/system/hardware/name` and `PUT /api/system/hardware/time-zone`, for an ESP32 board's name on the
+  network and time zone. A computer's hub answers 409.
 - Comparing brews shows each brew's events (dry hop, cold crash...) above the chart. Tap a brew in the legend to bring
   it to the front, or hide it.
 - Drag the cards (or compact rows) on the dashboard to put them in order, without opening Arrange. It's saved straight
@@ -40,6 +54,12 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 - Nightly backups are checked before they're kept, so a damaged one never replaces good ones. Hub status says if the
   database itself is damaged.
 - Setup installs `sqlite3`, which the repair uses (so does the Docker image)
+
+### Fixed
+
+- Signing in just after the hub starts, before its clock is set, no longer signs you out once it is
+- The weekly CSV backup no longer loses a file to another whose name differs only in capitals (IPA and ipa) on a USB
+  stick
 
 ## [0.12.1] - 2026-12-11
 

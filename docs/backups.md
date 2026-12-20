@@ -91,7 +91,8 @@ In development (no config file, not running as a service) the hub can't restart 
 swapped in then.
 
 Restoring onto a new SD card or another Pi? Give it the old hub's hostname (`rapthooker` for hubs set up before the
-rename to BrewHooker). Bookmarks, relays and Home Assistant's hub device go by that name.
+rename to BrewHooker). Bookmarks, relays and Home Assistant's hub device go by that name. Backups restore between a Pi
+and an [ESP32-P4 board](esp32-setup.md#moving-from-a-pi) either way.
 
 ### Restoring by hand
 

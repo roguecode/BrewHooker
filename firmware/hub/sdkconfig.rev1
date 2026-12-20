@@ -1,0 +1,4 @@
+# ESP32-P4 chip revision v1.x (360 MHz). Images for v1.x and v3.x chips aren't interchangeable.
+CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y
+CONFIG_ESP32P4_REV_MIN_100=y
+CONFIG_SPIRAM_SPEED_200M=y

@@ -1,0 +1,12 @@
+{
+  "name": "@rapthooker/hub-esp32",
+  "private": true,
+  "type": "module",
+  "description": "The ESP32 hub's JavaScript side: Node's modules that the hub's code uses, for the ESP32's engine. Not part of the Pi build.",
+  "license": "GPL-3.0-only",
+  "dependencies": {
+    "buffer": "6.0.3",
+    "events": "3.3.0",
+    "readable-stream": "4.8.0"
+  }
+}

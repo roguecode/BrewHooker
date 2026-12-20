@@ -1,0 +1,6 @@
+# The JavaScript engine's interpreter loop runs from internal RAM rather than through the cache from PSRAM, which
+# makes it several times faster.
+[mapping:quickjs_hot]
+archive: libespressif__quickjs-ng.a
+entries:
+    quickjs:JS_CallInternal (noflash)

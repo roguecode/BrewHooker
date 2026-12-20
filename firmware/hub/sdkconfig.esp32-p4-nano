@@ -1,0 +1,5 @@
+# Waveshare ESP32-P4-NANO: ESP32-P4, ESP32-C6 for Wi-Fi and Bluetooth, microSD, Ethernet (IP101), USB-A, no screen.
+# Its USB-C port is a USB-UART (CH343P) on UART0, so the console is there: the P4's USB-Serial/JTAG pins go to no port.
+CONFIG_RH_BOARD_ESP32_P4_NANO=y
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
