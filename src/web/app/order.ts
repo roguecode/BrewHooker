@@ -53,6 +53,18 @@ export function dropIndex(middles: readonly number[], draggedMiddle: number): nu
   return i;
 }
 
+/**
+ * `order` after some of its items were put in a new order (`subset`, like the pills shown while filtered): those items
+ * take the places they held between them, and the rest stay where they are.
+ */
+export function placeSubset(order: readonly string[], subset: readonly string[]): string[] {
+  const present = new Set(order);
+  const queue = subset.filter((id) => present.has(id));
+  const moving = new Set(queue);
+  let next = 0;
+  return order.map((id) => (moving.has(id) ? (queue[next++] as string) : id));
+}
+
 /** The full order to save: the arranged pills first, then every other pill (archived ones) in their current order. */
 export function fullOrder<T extends Ordered>(arranged: readonly string[], all: readonly T[]): string[] {
   const seen = new Set(arranged);

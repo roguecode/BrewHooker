@@ -13,6 +13,8 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 - API: while the hub repairs its database, `GET /api/status` answers with `version`, `repairing`, `failed` and
   `message` only
 - On a Pi, Hub status warns when the power supply dips too low (under-voltage), which can damage the SD card
+- Drag the cards (or compact rows) on the dashboard to put them in order, without opening Arrange. It's saved straight
+  away. On a phone, press and hold a card first.
 
 ### Changed
 
