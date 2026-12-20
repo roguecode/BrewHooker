@@ -3,6 +3,7 @@ import { performance } from 'node:perf_hooks';
 import type { BleStatus } from '@rapthooker/shared';
 import { APPLE_COMPANY_ID, encodeRaptLaser, encodeRaptThermometer, encodeRaptV2, KEG_COMPANY_ID, RAPT_COMPANY_ID } from './rapt.js';
 import { encodeTilt } from './tilt.js';
+import type { Listener, RawAdvert } from './listener.js';
 import type { Advert, Scanner } from './scanner.js';
 
 const DAY = 86_400_000;
@@ -127,6 +128,12 @@ export const simulatedLaserAdvert = (t: number): Buffer =>
     temp: simulatedLaserTemp(t),
   });
 
+/** The simulated Tilt's broadcast at time t. */
+export function simulatedTiltAdvert(t: number): Buffer {
+  const tilt = simulate(MOCK_TILT, t);
+  return encodeTilt({ color: MOCK_TILT.color, tempF: (tilt.temp * 9) / 5 + 32, sg: tilt.sg });
+}
+
 /** Days since the simulated pill's current fermentation began. */
 export function cycleAgeDays(p: Profile, t: number): number {
   return (((t / DAY + p.offsetDays) % CYCLE_DAYS) + CYCLE_DAYS) % CYCLE_DAYS;
@@ -198,13 +205,7 @@ export class MockScanner extends EventEmitter implements Scanner {
     this.timers.push(setTimeout(beacon, 1200), setInterval(beacon, THERMOMETER_EVERY_MS));
     const others = () => {
       const t = Date.now();
-      const tilt = simulate(MOCK_TILT, t);
-      this.passOn(
-        MOCK_TILT.address,
-        APPLE_COMPANY_ID,
-        encodeTilt({ color: MOCK_TILT.color, tempF: (tilt.temp * 9) / 5 + 32, sg: tilt.sg }),
-        MOCK_TILT,
-      );
+      this.passOn(MOCK_TILT.address, APPLE_COMPANY_ID, simulatedTiltAdvert(t), MOCK_TILT);
       this.passOn(MOCK_LASER.address, RAPT_COMPANY_ID, simulatedLaserAdvert(t), MOCK_LASER);
     };
     this.timers.push(setTimeout(others, 1800), setInterval(others, THERMOMETER_EVERY_MS * 2));
@@ -266,5 +267,79 @@ export class MockScanner extends EventEmitter implements Scanner {
       this.emitAdvert(p.address, new Map([[KEG_COMPANY_ID, Buffer.from(`G${p.firmware}`, 'latin1')]]), rssi);
       this.emitAdvert(p.address, rapt(Buffer.from('PTdPillG1', 'latin1')), rssi);
     }
+  }
+}
+
+/**
+ * Hears the simulated devices for a recording (Settings > Bluetooth) as BlueZ's discovery would: each beacon's current
+ * advert to start with (BlueZ already knows them), then whatever the simulated scanner hears, plus two devices the hub
+ * doesn't know.
+ */
+export class MockListener extends EventEmitter implements Listener {
+  private timer: NodeJS.Timeout | undefined;
+  private count = 0;
+  private readonly forward = (a: Advert) => {
+    if (a.source !== 'simulated') return;
+    this.emit('advert', {
+      address: a.address,
+      at: a.at,
+      rssi: a.rssi,
+      manufacturer: a.manufacturer,
+      source: 'simulated',
+    } satisfies RawAdvert);
+  };
+
+  constructor(private readonly scanner: Scanner) {
+    super();
+  }
+
+  async start(): Promise<void> {
+    const t = Date.now();
+    const beacons = [
+      [MOCK_THERMOMETER, APPLE_COMPANY_ID, encodeRaptThermometer(simulatedThermometerTemp(t))],
+      [MOCK_TILT, APPLE_COMPANY_ID, simulatedTiltAdvert(t)],
+      [MOCK_LASER, RAPT_COMPANY_ID, simulatedLaserAdvert(t)],
+    ] as const;
+    for (const [device, companyId, data] of beacons) {
+      this.emit('advert', {
+        address: device.address,
+        at: t,
+        rssi: simulatedRssi(device),
+        manufacturer: new Map([[companyId, data]]),
+        source: 'simulated',
+      } satisfies RawAdvert);
+    }
+    this.scanner.on('advert', this.forward);
+    const tick = () => {
+      const at = Date.now();
+      this.count++;
+      // A made-up gadget (0xFFFF is the company id kept for testing) whose last byte goes up every 3 adverts.
+      const reading = Buffer.from([0x01, 0x07, 0xd0, Math.floor(this.count / 3) & 0xff]);
+      this.emit('advert', {
+        address: 'F0:0D:5E:ED:00:40',
+        at,
+        rssi: -48 + Math.round((Math.random() - 0.5) * 6),
+        addressType: 'public',
+        name: 'Brew Gadget',
+        manufacturer: new Map([[0xffff, reading]]),
+        source: 'simulated',
+      } satisfies RawAdvert);
+      // Somebody's phone.
+      this.emit('advert', {
+        address: '5A:3C:11:9E:20:7B',
+        at,
+        rssi: -82 + Math.round((Math.random() - 0.5) * 6),
+        addressType: 'random',
+        manufacturer: new Map([[APPLE_COMPANY_ID, Buffer.from('1005031c0a5b10', 'hex')]]),
+        source: 'simulated',
+      } satisfies RawAdvert);
+    };
+    tick();
+    this.timer = setInterval(tick, 2000);
+  }
+
+  async stop(): Promise<void> {
+    clearInterval(this.timer);
+    this.scanner.off('advert', this.forward);
   }
 }

@@ -46,6 +46,9 @@ Kiosk mode, for an always-on screen in the brewery:
 
 Press **Add device** on the dashboard to add any of them.
 
+Got a Bluetooth brewing device that isn't here? Record what it sends under **Settings → Bluetooth → Record a new
+device** and share the file in a [new device issue](https://github.com/roguecode/BrewHooker/issues/new?template=new-device.yml).
+
 ### Screens (experimental)
 
 BrewHooker can put its own firmware on these and use them as displays for your pills

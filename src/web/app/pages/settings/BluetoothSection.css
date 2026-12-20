@@ -27,3 +27,187 @@
 .bt-caught p.bt-low {
   color: var(--warning);
 }
+
+.bt-recorder {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.bt-recorder .hint,
+.bt-recorder .bt-warn {
+  margin: 0;
+}
+
+.bt-steps {
+  margin: 0;
+  padding-left: 1.3rem;
+  font-size: 0.92rem;
+}
+
+.bt-rec-head,
+.bt-rec-actions,
+.bt-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.bt-rec-head .bt-rec-ends {
+  flex: 1;
+}
+
+.bt-rec-dot {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: currentColor;
+  animation: bt-rec-blink 1.2s ease-in-out infinite;
+}
+
+@keyframes bt-rec-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-rec-dot {
+    animation: none;
+  }
+}
+
+.bt-warn {
+  color: var(--warning);
+  font-size: 0.9rem;
+}
+
+.bt-note .input {
+  flex: 1 1 14rem;
+}
+
+.bt-notes {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.9rem;
+}
+
+.bt-devices {
+  max-height: 28rem;
+  overflow-y: auto;
+}
+
+.bt-device {
+  cursor: pointer;
+}
+
+.bt-device h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.bt-data {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.78rem;
+  word-break: break-all;
+}
+
+.bt-thing {
+  margin-top: 0.9rem;
+  font-size: 0.9rem;
+}
+
+.bt-thing summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.bt-thing[open] summary {
+  margin-bottom: 0.5rem;
+}
+
+.bt-thing p,
+.bt-thing ol {
+  margin: 0 0 0.5rem;
+}
+
+.bt-thing ol {
+  padding-left: 1.3rem;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.bt-thing a {
+  text-decoration: underline;
+}
+
+.bt-snippet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.3rem;
+}
+
+.bt-snippet code {
+  flex: 0 1 auto;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.bt-thing-box {
+  margin-top: 0.35rem;
+}
+
+.bt-thing-paste {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  resize: vertical;
+}
+
+.bt-thing-clear {
+  margin-top: 0.25rem;
+}
+
+.bt-thing-results {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.45rem;
+}
+
+.bt-thing-match {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface-2, transparent);
+}
+
+.bt-thing-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-bottom: 0.2rem;
+}
+
+.bt-thing-more {
+  margin-top: 0.6rem;
+}
+
+.bt-thing-more summary {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.bt-thing-more .btn {
+  text-decoration: none;
+}

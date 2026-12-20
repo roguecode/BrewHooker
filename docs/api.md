@@ -220,3 +220,15 @@ changes to a screen as `screen` and `screen-removed`.
 An iSpindel that posts with the token is listed under `nearby` until it's added with `POST /api/pills` like any other
 device (its address is `ISPINDEL:` and its chip id in hex). Hotspots seen and set-up progress also come as live messages
 (`ispindel-hotspots`, and `ispindel-setup` for the owner).
+
+Bluetooth recordings, for adding a device the hub doesn't know yet (**Settings → Bluetooth → Record a new device**), are
+the owner's. A recording is only kept in memory, and stops after an hour at most:
+
+| Endpoint                                     | What                                                                                                                                                                                                                                                            |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/bluetooth/recording`               | The recording: `state` (`idle`, `recording` or `stopped`), `startedAt`, `endsAt`, `stoppedAt`, `radioError` (why only relays are in it), `full`, `notes` (`at`, `text`), `deviceCount`, and the 300 `devices` with the strongest signal, with their latest data |
+| `POST /api/bluetooth/recording`              | `{ "minutes": 10 }` (60 by default, and at most) starts a new one, dropping the last: the hub listens to everything nearby until it stops                                                                                                                       |
+| `POST /api/bluetooth/recording/stop`         | Stops it                                                                                                                                                                                                                                                        |
+| `POST /api/bluetooth/recording/notes`        | `{ "text": "..." }` notes what was done to the device just now                                                                                                                                                                                                  |
+| `GET /api/bluetooth/recording/file?devices=` | A file with the notes and every change in what the devices at those comma-separated addresses sent                                                                                                                                                              |
+| `DELETE /api/bluetooth/recording`            | Forgets it                                                                                                                                                                                                                                                      |

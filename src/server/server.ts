@@ -15,6 +15,7 @@ import { AlertError, type AlertService } from './alerts.js';
 import type { PushService } from './push.js';
 import type { Maintenance } from './maintenance.js';
 import type { Scanner } from './ble/scanner.js';
+import { BluetoothRecorder, RecordingError } from './ble/recording.js';
 import type { ClockGuard } from './clock.js';
 import { Auth, crossSiteRequest, PinError } from './auth.js';
 import type { Settings } from './settings.js';
@@ -45,6 +46,7 @@ import { mqttRoutes } from './routes/mqtt.js';
 import { channelRoutes } from './routes/channels.js';
 import { tokenRoutes } from './routes/tokens.js';
 import { relayRoutes } from './routes/relay.js';
+import { bluetoothRoutes } from './routes/bluetooth.js';
 import { ispindelRoutes } from './routes/ispindel.js';
 import { kegRoutes } from './routes/kegs.js';
 import { profileRoutes } from './routes/profiles.js';
@@ -77,6 +79,8 @@ export interface Services {
   kegs?: KegService;
   /** Brew profiles: made by buildServer when not given (tests). */
   profiles?: ProfileService;
+  /** Bluetooth recordings: made by buildServer when not given (tests: relays only). */
+  recorder?: BluetoothRecorder;
   logs: LogBuffer;
   version: string;
   startedAt: number;
@@ -130,6 +134,7 @@ export async function buildServer(s: Services, opts: { logger?: FastifyBaseLogge
       err instanceof IspindelError ||
       err instanceof KegError ||
       err instanceof ProfileError ||
+      err instanceof RecordingError ||
       err instanceof PinError;
     const status = known ? err.statusCode! : (err.statusCode ?? 500);
     if (status >= 500) app.log.error(err);
@@ -139,6 +144,12 @@ export async function buildServer(s: Services, opts: { logger?: FastifyBaseLogge
   const sockets: LiveSockets = new Map();
   s.kegs ??= new KegService(store, s.pills, app.log as unknown as Logger);
   s.profiles ??= new ProfileService(store, s.brews, s.alerts, app.log as unknown as Logger, (id) => s.channels.get(id) !== null);
+  s.recorder ??= new BluetoothRecorder({
+    listen: () => "This hub can't record with its own Bluetooth",
+    scanner: s.scanner,
+    log: app.log as unknown as Logger,
+    version: s.version,
+  });
   const ctx: RouteContext = { app, s, auth, sessionOf, isOwner, owner, broadcast: broadcaster(sockets) };
 
   sessionRoutes(ctx);
@@ -154,6 +165,7 @@ export async function buildServer(s: Services, opts: { logger?: FastifyBaseLogge
   channelRoutes(ctx);
   tokenRoutes(ctx);
   relayRoutes(ctx);
+  bluetoothRoutes(ctx);
   ispindelRoutes(ctx);
   kegRoutes(ctx);
   profileRoutes(ctx);

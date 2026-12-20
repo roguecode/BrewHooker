@@ -26,9 +26,11 @@ import { SystemService } from './system.js';
 import { TokenService } from './tokens.js';
 import { LogBuffer } from './logbuffer.js';
 import { BluezScanner } from './ble/bluez.js';
-import { MockScanner } from './ble/mock.js';
+import { MockListener, MockScanner } from './ble/mock.js';
 import { OffScanner, UnavailableScanner, type Scanner } from './ble/scanner.js';
 import { CompositeScanner } from './ble/composite.js';
+import { BluezListener } from './ble/listener.js';
+import { BluetoothRecorder } from './ble/recording.js';
 import { RelayHub } from './ble/relays.js';
 import { createScreens } from './screens/index.js';
 import { FakeScreen } from './screens/simulator.js';
@@ -167,6 +169,24 @@ async function main(): Promise<void> {
   };
   // Relays (an ESP32 posting what it hears to /api/relay) feed the same stream as the hub's own Bluetooth.
   const scanner = new CompositeScanner(makeRadio(), new RelayHub(log.child({ svc: 'relays' })));
+  // Recordings of everything nearby (Settings > Bluetooth), for adding devices the hub doesn't know yet.
+  const recorder = new BluetoothRecorder({
+    listen: () => {
+      const radio = scanner.radio.status;
+      if (radio.state === 'off') {
+        return radio.offBy === 'config'
+          ? "The hub's Bluetooth is switched off in its config file (bluetooth.enabled)"
+          : "The hub's Bluetooth is switched off in Settings";
+      }
+      if (radio.state === 'mock') return new MockListener(scanner);
+      if (radio.state === 'unavailable') return radio.error ?? 'Bluetooth is unavailable';
+      const configured = bt.adapters?.length ? bt.adapters : bt.adapter ? [bt.adapter] : [];
+      return new BluezListener(log.child({ svc: 'ble-recording' }), { adapters: radio.adapters.length ? radio.adapters : configured });
+    },
+    scanner,
+    log: log.child({ svc: 'ble-recording' }),
+    version: VERSION,
+  });
   // shutdown is defined below; restart is only ever called once the hub is running.
   const system = new SystemService(config, store, log.child({ svc: 'system' }), {
     scanner,
@@ -262,6 +282,7 @@ async function main(): Promise<void> {
       screens,
       ispindel,
       kegs,
+      recorder,
       logs,
       version: VERSION,
       startedAt: Date.now(),
@@ -317,6 +338,7 @@ async function main(): Promise<void> {
     for (const fake of fakeIspindels) await fake.stop();
     await webhooks.stop();
     await mqtt.stop().catch(() => undefined);
+    await recorder.stop().catch(() => undefined);
     await scanner.stop().catch(() => undefined);
     await app.close().catch(() => undefined);
     await maintenance.stop();

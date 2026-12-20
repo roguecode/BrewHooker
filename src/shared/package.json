@@ -1,7 +1,7 @@
 {
   "name": "@rapthooker/shared",
   "private": true,
-  "version": "0.12.1",
+  "version": "0.12.2-recorder.3",
   "license": "GPL-3.0-only",
   "type": "module",
   "main": "index.ts",

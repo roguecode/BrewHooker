@@ -76,19 +76,24 @@ export const chartExclusionSchema = z
   .refine((e) => e.to > e.from, { message: '"to" must be after "from"', path: ['to'] });
 
 /** An advert heard by a Bluetooth relay (e.g. an ESP32 running ESPHome). */
+const advertData = z
+  .string()
+  .regex(/^([0-9A-Fa-f]{2})*$/)
+  .max(64);
+/** A 16-, 32- or 128-bit Bluetooth UUID. */
+const bluetoothUuid = z.string().regex(/^([0-9A-Fa-f]{4}|[0-9A-Fa-f]{8}|[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})$/);
+
 export const relayAdvertSchema = z.object({
   address: z.string().regex(/^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/, 'A Bluetooth address like AA:BB:CC:DD:EE:FF'),
   rssi: z.number().int().min(-127).max(20).nullable().default(null),
   /** Company id → manufacturer data (hex, without the company id). */
-  manufacturerData: z.record(
-    z.string().regex(/^\d+$/),
-    z
-      .string()
-      .regex(/^([0-9A-Fa-f]{2})*$/)
-      .max(64),
-  ),
+  manufacturerData: z.record(z.string().regex(/^\d+$/), advertData),
   /** How long ago the relay heard it, in ms, when it sends adverts in batches. */
   ageMs: z.number().int().min(0).max(300_000).optional(),
+  /** Service UUID → service data (hex). Only kept by a Bluetooth recording, like the next two. */
+  serviceData: z.record(bluetoothUuid, advertData).optional(),
+  serviceUuids: z.array(bluetoothUuid).max(32).optional(),
+  name: z.string().max(248).nullable().optional(),
 });
 
 export const relayBodySchema = z.object({

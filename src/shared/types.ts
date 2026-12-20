@@ -661,6 +661,57 @@ export interface RelayStatus {
   adverts: number;
 }
 
+/** A device heard in a Bluetooth recording (Settings > Bluetooth), as it is now. */
+export interface RecordedDevice {
+  address: string;
+  /** 'public' or 'random', when BlueZ says. */
+  addressType: string | null;
+  name: string | null;
+  /** What the hub already reads it as, if anything. */
+  known: DeviceKind | null;
+  /** What a RAPT device calls itself (PillG1...), and its firmware, if it says. */
+  deviceType: string | null;
+  firmware: string | null;
+  /** Its latest manufacturer data (hex) by company id ("0x4152"), and service data by UUID. */
+  manufacturer: Record<string, string>;
+  serviceData: Record<string, string>;
+  uuids: string[];
+  /** dBm: the latest, and the strongest. */
+  rssi: number | null;
+  bestRssi: number | null;
+  /** Adverts heard (BlueZ passes one on only when its signal strength or data changes). */
+  heard: number;
+  /** How many times its data changed. */
+  changes: number;
+  firstAt: number;
+  lastAt: number;
+  /** Adapters (hci0) and relays ("relay:shed") that heard it. */
+  sources: string[];
+}
+
+export interface RecordingNote {
+  at: number;
+  text: string;
+}
+
+/** The hub's Bluetooth recording, for adding a device it doesn't know yet. */
+export interface BluetoothRecording {
+  state: 'idle' | 'recording' | 'stopped';
+  startedAt: number | null;
+  /** When it stops by itself. */
+  endsAt: number | null;
+  stoppedAt: number | null;
+  /** Why the hub's own Bluetooth isn't in the recording (only relays are), if it isn't. */
+  radioError: string | null;
+  /** It reached a limit, so some of what was heard isn't in it. */
+  full: boolean;
+  notes: RecordingNote[];
+  /** Strongest signal first (the first 300). */
+  devices: RecordedDevice[];
+  /** All the devices heard. */
+  deviceCount: number;
+}
+
 export interface HubSettings {
   /** Shown in the header and the browser tab. */
   name: string;

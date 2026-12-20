@@ -4,6 +4,7 @@ import { href } from '../../router';
 import { timeAgo, useNow } from '../../format';
 import { t, tp } from '../../i18n';
 import { Icon } from '../../components/Icon';
+import { RecorderPanel } from './RecorderPanel';
 import './BluetoothSection.css';
 
 /** Below this share of the expected readings, the hub is missing too many transmissions. */
@@ -80,7 +81,7 @@ function CaughtRow({ pill, now }: { pill: Pill; now: number }) {
 
 /** Bluetooth: how the hub listens (passive or active), with which adapters and relays, and how many readings it catches. */
 export function BluetoothSection() {
-  const { ble, pills } = useLive();
+  const { ble, pills, isOwner } = useLive();
   const now = useNow(30_000);
   if (!ble) return null;
   const recording = pills.filter((p) => !p.archived);
@@ -156,6 +157,8 @@ export function BluetoothSection() {
           </div>
         </>
       )}
+
+      {isOwner && <RecorderPanel />}
     </section>
   );
 }

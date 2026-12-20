@@ -5,6 +5,7 @@ import type { RelayStatus, relayAdvertSchema } from '@rapthooker/shared';
 import type { Logger } from '../log.js';
 import { KEG_COMPANY_ID, RAPT_COMPANY_ID } from './rapt.js';
 import { APPLE_COMPANY_ID, isKnownBeacon } from './devices.js';
+import type { RawAdvert } from './listener.js';
 import type { Advert } from './scanner.js';
 
 export type RelayAdvert = z.infer<typeof relayAdvertSchema>;
@@ -43,9 +44,25 @@ export function advertFromRelay(r: RelayAdvert, relay: string, at: number, mono:
   };
 }
 
+/** Everything in a relayed advert, from any device, for a Bluetooth recording. */
+export function rawFromRelay(r: RelayAdvert, relay: string, at: number): RawAdvert {
+  const data = (entries: Record<string, string>) => Object.entries(entries).map(([key, hex]) => [key, Buffer.from(hex, 'hex')] as const);
+  return {
+    address: r.address.toUpperCase(),
+    at: at - (r.ageMs ?? 0),
+    rssi: r.rssi,
+    name: r.name ?? null,
+    manufacturer: new Map(data(r.manufacturerData).map(([id, bytes]) => [Number(id), bytes])),
+    serviceData: r.serviceData ? new Map(data(r.serviceData).map(([uuid, bytes]) => [uuid.toLowerCase(), bytes])) : null,
+    uuids: r.serviceUuids?.map((uuid) => uuid.toLowerCase()) ?? null,
+    source: `relay:${relay}`,
+  };
+}
+
 /**
  * Bluetooth relays: an ESP32 (ESPHome) or anything else that hears RAPT adverts and posts them to /api/relay. Emits
  * 'advert' (Advert) like a scanner, and 'status' when the list of relays changes (or, at most every 30 s, their activity).
+ * While a Bluetooth recording listens, it also emits 'raw' (RawAdvert) with all of every advert posted.
  */
 export class RelayHub extends EventEmitter {
   private readonly relays = new Map<string, RelayStatus>();
@@ -76,12 +93,19 @@ export class RelayHub extends EventEmitter {
     return [...this.relays.values()].sort((a, b) => b.lastAt - a.lastAt).map((r) => ({ ...r }));
   }
 
+  /** Whether a Bluetooth recording is taking everything relays post. */
+  get recording(): boolean {
+    return this.listenerCount('raw') > 0;
+  }
+
   /** Feeds adverts posted by a relay into the pipeline. */
-  ingest(name: string, adverts: RelayAdvert[]): { accepted: number; ignored: number } {
+  ingest(name: string, adverts: RelayAdvert[]): { accepted: number; ignored: number; recording: boolean } {
     const now = this.now();
     const mono = performance.now();
+    const recording = this.recording;
     let accepted = 0;
     for (const r of adverts) {
+      if (recording) this.emit('raw', rawFromRelay(r, name, now));
       const advert = advertFromRelay(r, name, now, mono);
       if (!advert) continue;
       accepted++;
@@ -104,7 +128,7 @@ export class RelayHub extends EventEmitter {
       this.lastStatusAt = now;
       this.emit('status');
     }
-    return { accepted, ignored: adverts.length - accepted };
+    return { accepted, ignored: adverts.length - accepted, recording };
   }
 
   private prune(): boolean {

@@ -7,6 +7,12 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Record what a Bluetooth device BrewHooker doesn't support yet sends (Settings → Bluetooth → Record a new device), to
+  share in a GitHub issue so it can be added. For encrypted RAPT devices, paste the page source from `brew.rapt.io` to
+  pull out the `thingName` and check it against what the hub heard (or use the bookmarklet or console line).
+- Recordings keep everything relays post, not just RAPT adverts
+- API: `/api/bluetooth/recording`, and `serviceData`, `serviceUuids`, `name` and `recording` for relays
+  ([relay.md](docs/relay.md#recording-a-new-device))
 - The hub repairs a damaged database (from a power cut or a failing SD card) when it starts, instead of failing to
   start. It rebuilds it from what it can still read, or goes back to the newest good backup, and keeps the damaged one.
   See [docs/backups.md](docs/backups.md#a-damaged-database).
