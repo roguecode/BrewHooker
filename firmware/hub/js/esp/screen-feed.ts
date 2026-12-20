@@ -12,6 +12,7 @@ import {
   fixedText,
   gravityDecimals,
   gravityIn,
+  isTemperatureOnly,
   plausibleGravity,
   shownHubName,
   temperatureIn,
@@ -126,7 +127,7 @@ function card(pill: Pill, hub: HubSettings, h: History | null, range: Range, now
     h && values ? chartSeries(h.ts, values, { from, to, points: POINTS, pad, minSpan, skip }) : [];
   const base = { id: pill.id, name: pill.name, color: pill.color, online: pill.live.online, seen, range: label, warn: '' };
 
-  if (pill.kind === 'thermometer') {
+  if (isTemperatureOnly(pill.kind)) {
     const temps = (h?.temperature ?? []).filter((t): t is number => t !== null);
     const span = temps.length
       ? `${fixedText(temperatureIn(Math.min(...temps), tUnit), d.temperature)}–${fixedText(temperatureIn(Math.max(...temps), tUnit), d.temperature)}`
@@ -134,7 +135,7 @@ function card(pill: Pill, hub: HubSettings, h: History | null, range: Range, now
     return {
       ...base,
       kind: 'thermometer',
-      head: 'Thermometer',
+      head: pill.kind === 'temp-controller' ? 'Temp Controller' : pill.kind === 'ferm-chamber' ? 'Ferm Chamber' : 'Thermometer',
       day: '',
       big: r ? fixedText(temperatureIn(r.temperature, tUnit), d.temperature) : '–',
       tail: '',
