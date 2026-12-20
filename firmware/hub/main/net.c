@@ -531,6 +531,10 @@ esp_err_t net_start(void)
     const esp_timer_create_args_t away = {.callback = away_too_long, .name = "wifi-hotspot"};
     ESP_RETURN_ON_ERROR(esp_timer_create(&away, &s_away), TAG, "hotspot timer");
 
+    // Whether a network's saved, whatever the ESP32-C6 does: a hub whose Wi-Fi doesn't start isn't a new one, so its
+    // screen doesn't start the set-up again (setup_needed).
+    wifi_config_t wc;
+    s_configured = load_wifi(&wc);
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     e = esp_wifi_init(&cfg);
     if (e != ESP_OK) {
@@ -551,8 +555,6 @@ esp_err_t net_start(void)
     ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL), TAG, "events");
     esp_wifi_set_storage(WIFI_STORAGE_RAM);
     ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "station mode");
-    wifi_config_t wc;
-    s_configured = load_wifi(&wc);
     if (s_configured) esp_wifi_set_config(WIFI_IF_STA, &wc);
     ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "Wi-Fi start");
     // Power saving makes the hub slow to answer, and it's always plugged in.
