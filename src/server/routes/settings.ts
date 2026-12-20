@@ -1,10 +1,13 @@
 import { existsSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { hubSettingsSchema, settingsBodySchema, type HubSettings, type HubStatus } from '@rapthooker/shared';
+import { hotspotWarning } from '../system/hardware.js';
+import { detectPlatform, type Platform } from '../system/platform.js';
 import type { RouteContext } from './context.js';
 
-export function settingsRoutes({ app, s, owner }: RouteContext): void {
+export function settingsRoutes({ app, s, owner, isOwner }: RouteContext): void {
   const { store, pills, settings } = s;
+  let platform: Platform | null = null;
 
   app.get('/api/settings', async () => ({ units: settings.units(), ignored: pills.ignoredAddresses() }));
 
@@ -22,10 +25,11 @@ export function settingsRoutes({ app, s, owner }: RouteContext): void {
   );
 
   let rowCache = { at: 0, n: 0 };
-  app.get('/api/status', async (): Promise<HubStatus> => {
+  app.get('/api/status', async (req): Promise<HubStatus> => {
     const now = Date.now();
     if (now - rowCache.at > 5 * 60_000) rowCache = { at: now, n: store.countReadings() };
     const size = (p: string) => (existsSync(p) ? statSync(p).size : 0);
+    const hotspot = isOwner(req) ? hotspotWarning((platform ??= detectPlatform())) : null;
     return {
       version: s.version,
       startedAt: s.startedAt,
@@ -41,7 +45,7 @@ export function settingsRoutes({ app, s, owner }: RouteContext): void {
       backupError: s.maintenance.backupError,
       backups: s.maintenance.status(),
       disk: s.system.disk(),
-      warnings: s.system.warnings(),
+      warnings: hotspot ? [...s.system.warnings(), hotspot] : s.system.warnings(),
       mqtt: s.mqtt.status,
       update: s.updates.info(),
     };
