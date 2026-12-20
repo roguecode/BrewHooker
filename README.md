@@ -2,7 +2,8 @@
 
 # BrewHooker
 
-BrewHooker (formerly RaptHooker) - A fully local dashboard for Kegland Rapt devices that runs on a Raspberry Pi.
+BrewHooker (formerly RaptHooker) - A fully local dashboard for Kegland Rapt devices that runs on a Raspberry Pi, or on a
+small [ESP32-P4 board](docs/esp32-setup.md).
 
 - Track any number of RAPT Pills, RAPT Bluetooth Thermometers and iSpindels, and (experimental) Tilts and RAPT Laser
   Levels
@@ -102,6 +103,9 @@ ESP32 relay can pass on broadcasts from pills that are too far from the Pi.
 
 ## Install
 
+It runs on a Raspberry Pi (below), Linux, Docker or an [ESP32-P4 board](#or-an-esp32-p4-board):
+[docs/hardware.md](docs/hardware.md) compares them.
+
 (Click to play quickstart install video)
 
 <a href="https://www.youtube.com/watch?v=ly00YsKGYaY"><img src="docs/images/video-install.jpg" alt="RaptHooker Pi Install Quickstart" width="480"></a>
@@ -124,6 +128,12 @@ of 8 GB or more, and a computer to write the card. It takes about 20 minutes, mo
 Every step in detail, with the settings to pick in Imager and what to do if something doesn't work:
 [docs/pi-setup.md](docs/pi-setup.md). It also covers HTTPS and access away from home with Tailscale, installing a
 particular version, installing on a machine without Bluetooth (an LXC container, say), and the ready-made Pi image.
+
+### Or an ESP32-P4 board
+
+A [Guition JC4880P443C](https://www.aliexpress.com/item/1005009618259341.html) (with a 4.3" touch screen) or a
+[Waveshare ESP32-P4-NANO](https://www.waveshare.com/wiki/ESP32-P4-NANO) runs BrewHooker by itself, with nothing to set up
+but the board. You install it from Chrome or Edge: see [docs/esp32-setup.md](docs/esp32-setup.md).
 
 ## Switch a RAPT Pill to Bluetooth
 

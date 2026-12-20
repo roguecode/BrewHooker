@@ -26,15 +26,17 @@ revision).
 
 ## Installing
 
-Put a microSD card in (FAT32: a board without a screen formats one that isn't on its hotspot's page), plug the board's
-console port (on the JC4880P443C the one that shows up as "USB Serial Device", on the ESP32-P4-NANO its USB-C port)
-into a computer and flash the release's full image for the board and its chip, `p4rev1` or `p4rev3`:
+For people setting a board up: [docs/esp32-setup.md](../../docs/esp32-setup.md), with the installer in `site/`
+(published by `.github/workflows/site.yml`). By hand: put a microSD card in, plug the board's console port (on the
+JC4880P443C the one that shows up as "USB Serial Device", on the ESP32-P4-NANO its USB-C port) into a computer and
+flash the release's full image for the board and its chip, `p4rev1` or `p4rev3`:
 
 ```sh
-esptool.py --chip esp32p4 write_flash 0x0 rapthooker-<version>-jc4880p443c-p4rev1-full.bin
-esptool.py --chip esp32p4 write_flash 0x0 rapthooker-<version>-esp32-p4-nano-p4rev3-full.bin
+python -m esptool write_flash 0x2000 rapthooker-<version>-jc4880p443c-p4rev1-full.bin
+python -m esptool write_flash 0x2000 rapthooker-<version>-esp32-p4-nano-p4rev3-full.bin
 ```
 
+The full image starts with the bootloader, at 0x2000, so esptool (and the installer) check it's for the chip's revision.
 Its screen then sets it up (one without a screen: see below). The ESP32-C6 (or C5) is updated by the board itself the
 first time. Firmware put on a board, by an update or by hand, has to be that board's (`ota_image_for_board` in
 `main/js_ota.c`).
@@ -89,7 +91,7 @@ other USB-C port, which powers it too (`main/usb_serial.c`).
 ## Updates
 
 Each release has the firmware for each board and both chip revisions (`.github/workflows/esp32-hub.yml`): `-full.bin` for flashing a
-new board, the other for updates. Settings > Updates works as on a Pi. The new firmware goes in the other app slot and
+new board (from 0x2000), the other for updates. Settings > Updates works as on a Pi. The new firmware goes in the other app slot and
 is kept once the hub runs on it; if it doesn't start, the board goes back to the one before. A build made here is a
 development build, which can switch to the latest release.
 

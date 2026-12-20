@@ -37,7 +37,7 @@ A small board that runs the hub by itself, with no SD card image to flash or Lin
 through power cuts. It's being built for the
 [Guition JC4880P443C](https://www.aliexpress.com/item/1005009618259341.html) (ESP32-P4, 32 MB of RAM, a microSD card for
 the data, Wi-Fi and Bluetooth through an ESP32-C6, and a 4.3" touch screen). Backups move between it and a Pi either way.
-It isn't released yet: [firmware/hub](../firmware/hub/README.md) has the work so far.
+To set one up: [esp32-setup.md](esp32-setup.md).
 
 The first time you plug it in, its screen sets it up: its name, the Wi-Fi, the time zone and the units. A phone can do
 that instead, on the board's own Wi-Fi. Then it shows your pills one to a page, as a grid or as a

@@ -1,0 +1,69 @@
+name: Site
+
+# The site at roguecode.github.io/BrewHooker, from site/: for now the installer that puts the hub on an ESP32-P4 board
+# from Chrome or Edge (docs/esp32-setup.md), with the latest release's firmware for the boards.
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', '.github/workflows/site.yml']
+  # After each release, once its firmware is attached. This runs from main, which Pages deploys from.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p _site/firmware
+          cp site/* _site/
+          # esptool-js as published: one module, with the flasher stubs in it.
+          npm pack esptool-js@0.7.1 --silent
+          tar -xzf esptool-js-0.7.1.tgz
+          cp package/bundle.js _site/esptool.js
+          cp package/LICENSE _site/esptool-js-LICENSE.txt
+          # The latest release (not a beta) with firmware for the boards.
+          version=""
+          for tag in $(gh release list --exclude-drafts --exclude-pre-releases --limit 20 --json tagName --jq '.[].tagName'); do
+            if gh release view "$tag" --json assets --jq '.assets[].name' | grep -q -- '-full\.bin$'; then
+              gh release download "$tag" --pattern '*-full.bin' --dir _site/firmware
+              version="${tag#v}"
+              break
+            fi
+          done
+          (cd _site/firmware && ls -- *.bin 2>/dev/null || true) | jq -R . | jq -s --arg v "$version" '{version: (if $v == "" then null else $v end), files: .}' > _site/firmware/latest.json
+          cat _site/firmware/latest.json
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

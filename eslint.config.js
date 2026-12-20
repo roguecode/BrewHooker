@@ -46,6 +46,10 @@ export default tseslint.config(
     },
   },
   {
+    files: ['site/**/*.js'],
+    languageOptions: { globals: { ...globals.browser } },
+  },
+  {
     rules: {
       '@typescript-eslint/no-unused-vars': [
         'error',

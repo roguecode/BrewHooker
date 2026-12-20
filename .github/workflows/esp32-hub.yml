@@ -77,7 +77,8 @@ jobs:
           name="rapthooker-$VERSION-${{ matrix.board }}-p4${{ matrix.chip }}"
           mkdir -p ../../release
           cp build/rapthooker_hub.bin "../../release/$name.bin"
-          (cd build && python -m esptool --chip esp32p4 merge_bin -o "../../../release/$name-full.bin" @flash_args)
+          # From the bootloader (0x2000) on, so esptool reads its header and won't put it on the other chip revision.
+          (cd build && python -m esptool --chip esp32p4 merge_bin --target-offset 0x2000 -o "../../../release/$name-full.bin" @flash_args)
           ls -l ../../release
       - name: Keep the firmware
         if: ${{ !inputs.version }}
