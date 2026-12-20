@@ -55,16 +55,31 @@ static char *s_pending;
 
 // ---------------------------------------------------------------- backlight
 
-static void backlight(int percent)
+// The backlight's booster draws a few hundred mA more at full brightness than dimmed. It fades between the two rather
+// than jumping, which could dip the board's supply.
+#define WAKE_FADE_MS 300
+#define DIM_FADE_MS 1000
+
+static bool s_fades;
+
+static void backlight(int percent, int ms)
 {
-    ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, percent * 1023 / 100);
-    ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
+    uint32_t duty = percent * 1023 / 100;
+    if (!s_fades) {
+        ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, duty);
+        ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
+        return;
+    }
+    // A fade on the way would hold up the next one: it stops where it's got to.
+    ledc_fade_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
+    if (ms > 0) ledc_set_fade_time_and_start(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, duty, ms, LEDC_FADE_NO_WAIT);
+    else ledc_set_duty_and_update(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, duty, 0);
 }
 
 void display_set_brightness(int percent)
 {
     s_brightness = percent < 5 ? 5 : percent > 100 ? 100 : percent;
-    if (!s_dimmed) backlight(s_brightness);
+    if (!s_dimmed) backlight(s_brightness, 0);
 }
 
 void display_save_brightness(void)
@@ -103,7 +118,10 @@ static esp_err_t backlight_init(void)
         .timer_sel = LEDC_TIMER_0,
         .duty = 0,
     };
-    return ledc_channel_config(&c);
+    ESP_RETURN_ON_ERROR(ledc_channel_config(&c), TAG, "ledc channel");
+    s_fades = ledc_fade_func_install(0) == ESP_OK;
+    if (!s_fades) ESP_LOGW(TAG, "the backlight can't fade: it jumps");
+    return ESP_OK;
 }
 
 // ---------------------------------------------------------------- the panel
@@ -233,7 +251,7 @@ static void wake(void)
     s_touched_us = esp_timer_get_time();
     if (s_dimmed) {
         s_dimmed = false;
-        backlight(s_brightness);
+        backlight(s_brightness, WAKE_FADE_MS);
     }
 }
 
@@ -482,7 +500,7 @@ static void tick(lv_timer_t *t)
 {
     if (!s_dimmed && esp_timer_get_time() - s_touched_us > DIM_AFTER_US) {
         s_dimmed = true;
-        backlight(s_brightness < DIM_PERCENT ? s_brightness : DIM_PERCENT);
+        backlight(s_brightness < DIM_PERCENT ? s_brightness : DIM_PERCENT, DIM_FADE_MS);
     }
     char *json = NULL;
     xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -502,7 +520,7 @@ static void tick(lv_timer_t *t)
 static void stop_panel(void)
 {
     if (!s_panel || !lvgl_port_lock(200)) return;
-    backlight(0);
+    backlight(0, 0);
     esp_lcd_panel_del(s_panel);
     s_panel = NULL;
 }
@@ -552,7 +570,7 @@ esp_err_t display_start(void)
     lv_timer_create(tick, 500, NULL);
     lvgl_port_unlock();
     s_touched_us = esp_timer_get_time();
-    backlight(s_brightness);
+    backlight(s_brightness, WAKE_FADE_MS);
     s_up = true;
     ESP_LOGI(TAG, "screen on: 480x800");
     return ESP_OK;

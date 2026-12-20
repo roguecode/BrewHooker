@@ -257,6 +257,8 @@ static const char *reason_text(esp_reset_reason_t r)
     }
 }
 
+static char s_crash[256];
+
 /** A crash leaves a core dump in flash: its summary into the log, then it's cleared so it's told only once. */
 static void last_crash(void)
 {
@@ -265,14 +267,24 @@ static void last_crash(void)
     char reason[160] = "";
     esp_core_dump_get_panic_reason(reason, sizeof(reason));
     if (s && esp_core_dump_get_summary(s) == ESP_OK) {
-        ESP_LOGE(TAG, "the last start ended in a crash in task %.16s at pc 0x%08lx (ra 0x%08lx, mcause 0x%lx, mtval 0x%lx): %s; firmware ELF %.16s",
+        snprintf(s_crash, sizeof(s_crash), "in task %.16s at pc 0x%08lx (ra 0x%08lx, mcause 0x%lx, mtval 0x%lx): %s; firmware ELF %.16s",
                  s->exc_task, (unsigned long)s->exc_pc, (unsigned long)s->ex_info.ra, (unsigned long)s->ex_info.mcause,
                  (unsigned long)s->ex_info.mtval, reason[0] ? reason : "no reason given", (const char *)s->app_elf_sha256);
+        ESP_LOGE(TAG, "the last start ended in a crash %s", s_crash);
     } else {
-        ESP_LOGE(TAG, "the last start ended in a crash: %s", reason[0] ? reason : "no details");
+        snprintf(s_crash, sizeof(s_crash), "%s", reason[0] ? reason : "no details");
+        ESP_LOGE(TAG, "the last start ended in a crash: %s", s_crash);
     }
     heap_caps_free(s);
     esp_core_dump_image_erase();
+}
+
+const char *log_file_started_after(bool *unexpected, const char **crash)
+{
+    esp_reset_reason_t r = esp_reset_reason();
+    *unexpected = r != ESP_RST_POWERON && r != ESP_RST_EXT && r != ESP_RST_SW && r != ESP_RST_USB && r != ESP_RST_JTAG;
+    *crash = s_crash;
+    return reason_text(r);
 }
 
 void log_file_started(void)

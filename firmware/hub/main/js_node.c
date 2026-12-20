@@ -19,6 +19,7 @@
 #include "esp_vfs_fat.h"
 #include "flash_job.h"
 #include "factory_reset.h"
+#include "log_file.h"
 #include "setup.h"
 #include "js_node.h"
 #include "mbedtls/ecp.h"
@@ -628,6 +629,19 @@ static JSValue js_network_name(JSContext *ctx, JSValueConst this_val, int argc, 
     return o;
 }
 
+/** started(): why the board started, whether nobody asked for it, and the last crash's summary (or null). */
+static JSValue js_started(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv)
+{
+    bool unexpected;
+    const char *crash;
+    const char *reason = log_file_started_after(&unexpected, &crash);
+    JSValue o = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, o, "reason", JS_NewString(ctx, reason));
+    JS_SetPropertyStr(ctx, o, "unexpected", JS_NewBool(ctx, unexpected));
+    JS_SetPropertyStr(ctx, o, "crash", crash[0] ? JS_NewString(ctx, crash) : JS_NULL);
+    return o;
+}
+
 /** setNetworkName(name): saved for the next start; throws for a name that isn't one. */
 static esp_err_t set_name_job(void *arg) { return net_set_name(arg); }
 
@@ -711,6 +725,7 @@ static const JSCFunctionListEntry FUNCS[] = {
     JS_CFUNC_DEF("hostname", 0, js_hostname),
     JS_CFUNC_DEF("restart", 0, js_restart),
     JS_CFUNC_DEF("board", 0, js_board),
+    JS_CFUNC_DEF("started", 0, js_started),
     JS_CFUNC_DEF("networkName", 0, js_network_name),
     JS_CFUNC_DEF("setNetworkName", 1, js_set_network_name),
     JS_CFUNC_DEF("timeZone", 0, js_time_zone),

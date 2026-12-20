@@ -115,6 +115,8 @@ interface NodeNatives {
   };
   /** The name saved for the hub on the network, the one it asked for when it joined, and the one it has. */
   networkName(): { want: string; asked: string; has: string };
+  /** Why the board started ("a crash"), whether nobody asked for it, and the last crash's summary (main/log_file.c). */
+  started(): { reason: string; unexpected: boolean; crash: string | null };
   /** Saves the name for the next start; throws a RangeError for a name that isn't one. */
   setNetworkName(name: string): void;
   /** The time zone saved ("Europe/Berlin"), or "" (UTC). */

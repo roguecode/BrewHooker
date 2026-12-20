@@ -49,6 +49,11 @@ export interface Platform {
    * after the release is published); null on a computer, which installs the release's archive.
    */
   updateAsset: ((version: string) => string) | null;
+  /**
+   * Why the machine itself last started (an ESP32 board: switched on, a restart, a crash, a power dip) and what's known
+   * of a crash, for the hub's log; null on a computer, whose own logs say.
+   */
+  startedAfter: { reason: string; unexpected: boolean; crash: string | null } | null;
   /** Features this kind of machine hasn't got, whatever the settings. */
   missing: Partial<Record<HardwareFeatureId, HardwareFeatureNote>>;
 }
@@ -122,6 +127,7 @@ export function detectPlatform(probe: Probe = { exists: existsSync, read: readTe
     hotspot: null,
     onSetupChoices: null,
     updateAsset: null,
+    startedAfter: null,
     missing,
   };
 }

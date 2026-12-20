@@ -303,6 +303,9 @@ async function main(): Promise<void> {
     },
     'BrewHooker started',
   );
+  // An ESP32 board says why it started, so a crash or a power dip shows in Settings → Logs.
+  const started = machine.startedAfter;
+  if (started) log[started.unexpected ? 'warn' : 'info'](started.crash ? { crash: started.crash } : {}, `started after ${started.reason}`);
   system.ready();
   repair.done();
 

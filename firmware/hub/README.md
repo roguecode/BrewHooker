@@ -76,7 +76,7 @@ controller stuck), the whole board is reset, as its reset button would; without 
 
 The hub keeps its log on the card, in `logs/hub.log` (older lines in `hub.1.log` to `hub.7.log`, 8 MB in all): why it
 started, Wi-Fi it couldn't join and why, errors, and a summary of any crash. When something's wrong, the card can be
-taken out and those files sent in.
+taken out and those files sent in. Why it last started, and the crash summary, are in Settings → Logs too.
 
 ## Screens
 
