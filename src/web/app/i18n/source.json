@@ -2184,6 +2184,11 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
+  "Bring to the front": {
+    "files": [
+      "components/CompareChart.tsx"
+    ]
+  },
   "Broker address": {
     "files": [
       "pages/settings/MqttSection.tsx"
@@ -4836,6 +4841,11 @@
   "Hide {event} from the chart": {
     "files": [
       "pages/brews/events.tsx"
+    ]
+  },
+  "Hide {name}": {
+    "files": [
+      "components/CompareChart.tsx"
     ]
   },
   "Hide for a week": {
@@ -9068,6 +9078,11 @@
   "Show {event} on the chart": {
     "files": [
       "pages/brews/events.tsx"
+    ]
+  },
+  "Show {name}": {
+    "files": [
+      "components/CompareChart.tsx"
     ]
   },
   "Show all devices": {

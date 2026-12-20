@@ -2536,5 +2536,8 @@
   "Nothing answered at {address}.": "Nic nie odpowiedziało pod adresem {address}.",
   "That's not a BrewHooker screen.": "To nie jest ekran BrewHooker.",
   "{name} is already on this hub.": "{name} już należy do tego huba.",
-  "The old default name: it's shown as BrewHooker, and webhooks still send RaptHooker until you change it.": "Dawna domyślna nazwa: jest wyświetlana jako BrewHooker, a webhooki nadal wysyłają RaptHooker, dopóki jej nie zmienisz."
+  "The old default name: it's shown as BrewHooker, and webhooks still send RaptHooker until you change it.": "Dawna domyślna nazwa: jest wyświetlana jako BrewHooker, a webhooki nadal wysyłają RaptHooker, dopóki jej nie zmienisz.",
+  "Bring to the front": "Przenieś na wierzch",
+  "Hide {name}": "Ukryj {name}",
+  "Show {name}": "Pokaż {name}"
 }

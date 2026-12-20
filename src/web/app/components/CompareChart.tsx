@@ -6,6 +6,7 @@ import { useTheme } from '../theme';
 import { fixed, num } from '../format';
 import { t } from '../i18n';
 import { ChartTip, type ChartTipHandle, type ChartTipRow } from './ChartTip';
+import { Icon } from './Icon';
 import { axisIncrs, plotHeight } from './chartMath';
 import { keepTappedValues } from './tapCursor';
 import { currentPageWidth } from '../pageWidth';
@@ -22,7 +23,19 @@ export interface CompareLine {
   gravity: (number | null)[];
   /** °C. */
   temperature: (number | null)[];
+  /** The brew's events, by days since it started. */
+  events?: CompareEvent[];
 }
+
+export interface CompareEvent {
+  day: number;
+  /** For one that lasts a while (a dry hop). */
+  endDay?: number;
+  label: string;
+}
+
+/** Height of each brew's row of events above the plot, CSS px. */
+const LANE = 16;
 
 /** Distinct colours for up to eight brews, readable on light and dark backgrounds. */
 export const COMPARE_COLORS = ['#8b5cf6', '#f97316', '#10b981', '#3b82f6', '#ec4899', '#eab308', '#06b6d4', '#ef4444'];
@@ -55,9 +68,12 @@ function readingAt(l: CompareLine, day: number, u: UnitsNow): Reading {
   return { g: g === null ? null : u.gravityValue(g), t: t === null ? null : u.tempValue(t) };
 }
 
+const gravityText = (g: number | null, u: UnitsNow) =>
+  g === null ? '–' : u.gravity === 'plato' ? `${u.gravityNumber(g)} °P` : u.gravityNumber(g);
+const tempText = (temp: number | null, u: UnitsNow) => (temp === null ? '–' : `${u.tempNumber(temp)}${u.tempLabel}`);
+
 function readingText({ g, t: temp }: Reading, showTemp: boolean, u: UnitsNow): string {
-  const gravity = g === null ? '–' : u.gravity === 'plato' ? `${u.gravityNumber(g)} °P` : u.gravityNumber(g);
-  return showTemp ? `${gravity} · ${temp === null ? '–' : `${u.tempNumber(temp)}${u.tempLabel}`}` : gravity;
+  return showTemp ? `${gravityText(g, u)} · ${tempText(temp, u)}` : gravityText(g, u);
 }
 
 /** Several brews' gravity (and optionally temperature) overlaid by days since each started. */
@@ -68,21 +84,32 @@ export function CompareChart({ lines, showTemp }: { lines: CompareLine[]; showTe
   const u = useUnits();
   const { look } = useTheme();
   const [cursor, setCursor] = useState<number | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+
+  /** The brews drawn, the one brought forward last so it's on top. */
+  const shown = useMemo(() => {
+    const visible = lines.filter((l) => !hidden.has(l.id));
+    const front = visible.find((l) => l.id === focused);
+    return front ? [...visible.filter((l) => l !== front), front] : visible;
+  }, [lines, hidden, focused]);
 
   const data = useMemo<AlignedData>(() => {
-    if (lines.length === 0) return [[]];
-    const tables = lines.map((l) => {
+    if (shown.length === 0) return [[]];
+    const tables = shown.map((l) => {
       const cols: (number | null)[][] = [l.gravity.map((g) => (g === null ? null : u.gravityValue(g)))];
       if (showTemp) cols.push(l.temperature.map((t) => (t === null ? null : u.tempValue(t))));
       return [l.hours.map((h) => h / 24), ...cols] as AlignedData;
     });
     return uPlot.join(tables);
-  }, [lines, showTemp, u]);
+  }, [shown, showTemp, u]);
 
   useEffect(() => {
     const el = box.current;
     const tooltip = tip.current;
-    if (!el || lines.length === 0) return;
+    if (!el || shown.length === 0) return;
+    const faded = (l: CompareLine) => focused !== null && l.id !== focused;
+    const lanes = lines.filter((l) => !hidden.has(l.id) && (l.events?.length ?? 0) > 0);
     const muted = cssVar('--muted', '#888');
     const grid = cssVar('--grid', 'rgba(128,128,128,0.15)');
     const axisBase = { stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { show: false }, font: '11px system-ui, sans-serif' };
@@ -94,6 +121,7 @@ export function CompareChart({ lines, showTemp }: { lines: CompareLine[]; showTe
       const day = idx == null ? undefined : p.data[0][idx];
       if (!w || day == null || x < 0) return tooltip?.hide();
       const rows: ChartTipRow[] = lines.flatMap((l) => {
+        if (hidden.has(l.id)) return [];
         const r = readingAt(l, day, u);
         return r.g !== null || (showTemp && r.t !== null) ? [{ label: l.label, value: readingText(r, showTemp, u), color: l.color }] : [];
       });
@@ -110,13 +138,22 @@ export function CompareChart({ lines, showTemp }: { lines: CompareLine[]; showTe
       });
     };
     const series: Options['series'] = [{}];
-    for (const l of lines) {
-      series.push({ label: l.label, scale: 'g', stroke: l.color, width: 2.2, spanGaps: false, points: { show: false } });
+    for (const l of shown) {
+      const fade = faded(l);
+      const front = focused === l.id;
+      series.push({
+        label: l.label,
+        scale: 'g',
+        stroke: fade ? `${l.color}40` : l.color,
+        width: front ? 3 : 2.2,
+        spanGaps: false,
+        points: { show: false },
+      });
       if (showTemp) {
         series.push({
           label: t('{name} temperature', { name: l.label }),
           scale: 't',
-          stroke: `${l.color}99`,
+          stroke: fade ? `${l.color}26` : `${l.color}99`,
           width: 1.2,
           dash: [5, 4],
           points: { show: false },
@@ -126,8 +163,8 @@ export function CompareChart({ lines, showTemp }: { lines: CompareLine[]; showTe
     const width = Math.max(260, el.clientWidth);
     const opts: Options = {
       width,
-      height: heightFor(width),
-      padding: [12, 8, 0, 4],
+      height: heightFor(width) + lanes.length * LANE,
+      padding: [12 + lanes.length * LANE, 8, 0, 4],
       legend: { show: false },
       cursor: { drag: { x: false, y: false }, points: { size: 6 } },
       scales: {
@@ -166,6 +203,58 @@ export function CompareChart({ lines, showTemp }: { lines: CompareLine[]; showTe
       ],
       series,
       hooks: {
+        // Each brew's events in a row of its own above the plot, with a dashed line down through it.
+        draw: [
+          (p) => {
+            const ctx = p.ctx;
+            const px = uPlot.pxRatio;
+            const { left, top, width: w, height: h } = p.bbox;
+            ctx.save();
+            ctx.font = `600 ${10 * px}px system-ui, sans-serif`;
+            ctx.textBaseline = 'middle';
+            lanes.forEach((l, row) => {
+              const alpha = faded(l) ? 0.25 : 1;
+              const y = top - (lanes.length - row) * LANE * px;
+              const xs = [...(l.events ?? [])]
+                .sort((a, b) => a.day - b.day)
+                .map((e) => ({ e, x: p.valToPos(e.day, 'x', true) }))
+                .filter(({ x }) => x >= left && x <= left + w);
+              let prevEnd = left;
+              xs.forEach(({ e, x }, i) => {
+                // A label stops where the brew's next event starts; one with no room there goes on the left of its line.
+                const room = (xs[i + 1]?.x ?? left + w) - x - 2 * px;
+                const textW = ctx.measureText(e.label).width + 10 * px;
+                const end = e.endDay === undefined ? x : p.valToPos(e.endDay, 'x', true);
+                const want = Math.max(end - x, textW);
+                const flip = want > room && e.endDay === undefined && x - textW >= prevEnd + 2 * px;
+                const chipX = flip ? x - textW : x;
+                const chipW = flip ? textW : Math.max(2 * px, Math.min(want, room));
+                prevEnd = chipX + chipW;
+                ctx.globalAlpha = alpha * 0.5;
+                ctx.strokeStyle = l.color;
+                ctx.lineWidth = px;
+                ctx.setLineDash([3 * px, 3 * px]);
+                ctx.beginPath();
+                ctx.moveTo(x, y + LANE * px - 2 * px);
+                ctx.lineTo(x, top + h);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = `${l.color}33`;
+                ctx.fillRect(chipX, y + px, chipW, (LANE - 3) * px);
+                ctx.fillStyle = l.color;
+                ctx.fillRect(flip ? x - 2 * px : x, y + px, 2 * px, (LANE - 3) * px);
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(chipX, y, chipW, LANE * px);
+                ctx.clip();
+                ctx.fillText(e.label, chipX + (flip ? 3 : 5) * px, y + ((LANE - 1) / 2) * px);
+                ctx.restore();
+              });
+            });
+            ctx.restore();
+          },
+        ],
         setCursor: [
           (p) => {
             setCursor(p.cursor.idx ?? null);
@@ -178,7 +267,7 @@ export function CompareChart({ lines, showTemp }: { lines: CompareLine[]; showTe
     const releaseTap = keepTappedValues(chart);
     const fit = () => {
       const w = Math.max(260, el.clientWidth);
-      const h = heightFor(w);
+      const h = heightFor(w) + lanes.length * LANE;
       if (w !== chart.width || h !== chart.height) chart.setSize({ width: w, height: h });
     };
     const ro = new ResizeObserver(fit);
@@ -191,7 +280,16 @@ export function CompareChart({ lines, showTemp }: { lines: CompareLine[]; showTe
       chart.destroy();
       tooltip?.hide();
     };
-  }, [data, lines, showTemp, u, look]);
+  }, [data, lines, shown, hidden, focused, showTemp, u, look]);
+
+  const toggleHidden = (id: string) => {
+    setHidden((h) => {
+      const next = new Set(h);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+    if (focused === id) setFocused(null);
+  };
 
   const day = cursor === null ? null : ((data[0] as number[])[cursor] ?? null);
 
@@ -204,16 +302,39 @@ export function CompareChart({ lines, showTemp }: { lines: CompareLine[]; showTe
       <div className="compare-legend">
         {/* i18n: {n} always has one decimal */}
         {day !== null && <div className="compare-day num">{t('{n} days in', { n: fixed(day, 1) })}</div>}
-        {lines.map((l) => (
-          <div key={l.id} className="compare-key">
-            <span className="swatch" style={{ background: l.color }} />
-            <div className="grow">
-              <strong>{l.label}</strong>
-              {l.detail && <small>{l.detail}</small>}
+        {lines.map((l) => {
+          const off = hidden.has(l.id);
+          const state = off ? ' off' : focused === l.id ? ' front' : focused !== null ? ' faded' : '';
+          const r = day === null || off ? null : readingAt(l, day, u);
+          const eye = off ? t('Show {name}', { name: l.label }) : t('Hide {name}', { name: l.label });
+          return (
+            <div key={l.id} className={`compare-key${state}`}>
+              <button
+                type="button"
+                className="compare-pick"
+                aria-pressed={focused === l.id}
+                disabled={off}
+                title={t('Bring to the front')}
+                onClick={() => setFocused((f) => (f === l.id ? null : l.id))}
+              >
+                <span className="swatch" style={{ background: l.color }} />
+                <span className="grow">
+                  <strong>{l.label}</strong>
+                  {l.detail && <small>{l.detail}</small>}
+                </span>
+                {r && (
+                  <span className="compare-reading num small">
+                    {gravityText(r.g, u)}
+                    {showTemp && <small>{tempText(r.t, u)}</small>}
+                  </span>
+                )}
+              </button>
+              <button type="button" className="icon-btn" aria-label={eye} title={eye} onClick={() => toggleHidden(l.id)}>
+                <Icon name={off ? 'eyeOff' : 'eye'} size={15} />
+              </button>
             </div>
-            {day !== null && <span className="num small">{readingText(readingAt(l, day, u), showTemp, u)}</span>}
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

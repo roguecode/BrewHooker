@@ -147,8 +147,9 @@ crash on day 10), that a brew can start with:
 On the **Brews** page, tap **Compare** and pick two to eight brews, running or finished. Their gravity curves are drawn
 on one chart by **days since each brew started**, each in its own colour, with each brew's OG, FG and ABV in the
 legend. Tap **Temperature** to add their temperatures (dashed). Hover or tap the chart to read every brew's value on the
-same day, in a box beside the pointer and in the legend. The address (`#/brews?compare=…`) keeps your pick, so you can
-bookmark a comparison.
+same day, in a box beside the pointer and in the legend. Each brew's events (dry hop, cold crash...) are marked above
+the chart in its colour. Tap a brew in the legend to bring it to the front, or its eye to hide it. The address
+(`#/brews?compare=…`) keeps your pick, so you can bookmark a comparison.
 
 ## Batch summary
 
