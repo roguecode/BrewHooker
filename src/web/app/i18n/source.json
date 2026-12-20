@@ -124,6 +124,12 @@
     ],
     "plural": true
   },
+  "{count} change|{count} changes": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ],
+    "plural": true
+  },
   "{count} day {h} h|{count} days {h} h": {
     "files": [
       "format.ts"
@@ -140,6 +146,12 @@
   "{count} day into the brew|{count} days into the brew": {
     "files": [
       "pages/alerts/describe.ts"
+    ],
+    "plural": true
+  },
+  "{count} device heard. Yours is likely to have the strongest signal, at the top.|{count} devices heard. Yours is likely to have the strongest signal, at the top.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ],
     "plural": true
   },
@@ -936,6 +948,11 @@
       "pages/brews/profiles.tsx"
     ]
   },
+  "A RAPT device? Find its thingName": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "A removed pill": {
     "files": [
       "pages/screens/ScreenCard.tsx",
@@ -1189,6 +1206,11 @@
   "Add Laser Level": {
     "files": [
       "pages/dashboard/NearbyCard.tsx"
+    ]
+  },
+  "Add note": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Add one to get notified.": {
@@ -1500,6 +1522,11 @@
   "Already set up": {
     "files": [
       "pages/screens/AddScreen.tsx"
+    ]
+  },
+  "Already supported: {device}": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Also reset the screen, so it opens its own Wi-Fi for setting up again": {
@@ -2224,6 +2251,11 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
+  "Bring to the front": {
+    "files": [
+      "components/CompareChart.tsx"
+    ]
+  },
   "Broker address": {
     "files": [
       "pages/settings/MqttSection.tsx"
@@ -2517,7 +2549,8 @@
   "Clear": {
     "files": [
       "pages/brews/BrewsPage.tsx",
-      "pages/brews/Compare.tsx"
+      "pages/brews/Compare.tsx",
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Clear the offset": {
@@ -2661,6 +2694,7 @@
   "Copied": {
     "files": [
       "pages/devices/IspindelTab.tsx",
+      "pages/settings/RecorderPanel.tsx",
       "pages/settings/TokensSection.tsx"
     ]
   },
@@ -2668,6 +2702,7 @@
     "files": [
       "components/ImageLink.tsx",
       "pages/devices/IspindelTab.tsx",
+      "pages/settings/RecorderPanel.tsx",
       "pages/settings/SystemSection.tsx"
     ]
   },
@@ -2805,6 +2840,7 @@
     "files": [
       "components/ImageLink.tsx",
       "pages/devices/IspindelTab.tsx",
+      "pages/settings/RecorderPanel.tsx",
       "pages/settings/SystemSection.tsx",
       "pages/settings/TokensSection.tsx"
     ]
@@ -3487,6 +3523,11 @@
       "pages/brews/BrewAlerts.tsx"
     ]
   },
+  "Discard": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Discovery prefix": {
     "files": [
       "pages/settings/MqttSection.tsx"
@@ -3525,6 +3566,11 @@
   "Does the screen look right?": {
     "files": [
       "pages/screens/PanelFix.tsx"
+    ]
+  },
+  "Don't post your thingName in a public GitHub issue — the RAPT app uses it to connect to the device too. Send it privately on {discord} instead.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Don't publish a reading when the pill doesn't look like it's floating (lying on its side, or a gravity no beer could have). Home Assistant still hears that it has fallen over.": {
@@ -3604,6 +3650,12 @@
       "pages/webhooks/WebhooksPage.tsx"
     ]
   },
+  "Download {count} device|Download {count} devices": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ],
+    "plural": true
+  },
   "Download a copy now": {
     "files": [
       "pages/settings/BackupSection.tsx",
@@ -3615,6 +3667,11 @@
       "pages/settings/SystemSection.tsx"
     ]
   },
+  "Drag {bookmarklet} to your bookmarks bar, then click it on the device's page at brew.rapt.io.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Drag across the chart or pinch to zoom; double-tap to see it all. Gaps are times nothing was recorded.": {
     "files": [
       "pages/pill/HistoryPanel.tsx"
@@ -3623,6 +3680,11 @@
   "Drag the devices, or use the arrows, to set their order. It's saved for everyone.": {
     "files": [
       "pages/Dashboard.tsx"
+    ]
+  },
+  "Drag this button to your bookmarks bar, then click it on brew.rapt.io": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Drag to move": {
@@ -3812,6 +3874,11 @@
       "pages/alerts/AlertsPage.tsx",
       "pages/brews/BrewAlerts.tsx",
       "pages/webhooks/WebhookEditor.tsx"
+    ]
+  },
+  "Encrypted": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "End \"{name}\"?": {
@@ -4627,6 +4694,11 @@
       "pages/alerts/ChannelsPanel.tsx"
     ]
   },
+  "Get RAPT thingName": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Get the ntfy app": {
     "files": [
       "pages/alerts/strings.ts"
@@ -4695,6 +4767,11 @@
   "Going off": {
     "files": [
       "pages/brews/BrewAlerts.tsx"
+    ]
+  },
+  "Got a Bluetooth brewing device BrewHooker can't read yet? Record what the hub hears from it and share the file in a GitHub issue, so support can be added.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Got a screen BrewHooker supports ({names})? It can set it up to show this by itself.": {
@@ -4955,6 +5032,11 @@
   "Hide {event} from the chart": {
     "files": [
       "pages/brews/events.tsx"
+    ]
+  },
+  "Hide {name}": {
+    "files": [
+      "components/CompareChart.tsx"
     ]
   },
   "Hide for a week": {
@@ -6429,6 +6511,16 @@
       "pages/pill/CalibrationWizard.tsx"
     ]
   },
+  "Matches {address}": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
+  "Matches {address} ({temp})": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "MeadTools identifies the device by its name, so renaming the pill creates a new device there.": {
     "files": [
       "pages/webhooks/strings.ts"
@@ -6783,6 +6875,11 @@
       "pages/settings/UpdateSection.tsx"
     ]
   },
+  "Newer RAPT devices encrypt what they send, and their thingName is the key. To get it without developer tools:": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Next": {
     "files": [
       "pages/Dashboard.tsx",
@@ -6947,6 +7044,11 @@
   "No style given": {
     "files": [
       "pages/brews/SummaryPage.tsx"
+    ]
+  },
+  "No thingName found in that text. Open the device's own page on brew.rapt.io and copy its page source.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "No tokens yet.": {
@@ -7118,7 +7220,8 @@
       "pages/brews/SummaryPage.tsx",
       "pages/brews/brewText.ts",
       "pages/brews/events.tsx",
-      "pages/brews/profiles.tsx"
+      "pages/brews/profiles.tsx",
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Note it on the brew's timeline": {
@@ -7158,6 +7261,11 @@
   "Nothing heard from the pill for a while": {
     "files": [
       "pages/alerts/strings.ts"
+    ]
+  },
+  "Nothing heard yet.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Nothing in it yet.": {
@@ -7360,6 +7468,11 @@
       "pages/pill/StartBrewModal.tsx"
     ]
   },
+  "On a computer, sign in to {site} and open the device's own page.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "On average the points are {rms} points from the curve: re-measure any that are far out, or delete them.": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
@@ -7542,6 +7655,11 @@
       "pages/webhooks/ScheduleFields.tsx"
     ]
   },
+  "Only what relays pass on is being recorded: {reason}": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Only while a brew is running": {
     "files": [
       "pages/alerts/RuleModal.tsx",
@@ -7561,6 +7679,11 @@
   "Open a chat with your new bot and send it any message (or add the bot to a group).": {
     "files": [
       "pages/alerts/strings.ts"
+    ]
+  },
+  "Open a GitHub issue": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Open it, choose View instructions and note the Server URL, e.g. /iot/abc123/ispindel.": {
@@ -7591,6 +7714,11 @@
   "Optional: brews, webhooks and alerts": {
     "files": [
       "pages/dashboard/FirstRunGuide.tsx"
+    ]
+  },
+  "Or press F12 on that page, open the Console tab and run:": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "or the temperature": {
@@ -7652,6 +7780,11 @@
       "pages/alerts/ChannelEditor.tsx"
     ]
   },
+  "Other ways: bookmarklet or browser console": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Out of liquid a pill reports a gravity worked out from however it's lying": {
     "files": [
       "pages/Dashboard.tsx"
@@ -7675,6 +7808,11 @@
   "Owner PIN": {
     "files": [
       "pages/settings/OwnerSection.tsx"
+    ]
+  },
+  "Page source": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Page width": {
@@ -7744,6 +7882,11 @@
       "pages/alerts/strings.ts"
     ]
   },
+  "Paste it below — nothing leaves this browser:": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Paste it here and send a test.": {
     "files": [
       "pages/alerts/strings.ts"
@@ -7752,6 +7895,11 @@
   "Paste it wherever you like.": {
     "files": [
       "pages/brews/SummaryPage.tsx"
+    ]
+  },
+  "Paste the page source (or thingName) here…": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Paste the token and chat ID here and send a test.": {
@@ -8396,9 +8544,20 @@
       "pages/webhooks/DeliveryLog.tsx"
     ]
   },
+  "Record a new device": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Record again": {
     "files": [
-      "pages/settings/PillsSection.tsx"
+      "pages/settings/PillsSection.tsx",
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
+  "Recorded {time}": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "recorded by {name}": {
@@ -8414,6 +8573,11 @@
   "Recorded with BrewHooker.": {
     "files": [
       "pages/brews/SummaryPage.tsx"
+    ]
+  },
+  "Recording": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Recording again": {
@@ -8768,6 +8932,11 @@
   "Right now: pill {pill} · BrewHooker {ours}": {
     "files": [
       "pages/pill/DataSources.tsx"
+    ]
+  },
+  "Right-click the page, choose View page source (Ctrl+U, or ⌥⌘U on a Mac), select all and copy.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Rising": {
@@ -9282,6 +9451,11 @@
       "pages/brews/events.tsx"
     ]
   },
+  "Show {name}": {
+    "files": [
+      "components/CompareChart.tsx"
+    ]
+  },
   "Show all devices": {
     "files": [
       "pages/Dashboard.tsx"
@@ -9674,9 +9848,19 @@
       "pages/webhooks/strings.ts"
     ]
   },
+  "Start recording": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Start recording again": {
     "files": [
       "pages/pill/PillSettings.tsx"
+    ]
+  },
+  "Start recording, then change what it measures or its settings a few times, adding a note each time (say, \"in iced water\" or \"set to 18 °C\").": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Start with a preset": {
@@ -9769,6 +9953,11 @@
       "pages/pill/Tiles.tsx"
     ]
   },
+  "Stop": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Stop comparing": {
     "files": [
       "pages/brews/BrewsPage.tsx"
@@ -9779,9 +9968,19 @@
       "pages/settings/PillsSection.tsx"
     ]
   },
+  "Stop, tick your device and download the file.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Stopped. Start it again, then reload this page.": {
     "files": [
       "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "Stops by itself at {time}": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Storage": {
@@ -9839,6 +10038,11 @@
   "Switch on": {
     "files": [
       "pages/webhooks/WebhooksPage.tsx"
+    ]
+  },
+  "Switch the device on and put it next to the hub.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Switch the thermometer on. It sends its temperature over Bluetooth all the time.": {
@@ -10270,6 +10474,11 @@
       "pages/webhooks/WebhooksPage.tsx"
     ]
   },
+  "The file has what the devices you tick sent, with their Bluetooth addresses, and your notes. Nothing about any other device.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "The firmware didn't install, so the screen still has its own. Unplug it, plug it back in and try again.": {
     "files": [
       "pages/screens/strings.ts"
@@ -10654,6 +10863,11 @@
   "The readings from {from} to {to} are back on the chart.": {
     "files": [
       "components/ExclusionControls.tsx"
+    ]
+  },
+  "The recording is full, so it isn't keeping everything it hears.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "The same clock on an ESP32-C2, whose update page asks for files named SDC2…: connect it to your Wi-Fi from its own page, then set it up from its address. Until its first update it keeps the firmware it came with, and can go back to it.": {
@@ -11080,6 +11294,11 @@
   "Through your mail provider's SMTP server": {
     "files": [
       "pages/alerts/strings.ts"
+    ]
+  },
+  "Tick a device to download": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Tilt": {
@@ -11884,6 +12103,11 @@
       "pages/pill/DataSources.tsx"
     ]
   },
+  "What did you just do? (say, \"set to 18 °C\")": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "What doesn't fit at a readable size is left out, so check the preview.": {
     "files": [
       "components/PictureDesigner.tsx"
@@ -12050,6 +12274,11 @@
   "While brewing": {
     "files": [
       "pages/webhooks/WebhooksPage.tsx"
+    ]
+  },
+  "While it records, for up to an hour, the hub listens to everything nearby. That keeps the Bluetooth radio busier, which can slow a Pi 3's Wi-Fi.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Why: {reason}": {

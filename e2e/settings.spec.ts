@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { DEFAULT_HUB_SETTINGS, type HubSettings } from '@rapthooker/shared';
 import { ensurePill, expect, SIMULATED, test } from './helpers';
 
@@ -110,4 +111,37 @@ test('readings are shown with the decimals picked for the hub', async ({ page, r
     const hub = (await (await request.get('/api/settings/hub')).json()) as HubSettings;
     expect((await request.put('/api/settings/hub', { data: { ...hub, decimals: DEFAULT_HUB_SETTINGS.decimals } })).ok()).toBe(true);
   }
+});
+
+test('records what a device the hub does not know sends, to share in an issue', async ({ page, request }) => {
+  // A retry finds the last run's recording.
+  expect((await request.delete('/api/bluetooth/recording')).ok()).toBe(true);
+  await page.goto('/#/settings');
+  const bt = page.locator('section.panel').filter({ has: page.getByRole('heading', { level: 2, name: 'Bluetooth' }) });
+  await bt.getByRole('button', { name: 'Start recording' }).click();
+
+  // The simulator's made-up gadget, among the devices the hub already reads.
+  const gadget = bt.getByRole('checkbox', { name: /Brew Gadget/ });
+  await expect(gadget).not.toBeChecked();
+  await expect(bt.getByText('Already supported: RAPT Thermometer')).toBeVisible();
+  await bt.getByRole('textbox', { name: 'Note' }).fill('Set it to 18 °C');
+  await bt.getByRole('button', { name: 'Add note' }).click();
+  await expect(bt.getByText('Set it to 18 °C')).toBeVisible();
+
+  await bt.getByRole('button', { name: 'Stop', exact: true }).click();
+  await gadget.check();
+  const downloading = page.waitForEvent('download');
+  await bt.getByRole('link', { name: 'Download 1 device' }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toMatch(/^rapthooker-bluetooth-[\d-]+\.json$/);
+  const file = JSON.parse(readFileSync(await download.path(), 'utf8')) as {
+    notes: { text: string }[];
+    devices: { address: string; changes: { manufacturer?: Record<string, string> }[] }[];
+  };
+  expect(file.notes).toEqual([expect.objectContaining({ text: 'Set it to 18 °C' })]);
+  expect(file.devices).toEqual([expect.objectContaining({ address: 'F0:0D:5E:ED:00:40', name: 'Brew Gadget' })]);
+  expect(file.devices[0]!.changes[0]).toMatchObject({ manufacturer: { '0xffff': expect.stringMatching(/^0107d0/) } });
+
+  await bt.getByRole('button', { name: 'Discard' }).click();
+  await expect(bt.getByRole('button', { name: 'Start recording' })).toBeVisible();
 });

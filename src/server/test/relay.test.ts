@@ -11,6 +11,7 @@ import { buildServer, Settings } from '../server.js';
 import { UnavailableScanner, type Scanner } from '../ble/scanner.js';
 import { CompositeScanner } from '../ble/composite.js';
 import { RelayHub } from '../ble/relays.js';
+import type { RawAdvert } from '../ble/listener.js';
 import { RAPT_COMPANY_ID } from '../ble/rapt.js';
 import type { PushService } from '../push.js';
 import { MqttService } from '../mqtt.js';
@@ -110,7 +111,7 @@ describe('POST /api/relay', () => {
       payload: body([advert(), advert('1005031c0e5b2a', 0x004c), { address: ADDR.toLowerCase(), manufacturerData: {} }]),
     });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ accepted: 2, ignored: 1 });
+    expect(res.json()).toEqual({ accepted: 2, ignored: 1, recording: false });
 
     const state = (await app.inject({ url: '/api/state' })).json<{ nearby: NearbyPill[] }>();
     expect(state.nearby).toHaveLength(1);
@@ -124,7 +125,7 @@ describe('POST /api/relay', () => {
     const { app, relayToken } = await setup();
     const thermometer = { address: 'D0:26:25:B4:48:95', rssi: -50, manufacturerData: { [0x004c]: CAPTURED.thermometerRest } };
     const res = await app.inject({ method: 'POST', url: '/api/relay', headers: auth(relayToken), payload: body([thermometer]) });
-    expect(res.json()).toEqual({ accepted: 1, ignored: 0 });
+    expect(res.json()).toEqual({ accepted: 1, ignored: 0, recording: false });
     const state = (await app.inject({ url: '/api/state' })).json<{ nearby: NearbyPill[] }>();
     expect(state.nearby).toEqual([
       expect.objectContaining({ address: 'D0:26:25:B4:48:95', kind: 'thermometer', raptId: 'D0:26:25:B4:48:95', rssi: -50 }),
@@ -163,6 +164,34 @@ describe('POST /api/relay', () => {
     for (let i = 0; i < 13; i++) codes.push((await post(fifty)).statusCode);
     expect(codes.slice(0, 12).every((c) => c === 200)).toBe(true);
     expect(codes[12]).toBe(429);
+  });
+
+  it('takes everything while a Bluetooth recording runs, and says so', async () => {
+    const { app, scanner, relayToken } = await setup();
+    const post = (payload: unknown) =>
+      app.inject({ method: 'POST', url: '/api/relay', headers: auth(relayToken), payload: payload as object });
+    const raw: RawAdvert[] = [];
+    scanner.relays!.on('raw', (a: RawAdvert) => raw.push(a));
+    const gadget = {
+      address: 'F0:0D:5E:ED:00:40',
+      rssi: -50,
+      manufacturerData: { [0xffff]: '0107d001' },
+      serviceData: { fcd2: '40' },
+      serviceUuids: ['fcd2'],
+      name: null,
+    };
+    expect((await post(body([gadget]))).json()).toEqual({ accepted: 0, ignored: 1, recording: true });
+    expect(raw).toEqual([
+      expect.objectContaining({ address: 'F0:0D:5E:ED:00:40', serviceData: new Map([['fcd2', Buffer.from('40', 'hex')]]) }),
+    ]);
+    expect((await post(body([{ ...gadget, serviceData: { 'not-a-uuid': '40' } }]))).statusCode).toBe(400);
+    expect((await post(body([{ ...gadget, serviceUuids: ['fcd2', 'fcd'] }]))).statusCode).toBe(400);
+
+    // More than a relay may post otherwise.
+    const fifty = body(Array.from({ length: 50 }, () => gadget));
+    const codes: number[] = [];
+    for (let i = 0; i < 13; i++) codes.push((await post(fifty)).statusCode);
+    expect(codes.every((c) => c === 200)).toBe(true);
   });
 
   it("says so when the hub doesn't take relays", async () => {

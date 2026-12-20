@@ -7,6 +7,12 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Record what a Bluetooth device BrewHooker doesn't support yet sends (Settings → Bluetooth → Record a new device), to
+  share in a GitHub issue so it can be added. For encrypted RAPT devices, paste the page source from `brew.rapt.io` to
+  pull out the `thingName` and check it against what the hub heard (or use the bookmarklet or console line).
+- Recordings keep everything relays post, not just RAPT adverts
+- API: `/api/bluetooth/recording`, and `serviceData`, `serviceUuids`, `name` and `recording` for relays
+  ([relay.md](docs/relay.md#recording-a-new-device))
 - The hub repairs a damaged database (from a power cut or a failing SD card) when it starts, instead of failing to
   start. It rebuilds it from what it can still read, or goes back to the newest good backup, and keeps the damaged one.
   See [docs/backups.md](docs/backups.md#a-damaged-database).
@@ -27,6 +33,10 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
   the default, the owner's `GET /api/status` has a `hotspot-password` warning.
 - API: `PUT /api/system/hardware/name` and `PUT /api/system/hardware/time-zone`, for an ESP32 board's name on the
   network and time zone. A computer's hub answers 409.
+- Comparing brews shows each brew's events (dry hop, cold crash...) above the chart. Tap a brew in the legend to bring
+  it to the front, or hide it.
+- Drag the cards (or compact rows) on the dashboard to put them in order, without opening Arrange. It's saved straight
+  away. On a phone, press and hold a card first.
 
 ### Changed
 

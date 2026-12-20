@@ -242,6 +242,32 @@
   background: var(--surface-2);
 }
 
+/* The owner drags the cards (or rows) themselves into order. */
+.drag-order {
+  position: relative;
+}
+
+/* A long press drags, so no text selection or link menu then. */
+.drag-order > * {
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.drag-order.dragging > [data-dragged] {
+  z-index: 3;
+  background: var(--surface-solid);
+  border-color: color-mix(in srgb, var(--pill) 70%, transparent);
+  box-shadow:
+    var(--shadow-lg),
+    0 0 0 1px color-mix(in srgb, var(--pill) 50%, transparent);
+}
+
+.drag-order.dragging,
+.drag-order.dragging * {
+  cursor: grabbing;
+}
+
 /* ---------- First-run guide ---------- */
 
 .guide {

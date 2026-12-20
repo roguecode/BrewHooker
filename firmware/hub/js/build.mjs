@@ -74,6 +74,7 @@ const virtual = {
 // The hub's modules that are Linux's own (or Node's), by their place in src/server, and the ESP32's in their place.
 const overrides = {
   'ble/bluez.ts': esp('bluetooth'),
+  'ble/listener.ts': esp('listener'),
   'screens/wifi/networkmanager.ts': esp('wifi'),
   'screens/usb/esptool.ts': esp('usb-setup'),
   'backup/check.ts': esp('db-check'),

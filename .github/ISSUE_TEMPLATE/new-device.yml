@@ -1,0 +1,35 @@
+name: New device
+description: Ask for a Bluetooth brewing device to be supported, with a recording of what it sends
+title: 'New device: '
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping! First record what the device sends: in BrewHooker go to **Settings → Bluetooth → Record a new device**, change what it measures or its settings a few times while it records (adding a note each time), then stop, tick your device and download the file.
+
+        **Encrypted RAPT device?** Don't put its `thingName` in this public issue — the RAPT app uses it to connect to the device too. Mention below that you have it and send it privately on [Discord](https://discord.gg/qyaY6QXjdh). How to pull it out of `brew.rapt.io` is under **Record a new device → A RAPT device? Find its thingName**.
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: Make and model, and a link to it if you have one.
+      placeholder: KegLand RAPT Temperature Controller
+    validations:
+      required: true
+  - type: textarea
+    id: recording
+    attributes:
+      label: Recording
+      description: Drag the file you downloaded (rapthooker-bluetooth-….json) in here.
+    validations:
+      required: true
+  - type: textarea
+    id: readings
+    attributes:
+      label: What it showed while recording
+      description: What the device or its app said at the times in your notes (temperature, pressure, battery...), if it isn't in the notes already.
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else
+      description: How it connects, its firmware version, other apps that read it...

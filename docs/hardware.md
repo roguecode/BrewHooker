@@ -7,6 +7,7 @@ screen or with Ethernet. Settings > Hardware shows what yours runs on and which 
 | ----------------------------------------- | :----------: | :------: | :----: | :--------------: | :-----------: |
 | Bluetooth: pills, thermometers, Tilts     |      ✅      |    ✅    |  ✅¹   |        ✅        |      ✅       |
 | Bluetooth relays                          |      ✅      |    ✅    |   ✅   |        ✅        |      ✅       |
+| Recording a new Bluetooth device          |      ✅      |    ✅    |  ✅¹   |   relays only    |  relays only  |
 | iSpindels sending readings                |      ✅      |    ✅    |   ✅   |        ✅        |      ✅       |
 | Webhooks                                  |      ✅      |    ✅    |   ✅   |        ✅        |      ✅       |
 | MQTT and Home Assistant                   |      ✅      |    ✅    |   ✅   |        ✅        |      ✅       |

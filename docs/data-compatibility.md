@@ -89,7 +89,8 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
   it doesn't measure, so history, retention, backups and exports work for it without anything new.
 - **Decoding.** Adding a decoder must not change how existing devices' broadcasts are decoded: the captured payloads
   (`CAPTURED` in [helpers.ts](../src/server/test/helpers.ts)) must decode exactly as before. Add captures from the new
-  device (`CAPTURED_ISPINDEL` has real iSpindel posts). A RAPT Laser Level's adverts share the pill's "PT" prefix and
+  device (`CAPTURED_ISPINDEL` has real iSpindel posts; a Bluetooth recording from **Settings → Bluetooth → Record a new
+  device** has a real device's adverts). A RAPT Laser Level's adverts share the pill's "PT" prefix and
   are told apart by their type byte (A1), checked before a pill's.
 - **Bluetooth.** A Tilt's and a Laser Level's id come from their Bluetooth address, like a pill's (the colour in a
   Tilt's beacon isn't unique: two Tilts can be the same colour).
