@@ -264,6 +264,7 @@ describe('Add device: iSpindel', () => {
       thingName: thing,
       probeOnly: true,
       linkedPillId: pairedPill.id,
+      chamberPillIds: [pairedPill.id],
     });
   });
 });

@@ -35,6 +35,7 @@ export const adoptPillSchema = z.object({
   thingName: raptThingNameSchema.optional(),
   probeOnly: z.boolean().optional(),
   linkedPillId: z.string().min(1).max(64).nullable().optional(),
+  chamberPillIds: z.array(z.string().min(1).max(64)).max(20).optional(),
 });
 
 export const tiltPointSchema = z.object({
@@ -68,6 +69,8 @@ export const pillPatchSchema = z.object({
   probeOnly: z.boolean().optional(),
   /** The Pill on this hub paired as the controller's sensor. */
   linkedPillId: z.string().min(1).max(64).nullable().optional(),
+  /** Hydrometers sitting inside this RAPT controller/chamber, shown on its page and combined chart. */
+  chamberPillIds: z.array(z.string().min(1).max(64)).max(20).optional(),
 });
 
 /** Kegging a beer up under a Laser Level, or changing one: everything is optional. */

@@ -61,6 +61,8 @@ interface PillConfig {
   probeOnly?: boolean;
   /** The Pill on this hub paired as the controller's sensor. */
   linkedPillId?: string | null;
+  /** Hydrometers sitting inside this controller/chamber, overlaid on its chart. */
+  chamberPillIds?: string[];
 }
 
 /** Values RaptHooker works out from the stored readings, refreshed with each new reading. */
@@ -84,6 +86,7 @@ export interface PillPatch {
   thingName?: string;
   probeOnly?: boolean;
   linkedPillId?: string | null;
+  chamberPillIds?: string[];
 }
 
 interface PillState {
@@ -435,6 +438,11 @@ function upgradeConfig(c: Partial<PillConfig> & Pick<PillConfig, 'name' | 'color
     order: c.order ?? order,
     exclusions: Array.isArray(c.exclusions) ? c.exclusions : [],
     ...(c.kind === 'laser-level' ? { vessel: { ...DEFAULT_VESSEL, ...c.vessel } } : {}),
+    ...(isRaptController(c.kind)
+      ? {
+          chamberPillIds: Array.isArray(c.chamberPillIds) ? c.chamberPillIds : c.linkedPillId ? [c.linkedPillId] : [],
+        }
+      : {}),
   };
 }
 
@@ -627,7 +635,8 @@ export class PillService extends EventEmitter {
         ? {
             hasThingName: Boolean(s.config.thingName),
             probeOnly: Boolean(s.config.probeOnly),
-            linkedPillId: s.config.linkedPillId ?? null,
+            linkedPillId: s.config.linkedPillId && this.pills.has(s.config.linkedPillId) ? s.config.linkedPillId : null,
+            chamberPillIds: [...new Set(s.config.chamberPillIds ?? [])].filter((id) => this.pills.has(id)),
           }
         : {}),
       live: {
@@ -713,6 +722,7 @@ export class PillService extends EventEmitter {
       thingName?: string;
       probeOnly?: boolean;
       linkedPillId?: string | null;
+      chamberPillIds?: string[];
     },
   ): Pill {
     const addr = normalizeAddress(address);
@@ -727,6 +737,7 @@ export class PillService extends EventEmitter {
         ...(input.thingName ? { thingName: input.thingName } : {}),
         ...(input.probeOnly !== undefined ? { probeOnly: input.probeOnly } : {}),
         ...(input.linkedPillId !== undefined ? { linkedPillId: input.linkedPillId } : {}),
+        ...(input.chamberPillIds !== undefined ? { chamberPillIds: input.chamberPillIds } : {}),
       });
     }
     const id = pillIdFromAddress(addr);
@@ -748,6 +759,12 @@ export class PillService extends EventEmitter {
     if (input.linkedPillId && !this.pills.has(input.linkedPillId)) {
       throw new PillError('Unknown paired pill');
     }
+    if (input.chamberPillIds?.some((pid) => !this.pills.has(pid))) {
+      throw new PillError('Unknown pill in chamberPillIds');
+    }
+    const chamberPillIds = isRaptController(kind)
+      ? [...new Set(input.chamberPillIds ?? (input.linkedPillId ? [input.linkedPillId] : []))]
+      : undefined;
     // A Tilt is known by its colour ("Tilt Red"), which it's given in the app too.
     const tiltColor = kind === 'tilt' ? near?.info.deviceType?.split(' ').pop() : undefined;
     const controllerInfo: PillInfo | null = isRaptController(kind)
@@ -778,6 +795,7 @@ export class PillService extends EventEmitter {
             thingName,
             probeOnly: Boolean(input.probeOnly),
             linkedPillId: input.linkedPillId ?? null,
+            chamberPillIds: chamberPillIds ?? [],
           }
         : {}),
     };
@@ -856,13 +874,19 @@ export class PillService extends EventEmitter {
     if (patch.servingUnit !== undefined && s.config.kind !== 'laser-level')
       throw new PillError('Only a RAPT Laser Level has a unit of its own');
     if (
-      (patch.thingName !== undefined || patch.probeOnly !== undefined || patch.linkedPillId !== undefined) &&
+      (patch.thingName !== undefined ||
+        patch.probeOnly !== undefined ||
+        patch.linkedPillId !== undefined ||
+        patch.chamberPillIds !== undefined) &&
       !isRaptController(s.config.kind)
     ) {
       throw new PillError('Only a RAPT Temperature Controller or Fermentation Chamber has controller settings');
     }
     if (patch.linkedPillId && !this.pills.has(patch.linkedPillId)) {
       throw new PillError('Unknown paired pill');
+    }
+    if (patch.chamberPillIds?.some((pid) => !this.pills.has(pid))) {
+      throw new PillError('Unknown pill in chamberPillIds');
     }
     if (patch.name !== undefined) s.config.name = patch.name.trim() || s.config.name;
     if (patch.color !== undefined) s.config.color = patch.color;
@@ -883,8 +907,12 @@ export class PillService extends EventEmitter {
         };
       }
     }
-    if (patch.probeOnly !== undefined) s.config.probeOnly = patch.probeOnly;
+    if (patch.probeOnly !== undefined) {
+      if (patch.probeOnly && !s.config.probeOnly) s.lastSampleMono = null;
+      s.config.probeOnly = patch.probeOnly;
+    }
     if (patch.linkedPillId !== undefined) s.config.linkedPillId = patch.linkedPillId;
+    if (patch.chamberPillIds !== undefined) s.config.chamberPillIds = [...new Set(patch.chamberPillIds)];
     this.save(s);
     const recalculated = patch.offsets !== undefined || patch.model !== undefined;
     if (recalculated) this.refreshDerived(s);

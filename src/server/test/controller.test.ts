@@ -188,4 +188,34 @@ describe('RAPT Temperature Controller & Fermentation Chamber', () => {
     expect(t.store.countReadings(ctl.id)).toBe(1);
     expect(t.pills.get(ctl.id)!.live.latest?.temperature).toBe(7.9);
   });
+
+  it('links multiple hydrometers to a chamber and drops removed ones cleanly', () => {
+    const t = setup();
+    t.hearPill(18.5, 1.048);
+    const p1 = t.pills.adopt(PILL_ADDR, { name: 'Ale #1' });
+    const p2Addr = 'C4:5B:BE:B2:CC:0A';
+    t.pills.handleAdvert({
+      address: p2Addr,
+      rssi: -74,
+      manufacturer: new Map([
+        [RAPT_COMPANY_ID, encodeRaptV2({ sg: 1.032, temp: 19.1, velocity: -5, battery: 82, x: 36, y: -1044, z: -488 })],
+      ]),
+      at: t.now(),
+      mono: t.now(),
+      cached: false,
+    });
+    const p2 = t.pills.adopt(p2Addr, { name: 'Ale #2' });
+
+    t.hearB1(17.2, { address: CHM_ADDR, mac: CHM_MAC, thingName: CHM_THING });
+    const chamber = t.pills.adopt(CHM_ADDR, {
+      name: 'Double Chamber',
+      thingName: CHM_THING,
+      chamberPillIds: [p1.id, p2.id, p1.id],
+    });
+    expect(chamber.chamberPillIds).toEqual([p1.id, p2.id]);
+
+    // Removing one of the pills drops it from chamberPillIds without breaking the chamber.
+    t.pills.remove(p1.id);
+    expect(t.pills.get(chamber.id)!.chamberPillIds).toEqual([p2.id]);
+  });
 });

@@ -11,6 +11,7 @@ import { ScreenChips } from '../screens';
 import { badgeIconFor, ThermometerBadge } from '../dashboard/ThermometerCard';
 import { KegBar, vesselOf } from '../devices/keg';
 import { BrewPanel } from './BrewPanel';
+import { ChamberPillsPanel } from './ChamberHistory';
 import { KegPanel } from './KegPanel';
 import { DataPanel } from './Tiles';
 import { HistoryPanel } from './HistoryPanel';
@@ -145,6 +146,7 @@ function PillView({ pill }: { pill: Pill }) {
       )}
       {!thermometer && <BrewPanel pill={pill} />}
       {laser && <KegPanel pill={pill} />}
+      {isRaptController(pill.kind) && <ChamberPillsPanel pill={pill} />}
       <HistoryPanel pill={pill} />
       <DataPanel pill={pill} now={now} />
       {isOwner ? <PillSettings pill={pill} /> : <OwnerOnly isOwner={false}>{null}</OwnerOnly>}

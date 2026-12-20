@@ -61,8 +61,9 @@ the beer kegged up under it (below), or `null`, and a `servingUnit`: its own uni
 
 A device that hasn't been added yet but is heard nearby (`nearby` in `/api/state`) has a `name` if it says its own
 (iSpindels do), and `b1Hex` when it sends encrypted `PT B1` Bluetooth broadcasts. A RAPT Temperature Controller or
-Fermentation Chamber keeps its `thingName` secret on the hub (`hasThingName`, `probeOnly` and `linkedPillId` are returned
-instead; `POST /api/pills` and `PATCH /api/pills/:id` accept `thingName`, `probeOnly` and `linkedPillId`).
+Fermentation Chamber keeps its `thingName` secret on the hub (`hasThingName`, `probeOnly`, `linkedPillId` and
+`chamberPillIds` are returned instead; `POST /api/pills` and `PATCH /api/pills/:id` accept `thingName`, `probeOnly`,
+`linkedPillId` and `chamberPillIds`).
 
 | Endpoint                                                 | What                                                                                                                                                                                                                                                                                                                                                                                                         |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

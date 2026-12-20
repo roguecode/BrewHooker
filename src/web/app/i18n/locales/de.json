@@ -2584,5 +2584,22 @@
   "Using {address} heard {ago}.": "Verwendet {address}, empfangen {ago}.",
   "Waiting to hear its Bluetooth broadcast…": "Warte auf das Bluetooth-Signal…",
   "When a Pill is set as its sensor in RAPT, it broadcasts the Pill's temperature except briefly during each Pill transmission. Tick this to record only those built-in probe readings.": "Wenn in RAPT eine Pill als Sensor eingestellt ist, sendet das Gerät deren Temperatur – außer kurz bei jeder Übertragung der Pill. Hake dies an, um nur diese Messwerte des eingebauten Fühlers aufzuzeichnen.",
-  "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"ispindel\", \"tilt\" or \"laser-level\" (thermometers and controllers only send the temperature, a Laser Level how full its keg is: the rest is null)": "„pill“, „thermometer“, „temp-controller“, „ferm-chamber“, „ispindel“, „tilt“ oder „laser-level“ (Thermometer und Regler senden nur die Temperatur, ein Laser Level den Füllstand des Kegs: der Rest ist null)"
+  "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"ispindel\", \"tilt\" or \"laser-level\" (thermometers and controllers only send the temperature, a Laser Level how full its keg is: the rest is null)": "„pill“, „thermometer“, „temp-controller“, „ferm-chamber“, „ispindel“, „tilt“ oder „laser-level“ (Thermometer und Regler senden nur die Temperatur, ein Laser Level den Füllstand des Kegs: der Rest ist null)",
+  "{name} (probe)": "{name} (Fühler)",
+  "Add a Pill, Tilt or iSpindel first to show its readings on this chart.": "Füge zuerst eine Pill, eine Tilt oder eine iSpindel hinzu, um ihre Messwerte in diesem Diagramm anzuzeigen.",
+  "Built-in probe": "Eingebauter Fühler",
+  "Chart view": "Diagrammansicht",
+  "Control temperature": "Regeltemperatur",
+  "Controller only": "Nur Regler",
+  "dashed: wort temp": "gestrichelt: Würzetemp.",
+  "Devices in here": "Geräte hier drin",
+  "In this chamber": "In diesem Gärschrank",
+  "Linked devices": "Verknüpfte Geräte",
+  "Loading…": "Laden…",
+  "No readings in this range yet.": "In diesem Zeitraum gibt es noch keine Messwerte.",
+  "Pills in this fridge / chamber": "Pills in diesem Kühlschrank / Gärschrank",
+  "Solid: gravity · dashed: wort temp": "Durchgezogen: Dichte · gestrichelt: Würzetemp.",
+  "Their gravity and wort temperature appear together on this controller’s chart.": "Ihre Dichte und Würzetemperatur erscheinen gemeinsam im Diagramm dieses Reglers.",
+  "With linked pills": "Mit verknüpften Pills",
+  "Wort temp": "Würzetemp."
 }

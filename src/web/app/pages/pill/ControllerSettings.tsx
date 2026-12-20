@@ -1,17 +1,20 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { extractRaptThings, type Pill } from '@rapthooker/shared';
+import { extractRaptThings, measuresGravity, type Pill } from '@rapthooker/shared';
 import { api, errorText } from '../../api';
 import { useLive } from '../../live';
 import { t } from '../../i18n';
 import { Icon } from '../../components/Icon';
 
 /**
- * Settings specific to a RAPT Temperature Controller or RAPT Fermentation Chamber: choosing whether to record only its
- * built-in probe when a Pill is paired as its sensor, and replacing its `thingName` if re-registered in RAPT.
+ * Settings specific to a RAPT Temperature Controller or RAPT Fermentation Chamber: choosing which Pills/hydrometers
+ * sit inside it (to plot them together on its chart), recording only its built-in probe when a Pill is paired as its
+ * RAPT sensor, and replacing its `thingName` if re-registered.
  */
 export function ControllerSettings({ pill }: { pill: Pill }) {
   const { pills, toast, upsertPill } = useLive();
+  const chamberCandidates = useMemo(() => pills.filter((p) => !p.archived && measuresGravity(p.kind)), [pills]);
   const hydrometerPills = useMemo(() => pills.filter((p) => !p.archived && p.kind === 'pill'), [pills]);
+  const [chamberIds, setChamberIds] = useState<string[]>(pill.chamberPillIds ?? []);
   const [probeOnly, setProbeOnly] = useState(Boolean(pill.probeOnly));
   const [linkedPillId, setLinkedPillId] = useState<string>(pill.linkedPillId ?? hydrometerPills[0]?.id ?? '');
   const [keyInput, setKeyInput] = useState('');
@@ -19,12 +22,17 @@ export function ControllerSettings({ pill }: { pill: Pill }) {
 
   const extracted = useMemo(() => (keyInput.trim() ? (extractRaptThings(keyInput)[0] ?? null) : null), [keyInput]);
 
+  const toggleChamberId = (id: string) => {
+    setChamberIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
   const saveSensor = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     try {
       const useProbe = probeOnly && Boolean(linkedPillId);
       const updated = await api.updatePill(pill.id, {
+        chamberPillIds: chamberIds,
         probeOnly: useProbe,
         linkedPillId: useProbe ? linkedPillId : null,
       });
@@ -56,6 +64,37 @@ export function ControllerSettings({ pill }: { pill: Pill }) {
   return (
     <div className="grid two">
       <form className="stack" onSubmit={(e) => void saveSensor(e)}>
+        <h3 style={{ margin: 0, fontSize: '0.95rem' }}>{t('Pills in this fridge / chamber')}</h3>
+        {chamberCandidates.length === 0 ? (
+          <p className="hint" style={{ margin: 0 }}>
+            {t('Add a Pill, Tilt or iSpindel first to show its readings on this chart.')}
+          </p>
+        ) : (
+          <>
+            <div className="chips" role="group" aria-label={t('Pills in this fridge / chamber')}>
+              {chamberCandidates.map((p) => {
+                const on = chamberIds.includes(p.id);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`chip${on ? ' on' : ''}`}
+                    aria-pressed={on}
+                    onClick={() => toggleChamberId(p.id)}
+                  >
+                    <span className="swatch" style={{ background: p.color }} /> {p.name}
+                    {p.brew ? ` (${p.brew.name})` : ''}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="hint" style={{ margin: 0 }}>
+              {t('Their gravity and wort temperature appear together on this controller’s chart.')}
+            </p>
+          </>
+        )}
+
+        <hr className="divider" style={{ margin: '0.35rem 0' }} />
         <h3 style={{ margin: 0, fontSize: '0.95rem' }}>{t('Paired Pill sensor')}</h3>
         <label className="row" style={{ gap: '0.5rem', cursor: 'pointer' }}>
           <input

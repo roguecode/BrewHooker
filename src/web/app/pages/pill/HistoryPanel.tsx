@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { fillHistory, isTemperatureOnly, windowsIn, type Pill } from '@rapthooker/shared';
+import { fillHistory, isRaptController, isTemperatureOnly, windowsIn, type Pill } from '@rapthooker/shared';
 import { api, errorText } from '../../api';
 import { historyGapMs, useHistoryRange, useZoomableHistory } from '../../hooks';
 import { useLive } from '../../live';
@@ -17,6 +17,7 @@ import { clampWindow, contextWindow, isZoomed, pngFileName, SMOOTHING_STEPS_MS, 
 import { ExcludeRangeButton, ExclusionsToggle, useRemoveExclusion, useShowExclusions } from '../../components/ExclusionControls';
 import { SmoothingStepper, useChartSmoothing } from '../../components/ChartSmoothing';
 import { kegName } from '../devices/keg';
+import { ChamberHistoryChart, type ChamberMetric } from './ChamberHistory';
 import './pill.css';
 
 const SERIES_KEY = 'rapthooker.series';
@@ -55,18 +56,35 @@ const loadSeries = (kind: Pill['kind']): SeriesKey[] => {
 };
 
 export function HistoryPanel({ pill }: { pill: Pill }) {
-  const { isOwner, toast } = useLive();
+  const { isOwner, pills, toast } = useLive();
   const u = useUnits();
   const [open, toggleOpen] = usePanelOpen('pill.history', true);
+  const linkedPills = useMemo(() => {
+    if (!isRaptController(pill.kind)) return [];
+    const byId = new Map(pills.map((p) => [p.id, p]));
+    return (pill.chamberPillIds ?? []).map((id) => byId.get(id)).filter((p): p is Pill => Boolean(p));
+  }, [pill.kind, pill.chamberPillIds, pills]);
+  const linkedBrewStart = useMemo(() => {
+    const starts = linkedPills.map((p) => p.brew?.startedAt).filter((s): s is number => typeof s === 'number');
+    return starts.length ? Math.min(...starts) : null;
+  }, [linkedPills]);
+  const [combinedMode, setCombinedMode] = useState(true);
+  const [chamberMetrics, setChamberMetrics] = useState<ChamberMetric[]>(['gravity', 'temperature']);
+  const showCombined = linkedPills.length > 0 && combinedMode;
+
   const brew = pill.brew;
   const keg = pill.keg ?? null;
   const thermometer = isTemperatureOnly(pill.kind);
   const lines = seriesFor(pill.kind);
-  const firstAt = Math.min(pill.live.firstReadingAt ?? pill.createdAt, pill.createdAt);
+  const firstAt = Math.min(
+    pill.live.firstReadingAt ?? pill.createdAt,
+    pill.createdAt,
+    ...linkedPills.map((p) => p.live.firstReadingAt ?? p.createdAt),
+  );
   const { preset, setPreset, custom, setCustom, range } = useHistoryRange({
-    initial: brew ? 'brew' : keg ? 'keg' : '24h',
+    initial: brew || linkedBrewStart !== null ? 'brew' : keg ? 'keg' : '24h',
     firstAt,
-    brewStart: brew?.startedAt ?? null,
+    brewStart: brew?.startedAt ?? linkedBrewStart,
     kegStart: keg?.keggedAt ?? null,
   });
   const [view, setView] = useState<TimeWindow | null>(null);
@@ -179,7 +197,12 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
       actions={
         <>
           {open && (
-            <button type="button" className="btn small" onClick={() => void exportPng()} disabled={exporting || !history?.ts.length}>
+            <button
+              type="button"
+              className="btn small"
+              onClick={() => void exportPng()}
+              disabled={exporting || (!showCombined && !history?.ts.length)}
+            >
               <Icon name="download" size={16} /> PNG
             </button>
           )}
@@ -193,7 +216,7 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
         <RangePicker
           preset={preset}
           custom={custom}
-          hasBrew={!!brew}
+          hasBrew={!!brew || (showCombined && linkedBrewStart !== null)}
           hasKeg={!!keg}
           onPreset={(p) => {
             setView(null);
@@ -204,82 +227,156 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
             setCustom(w);
           }}
         />
-      </div>
-      {error && !history && (
-        <div className="notice danger" role="alert">
-          <Icon name="alert" />
-          <p>{t("Couldn't load the history: {error}", { error })}</p>
-        </div>
-      )}
-      <div className="pill-chart" style={{ opacity: loading && !history ? 0.5 : 1 }}>
-        <Chart
-          ref={chart}
-          history={history}
-          series={series}
-          from={win.from}
-          to={win.to}
-          bounds={bounds}
-          gravityColor={pill.color}
-          onZoom={onZoom}
-          onResetZoom={resetZoom}
-          targetFg={brew?.targetFg}
-          og={brew ? brew.stats.og : null}
-          annotations={annotations}
-          smoothMs={SMOOTHING_STEPS_MS[smoothing]}
-          exclusions={excluding ? exclusionsHere : undefined}
-          onRemoveExclusion={isOwner ? removeExclusion : undefined}
-          label={t('History of {name}', { name: pill.name })}
-          vessel={pill.vessel}
-          volumeScale={pill.kind === 'laser-level' ? u.volumeScale(pill.servingUnit) : undefined}
-        />
-        {(overview?.ts.length ?? 0) > 1 && (
-          <OverviewStrip
-            history={overviewShown}
-            bounds={bounds}
-            view={view}
-            color={pill.color}
-            tempOnly={thermometer || pill.kind === 'laser-level'}
-            onChange={(w) => onZoom(w.from, w.to)}
-          />
-        )}
-      </div>
-      <div className="chart-controls">
-        {zoomed && (
-          <button type="button" className="chip on" onClick={resetZoom}>
-            <Icon name="x" size={12} /> {t('Show it all')}
-          </button>
-        )}
-        {zoomed && isOwner && (
-          <ExcludeRangeButton
-            pill={pill}
-            range={win}
-            onExcluded={(r) => {
-              setShowExclusions(true);
-              setView(contextWindow(r, bounds));
-            }}
-          />
-        )}
-        <div className="chips" role="group" aria-label={t('Lines on the chart')}>
-          {offered.map((s) => (
+        {linkedPills.length > 0 && (
+          <div className="chips" role="group" aria-label={t('Chart view')}>
             <button
-              key={s.key}
               type="button"
-              className={`chip${series.includes(s.key) ? ' on' : ''}`}
-              aria-pressed={series.includes(s.key)}
-              onClick={() => toggle(s.key)}
+              className={`chip${combinedMode ? ' on' : ''}`}
+              aria-pressed={combinedMode}
+              onClick={() => setCombinedMode(true)}
             >
-              <span className="swatch" style={{ background: s.key === 'gravity' || s.key === 'volume' ? pill.color : `var(${s.color})` }} />{' '}
-              {t(s.label)}
+              {t('With linked pills')}
             </button>
-          ))}
-        </div>
-        <span className="chip-option">
-          <span className="chips-divider" aria-hidden="true" />
-          {exclusionsHere.length > 0 && <ExclusionsToggle on={showExclusions} onChange={setShowExclusions} />}
-          {alertsHere && <AlertsToggle on={showAlerts} onChange={setShowAlerts} />}
-          <SmoothingStepper step={smoothing} onChange={setSmoothing} />
-        </span>
+            <button
+              type="button"
+              className={`chip${!combinedMode ? ' on' : ''}`}
+              aria-pressed={!combinedMode}
+              onClick={() => setCombinedMode(false)}
+            >
+              {t('Controller only')}
+            </button>
+          </div>
+        )}
       </div>
+      {showCombined ? (
+        <>
+          <ChamberHistoryChart
+            ref={chart}
+            controller={pill}
+            linkedPills={linkedPills}
+            from={win.from}
+            to={win.to}
+            metrics={chamberMetrics}
+            onZoom={onZoom}
+            onResetZoom={resetZoom}
+          />
+          <div className="chart-controls">
+            {zoomed && (
+              <button type="button" className="chip on" onClick={resetZoom}>
+                <Icon name="x" size={12} /> {t('Show it all')}
+              </button>
+            )}
+            <div className="chips" role="group" aria-label={t('Lines on the chart')}>
+              {(
+                [
+                  ['gravity', t('Gravity'), '--series-gravity'],
+                  ['temperature', t('Temperature'), '--series-temp'],
+                  ['velocity', t('Velocity'), '--series-velocity'],
+                ] as const
+              ).map(([mKey, mLabel, mColor]) => {
+                const on = chamberMetrics.includes(mKey);
+                return (
+                  <button
+                    key={mKey}
+                    type="button"
+                    className={`chip${on ? ' on' : ''}`}
+                    aria-pressed={on}
+                    onClick={() =>
+                      setChamberMetrics((prev) => {
+                        const next = prev.includes(mKey) ? prev.filter((x) => x !== mKey) : [...prev, mKey];
+                        return next.length ? next : prev;
+                      })
+                    }
+                  >
+                    <span className="swatch" style={{ background: `var(${mColor})` }} /> {mLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          {error && !history && (
+            <div className="notice danger" role="alert">
+              <Icon name="alert" />
+              <p>{t("Couldn't load the history: {error}", { error })}</p>
+            </div>
+          )}
+          <div className="pill-chart" style={{ opacity: loading && !history ? 0.5 : 1 }}>
+            <Chart
+              ref={chart}
+              history={history}
+              series={series}
+              from={win.from}
+              to={win.to}
+              bounds={bounds}
+              gravityColor={pill.color}
+              onZoom={onZoom}
+              onResetZoom={resetZoom}
+              targetFg={brew?.targetFg}
+              og={brew ? brew.stats.og : null}
+              annotations={annotations}
+              smoothMs={SMOOTHING_STEPS_MS[smoothing]}
+              exclusions={excluding ? exclusionsHere : undefined}
+              onRemoveExclusion={isOwner ? removeExclusion : undefined}
+              label={t('History of {name}', { name: pill.name })}
+              vessel={pill.vessel}
+              volumeScale={pill.kind === 'laser-level' ? u.volumeScale(pill.servingUnit) : undefined}
+            />
+            {(overview?.ts.length ?? 0) > 1 && (
+              <OverviewStrip
+                history={overviewShown}
+                bounds={bounds}
+                view={view}
+                color={pill.color}
+                tempOnly={thermometer || pill.kind === 'laser-level'}
+                onChange={(w) => onZoom(w.from, w.to)}
+              />
+            )}
+          </div>
+          <div className="chart-controls">
+            {zoomed && (
+              <button type="button" className="chip on" onClick={resetZoom}>
+                <Icon name="x" size={12} /> {t('Show it all')}
+              </button>
+            )}
+            {zoomed && isOwner && (
+              <ExcludeRangeButton
+                pill={pill}
+                range={win}
+                onExcluded={(r) => {
+                  setShowExclusions(true);
+                  setView(contextWindow(r, bounds));
+                }}
+              />
+            )}
+            <div className="chips" role="group" aria-label={t('Lines on the chart')}>
+              {offered.map((s) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  className={`chip${series.includes(s.key) ? ' on' : ''}`}
+                  aria-pressed={series.includes(s.key)}
+                  onClick={() => toggle(s.key)}
+                >
+                  <span
+                    className="swatch"
+                    style={{ background: s.key === 'gravity' || s.key === 'volume' ? pill.color : `var(${s.color})` }}
+                  />{' '}
+                  {t(s.label)}
+                </button>
+              ))}
+            </div>
+            <span className="chip-option">
+              <span className="chips-divider" aria-hidden="true" />
+              {exclusionsHere.length > 0 && <ExclusionsToggle on={showExclusions} onChange={setShowExclusions} />}
+              {alertsHere && <AlertsToggle on={showAlerts} onChange={setShowAlerts} />}
+              <SmoothingStepper step={smoothing} onChange={setSmoothing} />
+            </span>
+          </div>
+        </>
+      )}
     </CollapsiblePanel>
   );
 }

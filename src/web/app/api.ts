@@ -89,6 +89,7 @@ export const api = {
       thingName?: string;
       probeOnly?: boolean;
       linkedPillId?: string | null;
+      chamberPillIds?: string[];
     },
   ) => post<Pill>('/api/pills', { address, name, ...extra }),
   updatePill: (id: string, patch: PillPatchBody) => request<Pill>('PATCH', `/api/pills/${encodeURIComponent(id)}`, patch),

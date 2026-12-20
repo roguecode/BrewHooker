@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import {
   decryptRaptB1,
   extractRaptThings,
+  measuresGravity,
   RAPT_THING_BOOKMARKLET,
   RAPT_THING_CONSOLE_SNIPPET,
   raptControllerKindFrom,
@@ -42,9 +43,11 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
   const [chosenAddress, setChosenAddress] = useState<string | null>(null);
   const [probeOnly, setProbeOnly] = useState(false);
   const [chosenPillId, setChosenPillId] = useState<string | null>(null);
+  const [customChamberIds, setCustomChamberIds] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
 
   const b1Nearby = useMemo(() => nearby.filter((n) => Boolean(n.b1Hex)), [nearby]);
+  const chamberCandidates = useMemo(() => pills.filter((p) => !p.archived && measuresGravity(p.kind)), [pills]);
   const hydrometerPills = useMemo(() => pills.filter((p) => !p.archived && p.kind === 'pill'), [pills]);
   const candidates = useMemo(() => (paste.trim() ? extractRaptThings(paste) : []), [paste]);
 
@@ -90,6 +93,13 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
   }, [active, hydrometerPills]);
 
   const linkedPillId = chosenPillId ?? autoLinkedPill?.id ?? hydrometerPills[0]?.id ?? null;
+  const chamberPillIds = useMemo(() => customChamberIds ?? (autoLinkedPill ? [autoLinkedPill.id] : []), [customChamberIds, autoLinkedPill]);
+  const toggleChamberPill = (id: string) => {
+    setCustomChamberIds((prev) => {
+      const cur = prev ?? (autoLinkedPill ? [autoLinkedPill.id] : []);
+      return cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+    });
+  };
   const shownName = customName ?? active?.name ?? '';
   const bluetoothDown = ble && (ble.state === 'error' || ble.state === 'unavailable');
 
@@ -103,11 +113,14 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
     if (!active || !selectedAddress) return;
     setBusy(true);
     try {
+      const finalChamberIds =
+        probeOnly && linkedPillId && !chamberPillIds.includes(linkedPillId) ? [...chamberPillIds, linkedPillId] : chamberPillIds;
       const added = await api.adopt(selectedAddress, shownName.trim() || undefined, {
         kind: detectedKind,
         thingName: active.thingName,
         probeOnly: probeOnly && Boolean(linkedPillId),
         linkedPillId: probeOnly ? linkedPillId : null,
+        chamberPillIds: finalChamberIds,
       });
       upsertPill(added);
       toast({ tone: 'success', title: t('{name} added', { name: added.name }), body: t('Recording has started.') });
@@ -276,6 +289,30 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
                       onChange={(e) => setCustomName(e.target.value)}
                     />
                   </label>
+
+                  {chamberCandidates.length > 0 && (
+                    <div className="field" style={{ marginTop: '0.75rem' }}>
+                      <span>{t('Pills in this fridge / chamber')}</span>
+                      <div className="chips">
+                        {chamberCandidates.map((p) => {
+                          const on = chamberPillIds.includes(p.id);
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              className={`chip${on ? ' on' : ''}`}
+                              aria-pressed={on}
+                              onClick={() => toggleChamberPill(p.id)}
+                            >
+                              <span className="swatch" style={{ background: p.color }} /> {p.name}
+                              {p.brew ? ` (${p.brew.name})` : ''}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <span className="hint">{t('Their gravity and wort temperature appear together on this controller’s chart.')}</span>
+                    </div>
+                  )}
 
                   {hydrometerPills.length > 0 && (
                     <div className="stack" style={{ marginTop: '0.75rem', gap: '0.45rem' }}>

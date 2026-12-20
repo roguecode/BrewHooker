@@ -2584,5 +2584,22 @@
   "Using {address} heard {ago}.": "Uso {address}, rilevato {ago}.",
   "Waiting to hear its Bluetooth broadcast…": "In ascolto del segnale Bluetooth…",
   "When a Pill is set as its sensor in RAPT, it broadcasts the Pill's temperature except briefly during each Pill transmission. Tick this to record only those built-in probe readings.": "Quando un Pill è impostato come sensore in RAPT, il dispositivo trasmette la temperatura del Pill tranne brevemente durante ogni trasmissione del Pill. Spunta per registrare solo quelle letture della sonda integrata.",
-  "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"ispindel\", \"tilt\" or \"laser-level\" (thermometers and controllers only send the temperature, a Laser Level how full its keg is: the rest is null)": "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"ispindel\", \"tilt\" o \"laser-level\" (termometri e regolatori inviano solo la temperatura, un Laser Level quanto è pieno il fusto: il resto è null)"
+  "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"ispindel\", \"tilt\" or \"laser-level\" (thermometers and controllers only send the temperature, a Laser Level how full its keg is: the rest is null)": "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"ispindel\", \"tilt\" o \"laser-level\" (termometri e regolatori inviano solo la temperatura, un Laser Level quanto è pieno il fusto: il resto è null)",
+  "{name} (probe)": "{name} (sonda)",
+  "Add a Pill, Tilt or iSpindel first to show its readings on this chart.": "Aggiungi prima un Pill, un Tilt o un iSpindel per mostrarne le letture su questo grafico.",
+  "Built-in probe": "Sonda integrata",
+  "Chart view": "Vista grafico",
+  "Control temperature": "Temperatura di controllo",
+  "Controller only": "Solo regolatore",
+  "dashed: wort temp": "tratteggio: temp. mosto",
+  "Devices in here": "Dispositivi presenti",
+  "In this chamber": "In questa camera",
+  "Linked devices": "Dispositivi collegati",
+  "Loading…": "Caricamento…",
+  "No readings in this range yet.": "Nessuna lettura in questo intervallo.",
+  "Pills in this fridge / chamber": "Pill in questo frigo / camera",
+  "Solid: gravity · dashed: wort temp": "Continua: densità · tratteggio: temp. mosto",
+  "Their gravity and wort temperature appear together on this controller’s chart.": "La loro densità e temperatura del mosto appaiono insieme sul grafico di questo regolatore.",
+  "With linked pills": "Con i Pill collegati",
+  "Wort temp": "Temp. mosto"
 }

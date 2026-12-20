@@ -2584,5 +2584,22 @@
   "Using {address} heard {ago}.": "Gebruikt {address}, gehoord {ago}.",
   "Waiting to hear its Bluetooth broadcast…": "Wachten op het Bluetooth-signaal…",
   "When a Pill is set as its sensor in RAPT, it broadcasts the Pill's temperature except briefly during each Pill transmission. Tick this to record only those built-in probe readings.": "Als een Pill in RAPT als sensor is ingesteld, zendt het apparaat de temperatuur van de Pill uit, behalve kort bij elke uitzending van de Pill. Vink dit aan om alleen die metingen van de ingebouwde voeler op te slaan.",
-  "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"ispindel\", \"tilt\" or \"laser-level\" (thermometers and controllers only send the temperature, a Laser Level how full its keg is: the rest is null)": "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"ispindel\", \"tilt\" of \"laser-level\" (thermometers en regelaars sturen alleen de temperatuur, een Laser Level hoe vol het fust is: de rest is null)"
+  "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"ispindel\", \"tilt\" or \"laser-level\" (thermometers and controllers only send the temperature, a Laser Level how full its keg is: the rest is null)": "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"ispindel\", \"tilt\" of \"laser-level\" (thermometers en regelaars sturen alleen de temperatuur, een Laser Level hoe vol het fust is: de rest is null)",
+  "{name} (probe)": "{name} (voeler)",
+  "Add a Pill, Tilt or iSpindel first to show its readings on this chart.": "Voeg eerst een Pill, Tilt of iSpindel toe om de metingen in deze grafiek te tonen.",
+  "Built-in probe": "Ingebouwde voeler",
+  "Chart view": "Grafiekweergave",
+  "Control temperature": "Regeltemperatuur",
+  "Controller only": "Alleen regelaar",
+  "dashed: wort temp": "onderbroken: worttemp.",
+  "Devices in here": "Apparaten hierin",
+  "In this chamber": "In deze kast",
+  "Linked devices": "Gekoppelde apparaten",
+  "Loading…": "Laden…",
+  "No readings in this range yet.": "Nog geen metingen in deze periode.",
+  "Pills in this fridge / chamber": "Pills in deze koelkast / kast",
+  "Solid: gravity · dashed: wort temp": "Doorgetrokken: dichtheid · onderbroken: worttemp.",
+  "Their gravity and wort temperature appear together on this controller’s chart.": "Hun dichtheid en worttemperatuur verschijnen samen in de grafiek van deze regelaar.",
+  "With linked pills": "Met gekoppelde Pills",
+  "Wort temp": "Worttemp."
 }

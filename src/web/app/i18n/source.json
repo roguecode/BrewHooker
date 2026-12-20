@@ -460,6 +460,11 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
+  "{name} (probe)": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
+    ]
+  },
   "{name} (the hub's)": {
     "files": [
       "pages/devices/IspindelTab.tsx",
@@ -1139,6 +1144,11 @@
     "files": [
       "../../server/screen/render.ts",
       "pages/kiosk/Kiosk.tsx"
+    ]
+  },
+  "Add a Pill, Tilt or iSpindel first to show its readings on this chart.": {
+    "files": [
+      "pages/pill/ControllerSettings.tsx"
     ]
   },
   "Add a screen": {
@@ -2268,7 +2278,8 @@
   },
   "Bring to the front": {
     "files": [
-      "components/CompareChart.tsx"
+      "components/CompareChart.tsx",
+      "pages/pill/ChamberHistory.tsx"
     ]
   },
   "Broker address": {
@@ -2310,6 +2321,11 @@
   "Built from the service's documentation and other open-source projects, but not yet tried against the real service. Use \"Send a test now\" and check the delivery log; please report back on GitHub whether it works or not.": {
     "files": [
       "pages/webhooks/strings.ts"
+    ]
+  },
+  "Built-in probe": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
     ]
   },
   "Built-in probe only (paired with a Pill)": {
@@ -2447,6 +2463,11 @@
   "Chart": {
     "files": [
       "components/Chart.tsx"
+    ]
+  },
+  "Chart view": {
+    "files": [
+      "pages/pill/HistoryPanel.tsx"
     ]
   },
   "Charts in a ThingSpeak channel": {
@@ -2715,6 +2736,16 @@
     "files": [
       "pages/settings/MqttSection.tsx",
       "pages/settings/StatusSection.tsx"
+    ]
+  },
+  "Control temperature": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
+    ]
+  },
+  "Controller only": {
+    "files": [
+      "pages/pill/HistoryPanel.tsx"
     ]
   },
   "Copied": {
@@ -3009,6 +3040,7 @@
   },
   "Couldn't load the history: {error}": {
     "files": [
+      "pages/pill/ChamberHistory.tsx",
       "pages/pill/HistoryPanel.tsx"
     ]
   },
@@ -3351,6 +3383,11 @@
       "theme.ts"
     ]
   },
+  "dashed: wort temp": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
+    ]
+  },
   "Data": {
     "files": [
       "pages/pill/Tiles.tsx"
@@ -3548,6 +3585,11 @@
     "files": [
       "App.tsx",
       "pages/Dashboard.tsx"
+    ]
+  },
+  "Devices in here": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
     ]
   },
   "Devices nearby": {
@@ -4883,7 +4925,9 @@
       "pages/brews/BrewPage.tsx",
       "pages/dashboard/PillRow.tsx",
       "pages/pill/CalibrationWizard.tsx",
+      "pages/pill/ChamberHistory.tsx",
       "pages/pill/DataSources.tsx",
+      "pages/pill/HistoryPanel.tsx",
       "pages/pill/PillPage.tsx",
       "pages/pill/Tiles.tsx"
     ]
@@ -5111,7 +5155,8 @@
   },
   "Hide {name}": {
     "files": [
-      "components/CompareChart.tsx"
+      "components/CompareChart.tsx",
+      "pages/pill/ChamberHistory.tsx"
     ]
   },
   "Hide for a week": {
@@ -5558,6 +5603,11 @@
   "In the RAPT app (or the RAPT portal), open your pill and choose {path}. The interval you set there is how often it sends a reading: every few minutes is plenty.": {
     "files": [
       "pages/dashboard/FirstRunGuide.tsx"
+    ]
+  },
+  "In this chamber": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
     ]
   },
   "Include readings already recorded since then.": {
@@ -6414,6 +6464,11 @@
       "components/ImageLink.tsx"
     ]
   },
+  "Linked devices": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
+    ]
+  },
   "Listen over Bluetooth": {
     "files": [
       "pages/settings/HubSection.tsx"
@@ -6498,6 +6553,11 @@
   "Loading devices": {
     "files": [
       "pages/Dashboard.tsx"
+    ]
+  },
+  "Loading…": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
     ]
   },
   "Log": {
@@ -7054,7 +7114,8 @@
   "No brew": {
     "files": [
       "../../server/screen/render.ts",
-      "pages/dashboard/PillRow.tsx"
+      "pages/dashboard/PillRow.tsx",
+      "pages/pill/ChamberHistory.tsx"
     ]
   },
   "No brew running": {
@@ -7123,6 +7184,11 @@
   "No readings in this range yet": {
     "files": [
       "components/Chart.tsx"
+    ]
+  },
+  "No readings in this range yet.": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
     ]
   },
   "No readings yet.": {
@@ -8275,6 +8341,12 @@
       "pages/devices/AddDevice.tsx"
     ]
   },
+  "Pills in this fridge / chamber": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/pill/ControllerSettings.tsx"
+    ]
+  },
   "Pills only send every few minutes, so it can take a little while to appear.": {
     "files": [
       "pages/Dashboard.tsx"
@@ -8490,6 +8562,7 @@
       "../../server/screen/render.ts",
       "pages/dashboard/PillRow.tsx",
       "pages/kiosk/Kiosk.tsx",
+      "pages/pill/ChamberHistory.tsx",
       "pages/pill/Tiles.tsx"
     ]
   },
@@ -9627,7 +9700,8 @@
   },
   "Show {name}": {
     "files": [
-      "components/CompareChart.tsx"
+      "components/CompareChart.tsx",
+      "pages/pill/ChamberHistory.tsx"
     ]
   },
   "Show all devices": {
@@ -9927,6 +10001,11 @@
   "SMTP server": {
     "files": [
       "pages/alerts/strings.ts"
+    ]
+  },
+  "Solid: gravity · dashed: wort temp": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
     ]
   },
   "Some readings may be missed: its Wi-Fi is weak where it is.": {
@@ -10389,6 +10468,7 @@
       "pages/brews/Compare.tsx",
       "pages/brews/SummaryPage.tsx",
       "pages/dashboard/ThermometerCard.tsx",
+      "pages/pill/HistoryPanel.tsx",
       "pages/pill/PillPage.tsx",
       "pages/pill/Tiles.tsx",
       "pages/settings/HubSection.tsx"
@@ -11212,6 +11292,12 @@
   "The yeast is getting going: the gravity hasn't started dropping yet.": {
     "files": [
       "pages/brews/brewText.ts"
+    ]
+  },
+  "Their gravity and wort temperature appear together on this controller’s chart.": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/pill/ControllerSettings.tsx"
     ]
   },
   "Theme": {
@@ -12075,7 +12161,9 @@
       "pages/brews/BrewPage.tsx",
       "pages/dashboard/PillRow.tsx",
       "pages/kiosk/Kiosk.tsx",
+      "pages/pill/ChamberHistory.tsx",
       "pages/pill/DataSources.tsx",
+      "pages/pill/HistoryPanel.tsx",
       "pages/pill/Tiles.tsx"
     ]
   },
@@ -12563,6 +12651,11 @@
       "components/ImageLink.tsx"
     ]
   },
+  "With linked pills": {
+    "files": [
+      "pages/pill/HistoryPanel.tsx"
+    ]
+  },
   "With no OG, BrewHooker takes it from the pill once it has settled: the middle reading from its first to third hour in the wort.": {
     "files": [
       "pages/pill/StartBrewModal.tsx"
@@ -12623,6 +12716,11 @@
   "Works on any device on the same network. It can change unless your router always gives the hub the same address.": {
     "files": [
       "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "Wort temp": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
     ]
   },
   "Write {text} for text and {number} for numbers.": {

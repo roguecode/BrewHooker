@@ -176,6 +176,8 @@ export interface Pill {
   probeOnly?: boolean;
   /** The Pill on this hub paired as a RAPT controller/chamber's sensor, when `probeOnly` uses it. */
   linkedPillId?: string | null;
+  /** Hydrometers sitting inside this RAPT controller/chamber, shown on its page and combined chart. */
+  chamberPillIds?: string[];
   live: PillLive;
   /** The brew running on this pill, if any. */
   brew: Brew | null;

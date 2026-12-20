@@ -2688,5 +2688,22 @@
   "Using {address} heard {ago}.": "Użyto {address}, odebrano {ago}.",
   "Waiting to hear its Bluetooth broadcast…": "Oczekiwanie na sygnał Bluetooth…",
   "When a Pill is set as its sensor in RAPT, it broadcasts the Pill's temperature except briefly during each Pill transmission. Tick this to record only those built-in probe readings.": "Gdy w RAPT jako czujnik wybrany jest Pill, urządzenie nadaje temperaturę Pilla z krótką przerwą przy każdej transmisji Pilla. Zaznacz to, aby zapisywać wyłącznie te odczyty wbudowanej sondy.",
-  "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"ispindel\", \"tilt\" or \"laser-level\" (thermometers and controllers only send the temperature, a Laser Level how full its keg is: the rest is null)": "„pill”, „thermometer”, „temp-controller”, „ferm-chamber”, „ispindel”, „tilt” albo „laser-level” (termometry i sterowniki wysyłają tylko temperaturę, Laser Level poziom napełnienia kega: reszta ma wartość null)"
+  "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"ispindel\", \"tilt\" or \"laser-level\" (thermometers and controllers only send the temperature, a Laser Level how full its keg is: the rest is null)": "„pill”, „thermometer”, „temp-controller”, „ferm-chamber”, „ispindel”, „tilt” albo „laser-level” (termometry i sterowniki wysyłają tylko temperaturę, Laser Level poziom napełnienia kega: reszta ma wartość null)",
+  "{name} (probe)": "{name} (sonda)",
+  "Add a Pill, Tilt or iSpindel first to show its readings on this chart.": "Dodaj najpierw Pill, Tilt lub iSpindel, aby pokazać jego odczyty na tym wykresie.",
+  "Built-in probe": "Wbudowana sonda",
+  "Chart view": "Widok wykresu",
+  "Control temperature": "Temperatura sterowania",
+  "Controller only": "Tylko sterownik",
+  "dashed: wort temp": "przerywana: temp. brzeczki",
+  "Devices in here": "Urządzenia w środku",
+  "In this chamber": "W tej komorze",
+  "Linked devices": "Powiązane urządzenia",
+  "Loading…": "Ładowanie…",
+  "No readings in this range yet.": "Brak jeszcze odczytów w tym zakresie.",
+  "Pills in this fridge / chamber": "Pille w tej lodówce / komorze",
+  "Solid: gravity · dashed: wort temp": "Ciągła: gęstość · przerywana: temp. brzeczki",
+  "Their gravity and wort temperature appear together on this controller’s chart.": "Ich gęstość i temperatura brzeczki pojawiają się razem na wykresie tego sterownika.",
+  "With linked pills": "Z powiązanymi Pillami",
+  "Wort temp": "Temp. brzeczki"
 }
