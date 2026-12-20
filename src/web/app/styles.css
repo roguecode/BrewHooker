@@ -459,8 +459,18 @@ main:focus,
   min-height: 2.75rem;
   margin: 0 -0.5rem -0.4rem;
   padding: 0.45rem 0.6rem;
+  border: 0;
   border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
   font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-item + .menu-item {
+  margin-top: -0.25rem;
 }
 
 .menu-item .small {
