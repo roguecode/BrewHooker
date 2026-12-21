@@ -20,9 +20,9 @@ const type = (label: RegExp, value: string) => fireEvent.change(field(label), { 
 // happy-dom's step check gets decimals wrong, so submit the form rather than clicking Save.
 const save = () => fireEvent.submit(screen.getByRole('button', { name: 'Save' }).closest('form')!);
 
-async function open(hub = {}) {
+async function open(hub = {}, brew: Brew = ended) {
   const onSaved = vi.fn();
-  const view = await renderWithHub(<EditBrewModal brew={ended} onClose={() => undefined} onSaved={onSaved} />, {
+  const view = await renderWithHub(<EditBrewModal brew={brew} onClose={() => undefined} onSaved={onSaved} />, {
     routes: { [PATCH]: saved },
     afterLoad: true,
     ...hub,
@@ -66,5 +66,23 @@ describe('EditBrewModal', () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(view.calls(PATCH)[0]!.body).not.toHaveProperty('og');
     expect(view.calls(PATCH)[0]!.body).not.toHaveProperty('targetFg');
+  });
+
+  it('sends a final gravity typed in', async () => {
+    const { view, onSaved } = await open();
+    expect(field(/^Final gravity/).value).toBe('');
+    type(/^Final gravity/, '1.0102');
+    save();
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(view.calls(PATCH)[0]!.body).toEqual({ name: 'Hazy IPA #4', style: 'New England IPA', notes: '', fg: 1.0102 });
+  });
+
+  it('sends null for a final gravity cleared, to take it from the pill again', async () => {
+    const { view, onSaved } = await open({}, { ...ended, fg: 1.0102 });
+    expect(field(/^Final gravity/).value).toBe('1.0102');
+    type(/^Final gravity/, '');
+    save();
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(view.calls(PATCH)[0]!.body).toMatchObject({ fg: null });
   });
 });

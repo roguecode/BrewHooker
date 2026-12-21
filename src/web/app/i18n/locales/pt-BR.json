@@ -2597,5 +2597,9 @@
   "For {ssid}, the hub's own Wi-Fi, which comes on when it's off its network so a phone can set it up. 8 to 63 characters. It's also on the microSD card, in hotspot-password.txt.": "Para {ssid}, o Wi-Fi do próprio hub, que liga quando ele está fora da rede para um celular configurá-lo. De 8 a 63 caracteres. Ela também fica no cartão microSD, em hotspot-password.txt.",
   "Password saved": "Senha salva",
   "{ssid} uses it from now on.": "{ssid} passa a usá-la a partir de agora.",
-  "Couldn't save the password": "Não foi possível salvar a senha"
+  "Couldn't save the password": "Não foi possível salvar a senha",
+  "Final gravity ({unit})": "Densidade final ({unit})",
+  "From the pill: its last reading": "Do Pill: a última leitura",
+  "From the pill: its reading just before the cold crash": "Do Pill: a leitura logo antes do cold crash",
+  "Leave the final gravity empty to take it from the pill: its reading just before the cold crash, or its last one.": "Deixe a densidade final vazia para pegá-la do Pill: a leitura logo antes do cold crash, ou a última."
 }

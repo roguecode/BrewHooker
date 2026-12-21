@@ -37,6 +37,12 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
   it to the front, or hide it.
 - Drag the cards (or compact rows) on the dashboard to put them in order, without opening Arrange. It's saved straight
   away. On a phone, press and hold a card first.
+- Type in a brew's final gravity (Edit), or add a cold crash event and the FG comes from the reading just before it,
+  so chilling no longer throws the FG and ABV. The prediction stops at the cold crash too. A brew that finished before
+  this keeps its FG until you edit it or its events. See [docs/brewing.md](docs/brewing.md#final-gravity-fg).
+- API: `fg` on brews (the one typed in, set with `PATCH /api/brews/:id`), and `fg`, `fgFrom` and `coldCrash` in their
+  stats. The typed FG is a new column in the database: an older version ignores it, and shows the last reading's FG
+  again if you go back.
 
 ### Changed
 

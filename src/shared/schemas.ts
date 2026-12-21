@@ -143,6 +143,8 @@ export const brewPatchSchema = z.object({
   notes: brewFields.notes.optional(),
   og: brewFields.og.optional(),
   targetFg: brewFields.targetFg.optional(),
+  /** Final gravity typed in, or null to take it from the readings. */
+  fg: sgSchema.nullable().optional(),
   startedAt: z.number().int().positive().optional(),
   endedAt: z.number().int().positive().nullable().optional(),
 });

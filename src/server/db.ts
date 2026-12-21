@@ -212,6 +212,12 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE alert_events ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
   `,
+  // v13: a brew's final gravity typed in (SG), NULL to take it from the pill, as for every brew before. A column rather
+  // than in the brew's JSON, which older versions save without the fields they don't know. They name the columns they
+  // write: a brew they start has none, and one they change keeps it.
+  `
+  ALTER TABLE brews ADD COLUMN fg REAL;
+  `,
 ];
 
 /**
@@ -255,6 +261,8 @@ export interface BrewRow {
   ended_at: number | null;
   json: string;
   created_at: number;
+  /** The final gravity typed in, or null to take it from the pill (v13). */
+  fg: number | null;
 }
 
 /** A beer kegged up under a Laser Level (see KegService). */
@@ -947,10 +955,10 @@ export class Store {
   saveBrew(row: BrewRow): void {
     this.db
       .prepare(
-        `INSERT INTO brews (id, pill_id, started_at, ended_at, json, created_at) VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET started_at = excluded.started_at, ended_at = excluded.ended_at, json = excluded.json`,
+        `INSERT INTO brews (id, pill_id, started_at, ended_at, json, created_at, fg) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET started_at = excluded.started_at, ended_at = excluded.ended_at, json = excluded.json, fg = excluded.fg`,
       )
-      .run(row.id, row.pill_id, row.started_at, row.ended_at, row.json, row.created_at);
+      .run(row.id, row.pill_id, row.started_at, row.ended_at, row.json, row.created_at, row.fg);
   }
 
   // Kegs

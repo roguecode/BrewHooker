@@ -9,7 +9,7 @@ import { Icon } from '../../components/Icon';
 import { t, tp } from '../../i18n';
 import { brewApi } from './api';
 import { EventIcon } from './events';
-import { abvOf, brewDay, eventKind, eventTime, finishText, formulaOf, formulaWords, summaryText } from './brewText';
+import { abvOf, brewDay, eventKind, eventTime, finalGravityOf, finishText, formulaOf, formulaWords, summaryText } from './brewText';
 import { SummaryChart } from './SummaryChart';
 import { LoadFailed } from './BrewPage';
 import './summary.css';
@@ -75,6 +75,7 @@ export function BrewSummaryPage({ id }: { id: string }) {
   const pill = pills.find((p) => p.id === brew.pillId);
   const s = brew.stats;
   const abv = abvOf(brew);
+  const fg = finalGravityOf(brew);
   const running = brew.endedAt === null;
   const p = s.prediction;
 
@@ -131,9 +132,9 @@ export function BrewSummaryPage({ id }: { id: string }) {
             </dd>
           </div>
           <div>
-            <dt>{running ? t('Gravity now') : t('FG')}</dt>
+            <dt>{running && fg === null ? t('Gravity now') : t('FG')}</dt>
             <dd>
-              {u.gravityText(s.gravity)}
+              {u.gravityText(running && fg === null ? s.gravity : fg)}
               {brew.targetFg !== null && <small>{t('target {gravity}', { gravity: u.gravityText(brew.targetFg) })}</small>}
             </dd>
           </div>
