@@ -1,4 +1,4 @@
-import { measuresGravity, type Pill } from '@rapthooker/shared';
+import { measuresGravity, parseScaleAddress, type Pill } from '@rapthooker/shared';
 import { useLive } from '../../live';
 import { useUnits, volumeNumber } from '../../units';
 import { num, timeAgo, timeUntil, useNow } from '../../format';
@@ -10,8 +10,10 @@ import { t } from '../../i18n';
 import { ScreenChips } from '../screens';
 import { ThermometerBadge } from '../dashboard/ThermometerCard';
 import { KegBar, vesselOf } from '../devices/keg';
+import { capacityLitres, platformOf, weightParts } from '../devices/scale';
 import { BrewPanel } from './BrewPanel';
 import { KegPanel } from './KegPanel';
+import { ScalePlatformPanel } from './ScalePanel';
 import { DataPanel } from './Tiles';
 import { HistoryPanel } from './HistoryPanel';
 import { PillSettings } from './PillSettings';
@@ -45,6 +47,9 @@ function PillView({ pill }: { pill: Pill }) {
   // A thermometer or a Laser Level: no gravity, so no brews either.
   const thermometer = !measuresGravity(pill.kind);
   const laser = pill.kind === 'laser-level';
+  const scale = pill.kind === 'scale';
+  const platform = scale ? platformOf(pill) : null;
+  const litres = platform ? capacityLitres(platform) : null;
 
   return (
     <div className="page pill-page">
@@ -60,7 +65,12 @@ function PillView({ pill }: { pill: Pill }) {
         </div>
         <div className="panel hero" style={{ '--pill': pill.color } as React.CSSProperties}>
           {thermometer ? (
-            <ThermometerBadge color={pill.color} size={92} offline={!pill.live.online} icon={laser ? 'beer' : 'thermometer'} />
+            <ThermometerBadge
+              color={pill.color}
+              size={92}
+              offline={!pill.live.online}
+              icon={laser || (scale && platform?.container === 'keg') ? 'beer' : scale ? 'scale' : 'thermometer'}
+            />
           ) : (
             <PillFigure color={pill.color} tilt={r?.tilt} size={92} offline={!pill.live.online} />
           )}
@@ -81,11 +91,43 @@ function PillView({ pill }: { pill: Pill }) {
               <span>{t('Last reading {time}', { time: timeAgo(pill.live.lastReadingAt, now) })}</span>
               {/* i18n: when the next reading is due, e.g. "Next in 5 min" */}
               {pill.live.online && next && <span>{t('Next {time}', { time: timeUntil(next, now) })}</span>}
-              <span className="num">{pill.kind === 'pill' ? `RAPT ID ${pill.raptId}` : pill.address}</span>
+              <span className="num">
+                {pill.kind === 'pill'
+                  ? `RAPT ID ${pill.raptId}`
+                  : scale
+                    ? (parseScaleAddress(pill.address)?.board ?? pill.address)
+                    : pill.address}
+              </span>
             </div>
           </div>
           <div className="hero-figures">
-            {laser ? (
+            {platform ? (
+              <>
+                <div>
+                  <div className="reading-label">{litres !== null ? t('In the keg') : t('Left')}</div>
+                  {litres !== null ? (
+                    <div className="gravity-value">
+                      {volumeNumber(u.volumeScale(pill.servingUnit), r?.volume)}
+                      <span className="unit">{t('of {amount}', { amount: u.volumeText(litres, pill.servingUnit, true) })}</span>
+                    </div>
+                  ) : (
+                    <div className="gravity-value">
+                      {weightParts(u, r?.contents).value}
+                      <span className="unit">
+                        {platform.capacityG > 0
+                          ? t('{unit} of {amount}', { unit: u.weightLabel, amount: u.weightText(platform.capacityG, 1) })
+                          : u.weightLabel}
+                      </span>
+                    </div>
+                  )}
+                  <KegBar fill={r?.fill} color={pill.color} low={platform.lowPct} label={t('How full it is')} />
+                </div>
+                <div>
+                  <div className="reading-label">{t('Full')}</div>
+                  <div className="temp-value">{r?.fill == null ? '–' : `${num(r.fill, 0)}%`}</div>
+                </div>
+              </>
+            ) : laser ? (
               <>
                 <div>
                   <div className="reading-label">{t('In the keg')}</div>
@@ -106,7 +148,7 @@ function PillView({ pill }: { pill: Pill }) {
               <div>
                 <div className="reading-label">{t('Temperature')}</div>
                 <div className="gravity-value">
-                  {r ? u.tempNumber(u.tempValue(r.temperature)) : '–'}
+                  {r && r.temperature !== null ? u.tempNumber(u.tempValue(r.temperature)) : '–'}
                   <span className="unit">{u.tempLabel}</span>
                 </div>
               </div>
@@ -144,7 +186,8 @@ function PillView({ pill }: { pill: Pill }) {
         </div>
       )}
       {!thermometer && <BrewPanel pill={pill} />}
-      {laser && <KegPanel pill={pill} />}
+      {(laser || platform?.container === 'keg') && <KegPanel pill={pill} />}
+      {scale && <ScalePlatformPanel pill={pill} />}
       <HistoryPanel pill={pill} />
       <DataPanel pill={pill} now={now} />
       {isOwner ? <PillSettings pill={pill} /> : <OwnerOnly isOwner={false}>{null}</OwnerOnly>}

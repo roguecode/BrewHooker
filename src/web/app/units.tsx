@@ -63,10 +63,30 @@ interface UnitsContext extends Units {
   /** How to show litres for a device: "custom" uses the device's own unit, or litres when it has none. */
   volumeScale: (own?: ServingUnit | null) => VolumeScale;
   volumeText: (litres: number | null | undefined, own?: ServingUnit | null, trim?: boolean) => string;
+  /** What a scale's weights are shown in, in this browser. They're always grams at the hub. */
+  weight: WeightUnit;
+  setWeight: (w: WeightUnit) => void;
+  /** Grams in the unit in use. */
+  weightValue: (g: number) => number;
+  /** A weight in the unit in use, back to grams. */
+  weightFromDisplay: (v: number) => number;
+  /** A weight already in the unit in use (a chart's value), as text without its unit. */
+  weightNumber: (v: number) => string;
+  /** Grams as text in the unit in use, with its unit ("4.53 kg"). */
+  weightText: (g: number | null | undefined, decimals?: number) => string;
+  weightLabel: string;
 }
 
 export const UNITS_KEY = 'rapthooker.units';
 export const VOLUME_KEY = 'rapthooker.volume';
+export const WEIGHT_KEY = 'rapthooker.weight';
+
+export type WeightUnit = 'kg' | 'lb';
+const G_PER_LB = 453.59237;
+/** Decimals a scale's weights are shown with: 10 g, or about 5 g in pounds. */
+export const WEIGHT_DECIMALS = 2;
+
+export const parseWeightUnit = (raw: string | null): WeightUnit => (raw === 'lb' ? 'lb' : 'kg');
 const Ctx = createContext<UnitsContext | null>(null);
 
 export const parseVolumeUnit = (raw: string | null): VolumeUnit => (VOLUME_UNITS.includes(raw as VolumeUnit) ? (raw as VolumeUnit) : 'l');
@@ -156,12 +176,14 @@ export function UnitsProvider({ children }: { children: ReactNode }) {
   const setUnits = useCallback((u: Partial<Units>) => setRaw(JSON.stringify({ ...choice, ...u })), [choice, setRaw]);
   const followHub = useCallback(() => setRaw('{}'), [setRaw]);
   const [volume, setVolume] = useStored<VolumeUnit>(VOLUME_KEY, parseVolumeUnit);
+  const [weight, setWeight] = useStored<WeightUnit>(WEIGHT_KEY, parseWeightUnit);
 
   const value = useMemo<UnitsContext>(() => {
     const plato = units.gravity === 'plato';
     const f = units.temperature === 'F';
     const gd = gravityDecimals(decimals, units.gravity);
     const td = decimals.temperature;
+    const perG = weight === 'lb' ? 1 / G_PER_LB : 1 / 1000;
     const gravityParts = (sg: number | null | undefined) => {
       if (sg === null || sg === undefined || !Number.isFinite(sg)) return { main: '–', tail: '', unit: plato ? '°P' : 'SG' };
       if (plato) return { main: fixed(sgToPlato(sg), gd), tail: '', unit: '°P' };
@@ -198,8 +220,16 @@ export function UnitsProvider({ children }: { children: ReactNode }) {
       setVolume,
       volumeScale: (own) => scaleOf(volume, own),
       volumeText: (litres, own, trim) => volumeIn(scaleOf(volume, own), litres, trim),
+      weight,
+      setWeight,
+      weightValue: (g) => g * perG,
+      weightFromDisplay: (v) => v / perG,
+      weightNumber: (v) => fixed(v, WEIGHT_DECIMALS),
+      weightText: (g, d = WEIGHT_DECIMALS) =>
+        g === null || g === undefined || !Number.isFinite(g) ? '–' : `${fixed(g * perG, d)} ${weight}`,
+      weightLabel: weight,
     };
-  }, [units, setUnits, custom, followHub, hubUnits, decimals, volume, setVolume]);
+  }, [units, setUnits, custom, followHub, hubUnits, decimals, volume, setVolume, weight, setWeight]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -218,11 +248,15 @@ function Seg({ on, label, onClick, children }: { on: boolean; label?: string; on
   );
 }
 
-/** SG/°P and °C/°F buttons, and how keg volumes are shown once there's a Laser Level: this browser's choice. */
+/**
+ * SG/°P and °C/°F buttons, how keg volumes are shown once there's a Laser Level (or a keg on a scale), and kg/lb once
+ * there's a scale: this browser's choice.
+ */
 export function UnitToggles() {
   const u = useUnits();
   const { pills } = useLive();
-  const kegs = pills.some((p) => p.kind === 'laser-level' && !p.archived);
+  const kegs = pills.some((p) => !p.archived && (p.kind === 'laser-level' || (p.kind === 'scale' && p.scale?.container === 'keg')));
+  const scales = pills.some((p) => p.kind === 'scale' && !p.archived);
   return (
     <div className="row" style={{ gap: '0.4rem' }}>
       <div className="segmented" role="group" aria-label={t('Gravity unit')}>
@@ -256,6 +290,16 @@ export function UnitToggles() {
               </option>
             ))}
           </select>
+        )}
+        {scales && (
+          <div className="segmented" role="group" aria-label={t('Weight unit')}>
+            <Seg on={u.weight === 'kg'} label={t('kg, kilograms')} onClick={() => u.setWeight('kg')}>
+              kg
+            </Seg>
+            <Seg on={u.weight === 'lb'} label={t('lb, pounds')} onClick={() => u.setWeight('lb')}>
+              lb
+            </Seg>
+          </div>
         )}
       </div>
     </div>

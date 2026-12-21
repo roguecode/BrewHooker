@@ -46,8 +46,8 @@ interface EntityDef {
   icon?: string;
   /** Also announced for a RAPT Thermometer (which only has these). */
   thermometer?: boolean;
-  /** Only announced for this kind of device. */
-  only?: Pill['kind'];
+  /** Only announced for this kind (or these kinds) of device. */
+  only?: Pill['kind'] | readonly Pill['kind'][];
   /** Also announced for these kinds (that don't measure gravity). */
   also?: readonly Pill['kind'][];
   /** Not announced for these kinds (which don't measure it). */
@@ -77,6 +77,7 @@ export const MQTT_ENTITIES: readonly EntityDef[] = [
     precision: 1,
     measurement: true,
     thermometer: true,
+    except: ['scale'],
   },
   {
     component: 'sensor',
@@ -144,7 +145,7 @@ export const MQTT_ENTITIES: readonly EntityDef[] = [
     deviceClass: 'volume_storage',
     precision: 1,
     measurement: true,
-    only: 'laser-level',
+    only: ['laser-level', 'scale'],
   },
   {
     component: 'sensor',
@@ -155,7 +156,7 @@ export const MQTT_ENTITIES: readonly EntityDef[] = [
     precision: 0,
     measurement: true,
     icon: 'mdi:keg',
-    only: 'laser-level',
+    only: ['laser-level', 'scale'],
   },
   {
     component: 'sensor',
@@ -168,6 +169,41 @@ export const MQTT_ENTITIES: readonly EntityDef[] = [
     measurement: true,
     diagnostic: true,
     only: 'laser-level',
+  },
+  {
+    component: 'sensor',
+    object: 'contents',
+    name: 'Contents',
+    field: 'contents',
+    unit: 'g',
+    deviceClass: 'weight',
+    precision: 0,
+    measurement: true,
+    only: 'scale',
+  },
+  {
+    component: 'sensor',
+    object: 'weight',
+    name: 'Weight on the scale',
+    field: 'weight',
+    unit: 'g',
+    deviceClass: 'weight',
+    precision: 0,
+    measurement: true,
+    diagnostic: true,
+    only: 'scale',
+  },
+  {
+    component: 'sensor',
+    object: 'loss_rate',
+    name: 'Loss rate',
+    field: 'loss_rate',
+    unit: 'g/h',
+    precision: 1,
+    measurement: true,
+    diagnostic: true,
+    icon: 'mdi:gas-cylinder',
+    only: 'scale',
   },
   {
     component: 'sensor',
@@ -239,7 +275,9 @@ const errText = (err: unknown): string => (err instanceof Error ? err.message : 
 /** Whether a device of this kind has the entity. */
 export const hasEntity = (pill: Pick<Pill, 'kind'>, e: EntityDef): boolean =>
   e.only !== undefined
-    ? pill.kind === e.only
+    ? typeof e.only === 'string'
+      ? pill.kind === e.only
+      : e.only.includes(pill.kind)
     : !e.except?.includes(pill.kind) && (measuresGravity(pill.kind) || e.thermometer === true || !!e.also?.includes(pill.kind));
 
 /** The JSON published to `<topic>/<pill id>/state`. Brew fields are null when no brew is running. */
@@ -249,7 +287,7 @@ export function statePayload(pill: Pill, reading: Reading): Record<string, unkno
     name: pill.name,
     gravity: roundOrNull(reading.gravity, 4),
     gravity_plato: reading.gravity === null ? null : round(sgToPlato(reading.gravity), 2),
-    temperature: round(reading.temperature, 2),
+    temperature: roundOrNull(reading.temperature, 2),
     velocity: roundOrNull(reading.velocity, 2),
     battery: roundOrNull(reading.battery, 1),
     battery_voltage: roundOrNull(reading.voltage, 3),
@@ -258,6 +296,9 @@ export function statePayload(pill: Pill, reading: Reading): Record<string, unkno
     distance: roundOrNull(reading.distance, 0),
     fill: roundOrNull(reading.fill, 1),
     volume: roundOrNull(reading.volume, 2),
+    weight: roundOrNull(reading.weight, 0),
+    contents: roundOrNull(reading.contents, 0),
+    loss_rate: roundOrNull(pill.scaleLive?.lossRate, 1),
     plausible: reading.plausible,
     pill_gravity: roundOrNull(reading.pillGravity, 4),
     pill_velocity: roundOrNull(reading.pillVelocity, 2),
@@ -779,7 +820,14 @@ export class MqttService extends EventEmitter {
       device: {
         identifiers: [`rapthooker_${pill.id}`],
         name: pill.name,
-        manufacturer: pill.kind === 'ispindel' ? 'iSpindel' : pill.kind === 'tilt' ? 'Tilt Hydrometer' : 'KegLand',
+        manufacturer:
+          pill.kind === 'ispindel'
+            ? 'iSpindel'
+            : pill.kind === 'tilt'
+              ? 'Tilt Hydrometer'
+              : pill.kind === 'scale'
+                ? 'RogueBrew'
+                : 'KegLand',
         model:
           pill.kind === 'thermometer'
             ? 'RAPT Bluetooth Thermometer'
@@ -789,9 +837,11 @@ export class MqttService extends EventEmitter {
                 ? (pill.info.deviceType ?? 'Tilt')
                 : pill.kind === 'laser-level'
                   ? 'RAPT Laser Level'
-                  : pill.info.deviceType
-                    ? `RAPT Pill (${pill.info.deviceType})`
-                    : 'RAPT Pill',
+                  : pill.kind === 'scale'
+                    ? 'RogueBrew Scale'
+                    : pill.info.deviceType
+                      ? `RAPT Pill (${pill.info.deviceType})`
+                      : 'RAPT Pill',
         ...(pill.info.firmware ? { sw_version: pill.info.firmware } : {}),
         via_device: this.hubIdentifier,
       },

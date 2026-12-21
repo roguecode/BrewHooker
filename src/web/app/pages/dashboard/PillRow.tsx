@@ -8,6 +8,7 @@ import { Icon } from '../../components/Icon';
 import { fixed } from '../../format';
 import { t } from '../../i18n';
 import { kegName, LOW_FILL } from '../devices/keg';
+import { capacityLitres, CONTAINER_LABELS, platformOf, rateText } from '../devices/scale';
 
 /** "Online"/"Offline", or "Last reading" while the page shows saved data (the hub's view isn't known then). */
 export function pillStatus(pill: Pill, cachedAt: number | null): { label: string; on: boolean } {
@@ -26,6 +27,8 @@ export function PillRow({ pill }: { pill: Pill }) {
   const status = pillStatus(pill, cachedAt);
   const thermometer = pill.kind === 'thermometer';
   const laser = pill.kind === 'laser-level';
+  const scale = pill.kind === 'scale';
+  const platform = scale ? platformOf(pill) : null;
   const signal = signalQuality(pill.live.rssi);
   return (
     <li className={`pill-row${pill.live.online ? '' : ' offline'}`} style={{ '--pill': pill.color } as CSSProperties}>
@@ -39,16 +42,48 @@ export function PillRow({ pill }: { pill: Pill }) {
           <span className="sr-only">{status.label}, </span>
           {thermometer
             ? t('Thermometer')
-            : laser
+            : laser || scale
               ? pill.keg
                 ? kegName(pill.keg)
-                : t('Keg')
+                : platform
+                  ? t(CONTAINER_LABELS[platform.container])
+                  : t('Keg')
               : pill.brew
                 ? pill.brew.name
-                : t('No brew')} · {timeAgo(pill.live.lastReadingAt, now)}
+                : t('No brew')}{' '}
+          · {timeAgo(pill.live.lastReadingAt, now)}
         </span>
       </div>
-      {laser ? (
+      {platform ? (
+        <>
+          <div className="pill-row-val main">
+            <span className="k">{platform.container === 'keg' ? t('In the keg') : t('Left')}</span>
+            <span className="v">
+              {platform.container === 'keg' && capacityLitres(platform) !== null
+                ? u.volumeText(r?.volume, pill.servingUnit)
+                : u.weightText(r?.contents)}
+            </span>
+          </div>
+          <div className="pill-row-val">
+            <span className="k">{t('Full')}</span>
+            <span className={`v${r?.fill != null && r.fill < platform.lowPct ? ' low' : ''}`}>
+              {r?.fill == null ? '–' : `${Math.round(r.fill)}%`}
+            </span>
+          </div>
+          <div className="pill-row-val wide">
+            <span className="k">{t('Weight')}</span>
+            <span className="v">{u.weightText(r?.weight)}</span>
+          </div>
+          <div className="pill-row-val wide">
+            <span className="k">{t('Loss')}</span>
+            <span className={`v${pill.scaleLive?.leak ? ' low' : ''}`}>{rateText(u, pill.scaleLive?.lossRate)}</span>
+          </div>
+          <div className="pill-row-val wide">
+            <span className="k">{t('Signal')}</span>
+            <span className={`v signal-quality ${signal?.quality ?? ''}`}>{signal ? signal.label : '–'}</span>
+          </div>
+        </>
+      ) : laser ? (
         <>
           <div className="pill-row-val main">
             <span className="k">{t('In the keg')}</span>

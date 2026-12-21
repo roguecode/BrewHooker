@@ -235,6 +235,8 @@ const ALERT_KIND_VALUES = [
   'brew_day',
   'battery_below',
   'offline',
+  'fill_below',
+  'leak_rate',
 ] as const;
 
 /** What a rule and a brew's own alert have in common. */
@@ -263,6 +265,8 @@ function checkThreshold(r: { kind: (typeof ALERT_KIND_VALUES)[number]; threshold
   if (r.kind === 'fermentation_started' && !(r.threshold > 0 && r.threshold <= 200)) issue('More than 0: the points it has dropped');
   if (r.kind === 'attenuation_reached' && !(r.threshold > 0 && r.threshold <= 100)) issue('A percentage from 1 to 100');
   if (r.kind === 'brew_day' && !(r.threshold > 0 && r.threshold <= 365)) issue('More than 0 days, and up to 365');
+  if (r.kind === 'fill_below' && !(r.threshold > 0 && r.threshold <= 100)) issue('A percentage from 1 to 100');
+  if (r.kind === 'leak_rate' && !(r.threshold > 0 && r.threshold <= 5000)) issue('More than 0 grams an hour');
 }
 
 export const alertInputSchema = z

@@ -3,6 +3,7 @@
 import type { FoundScreen, ScreenDevice, ScreenSetupProgress } from './screens.js';
 import type { IspindelHotspot, IspindelSetupProgress } from './ispindel.js';
 import type { ServingUnit, Vessel } from './devices.js';
+import type { FoundScale, ScaleBoard, ScaleEvent, ScaleHotspot, ScaleLive, ScalePlatform, ScaleSetupProgress } from './scales.js';
 
 export type GravityUnit = 'sg' | 'plato';
 export type TemperatureUnit = 'C' | 'F';
@@ -18,21 +19,23 @@ export const DEFAULT_DECIMALS: Decimals = { sg: 4, plato: 1, temperature: 1 };
 
 /**
  * A RAPT Pill (hydrometer and thermometer), a RAPT Bluetooth Thermometer (temperature only), an iSpindel (a Wi-Fi
- * hydrometer), a Tilt (a Bluetooth hydrometer, experimental) or a RAPT Laser Level (how full a keg is, experimental).
+ * hydrometer), a Tilt (a Bluetooth hydrometer, experimental), a RAPT Laser Level (how full a keg is, experimental) or a
+ * platform on a RogueBrew Scale (what's on it by weight: a CO2 cylinder or a keg).
  */
-export type DeviceKind = 'pill' | 'thermometer' | 'ispindel' | 'tilt' | 'laser-level';
+export type DeviceKind = 'pill' | 'thermometer' | 'ispindel' | 'tilt' | 'laser-level' | 'scale';
 
 /**
  * One reading from a pill, with the pill's calibration offsets and data choices applied. A thermometer only has a
- * temperature and signal strength: everything a pill measures besides is null.
+ * temperature and signal strength: everything a pill measures besides is null. A scale's platform has a weight and no
+ * temperature.
  */
 export interface Reading {
   /** Unix time in ms. */
   ts: number;
   /** Specific gravity used everywhere (from the pill, or worked out by RaptHooker from the tilt), e.g. 1.0465. */
   gravity: number | null;
-  /** °C */
-  temperature: number;
+  /** °C. Null for a device that doesn't measure it (a scale's platform). */
+  temperature: number | null;
   /** Gravity points per day (negative while fermenting) from the pill or RaptHooker, or null when not known yet. */
   velocity: number | null;
   /** Battery state of charge, % (for an iSpindel, estimated from its battery's voltage). */
@@ -45,10 +48,14 @@ export interface Reading {
   tilt: number | null;
   /** mm from a RAPT Laser Level down to the beer. Missing from hubs from before Laser Levels. */
   distance?: number | null;
-  /** How full the keg under a Laser Level is, %, from `distance` and its vessel. */
+  /** How full the keg under a Laser Level (or the container on a scale) is, %, from `distance` (or `weight`) and its settings. */
   fill?: number | null;
-  /** Litres in the keg under a Laser Level, from `distance` and its vessel. */
+  /** Litres in the keg under a Laser Level (or on a scale), from `distance` (or `weight`) and its settings. */
   volume?: number | null;
+  /** g on a scale's platform (the container and what's in it). Missing from hubs from before scales. */
+  weight?: number | null;
+  /** g in the container on a scale's platform: `weight` less the empty container. */
+  contents?: number | null;
   /** Raw accelerometer values. */
   x: number | null;
   y: number | null;
@@ -150,7 +157,7 @@ export interface ChartExclusion {
 export interface Pill {
   id: string;
   kind: DeviceKind;
-  /** Bluetooth address, AA:BB:CC:DD:EE:FF, or ISPINDEL:<chip id> for an iSpindel. */
+  /** Bluetooth address, AA:BB:CC:DD:EE:FF, ISPINDEL:<chip id> for an iSpindel, or SCALE:<scale id>:<platform> for a scale's platform. */
   address: string;
   /** The address the RAPT app shows (Bluetooth address with 2 off the last octet); other devices' address. */
   raptId: string;
@@ -168,12 +175,16 @@ export interface Pill {
   exclusions?: ChartExclusion[];
   /** The keg a RAPT Laser Level sits on (Laser Levels only). */
   vessel?: Vessel;
-  /** A Laser Level's own unit for how much is left (shown when "custom" is picked), if it has one. */
+  /** A Laser Level's (or a keg scale's) own unit for how much is left (shown when "custom" is picked), if it has one. */
   servingUnit?: ServingUnit | null;
+  /** What's on a scale's platform, and how it's weighed (scales only). */
+  scale?: ScalePlatform;
+  /** A scale's platform as the scale last said it was (scales only; null until it's reported since the hub started). */
+  scaleLive?: ScaleLive | null;
   live: PillLive;
   /** The brew running on this pill, if any. */
   brew: Brew | null;
-  /** The beer kegged under a Laser Level, if any (Laser Levels only). */
+  /** The beer kegged under a Laser Level (or on a keg scale), if any (those only). */
   keg?: Keg | null;
 }
 
@@ -330,6 +341,8 @@ export interface History {
   tilt: (number | null)[];
   /** mm down to the beer, for a RAPT Laser Level (missing for other devices). */
   distance?: (number | null)[];
+  /** g on a scale's platform (missing for other devices). */
+  weight?: (number | null)[];
   /** True where the pill didn't look like it was floating (for a bucket: every reading in it). */
   implausible: (boolean | null)[];
   /** The pill's own gravity, when the gravity above is RaptHooker's or smoothed. */
@@ -494,7 +507,11 @@ export type AlertKind =
   | 'attenuation_reached'
   | 'brew_day'
   | 'battery_below'
-  | 'offline';
+  | 'offline'
+  /** A keg or CO2 cylinder (on a scale, or under a Laser Level) is less full than the threshold, %. */
+  | 'fill_below'
+  /** A cylinder on a scale is losing more than the threshold, g an hour, while nothing's going on. */
+  | 'leak_rate';
 
 export interface AlertRuleInput {
   name: string;
@@ -915,6 +932,8 @@ export type LiveMessage =
       hub: HubSettings;
       /** Not sent by hubs from before screens. */
       screens?: ScreenDevice[];
+      /** Not sent by hubs from before scales. */
+      scales?: ScaleBoard[];
     }
   | { type: 'pill'; pill: Pill }
   | { type: 'pill-removed'; pillId: string }
@@ -937,4 +956,9 @@ export type LiveMessage =
   | { type: 'screens-found'; found: FoundScreen[] }
   | { type: 'ispindel-hotspots'; hotspots: IspindelHotspot[]; scannedAt: number | null }
   | { type: 'ispindel-setup'; setup: IspindelSetupProgress }
+  | { type: 'scale'; scale: ScaleBoard }
+  | { type: 'scale-removed'; scaleId: string }
+  | { type: 'scale-setup'; setup: ScaleSetupProgress }
+  | { type: 'scales-found'; found: FoundScale[]; hotspots: ScaleHotspot[]; scannedAt: number | null }
+  | { type: 'scale-event'; event: ScaleEvent }
   | { type: 'ping'; at: number };

@@ -91,6 +91,89 @@ export const WHOIS = [
   '    s.close()',
 ].join('\n');
 
+/**
+ * WHOIS for any question: asks the boards on the ports given `query` (argv 2) and prints "<port>\t<rest of the line>"
+ * for each that answers with a line containing `prefix` (argv 3). Opens the ports as WHOIS does, without restarting.
+ */
+export const ASK = [
+  'import sys, time, serial',
+  'ms = float(sys.argv[1])',
+  "query = sys.argv[2].encode('utf-8')",
+  "prefix = sys.argv[3].encode('utf-8')",
+  "up = sys.platform != 'win32'",
+  'ports = {}',
+  'for p in sys.argv[4:]:',
+  '    s = serial.Serial()',
+  '    s.port = p',
+  '    s.baudrate = 115200',
+  '    s.timeout = 0',
+  '    s.dtr = up',
+  '    s.rts = up',
+  '    try:',
+  '        s.open()',
+  '    except Exception:',
+  '        continue',
+  "    ports[p] = [s, b'']",
+  'def ask():',
+  '    for s, _ in ports.values():',
+  '        try:',
+  "            s.write(b'\\n' + query + b'\\n')",
+  '        except Exception:',
+  '            pass',
+  'ask()',
+  'start = time.time()',
+  'again = False',
+  'while ports and time.time() - start < ms:',
+  '    for p in list(ports):',
+  '        s = ports[p][0]',
+  '        try:',
+  '            ports[p][1] += s.read(4096)',
+  '        except Exception:',
+  '            s.close()',
+  '            del ports[p]',
+  '            continue',
+  '        buf = ports[p][1]',
+  '        i = buf.find(prefix)',
+  "        j = buf.find(b'\\n', i) if i >= 0 else -1",
+  '        if j >= 0:',
+  "            print(p + '\\t' + buf[i + len(prefix):j].decode('utf-8', 'replace').strip(), flush=True)",
+  '            s.close()',
+  '            del ports[p]',
+  '    if not again and time.time() - start > ms / 2:',
+  '        ask()',
+  '        again = True',
+  '    time.sleep(0.02)',
+  'for s, _ in ports.values():',
+  '    s.close()',
+].join('\n');
+
+/**
+ * Sends one line (read from standard input) to the board on a port (argv 1), without restarting it, then copies what
+ * the board prints for argv 2 seconds.
+ */
+export const SEND = [
+  'import sys, time, serial',
+  "up = sys.platform != 'win32'",
+  's = serial.Serial()',
+  's.port = sys.argv[1]',
+  's.baudrate = 115200',
+  's.timeout = 0.1',
+  's.dtr = up',
+  's.rts = up',
+  's.open()',
+  "line = sys.stdin.buffer.readline().rstrip(b'\\r\\n')",
+  "s.write(b'\\n' + line + b'\\n')",
+  's.flush()',
+  'end = time.time() + float(sys.argv[2])',
+  'out = sys.stdout.buffer',
+  'while time.time() < end:',
+  '    d = s.read(1024)',
+  '    if d:',
+  '        out.write(d)',
+  '        out.flush()',
+  's.close()',
+].join('\n');
+
 /** The boards that answered, from the WHOIS script's output. */
 export function parseWhois(out: string): Map<string, UsbBoardId> {
   const found = new Map<string, UsbBoardId>();
@@ -121,14 +204,22 @@ interface Run {
   missing: boolean;
 }
 
-/** Runs a program, passing each line of its output to onLine (true stops it). */
-function run(argv: string[], args: string[], timeoutMs: number, onLine?: (line: string) => boolean): Promise<Run> {
+/** Runs a program, passing each line of its output to onLine (true stops it); `input` goes to its standard input. */
+function run(argv: string[], args: string[], timeoutMs: number, onLine?: (line: string) => boolean, input?: string): Promise<Run> {
   return new Promise((resolve) => {
     let out = '';
     let partial = '';
     let done = false;
     // From a folder it can read: esptool looks for an esptool.cfg in the one it starts in.
-    const child = spawn(argv[0]!, [...argv.slice(1), ...args], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], cwd: tmpdir() });
+    const child = spawn(argv[0]!, [...argv.slice(1), ...args], {
+      windowsHide: true,
+      stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+      cwd: tmpdir(),
+    });
+    if (input !== undefined) {
+      child.stdin?.on('error', () => undefined);
+      child.stdin?.end(input);
+    }
     const decoder = new TextDecoder('utf-8');
     const finish = (r: Run) => {
       if (done) return;
@@ -151,8 +242,8 @@ function run(argv: string[], args: string[], timeoutMs: number, onLine?: (line: 
         }
       }
     };
-    child.stdout.on('data', feed);
-    child.stderr.on('data', feed);
+    child.stdout?.on('data', feed);
+    child.stderr?.on('data', feed);
     child.on('error', (err: NodeJS.ErrnoException) => finish({ code: null, out: err.message, missing: err.code === 'ENOENT' }));
     child.on('close', (code) => finish({ code, out, missing: false }));
   });
@@ -228,9 +319,19 @@ export class EsptoolFlasher implements UsbFlasher {
   private found: { at: number; result: Found } | null = null;
   /** A whois in progress: another asks the same, and esptool waits for it to let go of the ports. */
   private asking: Promise<Map<string, UsbBoardId>> | null = null;
+  /** Scales' asks, one after another (a job on a port waits for the one in progress). */
+  private probing: Promise<unknown> = Promise.resolve();
+  /**
+   * Ports a job has open (identify, write, watch, exchange), by how many: whois and ask leave them alone. Screens and
+   * scales share this flasher, and a probe opening a port mid-write would take esptool's answers.
+   */
+  private readonly held = new Map<string, number>();
+  /** Each port's jobs, one after another. */
+  private readonly chains = new Map<string, Promise<unknown>>();
 
   constructor(
-    private readonly python: string,
+    /** The Python to use ("" to look for one), as a command line or its words. */
+    private readonly python: string | string[],
     private readonly log: Logger,
     private readonly portList: () => Promise<UsbPort[]> = listPorts,
   ) {}
@@ -238,9 +339,11 @@ export class EsptoolFlasher implements UsbFlasher {
   /** The Python with esptool, looked for again after a minute (it may have been installed since). */
   private async find(): Promise<Found> {
     if (this.found && Date.now() - this.found.at < 60_000) return this.found.result;
-    const candidates = this.python
-      ? [this.python.split(' ').filter(Boolean)]
-      : [[PI_PYTHON], ['python3'], ['python'], ...(process.platform === 'win32' ? [['py', '-3']] : [])];
+    const candidates = Array.isArray(this.python)
+      ? [this.python]
+      : this.python
+        ? [this.python.split(' ').filter(Boolean)]
+        : [[PI_PYTHON], ['python3'], ['python'], ...(process.platform === 'win32' ? [['py', '-3']] : [])];
     let result: Found = { reason: 'no-python' };
     for (const python of candidates) {
       const r = await run(python, ['-c', PROBE], 20_000);
@@ -276,15 +379,34 @@ export class EsptoolFlasher implements UsbFlasher {
   }
 
   async identify(port: string): Promise<UsbBoard> {
-    await this.asking?.catch(() => undefined);
-    const { python, v5 } = await this.esptool();
-    const r = await run(python, ['-m', 'esptool', '--port', port, '--baud', BAUD, v5 ? 'flash-id' : 'flash_id'], 60_000);
-    const board = parseBoard(r.out);
-    if (r.code !== 0 || !board) throw esptoolProblem(r.out);
-    return board;
+    return this.onPort(port, async () => {
+      const { python, v5 } = await this.esptool();
+      const r = await run(python, ['-m', 'esptool', '--port', port, '--baud', BAUD, v5 ? 'flash-id' : 'flash_id'], 60_000);
+      const board = parseBoard(r.out);
+      if (r.code !== 0 || !board) throw esptoolProblem(r.out);
+      return board;
+    });
   }
 
-  async write(port: string, regions: FlashRegion[], onProgress: (percent: number) => void): Promise<void> {
+  /**
+   * Writes the regions and checks them. Screens: an ESP32, left in its boot loader for `watch` to restart. A scale
+   * (opts): its chip, and restarted afterwards (an ESP32-S3's own USB can't be held in its boot loader as a CH340 can).
+   */
+  async write(
+    port: string,
+    regions: FlashRegion[],
+    onProgress: (percent: number) => void,
+    opts: { chip?: string; after?: 'no_reset' | 'hard_reset' } = {},
+  ): Promise<void> {
+    return this.onPort(port, () => this.writeNow(port, regions, onProgress, opts));
+  }
+
+  private async writeNow(
+    port: string,
+    regions: FlashRegion[],
+    onProgress: (percent: number) => void,
+    opts: { chip?: string; after?: 'no_reset' | 'hard_reset' },
+  ): Promise<void> {
     const { python, v5 } = await this.esptool();
     const dir = await mkdtemp(join(tmpdir(), 'rapthooker-usb-'));
     try {
@@ -296,7 +418,19 @@ export class EsptoolFlasher implements UsbFlasher {
       }
       // Underscores for esptool before 5, hyphens after (5 still takes underscores, with a warning each).
       const o = (name: string) => (v5 ? name.replace(/_/g, '-') : name);
-      const args = ['-m', 'esptool', '--chip', 'esp32', '--port', port, '--baud', BAUD, '--after', o('no_reset'), o('write_flash')];
+      const args = [
+        '-m',
+        'esptool',
+        '--chip',
+        opts.chip ?? 'esp32',
+        '--port',
+        port,
+        '--baud',
+        BAUD,
+        '--after',
+        o(opts.after ?? 'no_reset'),
+        o('write_flash'),
+      ];
       args.push(o('--flash_mode'), 'keep', o('--flash_freq'), 'keep', o('--flash_size'), 'keep', ...files);
       const progress = new WriteProgress(regions.map((r) => r.data.length));
       let shown = -1;
@@ -314,10 +448,12 @@ export class EsptoolFlasher implements UsbFlasher {
 
   whois(ports: string[]): Promise<Map<string, UsbBoardId>> {
     if (this.asking) return this.asking;
+    // Which ports, decided now: a job that takes one after this waits for it.
+    const free = this.free(ports);
     const ask = async () => {
       const found = await this.find();
-      if ('reason' in found || !ports.length) return new Map<string, UsbBoardId>();
-      const r = await run(found.python, ['-c', WHOIS, '1.5', ...ports], 15_000);
+      if ('reason' in found || !free.length) return new Map<string, UsbBoardId>();
+      const r = await run(found.python, ['-c', WHOIS, '1.5', ...free], 15_000);
       return parseWhois(r.out);
     };
     this.asking = ask().finally(() => {
@@ -326,14 +462,90 @@ export class EsptoolFlasher implements UsbFlasher {
     return this.asking;
   }
 
-  async watch(port: string, ms: number, onLine: (line: string) => boolean): Promise<boolean> {
-    const found = await this.find();
-    if ('reason' in found) return false;
-    const r = await run(found.python, ['-c', MONITOR, port, String(ms / 1000)], ms + 10_000, onLine);
-    if (r.missing || (r.code !== 0 && r.code !== null && /Traceback|Error/.test(r.out))) {
-      this.log.warn({ port, out: r.out.slice(-300) }, "couldn't watch the board start");
-      return false;
-    }
-    return true;
+  watch(port: string, ms: number, onLine: (line: string) => boolean): Promise<boolean> {
+    return this.onPort(port, async () => {
+      const found = await this.find();
+      if ('reason' in found) return false;
+      const r = await run(found.python, ['-c', MONITOR, port, String(ms / 1000)], ms + 10_000, onLine);
+      if (r.missing || (r.code !== 0 && r.code !== null && /Traceback|Error/.test(r.out))) {
+        this.log.warn({ port, out: r.out.slice(-300) }, "couldn't watch the board start");
+        return false;
+      }
+      return true;
+    });
+  }
+
+  /**
+   * Asks the boards on these ports `query` (a line), without restarting them, and returns what each that answered put
+   * after `prefix` on a line (a scale answers "?RBSCALE" with "RBSCALE-ID {json}"). A port a job has open isn't asked.
+   */
+  ask(ports: string[], query: string, prefix: string): Promise<Map<string, string>> {
+    // Which ports, decided now: a job that takes one after this waits for it.
+    const free = this.free(ports);
+    const go = this.probing.then(async () => {
+      await this.asking?.catch(() => undefined);
+      const found = await this.find();
+      const out = new Map<string, string>();
+      if ('reason' in found || !free.length) return out;
+      const r = await run(found.python, ['-c', ASK, '1.5', query, prefix, ...free], 15_000);
+      for (const line of r.out.split(/\r?\n/)) {
+        const tab = line.indexOf('\t');
+        if (tab > 0) out.set(line.slice(0, tab), line.slice(tab + 1));
+      }
+      return out;
+    });
+    this.probing = go.catch(() => undefined);
+    return go;
+  }
+
+  /**
+   * Sends the board on a port one line (on its standard input, so a password in it never shows in the process list),
+   * without restarting it, and passes each line it prints to `onLine` until that returns true or `ms` runs out. False if
+   * the port couldn't be used.
+   */
+  exchange(port: string, line: string, ms: number, onLine: (line: string) => boolean): Promise<boolean> {
+    return this.onPort(port, async () => {
+      const found = await this.find();
+      if ('reason' in found) return false;
+      const r = await run(found.python, ['-c', SEND, port, String(ms / 1000)], ms + 10_000, onLine, `${line}\n`);
+      if (r.missing || (r.code !== 0 && r.code !== null && /Traceback|Error/.test(r.out))) {
+        this.log.warn({ port, out: r.out.slice(-300) }, "couldn't talk to the board");
+        return false;
+      }
+      return true;
+    });
+  }
+
+  /** The ports no job has open. */
+  private free(ports: string[]): string[] {
+    return ports.filter((p) => !this.held.has(p));
+  }
+
+  /**
+   * Runs a job on a port: after the port's earlier jobs, with probes kept off it from the start, and once the probes
+   * already opening ports (a whois, an ask) have let go of them.
+   */
+  private onPort<T>(port: string, fn: () => Promise<T>): Promise<T> {
+    const before = this.chains.get(port) ?? Promise.resolve();
+    const go = before.then(async () => {
+      this.held.set(port, (this.held.get(port) ?? 0) + 1);
+      try {
+        await Promise.all([this.asking?.catch(() => undefined), this.probing]);
+        return await fn();
+      } finally {
+        const left = (this.held.get(port) ?? 1) - 1;
+        if (left > 0) this.held.set(port, left);
+        else this.held.delete(port);
+      }
+    });
+    const tail = go.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.chains.set(port, tail);
+    void tail.then(() => {
+      if (this.chains.get(port) === tail) this.chains.delete(port);
+    });
+    return go;
   }
 }

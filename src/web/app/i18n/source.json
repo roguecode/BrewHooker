@@ -9,7 +9,7 @@
       "pages/webhooks/strings.ts"
     ]
   },
-  "\"pill\", \"thermometer\", \"ispindel\", \"tilt\" or \"laser-level\" (a thermometer only sends the temperature, a Laser Level how full its keg is: the rest is null)": {
+  "\"pill\", \"thermometer\", \"ispindel\", \"tilt\", \"laser-level\" or \"scale\" (a thermometer only sends the temperature, a Laser Level how full its keg is, a scale what its platform weighs: the rest is null)": {
     "files": [
       "pages/webhooks/strings.ts"
     ]
@@ -244,6 +244,12 @@
     ],
     "plural": true
   },
+  "{count} pour|{count} pours": {
+    "files": [
+      "pages/pill/Tiles.tsx"
+    ],
+    "plural": true
+  },
   "{count} reading of {expected}|{count} readings of {expected}": {
     "files": [
       "pages/settings/BluetoothSection.tsx"
@@ -260,6 +266,12 @@
     "files": [
       "pages/settings/BackupSection.tsx",
       "pages/settings/StatusSection.tsx"
+    ],
+    "plural": true
+  },
+  "{count} scale recording|{count} scales recording": {
+    "files": [
+      "pages/Dashboard.tsx"
     ],
     "plural": true
   },
@@ -383,6 +395,11 @@
       "components/CompareChart.tsx"
     ]
   },
+  "{n} g/h": {
+    "files": [
+      "pages/devices/scale.tsx"
+    ]
+  },
   "{n} h": {
     "files": [
       "components/ChartSmoothing.tsx",
@@ -412,6 +429,11 @@
   "{n} of {total}": {
     "files": [
       "pages/dashboard/ArrangeList.tsx"
+    ]
+  },
+  "{n} oz/h": {
+    "files": [
+      "pages/devices/scale.tsx"
     ]
   },
   "{n} pts/day": {
@@ -483,7 +505,8 @@
   },
   "{name} is added": {
     "files": [
-      "pages/devices/IspindelTab.tsx"
+      "pages/devices/IspindelTab.tsx",
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "{name} is going back to its original firmware": {
@@ -536,7 +559,8 @@
   },
   "{name} removed": {
     "files": [
-      "pages/pill/PillSettings.tsx"
+      "pages/pill/PillSettings.tsx",
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "{name} saved": {
@@ -622,6 +646,7 @@
   "{rssi} dBm Wi-Fi signal": {
     "files": [
       "pages/Dashboard.tsx",
+      "pages/dashboard/ScaleCard.tsx",
       "pages/pill/Tiles.tsx"
     ]
   },
@@ -660,6 +685,12 @@
       "pages/brews/BrewPage.tsx"
     ]
   },
+  "{unit} of {amount}": {
+    "files": [
+      "pages/dashboard/ScaleCard.tsx",
+      "pages/pill/PillPage.tsx"
+    ]
+  },
   "{untested} presets are built from each service's documentation and other open-source projects, but haven't been tried against the real service yet.": {
     "files": [
       "pages/webhooks/PresetGrid.tsx"
@@ -684,6 +715,7 @@
   },
   "{version} available": {
     "files": [
+      "pages/pill/ScalePanel.tsx",
       "pages/screens/ScreenEditor.tsx"
     ]
   },
@@ -836,6 +868,11 @@
       "validation.tsx"
     ]
   },
+  "A cylinder on a scale loses more grams an hour than this while nothing is happening": {
+    "files": [
+      "pages/alerts/strings.ts"
+    ]
+  },
   "A DIY Wi-Fi hydrometer. It wakes up every so often and sends its reading to this hub over your Wi-Fi.": {
     "files": [
       "pages/devices/IspindelTab.tsx"
@@ -861,9 +898,19 @@
       "pages/screens/AddScreen.tsx"
     ]
   },
+  "A keg or CO2 cylinder is less full than this": {
+    "files": [
+      "pages/alerts/strings.ts"
+    ]
+  },
   "A network RaptHooker doesn't recognise": {
     "files": [
       "pages/screens/AddScreen.tsx"
+    ]
+  },
+  "A new board: hold its BOOT button while you plug it in, the first time only. Setting it up puts the firmware on it; one set up before keeps its calibration.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "A new profile": {
@@ -1079,6 +1126,7 @@
       "pages/alerts/ChannelsPanel.tsx",
       "pages/brews/events.tsx",
       "pages/brews/profiles.tsx",
+      "pages/devices/ScaleTab.tsx",
       "pages/screens/FoundScreens.tsx"
     ]
   },
@@ -1130,6 +1178,11 @@
       "pages/brews/events.tsx"
     ]
   },
+  "Add another": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "Add at least one more point, at a different gravity, so RaptHooker can draw a line.": {
     "files": [
       "pages/pill/calibration.ts"
@@ -1137,6 +1190,7 @@
   },
   "Add device": {
     "files": [
+      "pages/dashboard/NearbyCard.tsx",
       "pages/devices/AddDevice.tsx"
     ]
   },
@@ -1254,6 +1308,11 @@
       "pages/brews/brewText.ts"
     ]
   },
+  "Address": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "Address copied": {
     "files": [
       "pages/settings/SystemSection.tsx"
@@ -1360,6 +1419,11 @@
   "Alerts to acknowledge": {
     "files": [
       "components/AlertsMenu.tsx"
+    ]
+  },
+  "Alerts when it’s over {rate}": {
+    "files": [
+      "pages/pill/Tiles.tsx"
     ]
   },
   "Alerts when the gravity drops by less than {amount} in a day (that's {from} to {to}).": {
@@ -1523,6 +1587,16 @@
       "pages/webhooks/strings.ts"
     ]
   },
+  "Another hub (or an admin password) has it: the press shows the hub you have it in your hands. Its light blinks while it waits, for 2 minutes.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
+  "Another hub has this scale. Add it from your network instead and press its BOOT button when asked.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
+    ]
+  },
   "Another network…": {
     "files": [
       "pages/devices/IspindelTab.tsx",
@@ -1670,6 +1744,11 @@
       "components/Chart.tsx"
     ]
   },
+  "Asking the scale…": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "Asks GitHub once a day whether there's a newer RaptHooker. Nothing about your brews is sent.": {
     "files": [
       "pages/settings/HubSection.tsx"
@@ -1739,6 +1818,7 @@
   "Back on the hub's network": {
     "files": [
       "pages/devices/ispindelApi.ts",
+      "pages/devices/scalesApi.ts",
       "pages/screens/strings.ts"
     ]
   },
@@ -1850,6 +1930,11 @@
       "components/imageLinkOptions.ts"
     ]
   },
+  "Beer density (g/ml)": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "Beer style": {
     "files": [
       "pages/webhooks/strings.ts"
@@ -1958,6 +2043,11 @@
   "Bluetooth problem": {
     "files": [
       "pages/Dashboard.tsx"
+    ]
+  },
+  "Bluetooth relay": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Bluetooth signal strength: the closer to 0 dBm, the stronger. Anything better than −85 dBm is fine.": {
@@ -2144,6 +2234,11 @@
       "pages/pill/DataSources.tsx"
     ]
   },
+  "By its address": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "By name": {
     "files": [
       "pages/settings/SystemSection.tsx"
@@ -2151,12 +2246,18 @@
   },
   "Calibrate": {
     "files": [
-      "pages/pill/CalibrationWizard.tsx"
+      "pages/pill/CalibrationWizard.tsx",
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Calibrate {name}": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
+    ]
+  },
+  "Calibrate it on its page, with something of a known weight.": {
+    "files": [
+      "pages/devices/scale.tsx"
     ]
   },
   "Calibrated": {
@@ -2215,6 +2316,7 @@
       "pages/brews/events.tsx",
       "pages/brews/profiles.tsx",
       "pages/pill/KegPanel.tsx",
+      "pages/pill/ScalePanel.tsx",
       "pages/pill/StartBrewModal.tsx",
       "pages/screens/ScreenEditor.tsx",
       "pages/settings/BackupSection.tsx",
@@ -2296,6 +2398,11 @@
       "pages/devices/IspindelTab.tsx"
     ]
   },
+  "Check for updates": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "Check for updates daily": {
     "files": [
       "pages/settings/HubSection.tsx"
@@ -2319,6 +2426,11 @@
   "Check this device is on the screen's Wi-Fi (\"Smart weather clock\", or \"GIFTV\" on a GeekMagic Ultra), then try again.": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
+    ]
+  },
+  "Checking it is a RogueBrew Scale": {
+    "files": [
+      "pages/devices/scalesApi.ts"
     ]
   },
   "Checking it's a good RaptHooker backup": {
@@ -2425,6 +2537,21 @@
       "pages/settings/BackupSection.tsx"
     ]
   },
+  "CO2 and kegs by weight · Wi-Fi": {
+    "files": [
+      "pages/devices/AddDevice.tsx"
+    ]
+  },
+  "CO2 cylinder": {
+    "files": [
+      "pages/devices/scale.tsx"
+    ]
+  },
+  "CO2 leaking": {
+    "files": [
+      "pages/alerts/strings.ts"
+    ]
+  },
   "Code on the screen": {
     "files": [
       "pages/screens/FoundScreens.tsx"
@@ -2518,6 +2645,22 @@
     "files": [
       "pages/settings/MqttSection.tsx",
       "pages/settings/StatusSection.tsx"
+    ]
+  },
+  "Container": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "Contents": {
+    "files": [
+      "../../server/screen/render.ts",
+      "components/Chart.tsx"
+    ]
+  },
+  "Contents ({unit})": {
+    "files": [
+      "components/Chart.tsx"
     ]
   },
   "Copied": {
@@ -2614,6 +2757,11 @@
     ]
   },
   "Couldn't add the pill": {
+    "files": [
+      "pages/dashboard/NearbyCard.tsx"
+    ]
+  },
+  "Couldn't add the scale": {
     "files": [
       "pages/dashboard/NearbyCard.tsx"
     ]
@@ -2859,7 +3007,8 @@
   },
   "Couldn't remove it": {
     "files": [
-      "pages/pill/PillSettings.tsx"
+      "pages/pill/PillSettings.tsx",
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Couldn't remove the exclusion": {
@@ -2887,6 +3036,7 @@
       "pages/brews/profiles.tsx",
       "pages/pill/DataSources.tsx",
       "pages/pill/PillSettings.tsx",
+      "pages/pill/ScalePanel.tsx",
       "pages/pill/VesselSettings.tsx",
       "pages/settings/BackupSection.tsx",
       "pages/settings/MqttSection.tsx",
@@ -2947,6 +3097,11 @@
   "Couldn't start setting the iSpindel up": {
     "files": [
       "pages/devices/IspindelTab.tsx"
+    ]
+  },
+  "Couldn't start setting the scale up": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "Couldn't start setting the screen up": {
@@ -3376,7 +3531,9 @@
       "pages/dashboard/FirstRunGuide.tsx",
       "pages/devices/IspindelTab.tsx",
       "pages/devices/ispindelApi.ts",
+      "pages/devices/scalesApi.ts",
       "pages/pill/CalibrationWizard.tsx",
+      "pages/pill/ScalePanel.tsx",
       "pages/screens/BrowserSetup.tsx",
       "pages/screens/SetupPanel.tsx",
       "pages/screens/strings.ts",
@@ -3607,6 +3764,12 @@
       "pages/alerts/strings.ts"
     ]
   },
+  "Empty": {
+    "files": [
+      "pages/devices/scale.tsx",
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "Empty has to be further down than full.": {
     "files": [
       "pages/pill/VesselSettings.tsx"
@@ -3615,6 +3778,11 @@
   "Empty values become {null} in JSON; give a fallback with {fallback}.": {
     "files": [
       "pages/webhooks/RequestFields.tsx"
+    ]
+  },
+  "Empty, it weighs ({unit})": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Empty: down to the bottom (mm)": {
@@ -3729,6 +3897,7 @@
   "Enter the Wi-Fi password: the hub doesn't know it.": {
     "files": [
       "pages/devices/ispindelApi.ts",
+      "pages/devices/scalesApi.ts",
       "pages/screens/strings.ts"
     ]
   },
@@ -3836,6 +4005,12 @@
   "Everything": {
     "files": [
       "components/imageLinkOptions.ts"
+    ]
+  },
+  "Everything on the platform, the container too": {
+    "files": [
+      "pages/dashboard/ScaleCard.tsx",
+      "pages/pill/Tiles.tsx"
     ]
   },
   "Everything recorded": {
@@ -4092,6 +4267,11 @@
       "pages/brews/Prediction.tsx"
     ]
   },
+  "Find it": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "Find on network": {
     "files": [
       "pages/screens/ScreensPage.tsx",
@@ -4101,6 +4281,11 @@
   "Find your API key in Brewer's Friend under Profile → Integrations.": {
     "files": [
       "pages/webhooks/strings.ts"
+    ]
+  },
+  "Finding it on your network": {
+    "files": [
+      "pages/devices/scalesApi.ts"
     ]
   },
   "Finding the screen on your network": {
@@ -4133,6 +4318,7 @@
   },
   "Firmware": {
     "files": [
+      "pages/pill/ScalePanel.tsx",
       "pages/pill/Tiles.tsx",
       "pages/screens/ScreenEditor.tsx",
       "pages/screens/SetupPanel.tsx"
@@ -4140,6 +4326,7 @@
   },
   "firmware {version}": {
     "files": [
+      "pages/devices/ScaleTab.tsx",
       "pages/screens/AddScreen.tsx",
       "pages/screens/FoundScreens.tsx"
     ]
@@ -4373,6 +4560,7 @@
       "../../server/screen/render.ts",
       "pages/dashboard/LaserCard.tsx",
       "pages/dashboard/PillRow.tsx",
+      "pages/dashboard/ScaleCard.tsx",
       "pages/pill/PillPage.tsx",
       "pages/pill/Tiles.tsx"
     ]
@@ -4390,6 +4578,11 @@
   "Full: down to the beer (mm)": {
     "files": [
       "pages/pill/VesselSettings.tsx"
+    ]
+  },
+  "g/h": {
+    "files": [
+      "pages/alerts/RuleModal.tsx"
     ]
   },
   "gal": {
@@ -4430,6 +4623,16 @@
   "Get told when a brew gets too warm, reaches its target, finishes fermenting or a pill goes quiet.": {
     "files": [
       "pages/alerts/AlertsPage.tsx"
+    ]
+  },
+  "Getting it onto your Wi-Fi": {
+    "files": [
+      "pages/devices/scalesApi.ts"
+    ]
+  },
+  "Getting the firmware for it": {
+    "files": [
+      "pages/devices/scalesApi.ts"
     ]
   },
   "GitHub issue": {
@@ -4699,6 +4902,11 @@
       "pages/pill/calibration.ts"
     ]
   },
+  "has a hub: {hub}": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "HD TV (720p)": {
     "files": [
       "components/imageLinkOptions.ts"
@@ -4822,6 +5030,18 @@
       "pages/settings/HubSection.tsx"
     ]
   },
+  "How fast it has been getting lighter lately, when nothing is being poured": {
+    "files": [
+      "pages/dashboard/ScaleCard.tsx"
+    ]
+  },
+  "How full it is": {
+    "files": [
+      "pages/dashboard/ScaleCard.tsx",
+      "pages/pill/PillPage.tsx",
+      "pages/pill/Tiles.tsx"
+    ]
+  },
   "How full the keg is": {
     "files": [
       "pages/devices/keg.tsx"
@@ -4832,7 +5052,7 @@
       "pages/pill/VesselSettings.tsx"
     ]
   },
-  "How full the keg is, % (RAPT Laser Levels)": {
+  "How full the keg or cylinder is, % (RAPT Laser Levels and scales)": {
     "files": [
       "pages/webhooks/strings.ts"
     ]
@@ -5152,7 +5372,8 @@
   },
   "In setup mode nearby": {
     "files": [
-      "pages/devices/IspindelTab.tsx"
+      "pages/devices/IspindelTab.tsx",
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "In Telegram, talk to @BotFather: send /newbot and follow the steps. Copy the bot token it gives you.": {
@@ -5174,6 +5395,7 @@
     "files": [
       "pages/dashboard/LaserCard.tsx",
       "pages/dashboard/PillRow.tsx",
+      "pages/dashboard/ScaleCard.tsx",
       "pages/pill/PillPage.tsx",
       "pages/pill/Tiles.tsx"
     ]
@@ -5181,6 +5403,11 @@
   "In the RAPT app (or the RAPT portal), open your pill and choose {path}. The interval you set there is how often it sends a reading: every few minutes is plenty.": {
     "files": [
       "pages/dashboard/FirstRunGuide.tsx"
+    ]
+  },
+  "Include betas": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Include readings already recorded since then.": {
@@ -5318,6 +5545,11 @@
   "It hasn't sent a reading yet. It's added as soon as one arrives (for the next 2 hours), or it shows up here to add. If nothing comes:": {
     "files": [
       "pages/devices/IspindelTab.tsx"
+    ]
+  },
+  "It holds ({unit})": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "It is switched off.": {
@@ -5484,6 +5716,21 @@
       "pages/pill/VesselSettings.tsx"
     ]
   },
+  "It’s getting lighter steadily, with nothing being poured.": {
+    "files": [
+      "pages/devices/scale.tsx"
+    ]
+  },
+  "It's on, empty": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "It's on, full": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "It's switched off for now.": {
     "files": [
       "pages/alerts/ChannelEditor.tsx"
@@ -5492,6 +5739,11 @@
   "It's switched off until you've changed what you need.": {
     "files": [
       "pages/webhooks/WebhooksPage.tsx"
+    ]
+  },
+  "Its address": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "Its alerts and planned events, timed from the start, are added to the brew.": {
@@ -5509,9 +5761,19 @@
       "pages/brews/BrewPage.tsx"
     ]
   },
+  "Its light is blinking": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "Its own firmware shows its address on the screen, like 192.168.1.50, or your router lists it. RaptHooker checks which screen it is before changing anything.": {
     "files": [
       "pages/screens/AddScreen.tsx"
+    ]
+  },
+  "Its own page": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Its Wi-Fi": {
@@ -5527,6 +5789,11 @@
   "Joining the iSpindel's Wi-Fi": {
     "files": [
       "pages/devices/ispindelApi.ts"
+    ]
+  },
+  "Joining the scale's Wi-Fi": {
+    "files": [
+      "pages/devices/scalesApi.ts"
     ]
   },
   "Joining the screen's Wi-Fi": {
@@ -5579,6 +5846,7 @@
     "files": [
       "pages/dashboard/LaserCard.tsx",
       "pages/dashboard/PillRow.tsx",
+      "pages/devices/scale.tsx",
       "pages/kiosk/Kiosk.tsx",
       "pages/pill/KegPanel.tsx"
     ]
@@ -5662,6 +5930,11 @@
   "Keys, topics and addresses are only shown to the owner.": {
     "files": [
       "pages/alerts/ChannelsPanel.tsx"
+    ]
+  },
+  "kg, kilograms": {
+    "files": [
+      "units.tsx"
     ]
   },
   "Kind of device": {
@@ -5773,6 +6046,7 @@
   },
   "Last heard": {
     "files": [
+      "pages/pill/ScalePanel.tsx",
       "pages/pill/Tiles.tsx"
     ]
   },
@@ -5874,7 +6148,13 @@
   },
   "Late": {
     "files": [
+      "pages/pill/ScalePanel.tsx",
       "pages/screens/strings.ts"
+    ]
+  },
+  "Lately, with nothing being poured": {
+    "files": [
+      "pages/pill/Tiles.tsx"
     ]
   },
   "Latest reading": {
@@ -5895,6 +6175,26 @@
   "Layout": {
     "files": [
       "pages/Dashboard.tsx"
+    ]
+  },
+  "lb, pounds": {
+    "files": [
+      "units.tsx"
+    ]
+  },
+  "Leaking over ({unit}/h, 0 for never)": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "Leaking?": {
+    "files": [
+      "pages/devices/scale.tsx"
+    ]
+  },
+  "Leaking? Losing {rate}": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Learned from its readings": {
@@ -5945,12 +6245,22 @@
   "Leave the password empty to use the one the hub has.": {
     "files": [
       "pages/devices/IspindelTab.tsx",
+      "pages/devices/ScaleTab.tsx",
       "pages/screens/AddScreen.tsx"
     ]
   },
   "Left": {
     "files": [
-      "pages/pill/KegPanel.tsx"
+      "pages/dashboard/PillRow.tsx",
+      "pages/dashboard/ScaleCard.tsx",
+      "pages/pill/KegPanel.tsx",
+      "pages/pill/PillPage.tsx",
+      "pages/pill/Tiles.tsx"
+    ]
+  },
+  "Less full than": {
+    "files": [
+      "pages/alerts/RuleModal.tsx"
     ]
   },
   "Less smoothing": {
@@ -5972,6 +6282,11 @@
   "Letters, numbers, - and _. Anyone who knows it can read your alerts, so make it hard to guess.": {
     "files": [
       "pages/alerts/strings.ts"
+    ]
+  },
+  "Lifted off": {
+    "files": [
+      "pages/devices/scale.tsx"
     ]
   },
   "Light": {
@@ -6057,7 +6372,7 @@
       "units.tsx"
     ]
   },
-  "Litres in the keg (RAPT Laser Levels; null for other devices)": {
+  "Litres in the keg (RAPT Laser Levels and keg scales; null for other devices)": {
     "files": [
       "pages/webhooks/strings.ts"
     ]
@@ -6090,6 +6405,17 @@
   "Live updates: open": {
     "files": [
       "App.tsx"
+    ]
+  },
+  "Load cell fault": {
+    "files": [
+      "pages/devices/scale.tsx",
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "Load cells working again": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Loading devices": {
@@ -6141,7 +6467,8 @@
   },
   "Looked {ago}": {
     "files": [
-      "pages/devices/IspindelTab.tsx"
+      "pages/devices/IspindelTab.tsx",
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "Looked {time}": {
@@ -6157,8 +6484,28 @@
   "Looking…": {
     "files": [
       "pages/devices/IspindelTab.tsx",
+      "pages/devices/ScaleTab.tsx",
       "pages/screens/AddScreen.tsx",
       "pages/screens/ScreensPage.tsx"
+    ]
+  },
+  "Losing more than": {
+    "files": [
+      "pages/alerts/RuleModal.tsx"
+    ]
+  },
+  "Losing more than {grams} g an hour": {
+    "files": [
+      "pages/alerts/describe.ts"
+    ]
+  },
+  "Loss": {
+    "files": [
+      "../../server/screen/render.ts",
+      "pages/dashboard/PillRow.tsx",
+      "pages/dashboard/ScaleCard.tsx",
+      "pages/kiosk/Kiosk.tsx",
+      "pages/pill/Tiles.tsx"
     ]
   },
   "low confidence": {
@@ -6268,6 +6615,11 @@
   "Model": {
     "files": [
       "pages/screens/ScreenEditor.tsx"
+    ]
+  },
+  "More about it": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "More smoothing": {
@@ -6387,7 +6739,8 @@
   },
   "Name (optional)": {
     "files": [
-      "pages/devices/IspindelTab.tsx"
+      "pages/devices/IspindelTab.tsx",
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "Name for the iSpindel {id} (optional)": {
@@ -6401,6 +6754,11 @@
     ]
   },
   "Name for the pill {id} (optional)": {
+    "files": [
+      "pages/dashboard/NearbyCard.tsx"
+    ]
+  },
+  "Name for the scale {id} (optional)": {
     "files": [
       "pages/dashboard/NearbyCard.tsx"
     ]
@@ -6615,6 +6973,16 @@
       "pages/brews/BrewsPage.tsx"
     ]
   },
+  "No longer leaking": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "No longer running low": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "No more than {max}": {
     "files": [
       "validation.tsx"
@@ -6666,6 +7034,11 @@
       "pages/settings/BluetoothSection.tsx"
     ]
   },
+  "No scales on your network that this hub hasn’t got.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "No screens found yet. A new screen's network can take a minute to appear after it's plugged in. A screen that was set up before only opens its own network after 5 minutes away from its Wi-Fi.": {
     "files": [
       "pages/screens/AddScreen.tsx"
@@ -6699,6 +7072,11 @@
   "No tokens yet.": {
     "files": [
       "pages/settings/TokensSection.tsx"
+    ]
+  },
+  "Nobody pressed the scale's BOOT button in time.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
     ]
   },
   "Node {version} on {platform}": {
@@ -6743,6 +7121,16 @@
       "pages/settings/BackupSection.tsx"
     ]
   },
+  "None yet. A scale with no Wi-Fi opens one called RogueBrew-Scale-…; hold its BOOT button for 3 seconds to open it again.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
+  "None yet. Plug the scale’s board into one of the hub’s USB ports with a cable that carries data.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "None yet. Put one in setup mode and it shows up here.": {
     "files": [
       "pages/devices/IspindelTab.tsx"
@@ -6751,6 +7139,12 @@
   "None. An ESP32 near your fermenters can pass on what it hears to the hub.": {
     "files": [
       "pages/settings/BluetoothSection.tsx"
+    ]
+  },
+  "Not calibrated": {
+    "files": [
+      "pages/devices/scale.tsx",
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Not checked yet": {
@@ -6922,6 +7316,11 @@
       "pages/webhooks/DeliveryLog.tsx"
     ]
   },
+  "Nothing yet: pours, refills and warnings show here.": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "Nothing yet.": {
     "files": [
       "pages/alerts/AlertsPage.tsx"
@@ -6966,6 +7365,7 @@
   "of {amount}": {
     "files": [
       "pages/dashboard/LaserCard.tsx",
+      "pages/dashboard/ScaleCard.tsx",
       "pages/pill/PillPage.tsx",
       "pages/pill/Tiles.tsx"
     ]
@@ -6988,6 +7388,7 @@
   },
   "Off": {
     "files": [
+      "pages/pill/ScalePanel.tsx",
       "pages/settings/BluetoothSection.tsx",
       "pages/settings/MqttSection.tsx",
       "pages/settings/StatusSection.tsx"
@@ -7020,6 +7421,7 @@
       "pages/dashboard/PillRow.tsx",
       "pages/kiosk/Kiosk.tsx",
       "pages/pill/PillPage.tsx",
+      "pages/pill/ScalePanel.tsx",
       "pages/screens/strings.ts"
     ]
   },
@@ -7108,9 +7510,15 @@
       "pages/settings/UpdateSection.tsx"
     ]
   },
+  "On it now": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "On tap": {
     "files": [
       "pages/dashboard/LaserCard.tsx",
+      "pages/dashboard/ScaleCard.tsx",
       "pages/pill/KegPanel.tsx"
     ]
   },
@@ -7132,6 +7540,7 @@
   },
   "On your network": {
     "files": [
+      "pages/devices/ScaleTab.tsx",
       "pages/settings/SystemSection.tsx"
     ]
   },
@@ -7201,6 +7610,7 @@
       "../../server/screen/render.ts",
       "pages/dashboard/PillRow.tsx",
       "pages/pill/PillPage.tsx",
+      "pages/pill/ScalePanel.tsx",
       "pages/screens/strings.ts"
     ]
   },
@@ -7433,6 +7843,21 @@
   "Part of the range shown on the chart": {
     "files": [
       "components/OverviewStrip.tsx"
+    ]
+  },
+  "Pass on what it hears over Bluetooth": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "Pass on what it hears over Bluetooth (a relay)": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "Passed on {sent} of {heard} heard": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "passive": {
@@ -7773,6 +8198,22 @@
       "pages/brews/events.tsx"
     ]
   },
+  "Platform {n}": {
+    "files": [
+      "pages/pill/ScalePanel.tsx",
+      "pages/pill/Tiles.tsx"
+    ]
+  },
+  "Platform settings": {
+    "files": [
+      "pages/pill/PillSettings.tsx"
+    ]
+  },
+  "Platforms": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "Plug the board into one of the hub's USB ports, with a cable that carries data (some only charge). The hub puts RaptHooker on it and connects it to your Wi-Fi, without leaving its own network. It takes about a minute.": {
     "files": [
       "pages/screens/AddScreen.tsx"
@@ -7786,6 +8227,11 @@
   "Plugged into the hub (USB)": {
     "files": [
       "pages/screens/AddScreen.tsx"
+    ]
+  },
+  "Plugged into this hub": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "Point added: {tilt}° = {gravity}": {
@@ -7849,10 +8295,25 @@
       "pages/alerts/strings.ts"
     ]
   },
+  "Pour within (s)": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "Poured": {
     "files": [
       "pages/kiosk/Kiosk.tsx",
       "pages/pill/KegPanel.tsx"
+    ]
+  },
+  "Poured {amount}": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "Poured {amount}, after purging {purged}": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Predicted FG": {
@@ -7874,6 +8335,16 @@
   "Presets": {
     "files": [
       "components/PictureDesigner.tsx"
+    ]
+  },
+  "Press the board's RESET button (or unplug it and plug it back in): a board put in its boot loader by hand stays there until it's reset.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
+  "Press the BOOT button on the scale, briefly.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "Preview": {
@@ -7931,6 +8402,11 @@
       "pages/settings/MqttSection.tsx"
     ]
   },
+  "Purge up to ({unit})": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "Push notifications need the app opened over {https} (for example through Tailscale), and on iPhone it must be added to the Home Screen first. Alerts still show here while the app is open, and the services under \"Where alerts go\" work without it.": {
     "files": [
       "pages/alerts/PushPanel.tsx"
@@ -7951,9 +8427,19 @@
       "pages/webhooks/strings.ts"
     ]
   },
+  "Put back on": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "Put it back": {
     "files": [
       "pages/screens/ScreenEditor.tsx"
+    ]
+  },
+  "Put on something you know the weight of:": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Put the iSpindel in setup mode: press its reset button (twice quickly, on some). For about 5 minutes it opens its own Wi-Fi network, whose name starts with {name}.": {
@@ -7989,6 +8475,11 @@
   "Put your pill in Bluetooth mode": {
     "files": [
       "pages/dashboard/FirstRunGuide.tsx"
+    ]
+  },
+  "Putting the firmware on it": {
+    "files": [
+      "pages/devices/scalesApi.ts"
     ]
   },
   "QR code for {url}": {
@@ -8238,6 +8729,11 @@
       "pages/pill/Tiles.tsx"
     ]
   },
+  "Refilled: {amount} more": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "Refresh": {
     "files": [
       "pages/settings/BackupSection.tsx",
@@ -8315,7 +8811,8 @@
   },
   "Remove {name}?": {
     "files": [
-      "pages/pill/PillSettings.tsx"
+      "pages/pill/PillSettings.tsx",
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Remove exclusion": {
@@ -8336,6 +8833,16 @@
   "Remove pill": {
     "files": [
       "pages/pill/PillSettings.tsx"
+    ]
+  },
+  "Remove platform": {
+    "files": [
+      "pages/pill/PillSettings.tsx"
+    ]
+  },
+  "Remove scale": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Remove the end": {
@@ -8447,6 +8954,7 @@
   },
   "Restart": {
     "files": [
+      "pages/pill/ScalePanel.tsx",
       "pages/screens/ScreenEditor.tsx",
       "pages/settings/SystemSection.tsx"
     ]
@@ -8469,6 +8977,11 @@
   "Restart the hub?": {
     "files": [
       "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "Restarting": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Restarting the hub": {
@@ -8573,6 +9086,27 @@
       "pages/settings/StatusSection.tsx"
     ]
   },
+  "Running low": {
+    "files": [
+      "pages/alerts/strings.ts",
+      "pages/devices/scale.tsx"
+    ]
+  },
+  "Running low under (%)": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "Running low: {percent}% left": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "Running off up to that much with a pour that soon after is purging the line: it goes with that pour, not as one of its own (0 for never). On its own, it’s a taster.": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "Runtime": {
     "files": [
       "pages/settings/StatusSection.tsx"
@@ -8592,6 +9126,7 @@
       "pages/pill/DataSources.tsx",
       "pages/pill/KegPanel.tsx",
       "pages/pill/PillSettings.tsx",
+      "pages/pill/ScalePanel.tsx",
       "pages/screens/ScreenEditor.tsx",
       "pages/settings/BackupSection.tsx",
       "pages/settings/HubSection.tsx",
@@ -8666,6 +9201,11 @@
       "pages/settings/BackupSection.tsx"
     ]
   },
+  "Saved on the scale": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "Saving the settings for this hub": {
     "files": [
       "pages/devices/ispindelApi.ts"
@@ -8675,6 +9215,16 @@
     "files": [
       "pages/settings/BackupSection.tsx",
       "pages/settings/MqttSection.tsx"
+    ]
+  },
+  "Scale": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "Scales only use 2.4 GHz Wi-Fi, and the network has to reach this hub: guest and IoT networks often can’t.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "Scan again": {
@@ -8865,7 +9415,13 @@
   },
   "Set it up": {
     "files": [
+      "pages/devices/ScaleTab.tsx",
       "pages/screens/AddScreen.tsx"
+    ]
+  },
+  "Set it up as {name}": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "Set it up by hand": {
@@ -8881,6 +9437,11 @@
   "Set it up from this device instead": {
     "files": [
       "pages/screens/AddScreen.tsx"
+    ]
+  },
+  "Set its size to see how full it is": {
+    "files": [
+      "pages/pill/Tiles.tsx"
     ]
   },
   "Set the offset": {
@@ -8958,9 +9519,15 @@
       "pages/screens/SupportedScreens.tsx"
     ]
   },
+  "Set up what it weighs": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "Setting up {name}": {
     "files": [
       "pages/devices/IspindelTab.tsx",
+      "pages/devices/ScaleTab.tsx",
       "pages/webhooks/PresetGrid.tsx"
     ]
   },
@@ -8984,6 +9551,16 @@
       "pages/devices/IspindelTab.tsx"
     ]
   },
+  "Setting up the scale didn't work": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
+  "Setting up the scale failed.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
+    ]
+  },
   "Setting up the screen didn't work": {
     "files": [
       "pages/screens/SetupPanel.tsx"
@@ -9005,6 +9582,11 @@
   "Settings for popular services": {
     "files": [
       "pages/settings/BackupSection.tsx"
+    ]
+  },
+  "Settling…": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Setup progress": {
@@ -9080,6 +9662,11 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
+  "Show more": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "Show the test pattern": {
     "files": [
       "pages/screens/PanelFix.tsx"
@@ -9131,6 +9718,11 @@
       "pages/devices/IspindelTab.tsx"
     ]
   },
+  "Sign in to set one up": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "Sign in with the owner PIN": {
     "files": [
       "components/ui.tsx"
@@ -9163,8 +9755,10 @@
       "pages/Dashboard.tsx",
       "pages/dashboard/LaserCard.tsx",
       "pages/dashboard/PillRow.tsx",
+      "pages/dashboard/ScaleCard.tsx",
       "pages/dashboard/ThermometerCard.tsx",
       "pages/kiosk/Kiosk.tsx",
+      "pages/pill/ScalePanel.tsx",
       "pages/pill/Tiles.tsx"
     ]
   },
@@ -9250,6 +9844,12 @@
       "pages/brews/brewText.ts"
     ]
   },
+  "Since {time}": {
+    "files": [
+      "pages/dashboard/ScaleCard.tsx",
+      "pages/pill/Tiles.tsx"
+    ]
+  },
   "Since it was kegged": {
     "files": [
       "components/chartMath.ts"
@@ -9298,6 +9898,11 @@
   "Small TFT screen": {
     "files": [
       "components/imageLinkOptions.ts"
+    ]
+  },
+  "Smallest pour ({unit})": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "smoothed": {
@@ -9361,6 +9966,16 @@
       "pages/pill/Tiles.tsx"
     ]
   },
+  "Something else": {
+    "files": [
+      "pages/devices/scale.tsx"
+    ]
+  },
+  "Something else is using that USB port.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
+    ]
+  },
   "Something else on the hub is using the board (a serial monitor, say). Close it and try again.": {
     "files": [
       "pages/screens/strings.ts"
@@ -9391,6 +10006,11 @@
       "pages/brews/brewText.ts"
     ]
   },
+  "Stamped on the cylinder: its empty (tare) weight, and how much CO2 it holds. Or weigh it empty and full, alongside.": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "Standard": {
     "files": [
       "pages/brews/strings.ts",
@@ -9400,6 +10020,11 @@
   "standard formula": {
     "files": [
       "pages/brews/brewText.ts"
+    ]
+  },
+  "Start": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Start a brew": {
@@ -9507,6 +10132,7 @@
   },
   "Steady": {
     "files": [
+      "pages/pill/ScalePanel.tsx",
       "pages/pill/Tiles.tsx"
     ]
   },
@@ -9654,9 +10280,24 @@
       "pages/settings/SystemSection.tsx"
     ]
   },
+  "Take everything off it.": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "Take it over": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "Take out {name}": {
     "files": [
       "pages/brews/profiles.tsx"
+    ]
+  },
+  "Taken off": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Talk to @BotFather": {
@@ -9791,7 +10432,7 @@
       "components/PictureDesigner.tsx"
     ]
   },
-  "Temperature in the webhook's unit": {
+  "Temperature in the webhook's unit (null for a scale)": {
     "files": [
       "pages/webhooks/strings.ts"
     ]
@@ -9899,6 +10540,11 @@
       "pages/devices/ispindelApi.ts"
     ]
   },
+  "That isn't a RogueBrew Scale.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
+    ]
+  },
   "That's more than 10 °C out: check the number and that both are in the same liquid.": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
@@ -9942,6 +10588,16 @@
   "The beer gets too warm": {
     "files": [
       "pages/alerts/strings.ts"
+    ]
+  },
+  "The beer, by weight": {
+    "files": [
+      "pages/pill/Tiles.tsx"
+    ]
+  },
+  "The board didn't start its new firmware. Press its RESET button (or unplug it and plug it back in), then try again.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
     ]
   },
   "The body isn't valid JSON: {error}": {
@@ -10084,9 +10740,19 @@
       "pages/devices/ispindelApi.ts"
     ]
   },
+  "The hub can't switch Wi-Fi networks. Set the scale up over USB, or from its own page, then add it from your network.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
+    ]
+  },
   "The hub checks the file is firmware for this screen before sending it. Keep the screen plugged in until it's back.": {
     "files": [
       "pages/screens/ScreenEditor.tsx"
+    ]
+  },
+  "The hub couldn't get the scale firmware from GitHub, and hasn't got a copy from before. Check the hub is online, then try again.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
     ]
   },
   "The hub couldn't join the screen's Wi-Fi. Check the screen is on and near the hub, then scan again.": {
@@ -10094,9 +10760,19 @@
       "pages/screens/strings.ts"
     ]
   },
+  "The hub couldn't put the firmware on the board.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
+    ]
+  },
   "The hub couldn't reach the iSpindel's Wi-Fi. It only stays in setup mode for a few minutes: press its reset button again, then check again.": {
     "files": [
       "pages/devices/ispindelApi.ts"
+    ]
+  },
+  "The hub couldn't reach the scale's Wi-Fi. Hold its BOOT button for 3 seconds to open it again, then try again.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
     ]
   },
   "The hub couldn't talk to the board. Unplug it and plug it back in, then try again. If it still won't, hold its BOOT button while the hub starts.": {
@@ -10129,6 +10805,11 @@
       "components/UpdateBanner.tsx"
     ]
   },
+  "The hub downloads the firmware from GitHub, so it needs to be online.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "The hub downloads the new version, installs it and restarts. That takes a few minutes; recording carries on straight after (a reading or two may be missed while it restarts).": {
     "files": [
       "components/UpdateBanner.tsx"
@@ -10142,6 +10823,7 @@
   "The hub had trouble getting back on its network. If it's unreachable, restart it.": {
     "files": [
       "pages/devices/IspindelTab.tsx",
+      "pages/devices/ScaleTab.tsx",
       "pages/screens/SetupPanel.tsx"
     ]
   },
@@ -10173,6 +10855,11 @@
   "The hub is away talking to the iSpindel. This page reconnects by itself when it's back.": {
     "files": [
       "pages/devices/IspindelTab.tsx"
+    ]
+  },
+  "The hub is away talking to the scale. This page reconnects by itself when it's back.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "The hub is away talking to the screen. This page reconnects by itself when it's back.": {
@@ -10210,6 +10897,11 @@
       "pages/settings/MqttSection.tsx"
     ]
   },
+  "The hub leaves your network for a minute to set it up: this page reconnects by itself when it's back.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "the hub name": {
     "files": [
       "pages/settings/HubSection.tsx"
@@ -10233,6 +10925,11 @@
   "The hub only sees this network on 5 GHz, which the screen can't use.": {
     "files": [
       "pages/screens/AddScreen.tsx"
+    ]
+  },
+  "The hub puts firmware {version} on it, from GitHub.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "The hub restarts by itself when the new version is in; this page reconnects when it is back.": {
@@ -10262,7 +10959,8 @@
   },
   "The hub's Wi-Fi is busy setting something else up. Wait for it to finish.": {
     "files": [
-      "pages/devices/ispindelApi.ts"
+      "pages/devices/ispindelApi.ts",
+      "pages/devices/scalesApi.ts"
     ]
   },
   "The iSpindel didn't take the settings. Put it in setup mode again and try again.": {
@@ -10283,6 +10981,11 @@
   "The keg": {
     "files": [
       "pages/pill/VesselSettings.tsx"
+    ]
+  },
+  "The keg empty, and the beer in it when full: a 19 L keg holds about 19.2 kg. Or weigh it empty and full, alongside.": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "The last 8 weeks are kept.": {
@@ -10383,6 +11086,76 @@
   "The same payload as the RAPT portal integration": {
     "files": [
       "pages/webhooks/strings.ts"
+    ]
+  },
+  "The scale": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "The scale can't see that network: it only uses 2.4 GHz Wi-Fi.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
+    ]
+  },
+  "The scale couldn't do that": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "The scale couldn't join the network.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
+    ]
+  },
+  "The scale didn't answer. Check it's on and on the same network, and try again.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
+    ]
+  },
+  "The scale firmware isn't for that board.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
+    ]
+  },
+  "The scale is offline: it's zeroed and calibrated when it's back.": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "The scale is waiting for the reading to settle: keep it still.": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "The scale is weighing: keep it still.": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "The scale isn't getting readings from this platform's load cells. Check its wiring.": {
+    "files": [
+      "pages/devices/scale.tsx"
+    ]
+  },
+  "The scale joined the network but got no address from it.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
+    ]
+  },
+  "The scale joined the network, but the hub can't find it there. Check the network reaches this hub.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
+    ]
+  },
+  "The scale's clock isn't set yet, so it isn't logging. The hub sets it when the scale next reports.": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "The scale's Wi-Fi signal strength: the closer to 0 dBm, the stronger. Anything better than −80 dBm is fine.": {
+    "files": [
+      "pages/pill/Tiles.tsx"
     ]
   },
   "The screen can't see that network. Screens only use 2.4 GHz Wi-Fi: check the name, and that it's in range.": {
@@ -10536,9 +11309,19 @@
       "components/DisplayMenu.tsx"
     ]
   },
+  "Then, to weigh the container instead of typing it in:": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "There are no betas to try right now.": {
     "files": [
       "pages/settings/UpdateSection.tsx"
+    ]
+  },
+  "There’s less on the platform than when it’s empty.": {
+    "files": [
+      "pages/devices/scale.tsx"
     ]
   },
   "Thermometer": {
@@ -10614,6 +11397,11 @@
       "pages/kiosk/Kiosk.tsx"
     ]
   },
+  "This deletes {what} and turns the platform off on the scale. This can't be undone. (To keep them, archive it instead.)": {
+    "files": [
+      "pages/pill/PillSettings.tsx"
+    ]
+  },
   "This deletes {what}. This can't be undone. (To keep them, archive it instead.)": {
     "files": [
       "pages/pill/PillSettings.tsx"
@@ -10652,6 +11440,16 @@
   "This hub": {
     "files": [
       "pages/settings/UpdateSection.tsx"
+    ]
+  },
+  "This hub can't set boards up over USB (it needs esptool, which the Pi installer adds).": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
+  "This hub can't set boards up over USB.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
     ]
   },
   "This hub can't switch Wi-Fi networks, so it can't set an iSpindel up itself or look for ones in setup mode.": {
@@ -10756,6 +11554,11 @@
       "pages/settings/UpdateSection.tsx"
     ]
   },
+  "This removes every platform on it from the hub, with all of their readings, and the scale forgets this hub. This can't be undone. (To keep the readings, archive the platforms instead.)": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "This replaces everything on the hub with the backup.": {
     "files": [
       "pages/settings/BackupSection.tsx"
@@ -10779,6 +11582,11 @@
   "This will exclude from {start} to {end} from the graph and replace it with extrapolated data in the view. This doesn't delete the data, and you can remove this exclusion at any time.": {
     "files": [
       "components/ExclusionControls.tsx"
+    ]
+  },
+  "Those need to be numbers": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Threshold": {
@@ -10902,6 +11710,12 @@
       "pages/alerts/strings.ts"
     ]
   },
+  "Today": {
+    "files": [
+      "pages/dashboard/ScaleCard.tsx",
+      "pages/pill/Tiles.tsx"
+    ]
+  },
   "Too warm": {
     "files": [
       "pages/alerts/RuleModal.tsx"
@@ -10915,6 +11729,11 @@
   "Topic can only use letters, numbers, - and _ (up to 64)": {
     "files": [
       "pages/alerts/strings.ts"
+    ]
+  },
+  "Topped up {amount}": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Tried against the real service and working.": {
@@ -10932,6 +11751,7 @@
       "components/UpdateBanner.tsx",
       "pages/brews/BrewPage.tsx",
       "pages/devices/IspindelTab.tsx",
+      "pages/devices/ScaleTab.tsx",
       "pages/screens/BrowserSetup.tsx",
       "pages/screens/SetupPanel.tsx"
     ]
@@ -10944,6 +11764,16 @@
   "Try this beta": {
     "files": [
       "components/UpdateBanner.tsx"
+    ]
+  },
+  "Turn {name} off": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "Turn {name} on": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Turn it upside down": {
@@ -11102,6 +11932,7 @@
   },
   "Up to date": {
     "files": [
+      "pages/pill/ScalePanel.tsx",
       "pages/settings/UpdateSection.tsx"
     ]
   },
@@ -11128,6 +11959,7 @@
   },
   "Update to {version}": {
     "files": [
+      "pages/pill/ScalePanel.tsx",
       "pages/screens/ScreenEditor.tsx"
     ]
   },
@@ -11141,6 +11973,11 @@
       "pages/screens/ScreensPage.tsx"
     ],
     "plural": true
+  },
+  "Updated to {version}": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
   },
   "Updates": {
     "files": [
@@ -11160,6 +11997,7 @@
   "Updating…": {
     "files": [
       "components/PictureDesigner.tsx",
+      "pages/pill/ScalePanel.tsx",
       "pages/screens/ScreenCard.tsx",
       "pages/screens/ScreensPage.tsx",
       "pages/settings/UpdateSection.tsx"
@@ -11407,6 +12245,16 @@
       "pages/webhooks/WebhooksPage.tsx"
     ]
   },
+  "Waiting for it to start": {
+    "files": [
+      "pages/devices/scalesApi.ts"
+    ]
+  },
+  "Waiting for its button to be pressed": {
+    "files": [
+      "pages/devices/scalesApi.ts"
+    ]
+  },
   "Waiting for its first reading": {
     "files": [
       "pages/devices/ispindelApi.ts"
@@ -11536,6 +12384,23 @@
       "pages/settings/BackupSection.tsx"
     ]
   },
+  "Weighs a CO2 cylinder or a keg (up to four on one scale) with load cells, so the hub knows what's left. It also passes on what it hears over Bluetooth, like a relay.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
+  "Weight": {
+    "files": [
+      "pages/dashboard/PillRow.tsx",
+      "pages/dashboard/ScaleCard.tsx",
+      "pages/pill/Tiles.tsx"
+    ]
+  },
+  "Weight unit": {
+    "files": [
+      "units.tsx"
+    ]
+  },
   "Welcome to RaptHooker!": {
     "files": [
       "pages/settings/OwnerSection.tsx"
@@ -11583,6 +12448,11 @@
       "pages/brews/profiles.tsx"
     ]
   },
+  "What it noticed": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "What the hub does": {
     "files": [
       "pages/devices/IspindelTab.tsx"
@@ -11628,6 +12498,16 @@
       "pages/settings/UpdateSection.tsx"
     ]
   },
+  "What's in the container on a scale's platform (the weight less the empty container), g": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
+  "What's in the container on a scale's platform, kg": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
   "What's new": {
     "files": [
       "components/UpdateBanner.tsx"
@@ -11642,6 +12522,21 @@
     "files": [
       "components/UpdateBanner.tsx",
       "components/WhatsNew.tsx"
+    ]
+  },
+  "What's on a scale's platform (the container and its contents), g": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
+  "What's on a scale's platform, kg": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
+  "What's on it": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "When": {
@@ -11710,6 +12605,11 @@
       "pages/pill/DataSources.tsx"
     ]
   },
+  "Which board is it? The scale firmware is for more than one board with that chip.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
+    ]
+  },
   "Which screens work": {
     "files": [
       "pages/screens/ScreensPage.tsx"
@@ -11745,6 +12645,11 @@
       "pages/devices/IspindelTab.tsx"
     ]
   },
+  "Wi-Fi for the scale": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "Wi-Fi for the screen": {
     "files": [
       "pages/screens/AddScreen.tsx",
@@ -11754,6 +12659,7 @@
   "Wi-Fi password": {
     "files": [
       "pages/devices/IspindelTab.tsx",
+      "pages/devices/ScaleTab.tsx",
       "pages/screens/AddScreen.tsx",
       "pages/screens/BrowserSetup.tsx"
     ]
@@ -11865,6 +12771,11 @@
       "pages/brews/events.tsx"
     ]
   },
+  "Wrong Wi-Fi password.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
+    ]
+  },
   "Yeast nutrient, fruit, finings…": {
     "files": [
       "pages/brews/brewText.ts"
@@ -11962,6 +12873,11 @@
       "pages/pill/calibration.ts"
     ]
   },
+  "Your scales": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "Your thermometer reads ({unit})": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
@@ -11970,6 +12886,21 @@
   "your Wi-Fi": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
+    ]
+  },
+  "Zero": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "Zero and calibrate": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "Zero it with nothing on it, then calibrate it with something you know the weight of. Do it once, when it’s built.": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Zoom": {

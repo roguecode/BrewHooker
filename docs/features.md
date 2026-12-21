@@ -22,12 +22,19 @@ Everything RaptHooker does, in more detail than the [README](../README.md).
   RaptHooker turns that into litres left and how full the keg is, from the keg's size (set on its page). Its card has a
   bar, its page a chart of the volume, and webhooks, MQTT and Home Assistant get the volume, fill and distance. Not
   tried with a real one yet: its format comes from community projects.
-- **Keg up.** Keg a beer up under a Laser Level, with its name, style and ABV (filled in from a brew if you like), and
-  its card shows how much of that beer went in, is left and has been poured. Its chart starts from when it was kegged,
-  and earlier kegs are listed on its page. Kegs can be shown in litres, US gallons, UK or US pints, or a unit of each
-  Laser Level's own (330 ml cans, say), picked next to °C/°F.
+- **RogueBrew Scales (new).** A [RogueBrew Scale](./roguebrew-scale.md) weighs your CO2 cylinders and kegs (up to four
+  on one scale) so you can see what's left. The hub sets it up for you: plug it into the hub's USB and it downloads the
+  firmware for its board and puts it on, or pick it up from its setup hotspot or your network. After that the scale
+  updates itself when you press **Update** on its page. Each platform becomes a device showing what's left in kg or lb
+  (a keg's in litres), how full it is, and its pours, refills and leaks. Its chart fills itself in from the scale's own
+  log if the hub was away, and it has **Running low** and **CO2 leaking** alerts, webhooks, MQTT and Home Assistant,
+  screens and CSV. It's a Bluetooth relay as well.
+- **Keg up.** Keg a beer up under a Laser Level (or on a scale), with its name, style and ABV (filled in from a brew if
+  you like), and its card shows how much of that beer went in, is left and has been poured. Its chart starts from when
+  it was kegged, and earlier kegs are listed on its page. Kegs can be shown in litres, US gallons, UK or US pints, or a
+  unit of each device's own (330 ml cans, say), picked next to °C/°F.
 - **Add device.** One dialog for every kind of device, with a tab each: pills, thermometers, Laser Levels and Tilts
-  heard nearby, ready to add, and iSpindels sending to the hub or in setup mode.
+  heard nearby, ready to add, iSpindels sending to the hub or in setup mode, and RogueBrew Scales to set up.
 - **Kind to Wi-Fi, with room to reach further.** The hub listens passively (BlueZ advertisement monitor), which leaves
   a Pi's shared Wi-Fi/Bluetooth radio far more time for Wi-Fi than ordinary scanning. It can listen with several
   adapters at once (a USB dongle closer to the fermenter) and take adverts from ESP32 relays running ESPHome, and shows

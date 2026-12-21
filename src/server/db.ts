@@ -12,8 +12,8 @@ import type { History, Offsets, PillModel, WebhookDelivery } from '@rapthooker/s
 export interface RawReading {
   ts: number;
   sg: number | null;
-  /** Every kind of device so far measures it (the column allows NULL, for one that doesn't). */
-  temp: number;
+  /** °C. Every kind of device measures it but a scale's platform (null). */
+  temp: number | null;
   velocity: number | null;
   battery: number | null;
   rssi: number | null;
@@ -26,12 +26,14 @@ export interface RawReading {
   voltage?: number | null;
   /** mm from the sensor down to the beer (RAPT Laser Levels). */
   distance?: number | null;
+  /** g on a scale's platform (RogueBrew Scales). */
+  weight?: number | null;
   /** FLAG_* bits. */
   flags: number;
 }
 
 /** The columns a RawReading is read from. */
-const READING_COLUMNS = 'ts, sg, temp, velocity, battery, rssi, x, y, z, tilt, voltage, distance, flags';
+const READING_COLUMNS = 'ts, sg, temp, velocity, battery, rssi, x, y, z, tilt, voltage, distance, weight, flags';
 
 /**
  * Schema versions, applied in order; the database's user_version says how many have run. People's brewing history is
@@ -205,6 +207,22 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE alert_events ADD COLUMN acked_at INTEGER;
   ALTER TABLE alert_events ADD COLUMN brew_id TEXT;
   UPDATE alert_events SET acked_at = at WHERE kind = 'fired';
+  `,
+  // v12: RogueBrew Scales. A scale's platform is weighed: the weight on it in g, a new column, NULL for every other
+  // reading, summed in the rollups with a count of the readings that had it (as distance in v7). Its readings have no
+  // temperature (temp is NULL, which v4 allowed for). The scales the hub has set up (their settings and the keys it gave
+  // them, as JSON, by the scale's id) and what they noticed (pours, refills, leaks...) get tables of their own. Older
+  // versions don't know the column or the tables and leave them alone: they list a platform as a device of a kind they
+  // don't know, and record nothing for it.
+  `
+  ALTER TABLE readings ADD COLUMN weight REAL;
+  ALTER TABLE rollups ADD COLUMN weight REAL NOT NULL DEFAULT 0;
+  ALTER TABLE rollups ADD COLUMN weight_n INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE scale_boards (id TEXT PRIMARY KEY, json TEXT NOT NULL, created_at INTEGER NOT NULL);
+  CREATE TABLE scale_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, pill_id TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, json TEXT NOT NULL
+  );
+  CREATE INDEX scale_events_pill ON scale_events (pill_id, at);
   `,
 ];
 
@@ -425,15 +443,15 @@ export class Store {
       this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = OFF;');
       this.migrate();
       this.insertReadingStmt = this.db.prepare(
-        'INSERT OR IGNORE INTO readings (pill_id, ts, sg, temp, velocity, battery, rssi, x, y, z, tilt, voltage, distance, flags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT OR IGNORE INTO readings (pill_id, ts, sg, temp, velocity, battery, rssi, x, y, z, tilt, voltage, distance, weight, flags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       );
       // Each measurement is a sum, with a count of the readings that didn't have it (see migration v4), or of those that
-      // did for tilt and voltage (v6) and distance (v7). sg/sg_n only count plausible readings; sg_all covers every
-      // reading with a gravity, for buckets where none were plausible.
+      // did for tilt and voltage (v6), distance (v7) and weight (v12). sg/sg_n only count plausible readings; sg_all
+      // covers every reading with a gravity, for buckets where none were plausible.
       this.upsertRollupStmt = this.db.prepare(`
       INSERT INTO rollups (pill_id, bucket, n, sg, sg_n, sg_all, sg_missing, temp, temp_missing, velocity, velocity_n, battery,
-        battery_missing, rssi, rssi_n, x, y, z, xyz_missing, tilt, tilt_n, voltage, voltage_n, distance, distance_n)
-      VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        battery_missing, rssi, rssi_n, x, y, z, xyz_missing, tilt, tilt_n, voltage, voltage_n, distance, distance_n, weight, weight_n)
+      VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (pill_id, bucket) DO UPDATE SET
         n = n + 1, sg = sg + excluded.sg, sg_n = sg_n + excluded.sg_n, sg_all = sg_all + excluded.sg_all,
         sg_missing = sg_missing + excluded.sg_missing, temp = temp + excluded.temp, temp_missing = temp_missing + excluded.temp_missing,
@@ -442,7 +460,8 @@ export class Store {
         rssi = rssi + excluded.rssi, rssi_n = rssi_n + excluded.rssi_n,
         x = x + excluded.x, y = y + excluded.y, z = z + excluded.z, xyz_missing = xyz_missing + excluded.xyz_missing,
         tilt = tilt + excluded.tilt, tilt_n = tilt_n + excluded.tilt_n, voltage = voltage + excluded.voltage,
-        voltage_n = voltage_n + excluded.voltage_n, distance = distance + excluded.distance, distance_n = distance_n + excluded.distance_n`);
+        voltage_n = voltage_n + excluded.voltage_n, distance = distance + excluded.distance, distance_n = distance_n + excluded.distance_n,
+        weight = weight + excluded.weight, weight_n = weight_n + excluded.weight_n`);
     } catch (err) {
       this.db.close();
       throw err;
@@ -571,7 +590,7 @@ export class Store {
     this.transaction(() => {
       this.db.prepare('DELETE FROM brew_events WHERE brew_id IN (SELECT id FROM brews WHERE pill_id = ?)').run(id);
       this.db.prepare('DELETE FROM brew_alerts WHERE brew_id IN (SELECT id FROM brews WHERE pill_id = ?)').run(id);
-      for (const table of ['readings', 'rollups', 'brews', 'kegs', 'webhook_state', 'alert_state']) {
+      for (const table of ['readings', 'rollups', 'brews', 'kegs', 'webhook_state', 'alert_state', 'scale_events']) {
         this.db.prepare(`DELETE FROM ${table} WHERE pill_id = ?`).run(id);
       }
       this.db.prepare('DELETE FROM pills WHERE id = ?').run(id);
@@ -597,6 +616,7 @@ export class Store {
         r.tilt ?? null,
         r.voltage ?? null,
         r.distance ?? null,
+        r.weight ?? null,
         r.flags,
       );
       if (res.changes === 0) return false;
@@ -621,6 +641,7 @@ export class Store {
         ...sum(r.tilt),
         ...sum(r.voltage),
         ...sum(r.distance),
+        ...sum(r.weight),
       );
       return true;
     });
@@ -778,6 +799,7 @@ export class Store {
       z: number | null;
       tilt: number | null;
       distance: number | null;
+      weight: number | null;
       flags: number;
     };
     const empty = (r: P, ts = r.ts): P => ({
@@ -793,6 +815,7 @@ export class Store {
       z: null,
       tilt: null,
       distance: null,
+      weight: null,
     });
     let rows: P[];
 
@@ -808,7 +831,7 @@ export class Store {
           `SELECT CAST(${keep ? `COALESCE(${avg('ts')}, AVG(ts))` : 'AVG(ts)'} AS INTEGER) AS ts,
                   COALESCE(AVG(CASE WHEN flags & 1 = 0${keep ? ` AND ${keep}` : ''} THEN sg END), ${avg('sg')}) AS sg, ${avg('temp')} AS temp,
                   ${avg('velocity')} AS velocity, ${avg('battery')} AS battery, ${avg('rssi')} AS rssi, ${avg('x')} AS x, ${avg('y')} AS y,
-                  ${avg('z')} AS z, ${avg('tilt')} AS tilt, ${avg('distance')} AS distance, ${keep ? `MIN(CASE WHEN ${keep} THEN flags & 1 END)` : 'MIN(flags & 1)'} AS flags
+                  ${avg('z')} AS z, ${avg('tilt')} AS tilt, ${avg('distance')} AS distance, ${avg('weight')} AS weight, ${keep ? `MIN(CASE WHEN ${keep} THEN flags & 1 END)` : 'MIN(flags & 1)'} AS flags
            FROM readings WHERE pill_id = ? AND ts BETWEEN ? AND ? GROUP BY ts / ${Math.floor(bucket)} ORDER BY 1`,
         )
         .all(pillId, qFrom, to) as unknown as P[];
@@ -828,6 +851,7 @@ export class Store {
                   CASE WHEN TOTAL(n) > TOTAL(xyz_missing) THEN TOTAL(z) / (TOTAL(n) - TOTAL(xyz_missing)) END AS z,
                   CASE WHEN TOTAL(tilt_n) > 0 THEN TOTAL(tilt) / TOTAL(tilt_n) END AS tilt,
                   CASE WHEN TOTAL(distance_n) > 0 THEN TOTAL(distance) / TOTAL(distance_n) END AS distance,
+                  CASE WHEN TOTAL(weight_n) > 0 THEN TOTAL(weight) / TOTAL(weight_n) END AS weight,
                   CASE WHEN TOTAL(sg_n) > 0 OR TOTAL(n) = TOTAL(sg_missing) THEN 0 ELSE 1 END AS flags
            FROM rollups WHERE pill_id = ? AND bucket BETWEEN ? AND ? GROUP BY bucket / ${Math.floor(bucket)} ORDER BY 1`,
         )
@@ -865,8 +889,9 @@ export class Store {
       gravity = gravity.map((g, i) => (implausible[i] ? g : (smoothed[i] ?? g)));
     }
     const differs = model.gravitySource === 'tilt' || model.smoothing !== 'off';
-    // Only a device that measures it (a Laser Level) gets the distance.
+    // Only a device that measures it (a Laser Level) gets the distance, and only a scale's platform the weight.
     const hasDistance = rows.some((r) => r.distance !== null && r.distance !== undefined);
+    const hasWeight = rows.some((r) => r.weight !== null && r.weight !== undefined);
 
     const out: History = {
       pillId,
@@ -882,6 +907,7 @@ export class Store {
       tilt: [],
       implausible: [],
       ...(hasDistance ? { distance: [] } : {}),
+      ...(hasWeight ? { weight: [] } : {}),
       ...(differs ? { pillGravity: [] } : {}),
       ...(velocityMs > 0 ? { pillVelocity: [] } : {}),
     };
@@ -897,6 +923,7 @@ export class Store {
       out.tilt.push(null);
       out.implausible.push(null);
       out.distance?.push(null);
+      out.weight?.push(null);
       out.pillGravity?.push(null);
       out.pillVelocity?.push(null);
     };
@@ -913,6 +940,7 @@ export class Store {
       out.tilt.push(tilt[i]!);
       out.implausible.push(implausible[i]!);
       out.distance?.push(r.distance === null ? null : Math.round(r.distance * 10) / 10);
+      out.weight?.push(r.weight === null || r.weight === undefined ? null : Math.round(r.weight * 10) / 10);
       out.pillGravity?.push(pillGravity[i]!);
       out.pillVelocity?.push(r.velocity);
     });
@@ -977,6 +1005,74 @@ export class Store {
           d: number | null;
         }
       ).d ?? null
+    );
+  }
+
+  /** The heaviest (the fullest) a scale's platform weighed from `from` until before `to`. */
+  maxWeight(pillId: string, from: number, to: number): number | null {
+    return (
+      (
+        this.db.prepare('SELECT MAX(weight) AS w FROM readings WHERE pill_id = ? AND ts >= ? AND ts < ?').get(pillId, from, to) as {
+          w: number | null;
+        }
+      ).w ?? null
+    );
+  }
+
+  // Scales
+
+  listScaleBoardRows(): JsonRow[] {
+    return this.db.prepare('SELECT id, json, created_at FROM scale_boards ORDER BY created_at').all() as unknown as JsonRow[];
+  }
+
+  saveScaleBoard(id: string, json: unknown, createdAt: number): void {
+    this.db
+      .prepare('INSERT INTO scale_boards (id, json, created_at) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET json = excluded.json')
+      .run(id, JSON.stringify(json), createdAt);
+  }
+
+  deleteScaleBoard(id: string): boolean {
+    return this.db.prepare('DELETE FROM scale_boards WHERE id = ?').run(id).changes > 0;
+  }
+
+  addScaleEvent(pillId: string, at: number, kind: string, data: unknown): number {
+    return Number(
+      this.db
+        .prepare('INSERT INTO scale_events (pill_id, at, kind, json) VALUES (?, ?, ?, ?)')
+        .run(pillId, at, kind, JSON.stringify(data ?? {})).lastInsertRowid,
+    );
+  }
+
+  /** A platform's events, newest first (before `before`, for paging). */
+  listScaleEvents(
+    pillId: string,
+    limit: number,
+    before?: number,
+  ): { id: number; pill_id: string; at: number; kind: string; json: string }[] {
+    return this.db
+      .prepare('SELECT id, pill_id, at, kind, json FROM scale_events WHERE pill_id = ? AND at < ? ORDER BY at DESC, id DESC LIMIT ?')
+      .all(pillId, before ?? Number.MAX_SAFE_INTEGER, limit) as unknown as {
+      id: number;
+      pill_id: string;
+      at: number;
+      kind: string;
+      json: string;
+    }[];
+  }
+
+  /** Whether a platform has an event of this kind at this time already (a scale's report can come twice). */
+  hasScaleEvent(pillId: string, at: number, kind: string): boolean {
+    return this.db.prepare('SELECT 1 FROM scale_events WHERE pill_id = ? AND at = ? AND kind = ?').get(pillId, at, kind) !== undefined;
+  }
+
+  /** The newest reading's time for a device in [from, to), or null. */
+  lastReadingTsBetween(pillId: string, from: number, to: number): number | null {
+    return (
+      (
+        this.db.prepare('SELECT MAX(ts) AS ts FROM readings WHERE pill_id = ? AND ts >= ? AND ts < ?').get(pillId, from, to) as {
+          ts: number | null;
+        }
+      ).ts ?? null
     );
   }
 

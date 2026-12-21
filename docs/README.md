@@ -17,6 +17,8 @@ The [README](../README.md) says what RaptHooker is and has the short version of 
 - [iSpindels](ispindel.md)
 - [Tilt hydrometers](tilt.md) (experimental)
 - [RAPT Laser Levels](laser-level.md) (experimental)
+- [RogueBrew Scales](roguebrew-scale.md) (new): a scale that keeps track of what's left in your CO2 cylinders and kegs,
+  set up by the hub
 - [Bluetooth relays](relay.md): an ESP32 next to a fermenter the Pi can't hear
 
 ## Brewing

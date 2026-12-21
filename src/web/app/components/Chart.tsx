@@ -16,10 +16,12 @@ import {
   DEFAULT_VESSEL,
   excludeColumn,
   mergeWindows,
+  platformValues,
   vesselFill,
   type Bridge,
   type ChartExclusion,
   type History,
+  type ScalePlatform,
   type Vessel,
 } from '@rapthooker/shared';
 import { scaleOf, useUnits, type VolumeScale } from '../units';
@@ -53,11 +55,12 @@ import { currentPageWidth } from '../pageWidth';
 export type { ChartAnnotation } from './annotations';
 export type { TimeWindow } from './chartMath';
 
-export type SeriesKey = 'gravity' | 'temperature' | 'velocity' | 'battery' | 'rssi' | 'tilt' | 'volume';
+export type SeriesKey = 'gravity' | 'temperature' | 'velocity' | 'battery' | 'rssi' | 'tilt' | 'volume' | 'contents';
 
 /** Labels are English (marked with tk): show them with t(). */
 export const SERIES: { key: SeriesKey; label: string; color: string }[] = [
   { key: 'gravity', label: tk('Gravity'), color: '--series-gravity' },
+  { key: 'contents', label: tk('Contents'), color: '--series-gravity' },
   { key: 'volume', label: tk('Volume'), color: '--series-gravity' },
   { key: 'temperature', label: tk('Temperature'), color: '--series-temp' },
   { key: 'velocity', label: tk('Velocity'), color: '--series-velocity' },
@@ -112,6 +115,8 @@ export interface ChartProps {
   vessel?: Vessel;
   /** The unit the volume is shown in (litres by default). */
   volumeScale?: VolumeScale;
+  /** What's on a scale's platform, to chart what's in it from its weight (the contents series, and a keg's volume). */
+  platform?: Pick<ScalePlatform, 'container' | 'emptyG' | 'capacityG' | 'density'>;
   ref?: Ref<ChartHandle>;
 }
 
@@ -140,7 +145,16 @@ interface BandLabel {
 }
 
 /** Lines with curves through excluded ranges; the pill's own values (dotted, for comparison) just break there. */
-const BRIDGED: ReadonlySet<ColKey> = new Set<ColKey>(['gravity', 'temperature', 'velocity', 'battery', 'rssi', 'tilt', 'volume']);
+const BRIDGED: ReadonlySet<ColKey> = new Set<ColKey>([
+  'gravity',
+  'temperature',
+  'velocity',
+  'battery',
+  'rssi',
+  'tilt',
+  'volume',
+  'contents',
+]);
 
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#a78bfa';
 
@@ -225,6 +239,7 @@ export function Chart({
   label = t('Chart'),
   vessel = DEFAULT_VESSEL,
   volumeScale,
+  platform,
   ref,
 }: ChartProps) {
   const wrap = useRef<HTMLDivElement | null>(null);
@@ -246,6 +261,14 @@ export function Chart({
   const perLitre = vScale.perLitre;
   /** A volume (already in the unit shown) as text with its unit. */
   const volumeText = (v: number, decimals: number) => vScale.amount(Number(v.toFixed(decimals)), fixed(v, decimals));
+  // A scale's platform, as plain values, so a new pill object with the same settings doesn't rebuild the chart.
+  const pEmpty = platform?.emptyG ?? 0;
+  const pCapacity = platform?.capacityG ?? 0;
+  const pDensity = platform?.density ?? 1;
+  const pContainer = platform?.container ?? 'other';
+  const onScale = platform !== undefined;
+  /** How much the container holds, in litres (a keg on a scale, or the Laser Level's keg). */
+  const capacityL = onScale ? (pDensity > 0 ? pCapacity / pDensity / 1000 : 0) : vessel.capacity;
 
   const active = useMemo(() => SERIES.filter((s) => series.includes(s.key)).map((s) => s.key), [series]);
 
@@ -272,10 +295,24 @@ export function Chart({
           out.push({ key, values: h.temperature.map((v) => (v === null ? null : u.tempValue(v))) });
           break;
         case 'volume': {
+          if (onScale) {
+            const p = { container: pContainer, emptyG: pEmpty, capacityG: pCapacity, density: pDensity };
+            out.push({
+              key,
+              values: (h.weight ?? h.ts.map(() => null)).map((w) => {
+                const v = platformValues(w, p)?.volume;
+                return v == null ? null : v * perLitre;
+              }),
+            });
+            break;
+          }
           const fill = (d: number | null) => vesselFill(d, vessel)?.volume;
           out.push({ key, values: (h.distance ?? h.ts.map(() => null)).map((d) => (fill(d) == null ? null : fill(d)! * perLitre)) });
           break;
         }
+        case 'contents':
+          out.push({ key, values: (h.weight ?? h.ts.map(() => null)).map((w) => (w === null ? null : u.weightValue(w - pEmpty))) });
+          break;
         case 'velocity':
           out.push({ key, values: skipImplausible(h.velocity, h.implausible) });
           if (h.pillVelocity) out.push({ key: 'pillVelocity', values: h.pillVelocity });
@@ -303,7 +340,7 @@ export function Chart({
       const bridges = windows.length && BRIDGED.has(c.key) ? excludeColumn(h.ts, values, windows).bridges : [];
       return { ...c, values, raw, actual, bridges: bridges.length ? bridges : undefined };
     });
-  }, [history, active, u, excluded, smoothMs, vessel, perLitre]);
+  }, [history, active, u, excluded, smoothMs, vessel, perLitre, onScale, pEmpty, pCapacity, pDensity, pContainer]);
 
   const data = useMemo<AlignedData>(
     () => [history ? history.ts.map((t) => t / 1000) : [], ...cols.map((c) => c.values)] as AlignedData,
@@ -356,7 +393,7 @@ export function Chart({
 
   // Colours come from CSS variables, so a theme or palette change rebuilds the chart too.
   const { look } = useTheme();
-  const key = `${cols.map((c) => c.key).join(',')}|${fadedAuto}|${u.gravity}|${u.temperature}|${u.gravityDecimals}|${u.tempDecimals}|${gravityColor ?? ''}|${compact}|${zoomable}|${look}|${vessel.capacity}|${perLitre}|${vScale.symbol}|${vScale.decimals}`;
+  const key = `${cols.map((c) => c.key).join(',')}|${fadedAuto}|${u.gravity}|${u.temperature}|${u.gravityDecimals}|${u.tempDecimals}|${gravityColor ?? ''}|${compact}|${zoomable}|${look}|${capacityL}|${perLitre}|${vScale.symbol}|${vScale.decimals}|${u.weight}|${pCapacity}|${pEmpty}`;
 
   useEffect(() => {
     const el = box.current;
@@ -378,6 +415,7 @@ export function Chart({
       rssi: (v) => `${fixed(v, 0)} dBm`,
       tilt: (v) => `${fixed(v, 1)}°`,
       volume: (v) => volumeText(v, vScale.decimals),
+      contents: (v) => `${u.weightNumber(v)} ${u.weightLabel}`,
     };
     const axisBase = { stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { show: false }, font: '11px system-ui, sans-serif' };
     const colsNow = latest.current.cols;
@@ -455,6 +493,17 @@ export function Chart({
           return {
             s: { ...base, label: name, scale: 'v', stroke: gColor, width: 2.4, fill: alpha(gColor, 0.14) },
             png: { label: name, color: gColor },
+          };
+        }
+        case 'contents': {
+          const name = t('Contents ({unit})', { unit: u.weightLabel });
+          // With a keg's volume as well, the weight is the second line.
+          const second = has('volume');
+          return {
+            s: second
+              ? { ...base, label: name, scale: 'c', stroke: gColor, width: 1.4, dash: [5, 4] }
+              : { ...base, label: name, scale: 'c', stroke: gColor, width: 2.4, fill: alpha(gColor, 0.14) },
+            png: { label: name, color: gColor, dash: second },
           };
         }
         case 'velocity': {
@@ -874,7 +923,15 @@ export function Chart({
           auto: true,
           range: (p, min, max) => {
             const [, hi] = widen(p, 'v', min, max);
-            return [0, Math.max(hi ?? 0, vessel.capacity * perLitre) * 1.05];
+            return [0, Math.max(hi ?? 0, capacityL * perLitre) * 1.05];
+          },
+        },
+        // What's in a container on a scale, likewise (it can dip below empty when something's lifted off).
+        c: {
+          auto: true,
+          range: (p, min, max) => {
+            const [lo, hi] = widen(p, 'c', min, max);
+            return [Math.min(0, lo ?? 0), Math.max(hi ?? 0, u.weightValue(pCapacity), u.weightValue(100)) * 1.05];
           },
         },
         ...Object.fromEntries(
@@ -883,6 +940,17 @@ export function Chart({
       },
       axes: [
         { ...axisBase, space: 70 },
+        ...(has('contents') && !has('volume')
+          ? [
+              {
+                ...axisBase,
+                scale: 'c',
+                size: 52,
+                values: (_p: uPlot, vals: number[], _a: number, _s: number, incr: number) =>
+                  vals.map((v) => `${fixed(v, incr < 0.1 ? 2 : incr < 1 ? 1 : 0)} ${u.weightLabel}`),
+              },
+            ]
+          : []),
         ...(has('volume')
           ? [
               {

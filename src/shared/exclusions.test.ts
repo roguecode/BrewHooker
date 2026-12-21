@@ -180,4 +180,26 @@ describe('excluded ranges', () => {
     // A device that doesn't measure something still doesn't.
     expect(filled.gravity.every((v) => v === null)).toBe(true);
   });
+
+  it("fills in a scale's weight, and leaves its temperature empty", () => {
+    const ts = times(0, 6);
+    const h: History = {
+      pillId: 'scale',
+      from: 0,
+      to: 6 * H,
+      bucketMs: 0,
+      ts,
+      gravity: ts.map(() => null),
+      temperature: ts.map(() => null),
+      velocity: ts.map(() => null),
+      battery: ts.map(() => null),
+      rssi: ts.map(() => -60),
+      tilt: ts.map(() => null),
+      weight: ts.map((t) => (t === 3 * H ? 200 : 13_000 - (10 * t) / H)),
+      implausible: ts.map(() => false),
+    };
+    const filled = fillHistory(h, [{ from: 2.9 * H, to: 3.1 * H }]);
+    expect(filled.weight![ts.indexOf(3 * H)]).toBeCloseTo(12_970, 6);
+    expect(filled.temperature.every((v) => v === null)).toBe(true);
+  });
 });

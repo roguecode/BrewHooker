@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -157,6 +157,54 @@ describe('esptool', () => {
   it("says when there's no Python with esptool", async () => {
     const usb = new EsptoolFlasher('rapthooker-no-such-python', silent, async () => []);
     expect(await usb.status()).toEqual({ canSetUp: false, reason: 'no-python', esptool: null, ports: [] });
+  });
+
+  // Screens and scales share the flasher: one's probes mustn't open a port the other is writing to, and the reverse.
+  it('keeps whois and ask off a port while a job has it open, and starts a job once the probes let go', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rapthooker-fakepy-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const log = join(dir, 'log.txt');
+    const script = join(dir, 'python.cjs');
+    // Stands in for Python: esptool's version, the whois and ask scripts, and esptool writing, slowly.
+    writeFileSync(
+      script,
+      `const fs = require('fs');
+const [mode, code, ...rest] = process.argv.slice(2);
+const note = (s) => fs.appendFileSync(${JSON.stringify(log)}, s + '\\n');
+const later = (ms, fn) => setTimeout(fn, ms);
+if (mode === '-c' && code.includes('esptool.__version__')) console.log('4.8.1');
+else if (mode === '-c' && code.includes('?RHSCREEN')) note('whois ' + rest.slice(1).join(','));
+else if (mode === '-c' && code.includes('prefix = sys.argv[3]')) {
+  const ports = rest.slice(3);
+  note('ask ' + ports.join(','));
+  later(150, () => { for (const p of ports) console.log(p + '\\t{}'); note('ask done'); });
+} else if (mode === '-m') {
+  const port = process.argv[process.argv.indexOf('--port') + 1];
+  note('write ' + port);
+  later(400, () => note('write done'));
+}
+`,
+    );
+    const usb = new EsptoolFlasher([process.execPath, script], silent, async () => []);
+    const lines = () => readFileSync(log, 'utf8').trim().split('\n');
+    const region = [{ at: 0x10000, data: Buffer.alloc(16), name: 'app' }];
+
+    const writing = usb.write('COM7', region, () => undefined, { chip: 'esp32s3' });
+    await new Promise((r) => setTimeout(r, 100));
+    expect([...(await usb.ask(['COM7', 'COM8'], '?RBSCALE', 'RBSCALE-ID '))].map(([p]) => p)).toEqual(['COM8']);
+    await usb.whois(['COM7', 'COM8']);
+    await writing;
+    // While it was being written to, nothing else opened it (whichever process got going first).
+    expect(lines().filter((l) => /^(ask|whois) COM/.test(l))).toEqual(['ask COM8', 'whois COM8']);
+    expect(lines().filter((l) => l.startsWith('write'))).toEqual(['write COM7', 'write done']);
+
+    // Free again: asked; and a job waits for an ask that has the port open.
+    rmSync(log);
+    const asking = usb.ask(['COM7'], '?RBSCALE', 'RBSCALE-ID ');
+    const second = usb.write('COM7', region, () => undefined);
+    expect([...(await asking)].map(([p]) => p)).toEqual(['COM7']);
+    await second;
+    expect(lines()).toEqual(['ask COM7', 'ask done', 'write COM7', 'write done']);
   });
 });
 

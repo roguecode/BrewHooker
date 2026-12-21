@@ -13,6 +13,7 @@ import {
   type Offsets,
   type Pill,
   type PillModel,
+  type ScalePlatform,
   type Vessel,
   type Reading,
   type RenderedRequest,
@@ -47,6 +48,8 @@ export interface WebhookDeps {
     derivedAt?(id: string, ts: number): Derived;
     /** The keg under a Laser Level, to work out how full it was (catch-up). */
     vessel?(id: string): Vessel;
+    /** What's on a scale's platform, to work out what was in it (catch-up). */
+    platform?(id: string): ScalePlatform | undefined;
   };
   brews: { activeFor(pillId: string): Brew | null };
   /** False until the clock can be trusted after boot. */
@@ -445,6 +448,7 @@ export class WebhookService extends EventEmitter {
         // Smoothed and with RaptHooker's velocity as it was then, like a reading sent live.
         this.deps.pills.derivedAt?.(pillId, raw.ts),
         this.deps.pills.vessel?.(pillId),
+        this.deps.pills.platform?.(pillId),
       );
       const silentMs = state.last_reading_ts === null ? null : reading.ts - state.last_reading_ts;
       if ((!hook.skipImplausible || reading.plausible) && changedEnough(hook, state, reading, silentMs)) return reading;
@@ -456,7 +460,7 @@ export class WebhookService extends EventEmitter {
   }
 
   private statements(): { first: StatementSync; last: StatementSync } {
-    const cols = 'ts, sg, temp, velocity, battery, rssi, x, y, z, tilt, voltage, distance, flags';
+    const cols = 'ts, sg, temp, velocity, battery, rssi, x, y, z, tilt, voltage, distance, weight, flags';
     this.stmts ??= {
       first: this.store.db.prepare(
         `SELECT ${cols} FROM readings WHERE pill_id = ? AND ts > ? AND (? = 0 OR flags & 1 = 0) ORDER BY ts LIMIT 1`,
@@ -691,12 +695,14 @@ function changedEnough(hook: WebhookInput, s: WebhookStateRow, r: Reading, silen
   const g = hook.minChangeGravity;
   const t = hook.minChangeTemp;
   if (g === null && t === null) return true;
+  // A scale's platform has neither: the thresholds don't apply to it.
+  if (r.gravity === null && r.temperature === null) return true;
   if (s.last_temp == null || (r.gravity !== null && s.last_gravity == null)) return true;
   if (hook.maxSilenceMin !== null && silentMs !== null && silentMs >= hook.maxSilenceMin * 60_000) return true;
   const eps = 1e-9;
   return (
     (g !== null && r.gravity !== null && s.last_gravity != null && Math.abs(r.gravity - s.last_gravity) * 1000 >= g - eps) ||
-    (t !== null && Math.abs(r.temperature - s.last_temp) >= t - eps)
+    (t !== null && r.temperature !== null && Math.abs(r.temperature - s.last_temp) >= t - eps)
   );
 }
 

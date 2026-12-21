@@ -12,6 +12,7 @@ import { Icon } from '../../components/Icon';
 import { Sparkline } from '../../components/Sparkline';
 import { rangeOf } from '../dashboard/ThermometerCard';
 import { kegLevels, kegName, vesselOf, volumeSeries } from '../devices/keg';
+import { capacityLitres, CONTAINER_LABELS, platformOf, rateText, scaleSeries, weightParts } from '../devices/scale';
 import { brewDay, kioskLayout, pageItems, parseKioskSettings, ROTATE_SECONDS, serializeKioskSettings } from './layout';
 import './kiosk.css';
 
@@ -279,10 +280,17 @@ function KioskTile({ pill, now, stale }: { pill: Pill; now: number; stale: boole
   const nameId = useId();
   const thermometer = pill.kind === 'thermometer';
   const laser = pill.kind === 'laser-level';
+  const platform = pill.kind === 'scale' ? platformOf(pill) : null;
+  const litres = platform ? capacityLitres(platform) : null;
   const day = useMemo(() => (thermometer ? rangeOf(history?.temperature) : null), [thermometer, history]);
   const vessel = vesselOf(pill);
   const scale = u.volumeScale(pill.servingUnit);
   const volume = useMemo(() => (laser && history ? volumeSeries(history, vessel) : null), [laser, history, vessel]);
+  const weighed = useMemo(
+    () => (platform && history ? scaleSeries(history, platform, litres !== null) : null),
+    [platform, history, litres],
+  );
+  const left = weightParts(u, r?.contents);
   const signal = signalQuality(pill.live.rssi);
 
   return (
@@ -294,7 +302,7 @@ function KioskTile({ pill, now, stale }: { pill: Pill; now: number; stale: boole
       <div className="kt-head">
         <h2 id={nameId}>{pill.name}</h2>
         <span className="kt-brew">
-          {laser ? (
+          {laser || platform ? (
             pill.keg ? (
               <>
                 {kegName(pill.keg)}
@@ -305,6 +313,8 @@ function KioskTile({ pill, now, stale }: { pill: Pill; now: number; stale: boole
                   </>
                 )}
               </>
+            ) : platform ? (
+              t(CONTAINER_LABELS[platform.container])
             ) : (
               t('Keg')
             )
@@ -321,7 +331,15 @@ function KioskTile({ pill, now, stale }: { pill: Pill; now: number; stale: boole
       </div>
 
       <div className="kt-main">
-        {laser ? (
+        {platform ? (
+          <>
+            <div className="kt-gravity num">
+              {litres !== null ? volumeNumber(scale, r?.volume) : left.value}
+              <span className="unit">{litres !== null ? scale.symbol : left.unit}</span>
+            </div>
+            <div className="kt-temp num">{r?.fill == null ? '–' : `${Math.round(r.fill)}%`}</div>
+          </>
+        ) : laser ? (
           <>
             <div className="kt-gravity num">
               {volumeNumber(scale, r?.volume)}
@@ -331,7 +349,7 @@ function KioskTile({ pill, now, stale }: { pill: Pill; now: number; stale: boole
           </>
         ) : thermometer ? (
           <div className="kt-gravity num">
-            {r ? u.tempNumber(u.tempValue(r.temperature)) : '–'}
+            {r && r.temperature !== null ? u.tempNumber(u.tempValue(r.temperature)) : '–'}
             <span className="unit">{u.tempLabel}</span>
           </div>
         ) : (
@@ -354,7 +372,16 @@ function KioskTile({ pill, now, stale }: { pill: Pill; now: number; stale: boole
       <div className="kt-spark">
         {history &&
           history.ts.length > 1 &&
-          (laser && volume ? (
+          (weighed ? (
+            <Sparkline
+              ts={history.ts}
+              values={weighed}
+              color={pill.color}
+              from={range.from}
+              to={Math.max(history.to, Date.now())}
+              minSpan={litres !== null ? 1 : 200}
+            />
+          ) : laser && volume ? (
             <Sparkline
               ts={history.ts}
               values={volume}
@@ -390,7 +417,27 @@ function KioskTile({ pill, now, stale }: { pill: Pill; now: number; stale: boole
       </div>
 
       <dl className="kt-stats">
-        {laser ? (
+        {platform ? (
+          <>
+            {pill.keg ? (
+              <div>
+                <dt>{t('Poured')}</dt>
+                <dd className="num">{u.volumeText(kegLevels(pill.keg, r?.volume).poured, pill.servingUnit)}</dd>
+              </div>
+            ) : (
+              <div>
+                <dt>{t('Holds')}</dt>
+                <dd className="num">
+                  {litres !== null ? u.volumeText(litres, pill.servingUnit, true) : u.weightText(platform.capacityG, 1)}
+                </dd>
+              </div>
+            )}
+            <div>
+              <dt>{t('Loss')}</dt>
+              <dd className={`num${pill.scaleLive?.leak ? ' low' : ''}`}>{rateText(u, pill.scaleLive?.lossRate)}</dd>
+            </div>
+          </>
+        ) : laser ? (
           <>
             {pill.keg ? (
               <div>

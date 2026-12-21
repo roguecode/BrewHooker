@@ -34,6 +34,9 @@ const CACHE = join(ROOT, 'node_modules', '.cache', 'rapthooker-releases');
 const PILLS = ['F0:0D:5E:ED:00:03', 'F0:0D:5E:ED:00:04'];
 /** The simulated RAPT Thermometer: a kind of device older releases don't know. */
 const THERMOMETER = 'F0:0D:5E:ED:00:10';
+/** The pretend RogueBrew Scale already on the network in this version's mock mode (two platforms): likewise. */
+const SCALE = '024248000004';
+const SCALE_PLATFORMS = [`scale-${SCALE}-0`, `scale-${SCALE}-1`];
 const START_TIMEOUT_MS = 90_000;
 const RECORD_TIMEOUT_MS = 75_000;
 
@@ -247,6 +250,26 @@ function readingCounts(file) {
   }
 }
 
+/**
+ * Sets up the pretend scale that's on the network (from this version's mock mode), as Add device does: a device for each
+ * of its platforms, with readings that have a weight and no temperature, and its own tables.
+ */
+async function addScale(hub) {
+  const deadline = Date.now() + RECORD_TIMEOUT_MS;
+  let found;
+  while (!(found = (await api(hub, 'POST', '/api/scales/discover')).found.find((f) => f.id === SCALE))) {
+    if (Date.now() > deadline) throw new Error(`${hub.app.name} didn't find the pretend scale on the network`);
+    await sleep(500);
+  }
+  let setup = await api(hub, 'POST', '/api/scales/setup', { via: 'lan', address: found.ip, name: 'Compat scale' });
+  while (setup?.state === 'running') {
+    if (Date.now() > deadline) throw new Error(`${hub.app.name} took too long setting the scale up`);
+    await sleep(500);
+    setup = await api(hub, 'GET', '/api/scales/setup');
+  }
+  if (setup?.state !== 'done') throw new Error(`${hub.app.name} couldn't set the scale up: ${JSON.stringify(setup)}`);
+}
+
 /** Waits until each pill has a reading it didn't have before: the hub records with this data. */
 async function waitForReadings(hub, file, ids, before) {
   const deadline = Date.now() + RECORD_TIMEOUT_MS;
@@ -289,8 +312,13 @@ function snapshot(file) {
     const tables = all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").map((r) => r.name);
     const columns = Object.fromEntries(tables.map((t) => [t, all(`PRAGMA table_info("${t}")`).map((c) => c.name)]));
     const counts = Object.fromEntries(tables.map((t) => [t, db.prepare(`SELECT COUNT(*) AS n FROM "${t}"`).get().n]));
+    // A scale's weight too, once there's a column for it (it isn't compared with a snapshot from before there was).
+    const weight = columns.readings.includes('weight') ? ', weight' : '';
     const readings = new Map(
-      all('SELECT pill_id, ts, sg, temp, battery FROM readings').map((r) => [`${r.pill_id} at ${r.ts}`, [r.sg, r.temp, r.battery]]),
+      all(`SELECT pill_id, ts, sg, temp, battery${weight} FROM readings`).map((r) => [
+        `${r.pill_id} at ${r.ts}`,
+        [r.sg, r.temp, r.battery, ...(weight ? [r.weight] : [])],
+      ]),
     );
     const readingsBy = new Map(all('SELECT pill_id AS id, COUNT(*) AS n FROM readings GROUP BY pill_id').map((r) => [r.id, r.n]));
     const pills = new Map(
@@ -350,7 +378,7 @@ function compare(before, after) {
   for (const [key, values] of before.readings) {
     const now = after.readings.get(key);
     if (!now) readings.push(`${key} was lost`);
-    else if (!isDeepStrictEqual(values, now)) readings.push(`${key} changed from ${values} to ${now}`);
+    else if (!isDeepStrictEqual(values, now.slice(0, values.length))) readings.push(`${key} changed from ${values} to ${now}`);
   }
   if (readings.length) problems.push(`${readings.length} reading(s) lost or changed, e.g. ${readings.slice(0, 3).join('; ')}`);
   for (const [id, pill] of before.pills) {
@@ -399,13 +427,15 @@ async function scenario(app) {
     let before = snapshot(file);
     passed.push(`${app.name} set up a hub (schema ${before.schema})`);
 
-    // 2. This version takes it over: upgrades it, saves the hub settings, adds a device the release doesn't know.
+    // 2. This version takes it over: upgrades it, saves the hub settings, adds devices the release doesn't know (a
+    //    thermometer, and a scale's platforms).
     await run('2-this-version', CURRENT, async (h) => {
       await expectData(h, ids, brewId);
       await api(h, 'PUT', '/api/settings/hub', await api(h, 'GET', '/api/settings/hub'));
       await waitNearby(h, [THERMOMETER]);
       await api(h, 'POST', '/api/pills', { address: THERMOMETER, name: 'Compat thermometer' });
-      await waitForReadings(h, file, ids, before);
+      await addScale(h);
+      await waitForReadings(h, file, [...ids, ...SCALE_PLATFORMS], before);
     });
     let after = snapshot(file);
     let problems = compare(before, after);

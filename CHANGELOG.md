@@ -19,9 +19,33 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
   network within 10 minutes, or it has started four times without that. The API has `GET` and
   `POST /api/screens/:id/original` for this, and
   [docs/rapthooker-screens.md](docs/rapthooker-screens.md#an-sdc2-clock) has the details
+- RogueBrew Scales, to keep track of what's left in your CO2 cylinders and kegs. Each one can weigh up to four things.
+  Set one up from **Add device → RogueBrew Scale**: plug it into the hub's USB and the hub downloads the firmware for
+  its board from the [firmware's releases](https://github.com/roguecode/RogueBrewScaleFirmware/releases) and puts it on
+  (and keeps a copy for the next one), or pick it up from its setup hotspot or your network (if another hub already has
+  it, you press its BOOT button to confirm). Each platform
+  becomes a device with what's left (in kg or lb, or litres or pints for a keg), how full it is, a chart, and its pours,
+  refills, leaks and load cell faults (beer run off to purge the line just before a pint goes with that pint, not as a
+  pour of its own). You zero and calibrate it from its page, and a keg on a scale can have a beer kegged up just like a
+  Laser Level. If the hub was away for a while, it fills the chart in from the scale's own log. Scales also act as
+  Bluetooth relays, and update themselves: a scale's page says when it has found newer firmware, **Update to …** has it
+  install it, **Check for updates** has it look now, and **Include betas** offers it pre-releases too. Webhooks get
+  `weight_g`, `weight_kg`, `contents_g` and `contents_kg` along with `fill_percent` and `volume_l`, MQTT and Home
+  Assistant get Contents, Weight on the scale, Fill, Volume and Loss rate, and the API has `/api/scales`. The guide is
+  [docs/roguebrew-scale.md](docs/roguebrew-scale.md); the scale's firmware is
+  [RogueBrewScaleFirmware](https://github.com/roguecode/RogueBrewScaleFirmware)
+- **Running low** and **CO2 leaking** alerts for a keg or cylinder on a scale (**Running low** works for a Laser Level's
+  keg too). They go off whether you're brewing or not
+- A kg/lb choice for weights, picked in each browser next to °C/°F once you have a scale
 
 ### Changed
 
+- A reading's `temperature` can now be `null`, because a scale doesn't measure one. You'll see that in the API, in
+  webhooks' `temperature` variables and in MQTT's state, just as a thermometer's gravity is already `null`. Readings
+  from every other device are the same as before
+- The database gets a `weight` column on readings and two new tables for scales (migration 12). Every earlier version
+  still runs on it: it lists a scale's platforms but doesn't record anything for them. The scale firmware the hub
+  downloads is kept in `scale-firmware` in its data folder, which earlier versions ignore
 - The confirmed Wi-Fi screen is now listed as "Smart weather clock" rather than "Geekmagic Ultra/Smart weather clock"
 - "Fermentation slows" and "Fermentation speeds up" now say when they're waiting for a brew's gravity to drop 2 points
   before they can go off: the brew's page and the Alerts page show the gravity they're waiting for instead of
@@ -36,6 +60,8 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
   put RaptHooker on a board from a computer, for hubs that can't use USB (in Docker, say)
 - Setting up a Smart weather clock from a browser now says within a minute when the clock didn't take RaptHooker's
   firmware (an SDC2 won't), instead of waiting five minutes for it to restart
+- MQTT and Home Assistant were working out a RAPT Laser Level's volume and fill as if it were on a 19 L keg, whatever
+  keg you'd set up. They now use the keg on its page, as its card and webhooks already did
 
 ## [0.11.0] - 2026-11-09
 

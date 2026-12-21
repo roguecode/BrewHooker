@@ -27,6 +27,9 @@ import { ScreenError, type ScreenManager } from './screens/index.js';
 import { IspindelError, type IspindelService } from './ispindel/service.js';
 import { KegError, KegService } from './kegs.js';
 import { ProfileError, ProfileService } from './profiles.js';
+import { NoScaleUsb, ScaleError, ScaleService } from './scales/index.js';
+import { NoScaleFirmware } from './scales/firmware-source.js';
+import { NoWifi } from './screens/wifi/types.js';
 import type { Logger } from './log.js';
 import type { LogBuffer } from './logbuffer.js';
 import type { RouteContext } from './routes/context.js';
@@ -51,6 +54,7 @@ import { profileRoutes } from './routes/profiles.js';
 import { updateRoutes } from './routes/updates.js';
 import { screenRoutes } from './routes/screen.js';
 import { screensRoutes } from './routes/screens.js';
+import { scaleRoutes } from './routes/scales.js';
 
 export { Settings, type NotificationUnits } from './settings.js';
 
@@ -77,6 +81,8 @@ export interface Services {
   kegs?: KegService;
   /** Brew profiles: made by buildServer when not given (tests). */
   profiles?: ProfileService;
+  /** RogueBrew Scales: one that has none and can't set any up is made by buildServer when not given (tests). */
+  scales?: ScaleService;
   logs: LogBuffer;
   version: string;
   startedAt: number;
@@ -130,6 +136,7 @@ export async function buildServer(s: Services, opts: { logger?: FastifyBaseLogge
       err instanceof IspindelError ||
       err instanceof KegError ||
       err instanceof ProfileError ||
+      err instanceof ScaleError ||
       err instanceof PinError;
     const status = known ? err.statusCode! : (err.statusCode ?? 500);
     if (status >= 500) app.log.error(err);
@@ -139,6 +146,19 @@ export async function buildServer(s: Services, opts: { logger?: FastifyBaseLogge
   const sockets: LiveSockets = new Map();
   s.kegs ??= new KegService(store, s.pills, app.log as unknown as Logger);
   s.profiles ??= new ProfileService(store, s.brews, s.alerts, app.log as unknown as Logger, (id) => s.channels.get(id) !== null);
+  s.scales ??= new ScaleService({
+    store,
+    pills: s.pills,
+    tokens: s.tokens,
+    settings: s.settings,
+    wifi: new NoWifi('off'),
+    usb: new NoScaleUsb('off'),
+    firmware: new NoScaleFirmware(),
+    addresses: async () => [],
+    lookup: async () => null,
+    browse: async () => [],
+    log: app.log as unknown as Logger,
+  });
   const ctx: RouteContext = { app, s, auth, sessionOf, isOwner, owner, broadcast: broadcaster(sockets) };
 
   sessionRoutes(ctx);
@@ -160,6 +180,7 @@ export async function buildServer(s: Services, opts: { logger?: FastifyBaseLogge
   updateRoutes(ctx);
   screenRoutes(ctx);
   screensRoutes(ctx);
+  scaleRoutes(ctx);
   liveRoutes(ctx, sockets);
   await webRoutes(ctx);
 

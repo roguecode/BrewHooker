@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { fillHistory, windowsIn, type Pill } from '@rapthooker/shared';
+import { fillHistory, windowsIn, type ContainerKind, type Pill } from '@rapthooker/shared';
 import { api, errorText } from '../../api';
 import { historyGapMs, useHistoryRange, useZoomableHistory } from '../../hooks';
 import { useLive } from '../../live';
@@ -26,12 +26,26 @@ const THERMOMETER_SERIES_KEY = 'rapthooker.series.thermometer';
 /** A Laser Level likewise. */
 const LASER_SERIES: readonly SeriesKey[] = ['volume', 'temperature', 'battery', 'rssi'];
 const LASER_SERIES_KEY = 'rapthooker.series.laser';
+/** A scale likewise (a keg's volume only for a keg). */
+const SCALE_SERIES: readonly SeriesKey[] = ['contents', 'volume', 'rssi'];
+const SCALE_SERIES_KEY = 'rapthooker.series.scale';
 /** What a hydrometer can chart (a Laser Level's volume isn't one). */
-const HYDROMETER_SERIES: readonly SeriesKey[] = SERIES.map((s) => s.key).filter((k) => k !== 'volume');
+const HYDROMETER_SERIES: readonly SeriesKey[] = SERIES.map((s) => s.key).filter((k) => k !== 'volume' && k !== 'contents');
 
 /** The lines a kind of device can have, where its choice of them is kept, and what's shown at first. */
-const seriesFor = (kind: Pill['kind']): { offered: readonly SeriesKey[]; key: string; fallback: SeriesKey[] } =>
-  kind === 'thermometer'
+const seriesFor = (
+  kind: Pill['kind'],
+  container?: ContainerKind,
+): { offered: readonly SeriesKey[]; key: string; fallback: SeriesKey[] } => {
+  if (kind === 'scale') {
+    const keg = container === 'keg';
+    return {
+      offered: keg ? SCALE_SERIES : SCALE_SERIES.filter((k) => k !== 'volume'),
+      key: SCALE_SERIES_KEY,
+      fallback: [keg ? 'volume' : 'contents'],
+    };
+  }
+  return kind === 'thermometer'
     ? { offered: THERMOMETER_SERIES, key: THERMOMETER_SERIES_KEY, fallback: ['temperature'] }
     : kind === 'laser-level'
       ? { offered: LASER_SERIES, key: LASER_SERIES_KEY, fallback: ['volume'] }
@@ -42,9 +56,10 @@ const seriesFor = (kind: Pill['kind']): { offered: readonly SeriesKey[]; key: st
             fallback: ['gravity', 'temperature'],
           }
         : { offered: HYDROMETER_SERIES, key: SERIES_KEY, fallback: ['gravity', 'temperature'] };
+};
 
-const loadSeries = (kind: Pill['kind']): SeriesKey[] => {
-  const { offered, key, fallback } = seriesFor(kind);
+const loadSeries = (kind: Pill['kind'], container?: ContainerKind): SeriesKey[] => {
+  const { offered, key, fallback } = seriesFor(kind, container);
   try {
     const s = JSON.parse(localStorage.getItem(key) ?? 'null') as SeriesKey[] | null;
     const allowed = s?.filter((k) => offered.includes(k));
@@ -61,7 +76,8 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
   const brew = pill.brew;
   const keg = pill.keg ?? null;
   const thermometer = pill.kind === 'thermometer';
-  const lines = seriesFor(pill.kind);
+  const container = pill.scale?.container;
+  const lines = seriesFor(pill.kind, container);
   const firstAt = Math.min(pill.live.firstReadingAt ?? pill.createdAt, pill.createdAt);
   const { preset, setPreset, custom, setCustom, range } = useHistoryRange({
     initial: brew ? 'brew' : keg ? 'keg' : '24h',
@@ -70,7 +86,14 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
     kegStart: keg?.keggedAt ?? null,
   });
   const [view, setView] = useState<TimeWindow | null>(null);
-  const [series, setSeries] = useState<SeriesKey[]>(() => loadSeries(pill.kind));
+  const [series, setSeries] = useState<SeriesKey[]>(() => loadSeries(pill.kind, container));
+  // A scale's container can change while the page is open (a keg's volume only for a keg).
+  const kind = pill.kind;
+  const shownSeries = useMemo(() => {
+    const l = seriesFor(kind, container);
+    const s = series.filter((k) => l.offered.includes(k));
+    return s.length ? s : l.fallback;
+  }, [series, kind, container]);
   const [exporting, setExporting] = useState(false);
   const chart = useRef<ChartHandle>(null);
   const offered = SERIES.filter((s) => lines.offered.includes(s.key));
@@ -143,7 +166,7 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
   const resetZoom = useCallback(() => setView(null), []);
 
   const toggle = (k: SeriesKey) => {
-    const next = series.includes(k) ? series.filter((s) => s !== k) : [...series, k];
+    const next = shownSeries.includes(k) ? shownSeries.filter((s) => s !== k) : [...shownSeries, k];
     const ordered = SERIES.map((s) => s.key).filter((s) => next.includes(s));
     setSeries(ordered);
     localStorage.setItem(lines.key, JSON.stringify(ordered));
@@ -215,7 +238,7 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
         <Chart
           ref={chart}
           history={history}
-          series={series}
+          series={shownSeries}
           from={win.from}
           to={win.to}
           bounds={bounds}
@@ -230,7 +253,8 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
           onRemoveExclusion={isOwner ? removeExclusion : undefined}
           label={t('History of {name}', { name: pill.name })}
           vessel={pill.vessel}
-          volumeScale={pill.kind === 'laser-level' ? u.volumeScale(pill.servingUnit) : undefined}
+          volumeScale={pill.kind === 'laser-level' || pill.kind === 'scale' ? u.volumeScale(pill.servingUnit) : undefined}
+          platform={pill.scale}
         />
         {(overview?.ts.length ?? 0) > 1 && (
           <OverviewStrip
@@ -239,6 +263,7 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
             view={view}
             color={pill.color}
             tempOnly={thermometer || pill.kind === 'laser-level'}
+            values={pill.kind === 'scale' ? overviewShown?.weight : undefined}
             onChange={(w) => onZoom(w.from, w.to)}
           />
         )}
@@ -264,8 +289,8 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
             <button
               key={s.key}
               type="button"
-              className={`chip${series.includes(s.key) ? ' on' : ''}`}
-              aria-pressed={series.includes(s.key)}
+              className={`chip${shownSeries.includes(s.key) ? ' on' : ''}`}
+              aria-pressed={shownSeries.includes(s.key)}
               onClick={() => toggle(s.key)}
             >
               <span className="swatch" style={{ background: s.key === 'gravity' || s.key === 'volume' ? pill.color : `var(${s.color})` }} />{' '}

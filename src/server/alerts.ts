@@ -9,6 +9,7 @@ import {
   fixedText,
   gravityDecimals,
   ONCE_PER_BREW,
+  CONTAINER_ALERT_KINDS,
   plausibleGravity,
   sgToPlato,
   stableClearsAt,
@@ -92,7 +93,7 @@ interface Check {
 
 const NOTHING: Check = { firing: null, value: null, message: '' };
 
-const HYSTERESIS = { temperature: 0.5, gravity: 0.003, battery: 5 };
+const HYSTERESIS = { temperature: 0.5, gravity: 0.003, battery: 5, fill: 3 };
 
 /** Velocity alerts in a brew wait for the gravity to drop this many points from where the pill started it. */
 const WAIT_POINTS = FERMENTATION_LIMITS.minDrop * 1000;
@@ -409,6 +410,8 @@ export class AlertService extends EventEmitter {
     if (rule.brewId !== undefined) return brew?.id === rule.brewId;
     // Steps in a brew need one, whatever the rule says.
     if (ONCE_PER_BREW.has(rule.kind)) return brew !== null;
+    // A keg or cylinder has no brew: "only while brewing" can't apply.
+    if (CONTAINER_ALERT_KINDS.has(rule.kind)) return true;
     return !rule.onlyDuringBrew || brew !== null;
   }
 
@@ -525,14 +528,19 @@ export class AlertService extends EventEmitter {
     // The message when it clears is "Back to normal: …" (see record()), so it says only where things are.
     switch (rule.kind) {
       case 'temp_above': {
-        const firing = r.temperature > th ? true : r.temperature < th - HYSTERESIS.temperature ? false : null;
-        const at = `${name} is at ${this.fmtT(r.temperature)}`;
-        return { firing, value: r.temperature, message: firing === false ? at : `${at}, above ${this.fmtT(th)}` };
+        // A scale's platform has no temperature: such rules don't apply to it.
+        const t = r.temperature;
+        if (t === null) return { firing: null, value: null, message: '' };
+        const firing = t > th ? true : t < th - HYSTERESIS.temperature ? false : null;
+        const at = `${name} is at ${this.fmtT(t)}`;
+        return { firing, value: t, message: firing === false ? at : `${at}, above ${this.fmtT(th)}` };
       }
       case 'temp_below': {
-        const firing = r.temperature < th ? true : r.temperature > th + HYSTERESIS.temperature ? false : null;
-        const at = `${name} is at ${this.fmtT(r.temperature)}`;
-        return { firing, value: r.temperature, message: firing === false ? at : `${at}, below ${this.fmtT(th)}` };
+        const t = r.temperature;
+        if (t === null) return { firing: null, value: null, message: '' };
+        const firing = t < th ? true : t > th + HYSTERESIS.temperature ? false : null;
+        const at = `${name} is at ${this.fmtT(t)}`;
+        return { firing, value: t, message: firing === false ? at : `${at}, below ${this.fmtT(th)}` };
       }
       case 'gravity_below': {
         // A thermometer has no gravity (or battery): such rules don't apply to it.
@@ -552,6 +560,28 @@ export class AlertService extends EventEmitter {
           firing: b < th ? true : b >= th + HYSTERESIS.battery ? false : null,
           value: b,
           message: `${name}'s battery is at ${Math.round(b)}%`,
+        };
+      }
+      case 'fill_below': {
+        // Only a keg or cylinder (a scale's platform, a Laser Level's keg) is so full.
+        const f = r.fill ?? null;
+        if (f === null) return { firing: null, value: null, message: '' };
+        const at = `${name} is ${Math.round(f)}% full`;
+        return {
+          firing: f < th ? true : f >= th + HYSTERESIS.fill ? false : null,
+          value: f,
+          message: f < th ? `${at}, below ${th}%` : at,
+        };
+      }
+      case 'leak_rate': {
+        // What the scale works out from the readings it takes while nothing's happening (not for a keg: it's poured).
+        const rate = pill.scaleLive?.lossRate ?? null;
+        if (rate === null || pill.scale?.container === 'keg') return { firing: null, value: null, message: '' };
+        const at = `${name} is losing ${round1(rate)} g an hour`;
+        return {
+          firing: rate >= th ? true : rate < th / 2 ? false : null,
+          value: round1(rate),
+          message: rate >= th ? `${at}: a leak? (alert at ${th} g an hour)` : at,
         };
       }
       case 'gravity_stable': {

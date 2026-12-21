@@ -136,12 +136,12 @@ export function ArrangeList({ pills, onChange }: { pills: Pill[]; onChange: (ids
             <span className="drag-handle" aria-hidden="true" title={t('Drag to move')}>
               <Icon name="grip" size={18} />
             </span>
-            {p.kind === 'thermometer' || p.kind === 'laser-level' ? (
+            {p.kind === 'thermometer' || p.kind === 'laser-level' || p.kind === 'scale' ? (
               <ThermometerBadge
                 color={p.color}
                 size={30}
                 offline={!p.live.online}
-                icon={p.kind === 'laser-level' ? 'beer' : 'thermometer'}
+                icon={p.kind === 'laser-level' ? 'beer' : p.kind === 'scale' ? 'scale' : 'thermometer'}
               />
             ) : (
               <PillFigure color={p.color} tilt={p.live.latest?.tilt} size={34} offline={!p.live.online} decorative />

@@ -5,6 +5,7 @@ import {
   alertKindInfo,
   BROWSER_PUSH,
   brewAlertInputSchema,
+  CONTAINER_ALERT_KINDS,
   measuresGravity,
   ONCE_PER_BREW,
   type AlertRuleInput,
@@ -138,6 +139,7 @@ export function RuleModal({
     percent: '%',
     days: t('days'),
     minutes: t('minutes'),
+    rate: t('g/h'),
   }[info.measure];
   const thresholdLabel =
     info.measure === 'points'
@@ -148,13 +150,17 @@ export function RuleModal({
           ? tk('After')
           : info.measure === 'minutes'
             ? tk('Quiet for')
-            : info.measure === 'velocity'
-              ? rule.kind === 'velocity_slow'
-                ? tk('Slower than')
-                : tk('Faster than')
-              : rule.kind === 'attenuation_reached'
-                ? tk('Reaches')
-                : tk('Threshold');
+            : info.measure === 'rate'
+              ? tk('Losing more than')
+              : info.measure === 'velocity'
+                ? rule.kind === 'velocity_slow'
+                  ? tk('Slower than')
+                  : tk('Faster than')
+                : rule.kind === 'attenuation_reached'
+                  ? tk('Reaches')
+                  : rule.kind === 'fill_below'
+                    ? tk('Less full than')
+                    : tk('Threshold');
   const n = Number(threshold);
   const input = {
     ...rule,
@@ -189,7 +195,8 @@ export function RuleModal({
       kind,
       name: t(k.label),
       threshold: def,
-      addToTimeline: ONCE_PER_BREW.has(kind) || (r.addToTimeline ?? false),
+      addToTimeline: CONTAINER_ALERT_KINDS.has(kind) ? false : ONCE_PER_BREW.has(kind) || (r.addToTimeline ?? false),
+      onlyDuringBrew: CONTAINER_ALERT_KINDS.has(kind) ? false : r.onlyDuringBrew,
     }));
     setThreshold(
       String(
@@ -226,7 +233,7 @@ export function RuleModal({
         <label className="field">
           <span>{t('When')}</span>
           <select className="select" value={rule.kind} onChange={(e) => changeKind(e.target.value as AlertRuleInput['kind'])}>
-            {ALERT_KINDS.map((k) => (
+            {ALERT_KINDS.filter((k) => !brew || !CONTAINER_ALERT_KINDS.has(k.kind)).map((k) => (
               <option key={k.kind} value={k.kind}>
                 {t(k.label)}: {describeAfterLabel(k.describe)}
               </option>
@@ -326,18 +333,19 @@ export function RuleModal({
                   );
                 })}
             </div>
-            {['gravity_below', 'gravity_stable', 'velocity_slow', 'velocity_fast', 'battery_below'].includes(rule.kind) &&
+            {(['gravity_below', 'gravity_stable', 'velocity_slow', 'velocity_fast', 'battery_below'].includes(rule.kind) &&
               pills.some(
                 (p) =>
                   !p.archived && (rule.kind === 'battery_below' ? p.kind === 'thermometer' || p.kind === 'tilt' : !measuresGravity(p.kind)),
-              ) && (
-                <span className="hint">{t("Devices that don't have this reading (a thermometer, say) are left out of this alert.")}</span>
-              )}
+              )) ||
+            (CONTAINER_ALERT_KINDS.has(rule.kind) && pills.some((p) => !p.archived && p.kind !== 'scale' && p.kind !== 'laser-level')) ? (
+              <span className="hint">{t("Devices that don't have this reading (a thermometer, say) are left out of this alert.")}</span>
+            ) : null}
           </div>
         )}
         <SendTo value={rule.channelIds} channels={channels} onChange={(channelIds) => setRule({ ...rule, channelIds })} />
         <FieldError error={errors.channelIds} />
-        {!brew && !once && (
+        {!brew && !once && !CONTAINER_ALERT_KINDS.has(rule.kind) && (
           <label className="check">
             <input type="checkbox" checked={rule.onlyDuringBrew} onChange={(e) => setRule({ ...rule, onlyDuringBrew: e.target.checked })} />
             <span>
@@ -346,17 +354,19 @@ export function RuleModal({
             </span>
           </label>
         )}
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={rule.addToTimeline ?? false}
-            onChange={(e) => setRule({ ...rule, addToTimeline: e.target.checked })}
-          />
-          <span>
-            {t("Note it on the brew's timeline")}
-            <small>{t('Each time it goes off during a brew, as a note you can keep or delete.')}</small>
-          </span>
-        </label>
+        {!CONTAINER_ALERT_KINDS.has(rule.kind) && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={rule.addToTimeline ?? false}
+              onChange={(e) => setRule({ ...rule, addToTimeline: e.target.checked })}
+            />
+            <span>
+              {t("Note it on the brew's timeline")}
+              <small>{t('Each time it goes off during a brew, as a note you can keep or delete.')}</small>
+            </span>
+          </label>
+        )}
         <div className="modal-actions">
           <button type="button" className="btn ghost" onClick={onClose}>
             {t('Cancel')}

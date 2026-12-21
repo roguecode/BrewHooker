@@ -92,7 +92,7 @@ const ascii = (bytes: Uint8Array) =>
 /** Identifies a reading by its values, so repeats (and the previous reading re-sent before each new one) are skipped. */
 export function fingerprintOf(m: {
   sg: number | null;
-  temp: number;
+  temp: number | null;
   battery: number | null;
   x: number | null;
   y: number | null;

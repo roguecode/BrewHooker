@@ -20,6 +20,10 @@ gravity, fermentation starts, slows down or looks finished, a pill's battery is 
 | **Days into the brew**     | Once a brew: _N_ days after it started (a reminder: take a sample on day 10, say).                                                     |
 | **Battery below**          | The battery drops under the percentage (it clears 5% above it).                                                                        |
 | **Pill goes quiet**        | Nothing has been heard from the pill for _N_ minutes.                                                                                  |
+| **Running low**            | A keg or CO2 cylinder (on a [scale](./roguebrew-scale.md), or under a Laser Level) gets less full than the percentage.                 |
+| **CO2 leaking**            | A cylinder on a [scale](./roguebrew-scale.md) loses more than _N_ grams an hour while it's just sitting there.                         |
+
+**Running low** and **CO2 leaking** are about the container, not a brew, so they go off whether you're brewing or not.
 
 A gravity point is 0.001: 1.012 is 12 points above water (1.000), and 1.050 to 1.038 is a drop of 12 points.
 "Fermentation slows" and "Fermentation speeds up" go by the pill's velocity, the one its page shows (the pill's own, or

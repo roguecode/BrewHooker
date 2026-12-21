@@ -1,0 +1,1361 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import {
+  MAX_PLATFORMS,
+  SCALE_EVENT_KINDS,
+  SCALE_REPORT_PATH,
+  isScaleHotspot,
+  scaleAddress,
+  scaleHostname,
+  scaleLogRecordsSchema,
+  scaleReportSchema,
+  type ContainerKind,
+  type FoundScale,
+  type HubAddress,
+  type ScaleBoard,
+  type ScaleBoardPatch,
+  type ScaleBoardPlatform,
+  type ScaleEvent,
+  type ScaleEventKind,
+  type ScaleHotspot,
+  type ScaleLive,
+  type ScaleOp,
+  type ScalePlatform,
+  type ScalePlatformPatch,
+  type ScaleSetupInput,
+  type ScaleSetupProgress,
+  type ScalesInfo,
+  type ScaleState,
+  type ScaleUsbStatus,
+} from '@rapthooker/shared';
+import type { Store } from '../db.js';
+import type { Logger } from '../log.js';
+import { PillError, type PillService } from '../pills.js';
+import type { WifiController } from '../screens/wifi/types.js';
+import type { Settings } from '../settings.js';
+import type { TokenService } from '../tokens.js';
+import {
+  ScaleClient,
+  ScaleRequestError,
+  type ScaleClaim,
+  type ScaleInfo,
+  type ScaleSettings,
+  type ScaleSettingsPlatform,
+  type ScaleUpdateStatus,
+} from './client.js';
+import type { ScaleFirmwareSource } from './firmware-source.js';
+import { HotspotScaleSetup, LanScaleAdopt, SCALE_NAME, UsbScaleSetup } from './setup.js';
+import { whoisScales, type ScaleUsb } from './usb.js';
+
+export class ScaleError extends Error {
+  constructor(
+    message: string,
+    readonly statusCode = 400,
+  ) {
+    super(message);
+  }
+}
+
+export interface ScaleServiceDeps {
+  store: Store;
+  pills: PillService;
+  tokens: TokenService;
+  settings: Pick<Settings, 'hub'>;
+  wifi: WifiController;
+  usb: ScaleUsb;
+  /** The firmware the hub puts on boards it sets up over USB (scales then update themselves). */
+  firmware: ScaleFirmwareSource;
+  /** The hub's addresses on its network. */
+  addresses: () => Promise<HubAddress[]>;
+  /** Looks for a scale on the network by its mDNS name; its address or null. */
+  lookup: (hostname: string) => Promise<string | null>;
+  /** Scales on the network (mDNS). */
+  browse: () => Promise<FoundScale[]>;
+  /** The hub's Wi-Fi is busy setting a screen or an iSpindel up. */
+  wifiBusy?: () => boolean;
+  /**
+   * The hub's clock can be believed (ClockGuard): a Pi starts on a stale time until it syncs, and a scale given that
+   * would log hours out. Scales' clocks are only set from the hub's once it can (always, if not given).
+   */
+  clockTrusted?: () => boolean;
+  log: Logger;
+  now?: () => number;
+  /** Shorter waits (tests). */
+  fast?: boolean;
+  /** How long the hub keeps raw readings: an older gap isn't filled from a scale's log. */
+  rawRetentionDays?: number;
+}
+
+/** A scale's platform as the hub keeps it with the scale. */
+type SavedPlatform = Omit<ScaleBoardPlatform, 'pillId'>;
+
+/** What the hub keeps about a scale it has set up (scale_boards.json). Saved over what was there, so fields added later stay. */
+interface SavedBoard {
+  name: string;
+  model: string;
+  hostname: string;
+  ip: string | null;
+  /** The key the hub gave it: it proves it has it, and changes need it. */
+  token: string;
+  /** The key it reports with. */
+  linkToken: string;
+  /** The relay token the hub made for it (it shows under Settings → API tokens), and the token, to hand it again. */
+  relayTokenId: string | null;
+  relayToken: string | null;
+  /** Passing on what it hears over Bluetooth. */
+  relay: boolean;
+  firmware: string | null;
+  /** It's offered pre-releases of its firmware too (its own setting: this is the hub's copy). */
+  betas: boolean;
+  /** Its settings' fingerprint (its reports' device.cfg) when the hub last read them. */
+  cfg: string | null;
+  platforms: SavedPlatform[];
+}
+
+interface Board {
+  saved: SavedBoard;
+  raw: Record<string, unknown>;
+  createdAt: number;
+  lastSeenAt: number | null;
+  rssi: number | null;
+  clockValid: boolean | null;
+  relayStatus: ScaleBoard['relay'];
+  error: string | null;
+  /** The hub has asked it to update itself, and is waiting for it to come back. */
+  updating: boolean;
+  /** It said it's updating itself. */
+  selfUpdating: boolean;
+  /** Newer firmware it said it can update itself to. */
+  update: string | null;
+  /** When /api/info was last read for its relay and clock. */
+  infoAt: number;
+  /** The settings fingerprint its last report had, which a successful read of its settings takes as the hub's. */
+  reportedCfg: string | null;
+}
+
+/** Keys and tokens a set-up made for a scale before it was saved (dropped if the set-up fails). */
+interface PendingClaim {
+  token: string;
+  linkToken: string;
+  relayTokenId: string;
+  relayToken: string;
+}
+
+const MINUTE = 60_000;
+/** A scale that hasn't reported for this long is asked whether it's still there (and told where to report). */
+const QUIET_MS = 3 * MINUTE;
+const TICK_MS = MINUTE;
+/** Its relay and clock are read this often. */
+const INFO_MS = 5 * MINUTE;
+const BROWSE_MS = 30 * MINUTE;
+/** While someone has the scale tab open, the hub looks for scale hotspots this often… */
+const WATCHED_SCAN_MS = 15_000;
+/** …for this long after they last asked. */
+const WATCH_MS = 90_000;
+/** Otherwise from what the Wi-Fi has seen anyway, this often. */
+const BACKGROUND_SCAN_MS = 60_000;
+/** A gap longer than this many log intervals is filled from the scale's own log. */
+const GAP_INTERVALS = 2.5;
+/** Gaps are filled at most this far back (a scale's log keeps a few weeks; the hub keeps its raw readings so long). */
+const BACKFILL_MAX_MS = 7 * 86_400_000;
+const ENDED_KEEP_MS = 15 * MINUTE;
+/** How long a scale has to download and install its own update and come back on it. */
+const UPDATE_MS = 6 * MINUTE;
+/** How long a scale has to look for an update. */
+const CHECK_MS = 30_000;
+/** How long the Add device dialog waits for a look at the firmware's releases, when one is due. */
+const FIRMWARE_LOOK_MS = 4000;
+
+/** A key a scale takes: 16-64 of A-Z a-z 0-9 - _. */
+const newKey = () => randomBytes(24).toString('base64url');
+
+const sameKey = (a: string, b: string): boolean => {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+};
+
+const containerOf = (kind: string): ContainerKind => (kind === 'keg' || kind === 'co2' ? kind : 'other');
+const numOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/** A platform's settings, from the scale's, for the hub's copy. */
+export function platformFromSettings(p: ScaleSettingsPlatform): Omit<ScalePlatform, 'board' | 'index'> {
+  return {
+    container: containerOf(p.kind),
+    emptyG: Number(p.container) || 0,
+    capacityG: Number(p.capacity) || 0,
+    density: Number(p.density) || 1.01,
+    lowPct: Number(p.low) || 0,
+    leakGph: Number(p.leakGph) || 0,
+    pourMinG: Number(p.pourMin) || 40,
+    // Firmware from before these: the defaults it would have had.
+    purgeMaxG: typeof p.purgeMax === 'number' ? p.purgeMax : 100,
+    purgeGapS: Number(p.purgeGap) || 60,
+    calibrated: p.calibrated ?? Number(p.factor) !== 0,
+  };
+}
+
+/**
+ * RogueBrew Scales: the ones the hub has set up (with their platforms as devices of kind "scale"), what they report
+ * (routes/scales.ts), setting them up from their hotspot, over the hub's USB or on the network, and looking after them
+ * (their settings, filling gaps in their readings from their own log, their own firmware updates, the relay token).
+ *
+ * Emits 'scale' (ScaleBoard), 'removed' (id), 'setup' (ScaleSetupProgress), 'found' (FoundScale[], ScaleHotspot[],
+ * scannedAt) and 'event' (ScaleEvent).
+ */
+export class ScaleService extends EventEmitter {
+  private readonly boards = new Map<string, Board>();
+  private readonly now: () => number;
+  private timer: NodeJS.Timeout | undefined;
+  private job: HotspotScaleSetup | LanScaleAdopt | UsbScaleSetup | null = null;
+  private lastSetup: ScaleSetupProgress | null = null;
+  private readonly pending = new Map<string, PendingClaim>();
+  private readonly locks = new Map<string, Promise<unknown>>();
+  private foundList: FoundScale[] = [];
+  private hotspotList: ScaleHotspot[] = [];
+  private scannedAt: number | null = null;
+  private browsedAt = 0;
+  private watchUntil = 0;
+  private lastFresh = 0;
+  private scanning: Promise<void> | null = null;
+  private readonly states = new Map<string, ScaleState>();
+  private readonly emitTimers = new Map<string, NodeJS.Timeout>();
+  private readonly nameTimers = new Map<string, NodeJS.Timeout>();
+  /** Things to do once for a scale after a report (read its settings, set its clock, fill gaps), so a burst does them once. */
+  private readonly todo = new Map<string, Set<string>>();
+
+  constructor(private readonly deps: ScaleServiceDeps) {
+    super();
+    this.now = deps.now ?? Date.now;
+    deps.pills.on('removed', (pillId: string) => this.platformRemoved(pillId));
+    deps.pills.on('pill', (pill: { id: string; kind: string; name: string; scale?: ScalePlatform }) => {
+      if (pill.kind === 'scale' && pill.scale) this.nameChanged(pill.scale.board, pill.scale.index, pill.name);
+    });
+  }
+
+  load(): void {
+    for (const row of this.deps.store.listScaleBoardRows()) {
+      let raw: Record<string, unknown> = {};
+      try {
+        raw = JSON.parse(row.json) as Record<string, unknown>;
+      } catch {}
+      this.boards.set(row.id, {
+        saved: upgradeBoard(raw, row.id),
+        raw,
+        createdAt: row.created_at,
+        lastSeenAt: null,
+        rssi: null,
+        clockValid: null,
+        relayStatus: null,
+        error: null,
+        updating: false,
+        selfUpdating: false,
+        update: null,
+        infoAt: 0,
+        reportedCfg: null,
+      });
+    }
+  }
+
+  start(): void {
+    this.timer = setInterval(() => void this.tick(), this.deps.fast ? 200 : TICK_MS);
+    this.timer.unref();
+    void this.tick();
+  }
+
+  stop(): void {
+    clearInterval(this.timer);
+    for (const t of [...this.emitTimers.values(), ...this.nameTimers.values()]) clearTimeout(t);
+    this.emitTimers.clear();
+    this.nameTimers.clear();
+  }
+
+  /** One thing at a time for each scale. */
+  private serial<T>(id: string, fn: () => Promise<T>): Promise<T> {
+    const run = (this.locks.get(id) ?? Promise.resolve()).catch(() => undefined).then(fn);
+    const tail = run.catch(() => undefined);
+    this.locks.set(id, tail);
+    void tail.then(() => {
+      if (this.locks.get(id) === tail) this.locks.delete(id);
+    });
+    return run;
+  }
+
+  // ---- what the app sees
+
+  list(): ScaleBoard[] {
+    return [...this.boards.keys()].map((id) => this.view(id)!);
+  }
+
+  get(id: string): ScaleBoard | null {
+    return this.boards.has(id) ? this.view(id) : null;
+  }
+
+  /** The newest firmware the hub knows it can put on a board over USB. */
+  firmwareVersion(): string | null {
+    return this.deps.firmware.latest()?.version ?? null;
+  }
+
+  private state(b: Board): ScaleState {
+    if (b.lastSeenAt === null) return 'unknown';
+    const age = this.now() - b.lastSeenAt;
+    if (age < QUIET_MS) return 'online';
+    if (age < 15 * MINUTE) return 'late';
+    return 'offline';
+  }
+
+  private view(id: string): ScaleBoard | null {
+    const b = this.boards.get(id);
+    if (!b) return null;
+    const s = b.saved;
+    const devices = this.deps.pills.platformsOf(id);
+    return {
+      id,
+      name: s.name,
+      model: s.model,
+      firmware: s.firmware,
+      hostname: s.hostname,
+      ip: s.ip,
+      createdAt: b.createdAt,
+      lastSeenAt: b.lastSeenAt,
+      state: this.state(b),
+      rssi: b.rssi,
+      clockValid: b.clockValid,
+      relay: b.relayStatus ?? (s.relayToken ? { enabled: s.relay, heard: 0, sent: 0, lastError: '' } : null),
+      platforms: s.platforms.map((p) => ({ ...p, pillId: devices.get(p.index) ?? null })),
+      update: b.update,
+      betas: s.betas,
+      updating: b.updating || b.selfUpdating,
+      error: b.error,
+    };
+  }
+
+  /** Tells the app about a scale (at most every second: reports come in bursts). */
+  private changed(id: string, now = false): void {
+    const send = () => {
+      this.emitTimers.delete(id);
+      const v = this.view(id);
+      if (v) {
+        this.states.set(id, v.state);
+        this.emit('scale', v);
+      }
+    };
+    if (now) {
+      clearTimeout(this.emitTimers.get(id));
+      send();
+      return;
+    }
+    if (this.emitTimers.has(id)) return;
+    const t = setTimeout(send, this.deps.fast ? 5 : 1000);
+    t.unref?.();
+    this.emitTimers.set(id, t);
+  }
+
+  /** What the Add device dialog needs. Viewers don't get the hub's network name or how a set-up is going. */
+  async info(owner: boolean): Promise<ScalesInfo> {
+    // A look at the firmware's releases when one is due (every few hours), without keeping the dialog waiting long.
+    if (owner) {
+      let timer: NodeJS.Timeout | undefined;
+      await Promise.race([
+        this.deps.firmware.refresh().catch(() => null),
+        new Promise((r) => (timer = setTimeout(r, this.deps.fast ? 200 : FIRMWARE_LOOK_MS))),
+      ]);
+      clearTimeout(timer);
+    }
+    const wifi = await this.deps.wifi.status();
+    return {
+      boards: this.list(),
+      found: this.found(),
+      hotspots: this.hotspots(),
+      scannedAt: this.scannedAt,
+      wifi: owner ? wifi : { ...wifi, ssid: null },
+      setup: owner ? this.setupProgress() : null,
+      firmware: this.firmwareVersion(),
+    };
+  }
+
+  events(pillId: string, limit = 50, before?: number): ScaleEvent[] {
+    return this.deps.store.listScaleEvents(pillId, Math.max(1, Math.min(500, limit)), before).map((r) => {
+      let data: Record<string, unknown> = {};
+      try {
+        data = JSON.parse(r.json) as Record<string, unknown>;
+      } catch {}
+      return { id: Number(r.id), pillId: r.pill_id, at: Number(r.at), kind: r.kind as ScaleEventKind, data };
+    });
+  }
+
+  // ---- saving
+
+  private write(id: string, saved: SavedBoard, createdAt?: number): void {
+    const had = this.boards.get(id);
+    // What a newer version saved is kept, a platform's too (by its number), so going back and forward loses nothing.
+    const before = Array.isArray(had?.raw.platforms) ? (had.raw.platforms as Record<string, unknown>[]) : [];
+    const platforms = [
+      ...saved.platforms.map((p) => ({ ...(before.find((x) => x?.index === p.index) ?? {}), ...p })),
+      ...before.filter((x) => !saved.platforms.some((p) => p.index === x?.index)),
+    ];
+    const raw = { ...(had?.raw ?? {}), ...saved, platforms };
+    const at = had?.createdAt ?? createdAt ?? this.now();
+    this.deps.store.saveScaleBoard(id, raw, at);
+    if (had) Object.assign(had, { saved, raw });
+    else
+      this.boards.set(id, {
+        saved,
+        raw,
+        createdAt: at,
+        lastSeenAt: null,
+        rssi: null,
+        clockValid: null,
+        relayStatus: null,
+        error: null,
+        updating: false,
+        selfUpdating: false,
+        update: null,
+        infoAt: 0,
+        reportedCfg: null,
+      });
+  }
+
+  /** Saves a scale once a set-up has it on the network with the hub's key, and adds a device for each platform it has on. */
+  private addBoard(info: ScaleInfo, claim: ScaleClaim, ip: string | null): string {
+    const id = info.id;
+    const pending = this.pending.get(id);
+    this.pending.delete(id);
+    const old = this.boards.get(id)?.saved;
+    const platforms: SavedPlatform[] = Array.from({ length: MAX_PLATFORMS }, (_, index) => {
+      const on = info.scales.find((s) => s.index === index);
+      const had = old?.platforms.find((p) => p.index === index);
+      return {
+        index,
+        enabled: !!on,
+        name: on?.name ?? had?.name ?? `Scale ${index + 1}`,
+        container: containerOf(on?.kind ?? had?.container ?? 'co2'),
+        calibrated: on?.calibrated ?? had?.calibrated ?? false,
+        dt: had?.dt ?? 0,
+        sck: had?.sck ?? 0,
+      };
+    });
+    const saved: SavedBoard = {
+      name: claim.name || info.name || SCALE_NAME,
+      model: info.model || old?.model || '',
+      hostname: info.hostname || scaleHostname(id),
+      ip,
+      token: claim.token,
+      linkToken: claim.link?.token ?? old?.linkToken ?? pending?.linkToken ?? newKey(),
+      relayTokenId: pending?.relayTokenId ?? old?.relayTokenId ?? null,
+      relayToken: claim.relay?.token ?? old?.relayToken ?? null,
+      relay: claim.relay?.enabled ?? old?.relay ?? true,
+      firmware: info.version || old?.firmware || null,
+      betas: info.betas ?? old?.betas ?? false,
+      cfg: null,
+      platforms,
+    };
+    this.write(id, saved);
+    const b = this.boards.get(id)!;
+    b.lastSeenAt = this.now();
+    b.error = null;
+    b.clockValid = info.clock?.valid ?? null;
+    b.update = info.update ?? null;
+    b.selfUpdating = info.updating === true;
+    const on = platforms.filter((p) => p.enabled);
+    for (const p of on) this.ensureDevice(id, p, on.length === 1 ? claim.name : undefined);
+    this.deps.log.info({ id, ip, platforms: on.length }, 'scale added');
+    if (this.foundList.some((f) => f.id === id)) {
+      this.foundList = this.foundList.filter((f) => f.id !== id);
+      this.emitFound();
+    }
+    this.changed(id, true);
+    this.need(id, 'settings');
+    this.need(id, 'time');
+    return id;
+  }
+
+  /** A device for a platform, if the hub hasn't got one. */
+  private ensureDevice(boardId: string, p: SavedPlatform, name?: string): void {
+    if (this.deps.pills.platformsOf(boardId).has(p.index)) return;
+    try {
+      this.deps.pills.adopt(scaleAddress(boardId, p.index), {
+        name: name || p.name,
+        scale: { container: p.container, calibrated: p.calibrated },
+        firmware: this.boards.get(boardId)?.saved.firmware ?? null,
+      });
+    } catch (err) {
+      // Archived: put back as it was.
+      if (!(err instanceof PillError)) throw err;
+      this.deps.log.warn({ err: err.message, boardId, index: p.index }, "couldn't add a scale's platform");
+    }
+  }
+
+  // ---- reports (routes/scales.ts)
+
+  /**
+   * What a scale pushed (its key already in `token`). Answers 410 for a scale the hub doesn't have (it stops), 401 for
+   * the wrong key.
+   */
+  report(body: unknown, token: string | null, ip: string | null): { status: number; body: Record<string, unknown> } {
+    const parsed = scaleReportSchema.safeParse(body);
+    if (!parsed.success) {
+      return { status: 400, body: { error: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ') } };
+    }
+    const r = parsed.data;
+    const id = r.device.id;
+    const b = this.boards.get(id);
+    if (!b) return { status: 410, body: { error: "This hub doesn't have this scale" } };
+    if (!token || !sameKey(token, b.saved.linkToken)) return { status: 401, body: { error: 'Wrong key' } };
+    const now = this.now();
+    b.lastSeenAt = now;
+    b.error = null;
+    if (typeof r.device.rssi === 'number') b.rssi = r.device.rssi;
+    const fw = r.device.fw ?? b.saved.firmware;
+    // Where it reported from is where it is (a port the hub had for it stays: a pretend scale's).
+    const from = ip ?? r.device.ip ?? null;
+    const addr = from && from !== b.saved.ip?.split(':')[0] ? from : b.saved.ip;
+    if (fw !== b.saved.firmware || addr !== b.saved.ip) this.write(id, { ...b.saved, firmware: fw, ip: addr });
+    // The newer firmware it knows of (firmware with no updates of its own doesn't say).
+    if (r.device.update !== undefined && r.device.update !== b.update) {
+      b.update = r.device.update;
+      this.changed(id);
+    }
+    if (r.test) {
+      this.changed(id);
+      return { status: 200, body: { ok: true } };
+    }
+    // The scale's clock isn't set (it says 0): it logs nothing until it is.
+    const clockOk = r.time > 1_700_000_000;
+    b.clockValid = clockOk;
+    if (!clockOk) this.need(id, 'time');
+    const devices = this.deps.pills.platformsOf(id);
+    for (const p of r.scales ?? []) {
+      const pillId = devices.get(p.index);
+      if (pillId) this.deps.pills.scaleHeard(pillId, liveOf(p, now), now, b.rssi);
+    }
+
+    if (r.event === 'log') {
+      const records = scaleLogRecordsSchema.safeParse(r.data ?? {});
+      if (records.success) this.logged(id, records.data.records, records.data.interval ?? 60);
+    } else if (r.event === 'online') {
+      this.need(id, 'settings');
+      this.need(id, 'gaps');
+    } else if ((SCALE_EVENT_KINDS as readonly string[]).includes(r.event) && r.scale !== undefined) {
+      const pillId = devices.get(r.scale);
+      const at = clockOk ? r.time * 1000 : now;
+      if (pillId && !this.deps.store.hasScaleEvent(pillId, at, r.event)) {
+        const data = r.data ?? {};
+        const eventId = this.deps.store.addScaleEvent(pillId, at, r.event, data);
+        this.emit('event', { id: eventId, pillId, at, kind: r.event as ScaleEventKind, data } satisfies ScaleEvent);
+      }
+    }
+    if (r.device.cfg && r.device.cfg !== b.saved.cfg) {
+      b.reportedCfg = r.device.cfg;
+      this.need(id, 'settings');
+    }
+    if (this.states.get(id) !== this.state(b)) this.changed(id);
+    return { status: 200, body: { ok: true } };
+  }
+
+  /** Records what a scale logged, and fills any gap before it from its own log. */
+  private logged(id: string, records: { index: number; t: number; g: number }[], interval: number): void {
+    const devices = this.deps.pills.platformsOf(id);
+    const rssi = this.boards.get(id)?.rssi ?? null;
+    const byIndex = new Map<number, { ts: number; weight: number }[]>();
+    for (const r of records) byIndex.set(r.index, [...(byIndex.get(r.index) ?? []), { ts: r.t * 1000, weight: r.g }]);
+    for (const [index, points] of byIndex) {
+      const pillId = devices.get(index);
+      if (!pillId) continue;
+      const first = Math.min(...points.map((p) => p.ts));
+      const last = this.deps.pills.lastReadingAt(pillId);
+      if (last !== null && first - last > GAP_INTERVALS * interval * 1000) void this.fillGap(id, index, last, first);
+      this.deps.pills.scaleReadings(pillId, points, rssi);
+    }
+  }
+
+  /** Asks for a job to be done for a scale soon (once, however many reports ask for it). */
+  private need(id: string, what: 'settings' | 'time' | 'gaps'): void {
+    const set = this.todo.get(id) ?? new Set<string>();
+    const first = set.size === 0;
+    set.add(what);
+    this.todo.set(id, set);
+    if (!first) return;
+    setTimeout(() => void this.doTodo(id), this.deps.fast ? 5 : 500).unref?.();
+  }
+
+  private async doTodo(id: string): Promise<void> {
+    const set = this.todo.get(id);
+    this.todo.delete(id);
+    if (!set || !this.boards.has(id)) return;
+    await this.serial(id, async () => {
+      try {
+        const { client, info } = await this.trusted(id);
+        if (set.has('time') && info.clock && !info.clock.valid) await this.setTime(client);
+        if (set.has('settings')) await this.sync(id, client, info);
+        if (set.has('gaps')) await this.fillGaps(id, client);
+      } catch (err) {
+        this.fail(id, err);
+      }
+    });
+  }
+
+  private fail(id: string, err: unknown): void {
+    const b = this.boards.get(id);
+    if (!b) return;
+    const message = (err as Error).message;
+    if (b.error !== message) {
+      b.error = message;
+      this.deps.log.debug({ id, err: message }, "couldn't reach a scale");
+      this.changed(id);
+    }
+  }
+
+  // ---- talking to scales
+
+  /**
+   * A client for the scale at an address that has proved it has the hub's key: where it was last, else where its mDNS
+   * name points. The key is only ever sent to such an address.
+   */
+  private async trusted(id: string): Promise<{ client: ScaleClient; info: ScaleInfo }> {
+    const b = this.boards.get(id);
+    if (!b) throw new ScaleError('Unknown scale', 404);
+    const s = b.saved;
+    const hosts = [s.ip, await this.deps.lookup(s.hostname).catch(() => null)].filter((h, i, a): h is string => !!h && a.indexOf(h) === i);
+    if (!hosts.length) throw new ScaleError("The hub doesn't know where this scale is", 409);
+    let last: Error | null = null;
+    for (const host of hosts) {
+      const client = new ScaleClient(host, s.token);
+      try {
+        const info = await client.prove(id, 5000);
+        const now = this.boards.get(id);
+        if (now) {
+          now.lastSeenAt = Math.max(now.lastSeenAt ?? 0, this.now());
+          now.error = null;
+          if (typeof info.wifi.rssi === 'number') now.rssi = info.wifi.rssi;
+          now.clockValid = info.clock?.valid ?? now.clockValid;
+          if (info.relay) {
+            now.relayStatus = {
+              enabled: info.relay.enabled,
+              heard: info.relay.heard,
+              sent: info.relay.sent,
+              lastError: info.relay.lastError ?? '',
+            };
+          }
+          now.infoAt = this.now();
+          now.selfUpdating = info.updating === true;
+          if (info.update !== undefined) now.update = info.update;
+          const betas = typeof info.betas === 'boolean' ? info.betas : now.saved.betas;
+          if (now.saved.ip !== host || (info.version && info.version !== now.saved.firmware) || betas !== now.saved.betas)
+            this.write(id, { ...now.saved, ip: host, firmware: info.version || now.saved.firmware, betas });
+        }
+        return { client, info };
+      } catch (err) {
+        last = err as Error;
+      }
+    }
+    throw last!;
+  }
+
+  /** A client for one of the hub's scales, or the error the app should show. */
+  private async reach(id: string): Promise<ScaleClient> {
+    try {
+      return (await this.trusted(id)).client;
+    } catch (err) {
+      if (err instanceof ScaleError) throw err;
+      this.fail(id, err);
+      throw new ScaleError(`The scale didn't answer: ${(err as Error).message}`, 502);
+    }
+  }
+
+  /** Where scales report and relay to: the hub's LAN address, on the scale's subnet if it has several. */
+  private async urls(near: string | null): Promise<{ link: string; relay: string } | null> {
+    const all = await this.deps.addresses().catch(() => [] as HubAddress[]);
+    // A scale on this very machine (a pretend one) reaches the hub there, which may only be listening on 127.0.0.1.
+    if (near && /^(127\.|localhost(:|$))/.test(near) && all[0]) {
+      const { port } = new URL(all[0].url);
+      const base = `http://127.0.0.1${port ? `:${port}` : ''}`;
+      return { link: `${base}${SCALE_REPORT_PATH}`, relay: `${base}/api/relay` };
+    }
+    const lan = all.filter((a) => a.kind === 'lan' && !a.url.includes('['));
+    if (!lan.length) return null;
+    const prefix = near ? near.split(':')[0]!.split('.').slice(0, 3).join('.') + '.' : null;
+    const base = (prefix && lan.find((a) => new URL(a.url).hostname.startsWith(prefix))) || lan[0]!;
+    return { link: `${base.url}${SCALE_REPORT_PATH}`, relay: `${base.url}/api/relay` };
+  }
+
+  /**
+   * Reads the scale's settings into the hub's copy (its platforms, and each device's), and puts right what the hub
+   * needs of them: where it reports and relays to (the hub's address can change), and its log being on.
+   */
+  private async sync(id: string, client: ScaleClient, info: ScaleInfo): Promise<void> {
+    const b = this.boards.get(id);
+    if (!b) return;
+    let settings = await client.settings();
+    const urls = await this.urls(client.host);
+    const fix: Record<string, unknown> = {};
+    if (urls && (settings.link?.url !== urls.link || !settings.link?.tokenSet)) fix.link = { url: urls.link, token: b.saved.linkToken };
+    if (
+      urls &&
+      b.saved.relayToken &&
+      (settings.relay?.url !== urls.relay || settings.relay?.enabled !== b.saved.relay || !settings.relay.tokenSet)
+    )
+      fix.relay = { enabled: b.saved.relay, url: urls.relay, token: b.saved.relayToken };
+    if (!settings.log?.enabled) fix.log = { enabled: true };
+    if (Object.keys(fix).length) {
+      settings = await client.changeSettings(fix);
+      this.deps.log.info({ id, fixed: Object.keys(fix) }, "put a scale's settings right");
+    }
+    this.takeSettings(id, settings, info);
+  }
+
+  /** The hub's copy of a scale's settings: its platforms, and each device's. */
+  private takeSettings(id: string, settings: ScaleSettings, info?: ScaleInfo): void {
+    const b = this.boards.get(id);
+    if (!b) return;
+    const platforms: SavedPlatform[] = Array.from({ length: MAX_PLATFORMS }, (_, index) => {
+      const p = settings.scales[index];
+      const had = b.saved.platforms.find((x) => x.index === index);
+      return {
+        index,
+        enabled: p?.enabled ?? had?.enabled ?? false,
+        name: p?.name ?? had?.name ?? `Scale ${index + 1}`,
+        container: containerOf(p?.kind ?? had?.container ?? 'co2'),
+        calibrated: p ? (p.calibrated ?? Number(p.factor) !== 0) : (had?.calibrated ?? false),
+        dt: typeof p?.dt === 'number' ? p.dt : (had?.dt ?? 0),
+        sck: typeof p?.sck === 'number' ? p.sck : (had?.sck ?? 0),
+      };
+    });
+    this.write(id, {
+      ...b.saved,
+      name: typeof settings.name === 'string' && settings.name ? settings.name : b.saved.name,
+      relay: settings.relay?.enabled ?? b.saved.relay,
+      betas: settings.update?.betas ?? b.saved.betas,
+      platforms,
+      firmware: info?.version || b.saved.firmware,
+      cfg: b.reportedCfg ?? b.saved.cfg,
+    });
+    const devices = this.deps.pills.platformsOf(id);
+    for (const [index, pillId] of devices) {
+      const p = settings.scales[index];
+      if (p) this.deps.pills.setPlatform(pillId, platformFromSettings(p), info?.version || b.saved.firmware);
+    }
+    this.changed(id);
+  }
+
+  /** Fills every platform's gap since its last reading from the scale's log (after the scale or the hub was away). */
+  private async fillGaps(id: string, client: ScaleClient): Promise<void> {
+    for (const [index, pillId] of this.deps.pills.platformsOf(id)) {
+      const last = this.deps.pills.lastReadingAt(pillId);
+      if (last === null) continue;
+      await this.backfill(client, pillId, index, last, this.now());
+    }
+  }
+
+  private fillGap(id: string, index: number, from: number, to: number): Promise<void> {
+    return this.serial(id, async () => {
+      const pillId = this.deps.pills.platformsOf(id).get(index);
+      if (!pillId) return;
+      try {
+        await this.backfill((await this.trusted(id)).client, pillId, index, from, to);
+      } catch (err) {
+        this.fail(id, err);
+      }
+    });
+  }
+
+  /** Readings for (from, to) ms from the scale's log, put in their place. */
+  private async backfill(client: ScaleClient, pillId: string, index: number, from: number, to: number): Promise<number> {
+    const keep = Math.min(BACKFILL_MAX_MS, (this.deps.rawRetentionDays ?? 365) * 86_400_000);
+    const start = Math.max(from, this.now() - keep);
+    if (to - start < 2 * MINUTE) return 0;
+    let added = 0;
+    // 2000 points of a minute each per request: the scale's log averages over its interval, so these are its records.
+    const span = 2000 * 60;
+    for (let s = Math.floor(start / 1000) + 1; s < Math.floor(to / 1000); s += span) {
+      const e = Math.min(s + span, Math.floor(to / 1000));
+      const h = await client.history(index, s, e, 2000);
+      const points = h.p.map(([t, g]) => ({ ts: t * 1000, weight: g })).filter((p) => p.ts > from && p.ts < to);
+      added += this.deps.pills.scaleReadings(pillId, points, null);
+    }
+    if (added) this.deps.log.info({ pillId, added, from: new Date(from).toISOString() }, "filled a gap from a scale's log");
+    return added;
+  }
+
+  // ---- keeping an eye on them
+
+  private timeTrusted(): boolean {
+    return this.deps.clockTrusted?.() ?? true;
+  }
+
+  /** Gives a scale the hub's time, if the hub's clock can be believed (the scale keeps NTP's over it). */
+  private async setTime(client: ScaleClient): Promise<void> {
+    if (this.timeTrusted()) await client.time(this.now()).catch(() => undefined);
+  }
+
+  /**
+   * The hub's clock has just become trustworthy: scales with no time get it now, and any that took a time from
+   * somewhere other than NTP (an older one of the hub's, perhaps) get it again.
+   */
+  clockNowTrusted(): void {
+    for (const id of this.boards.keys()) {
+      void this.serial(id, async () => {
+        try {
+          const { client, info } = await this.trusted(id);
+          if (info.clock && (!info.clock.valid || info.clock.source !== 'ntp')) await this.setTime(client);
+        } catch (err) {
+          this.fail(id, err);
+        }
+      });
+    }
+  }
+
+  private async tick(): Promise<void> {
+    const now = this.now();
+    for (const [id, b] of this.boards) {
+      if (this.states.get(id) !== this.state(b)) this.changed(id);
+      const quiet = b.lastSeenAt === null || now - b.lastSeenAt > QUIET_MS;
+      if ((quiet || now - b.infoAt > INFO_MS) && !this.locks.has(id) && !b.updating) {
+        void this.serial(id, async () => {
+          try {
+            const { client, info } = await this.trusted(id);
+            // Heard from again (it may not have known where to report): put its settings right and fill the gap.
+            if (quiet) {
+              await this.sync(id, client, info);
+              await this.fillGaps(id, client);
+            }
+            if (info.clock && !info.clock.valid) await this.setTime(client);
+            this.changed(id);
+          } catch (err) {
+            this.fail(id, err);
+          }
+        });
+      }
+    }
+    if (!this.job && !this.deps.wifiBusy?.()) {
+      if (now < this.watchUntil && now - this.lastFresh >= WATCHED_SCAN_MS) await this.scan(true);
+      else if (now - (this.scannedAt ?? 0) >= BACKGROUND_SCAN_MS) await this.scan(false);
+    }
+    if (now - this.browsedAt >= BROWSE_MS) void this.discover().catch(() => undefined);
+  }
+
+  // ---- finding scales
+
+  found(): FoundScale[] {
+    return this.foundList.map((f) => ({ ...f }));
+  }
+
+  hotspots(): ScaleHotspot[] {
+    return this.hotspotList.map((h) => ({ ...h }));
+  }
+
+  private emitFound(): void {
+    this.emit('found', this.found(), this.hotspots(), this.scannedAt);
+  }
+
+  /** Someone is looking: scan properly every few seconds for a while. */
+  watch(): void {
+    this.watchUntil = this.now() + WATCH_MS;
+    if (this.now() - this.lastFresh > 10_000) void this.scan(true);
+  }
+
+  /** Looks for scales' setup hotspots: a fresh scan, or what the Wi-Fi has seen lately. */
+  scan(fresh: boolean): Promise<void> {
+    if (this.job || this.deps.wifiBusy?.()) return Promise.resolve();
+    this.scanning ??= (async () => {
+      try {
+        const nets = await this.deps.wifi.scan({ cached: !fresh });
+        const at = this.now();
+        if (fresh) this.lastFresh = at;
+        const list = nets
+          .filter((n) => !n.secure && isScaleHotspot(n.ssid))
+          .map((n): ScaleHotspot => ({ ssid: n.ssid, bssid: n.bssid, signal: n.signal, channel: n.channel, seenAt: at }));
+        const changed = JSON.stringify(list.map((h) => h.ssid)) !== JSON.stringify(this.hotspotList.map((h) => h.ssid));
+        for (const h of list)
+          if (!this.hotspotList.some((f) => f.ssid === h.ssid)) this.deps.log.info({ ssid: h.ssid }, 'found a scale in setup mode');
+        this.hotspotList = list;
+        this.scannedAt = at;
+        if (changed || fresh) this.emitFound();
+      } catch (err) {
+        this.deps.log.debug({ err: (err as Error).message }, 'looking for scale hotspots failed');
+      } finally {
+        this.scanning = null;
+      }
+    })();
+    return this.scanning;
+  }
+
+  /** Looks for scales on the network (mDNS) the hub hasn't got. */
+  async discover(): Promise<FoundScale[]> {
+    this.browsedAt = this.now();
+    const all = await this.deps.browse().catch(() => [] as FoundScale[]);
+    const list = all.filter((f) => !this.boards.has(f.id));
+    const changed =
+      JSON.stringify(list.map((f) => [f.id, f.ip, f.claimed])) !== JSON.stringify(this.foundList.map((f) => [f.id, f.ip, f.claimed]));
+    this.foundList = list;
+    if (changed) this.emitFound();
+    // A scale the hub has, somewhere new: talk to it there.
+    for (const f of all) {
+      const b = this.boards.get(f.id);
+      if (b && b.saved.ip !== f.ip && (b.lastSeenAt === null || this.now() - b.lastSeenAt > QUIET_MS)) {
+        this.write(f.id, { ...b.saved, ip: f.ip });
+      }
+    }
+    return this.found();
+  }
+
+  /** Boards on the hub's USB, and which of them are scales. */
+  async usbStatus(): Promise<ScaleUsbStatus> {
+    const status = await this.deps.usb.status();
+    const busy = this.job instanceof UsbScaleSetup ? this.job.port : null;
+    const ask = status.canSetUp ? status.ports.filter((p) => p.likely && p.path !== busy).map((p) => p.path) : [];
+    const scales = ask.length ? await whoisScales(this.deps.usb, ask).catch(() => new Map()) : new Map();
+    return { ...status, scales: Object.fromEntries(scales) };
+  }
+
+  // ---- setting one up
+
+  setupProgress(): ScaleSetupProgress | null {
+    if (this.job) return this.job.snapshot();
+    if (this.lastSetup && this.now() - this.lastSetup.updatedAt > ENDED_KEEP_MS) this.lastSetup = null;
+    return this.lastSetup;
+  }
+
+  /** A page has shown how this set-up ended. */
+  forget(id: string): void {
+    if (this.lastSetup?.id === id) this.lastSetup = null;
+  }
+
+  busy(): boolean {
+    return this.job !== null;
+  }
+
+  /** Starts setting a scale up; follow it with setupProgress or the 'setup' events. */
+  async startSetup(input: ScaleSetupInput): Promise<ScaleSetupProgress> {
+    if (this.job) throw new ScaleError('A scale is already being set up', 409);
+    if (input.via === 'wifi' && this.deps.wifiBusy?.()) throw new ScaleError("The hub's Wi-Fi is busy setting something else up", 409);
+    // Worked out while the hub is still on its network.
+    const urls = await this.urls(input.via === 'lan' ? input.address : null);
+    if (!urls) throw new ScaleError("The hub doesn't know its own address on the network, so a scale couldn't report to it", 409);
+    if (this.job) throw new ScaleError('A scale is already being set up', 409);
+    const made: string[] = [];
+    const deps = {
+      wifi: this.deps.wifi,
+      usb: this.deps.usb,
+      firmware: this.deps.firmware,
+      claim: (boardId: string, name: string) => this.claim(boardId, name, urls, made),
+      tokenOf: (boardId: string) => this.boards.get(boardId)?.saved.token ?? null,
+      lookup: this.deps.lookup,
+      save: ({ info, claim, ip }: { info: ScaleInfo; claim: ScaleClaim; ip: string | null }) => this.addBoard(info, claim, ip),
+      log: this.deps.log,
+      now: this.now,
+      fast: this.deps.fast,
+    };
+    const job =
+      input.via === 'wifi'
+        ? new HotspotScaleSetup(input, deps)
+        : input.via === 'usb'
+          ? new UsbScaleSetup(input, deps)
+          : new LanScaleAdopt(input, deps);
+    this.job = job;
+    job.on('progress', (p: ScaleSetupProgress) => {
+      if (p.state !== 'running' && this.job === job) {
+        this.lastSetup = p;
+        this.job = null;
+        // Tokens made for a scale that didn't get saved go again.
+        if (p.state === 'failed') {
+          for (const boardId of made) {
+            const pend = this.pending.get(boardId);
+            if (pend && !this.boards.has(boardId)) this.deps.tokens.remove(pend.relayTokenId);
+            this.pending.delete(boardId);
+          }
+        }
+        if (input.via === 'wifi') void this.scan(true);
+      }
+      this.emit('setup', p);
+    });
+    void job.run().catch((err: Error) => this.deps.log.error({ err: err.message }, 'scale set-up crashed'));
+    return job.snapshot();
+  }
+
+  /** What to hand a scale being set up: the keys the hub has for it, or new ones (and a relay token). */
+  private claim(boardId: string, name: string, urls: { link: string; relay: string }, made: string[]): ScaleClaim {
+    const old = this.boards.get(boardId)?.saved;
+    let pend = this.pending.get(boardId);
+    if (!old && !pend) {
+      const relay = this.deps.tokens.create(`${SCALE_NAME} ${name || boardId.slice(-6)}`.slice(0, 60), 'relay', this.now());
+      pend = { token: newKey(), linkToken: newKey(), relayTokenId: relay.id, relayToken: relay.token };
+      this.pending.set(boardId, pend);
+      made.push(boardId);
+    }
+    let relayToken = old?.relayToken ?? pend?.relayToken ?? null;
+    if (old && (!old.relayTokenId || !this.deps.tokens.has(old.relayTokenId))) {
+      // Its relay token was deleted under Settings → API tokens: a new one.
+      const relay = this.deps.tokens.create(`${SCALE_NAME} ${old.name}`.slice(0, 60), 'relay', this.now());
+      relayToken = relay.token;
+      this.write(boardId, { ...old, relayTokenId: relay.id, relayToken: relay.token });
+    }
+    return {
+      token: old?.token ?? pend!.token,
+      hub: this.deps.settings.hub().name || 'RaptHooker',
+      name: (name || old?.name || SCALE_NAME).slice(0, 31),
+      link: { url: urls.link, token: old?.linkToken ?? pend!.linkToken },
+      relay: { enabled: old?.relay ?? true, url: urls.relay, token: relayToken! },
+      settings: { log: { enabled: true, interval: 60 } },
+      ...(this.timeTrusted() ? { time: Math.floor(this.now() / 1000) } : {}),
+    };
+  }
+
+  // ---- changes from the app
+
+  private platformOf(pillId: string): { board: string; index: number; b: Board } {
+    const p = this.deps.pills.platform(pillId);
+    const b = p ? this.boards.get(p.board) : undefined;
+    if (!p || !b) throw new ScaleError('That device is not on a scale the hub has', 404);
+    return { board: p.board, index: p.index, b };
+  }
+
+  /** Changes what's on a platform (its container, how full is full...): on the scale, then the hub's copy. */
+  async patchPlatform(pillId: string, patch: ScalePlatformPatch): Promise<ScalePlatform> {
+    const { board, index } = this.platformOf(pillId);
+    const out: Record<string, unknown> = { index };
+    if (patch.container !== undefined) out.kind = patch.container;
+    if (patch.emptyG !== undefined) out.container = patch.emptyG;
+    if (patch.capacityG !== undefined) out.capacity = patch.capacityG;
+    if (patch.density !== undefined) out.density = patch.density;
+    if (patch.lowPct !== undefined) out.low = patch.lowPct;
+    if (patch.leakGph !== undefined) out.leakGph = patch.leakGph;
+    if (patch.pourMinG !== undefined) out.pourMin = patch.pourMinG;
+    if (patch.purgeMaxG !== undefined) out.purgeMax = patch.purgeMaxG;
+    if (patch.purgeGapS !== undefined) out.purgeGap = patch.purgeGapS;
+    await this.serial(board, async () => {
+      const client = await this.reach(board);
+      const settings = await client.changeSettings({ scales: [out] }).catch((err: Error) => {
+        throw new ScaleError(`The scale didn't take it: ${err.message}`, 502);
+      });
+      this.takeSettings(board, settings);
+    });
+    return this.deps.pills.platform(pillId)!;
+  }
+
+  /** Zeroes or calibrates a platform (the scale takes a couple of seconds of readings); follow it with opStatus. */
+  async op(pillId: string, input: ScaleOp): Promise<void> {
+    const { board, index } = this.platformOf(pillId);
+    await this.serial(board, async () => {
+      const client = await this.reach(board);
+      await client.op(index, input.op, input.mass).catch((err: Error) => {
+        throw new ScaleError(err.message, 409);
+      });
+    });
+  }
+
+  /** A platform as the scale has it this moment: what's on it, and how a zeroing or calibration is going. */
+  async opStatus(pillId: string): Promise<Record<string, unknown>> {
+    const { board, index } = this.platformOf(pillId);
+    const client = await this.reach(board);
+    const status = await client.status();
+    const p = status.scales.find((s) => s.i === index) ?? null;
+    // A zeroing or calibration that's finished changed the scale's settings: the hub's copy follows.
+    if (p && !p.op && p.last?.ok) {
+      const seen = this.lastOp.get(pillId);
+      if (seen !== p.last.id) {
+        this.lastOp.set(pillId, p.last.id);
+        await this.serial(board, async () => this.takeSettings(board, await client.settings())).catch(() => undefined);
+      }
+    }
+    return { platform: p, clock: status.time ?? null };
+  }
+
+  private readonly lastOp = new Map<string, number>();
+
+  /**
+   * Changes a scale: its name, whether it relays, whether it's offered betas of its firmware, which platforms it has on
+   * (a device is added for one turned on).
+   */
+  async patchBoard(id: string, patch: ScaleBoardPatch): Promise<ScaleBoard> {
+    if (!this.boards.has(id)) throw new ScaleError('Unknown scale', 404);
+    await this.serial(id, async () => {
+      const client = await this.reach(id);
+      const b = this.boards.get(id)!;
+      const body: Record<string, unknown> = {};
+      if (patch.name !== undefined) body.name = patch.name;
+      if (patch.relay !== undefined) {
+        const urls = await this.urls(client.host);
+        let relayToken = b.saved.relayToken;
+        let relayTokenId = b.saved.relayTokenId;
+        if (patch.relay && (!relayTokenId || !this.deps.tokens.has(relayTokenId))) {
+          const made = this.deps.tokens.create(`${SCALE_NAME} ${b.saved.name}`.slice(0, 60), 'relay', this.now());
+          relayToken = made.token;
+          relayTokenId = made.id;
+        }
+        body.relay = { enabled: patch.relay, ...(urls ? { url: urls.relay } : {}), ...(relayToken ? { token: relayToken } : {}) };
+        this.write(id, { ...b.saved, relay: patch.relay, relayToken, relayTokenId });
+      }
+      if (patch.betas !== undefined) body.update = { betas: patch.betas };
+      if (patch.platforms) {
+        body.scales = patch.platforms.map((p) => ({
+          index: p.index,
+          enabled: p.enabled,
+          ...(p.name ? { name: p.name } : {}),
+          ...(p.dt !== undefined ? { dt: p.dt } : {}),
+          ...(p.sck !== undefined ? { sck: p.sck } : {}),
+        }));
+      }
+      const settings = await client.changeSettings(body).catch((err: Error) => {
+        throw new ScaleError(`The scale didn't take it: ${err.message}`, 502);
+      });
+      // Offered betas or not: it looks again (and says what it found in its next report).
+      if (patch.betas !== undefined) await client.update('check').catch(() => undefined);
+      const info = await client.info().catch(() => undefined);
+      this.takeSettings(id, settings, info);
+      if (patch.name !== undefined) this.write(id, { ...this.boards.get(id)!.saved, name: patch.name });
+      for (const p of this.boards.get(id)!.saved.platforms) {
+        if (p.enabled && patch.platforms?.some((x) => x.index === p.index && x.enabled)) {
+          this.ensureDevice(id, p);
+          const pillId = this.deps.pills.platformsOf(id).get(p.index);
+          const sp = settings.scales[p.index];
+          if (pillId && sp) this.deps.pills.setPlatform(pillId, platformFromSettings(sp));
+        }
+      }
+    });
+    this.changed(id, true);
+    return this.view(id)!;
+  }
+
+  async action(id: string, what: 'identify' | 'reboot'): Promise<void> {
+    if (!this.boards.has(id)) throw new ScaleError('Unknown scale', 404);
+    const client = await this.reach(id);
+    await (what === 'identify' ? client.identify() : client.reboot()).catch((err: Error) => {
+      throw new ScaleError(err.message, 502);
+    });
+  }
+
+  async log(id: string): Promise<string> {
+    if (!this.boards.has(id)) throw new ScaleError('Unknown scale', 404);
+    const client = await this.reach(id);
+    return client.log().catch((err: Error) => {
+      throw new ScaleError(err.message, 502);
+    });
+  }
+
+  /**
+   * Forgets a scale and every one of its platforms (and their readings), and its relay token. A scale that answers is
+   * let go of first (it forgets the hub's key and stops reporting); one that doesn't hears 410 when it next reports.
+   */
+  async remove(id: string): Promise<void> {
+    const b = this.boards.get(id);
+    if (!b) throw new ScaleError('Unknown scale', 404);
+    try {
+      await this.serial(id, async () => (await this.trusted(id)).client.release());
+    } catch (err) {
+      this.deps.log.info({ id, err: (err as Error).message }, "a scale being removed didn't answer: it's told when it next reports");
+    }
+    this.boards.delete(id);
+    this.deps.store.deleteScaleBoard(id);
+    if (b.saved.relayTokenId) this.deps.tokens.remove(b.saved.relayTokenId);
+    for (const pillId of this.deps.pills.platformsOf(id).values()) {
+      try {
+        this.deps.pills.remove(pillId);
+      } catch {}
+    }
+    this.states.delete(id);
+    this.deps.log.info({ id }, 'scale removed');
+    this.emit('removed', id);
+  }
+
+  /** A platform's device was deleted: the scale stops weighing it (if it answers), so it isn't added back. */
+  private platformRemoved(pillId: string): void {
+    const m = /^scale-([0-9a-f]{12})-([0-3])$/.exec(pillId);
+    if (!m) return;
+    const [, id, i] = m;
+    const b = this.boards.get(id!);
+    if (!b) return;
+    const index = Number(i);
+    this.write(id!, { ...b.saved, platforms: b.saved.platforms.map((p) => (p.index === index ? { ...p, enabled: false } : p)) });
+    void this.serial(id!, async () => {
+      try {
+        const client = (await this.trusted(id!)).client;
+        await client.changeSettings({ scales: [{ index, enabled: false }] });
+      } catch (err) {
+        this.fail(id!, err);
+      }
+    });
+    this.changed(id!);
+  }
+
+  /** A platform's device was renamed: the scale's own name for it follows. */
+  private nameChanged(id: string, index: number, name: string): void {
+    const b = this.boards.get(id);
+    const p = b?.saved.platforms.find((x) => x.index === index);
+    const want = name.trim().slice(0, 31);
+    if (!b || !p || !want || p.name === want) return;
+    const key = `${id}:${index}`;
+    clearTimeout(this.nameTimers.get(key));
+    const t = setTimeout(
+      () => {
+        this.nameTimers.delete(key);
+        void this.serial(id, async () => {
+          try {
+            const client = (await this.trusted(id)).client;
+            this.takeSettings(id, await client.changeSettings({ scales: [{ index, name: want }] }));
+          } catch (err) {
+            this.fail(id, err);
+          }
+        });
+      },
+      this.deps.fast ? 5 : 2000,
+    );
+    t.unref?.();
+    this.nameTimers.set(key, t);
+  }
+
+  // ---- firmware: scales update themselves, from their firmware's releases on GitHub
+
+  private sleep(ms: number): Promise<void> {
+    return new Promise((r) => setTimeout(r, this.deps.fast ? Math.min(ms, 20) : ms));
+  }
+
+  /** A client for a scale whose firmware updates itself. */
+  private async updater(id: string): Promise<{ client: ScaleClient; info: ScaleInfo }> {
+    const reached = await this.trusted(id).catch((err: Error) => {
+      if (err instanceof ScaleError) throw err;
+      this.fail(id, err);
+      throw new ScaleError(`The scale didn't answer: ${err.message}`, 502);
+    });
+    if ((reached.info.api ?? 1) < 2) throw new ScaleError("This scale's firmware can't update itself: set it up again over USB", 409);
+    return reached;
+  }
+
+  /**
+   * Has a scale look for newer firmware, waits (half a minute at most) for it to finish looking, and returns the scale
+   * with what it found in `update`.
+   */
+  async checkFirmware(id: string): Promise<ScaleBoard> {
+    if (!this.boards.has(id)) throw new ScaleError('Unknown scale', 404);
+    await this.serial(id, async () => {
+      const { client } = await this.updater(id);
+      // 409: it's looking (or updating) already, which will do.
+      await client.update('check').catch((err: Error & { status?: number | null }) => {
+        if (err.status !== 409) throw new ScaleError(`The scale couldn't look for updates: ${err.message}`, 502);
+      });
+      const until = this.now() + (this.deps.fast ? 5000 : CHECK_MS);
+      let status: ScaleUpdateStatus | null = null;
+      while (this.now() < until) {
+        await this.sleep(1000);
+        status = await client.updateStatus().catch(() => null);
+        if (status && status.state !== 'checking') break;
+      }
+      const b = this.boards.get(id);
+      if (b && status) {
+        b.update = status.available?.version ?? null;
+        b.selfUpdating = ['downloading', 'installing', 'restarting'].includes(status.state);
+      }
+      if (status?.error && status.state === 'idle') throw new ScaleError(`The scale couldn't look for updates: ${status.error}`, 502);
+      await this.trusted(id).catch(() => undefined);
+    });
+    this.changed(id, true);
+    return this.view(id)!;
+  }
+
+  /**
+   * Has a scale update itself to the newest firmware it knows of, and waits (a few minutes at most) for it to come back
+   * running it.
+   */
+  async updateFirmware(id: string): Promise<ScaleBoard> {
+    const b = this.boards.get(id);
+    if (!b) throw new ScaleError('Unknown scale', 404);
+    if (b.updating) throw new ScaleError('Already updating', 409);
+    b.updating = true;
+    b.error = null;
+    this.changed(id, true);
+    let version: string | null = null;
+    try {
+      await this.serial(id, async () => {
+        const { client, info } = await this.updater(id);
+        const from = info.version;
+        const before = await client.updateStatus().catch(() => null);
+        await client.update('install').catch((err: Error & { status?: number | null }) => {
+          if (err instanceof ScaleRequestError && err.status === 404)
+            throw new ScaleError('The scale has no newer firmware to update to', 404);
+          if (err instanceof ScaleRequestError && err.status === 409) throw new ScaleError(`The scale is busy: ${err.message}`, 409);
+          throw err;
+        });
+        this.deps.log.info({ id, from, to: before?.available?.version ?? info.update ?? null }, 'a scale is updating itself');
+        const until = this.now() + (this.deps.fast ? 10_000 : UPDATE_MS);
+        for (;;) {
+          await this.sleep(3000);
+          // While it restarts nothing answers. It clears `error` before it answers an install, so an error now, with it
+          // idle, is this install failing (even if it's the same as the last one's).
+          const status = await client.updateStatus(4000).catch(() => null);
+          if (status?.state === 'idle' && status.error) throw new Error(status.error);
+          const now = await client.info(4000).catch(() => null);
+          if (now && now.version !== from && !now.updating) {
+            version = now.version;
+            break;
+          }
+          if (this.now() > until) throw new Error("It hasn't come back on newer firmware yet");
+        }
+        const cur = this.boards.get(id);
+        if (cur) this.write(id, { ...cur.saved, firmware: version });
+        for (const pillId of this.deps.pills.platformsOf(id).values()) this.deps.pills.setPlatform(pillId, {}, version);
+        await this.trusted(id).catch(() => undefined);
+      });
+      this.deps.log.info({ id, version }, 'scale firmware updated');
+    } catch (err) {
+      if (err instanceof ScaleError && err.statusCode !== 502) throw err;
+      b.error = `update: ${(err as Error).message}`;
+      throw new ScaleError(`The update didn't finish: ${(err as Error).message}`, 502);
+    } finally {
+      b.updating = false;
+      this.changed(id, true);
+    }
+    return this.view(id)!;
+  }
+}
+
+/** A saved scale with what older saves don't have filled in. */
+function upgradeBoard(raw: Record<string, unknown>, id: string): SavedBoard {
+  const str = (k: string) => (typeof raw[k] === 'string' ? (raw[k] as string) : null);
+  const list = Array.isArray(raw.platforms) ? (raw.platforms as Partial<SavedPlatform>[]) : [];
+  return {
+    name: str('name') ?? SCALE_NAME,
+    model: str('model') ?? '',
+    hostname: str('hostname') ?? scaleHostname(id),
+    ip: str('ip'),
+    token: str('token') ?? '',
+    linkToken: str('linkToken') ?? '',
+    relayTokenId: str('relayTokenId'),
+    relayToken: str('relayToken'),
+    relay: raw.relay !== false,
+    firmware: str('firmware'),
+    betas: raw.betas === true,
+    cfg: str('cfg'),
+    platforms: Array.from({ length: MAX_PLATFORMS }, (_, index) => {
+      const p = list.find((x) => x?.index === index) ?? {};
+      return {
+        index,
+        enabled: p.enabled === true,
+        name: typeof p.name === 'string' ? p.name : `Scale ${index + 1}`,
+        container: containerOf(typeof p.container === 'string' ? p.container : 'co2'),
+        calibrated: p.calibrated === true,
+        dt: typeof p.dt === 'number' ? p.dt : 0,
+        sck: typeof p.sck === 'number' ? p.sck : 0,
+      };
+    }),
+  };
+}
+
+/** A platform's state from a report. */
+function liveOf(p: Record<string, unknown> & { index: number }, at: number): ScaleLive {
+  const day = p.day as { since?: number; used_g?: number | null; pours?: number } | null | undefined;
+  return {
+    at,
+    ok: p.ok === true,
+    stable: p.stable === true,
+    removed: p.removed === true,
+    fault: p.fault === true,
+    low: p.low === true,
+    empty: p.empty === true,
+    leak: p.leak === true,
+    lossRate: numOrNull(p.loss_g_per_h),
+    grossG: numOrNull(p.gross_g),
+    day: day
+      ? { since: typeof day.since === 'number' ? day.since * 1000 : null, usedG: numOrNull(day.used_g) ?? 0, pours: day.pours ?? null }
+      : null,
+  };
+}

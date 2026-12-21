@@ -1,0 +1,322 @@
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { request, ScreenRequestError } from '../screens/client.js';
+
+/** What a RogueBrew Scale says about itself at /api/info (the firmware's README). Fields only get added. */
+export interface ScaleInfo {
+  firmware: string;
+  version: string;
+  /** 2 on: it updates itself (/api/update). */
+  api: number;
+  model: string;
+  /** What people call its board ("RogueBrew Scale board, Rev A"). */
+  board?: string;
+  /** esptool's name for its chip ("esp32c3"). */
+  chip?: string;
+  id: string;
+  mac: string;
+  hostname: string;
+  name: string;
+  hub: string;
+  claimed: boolean;
+  /** An admin password is set on it. */
+  auth?: boolean;
+  state: 'setup' | 'connecting' | 'online' | 'offline';
+  /** Updating itself. */
+  updating?: boolean;
+  /** Newer firmware it knows of, that it can update itself to, or null. */
+  update?: string | null;
+  /** It's offered pre-releases of its firmware too. */
+  betas?: boolean;
+  features?: string[];
+  /** HMAC of the challenge sent with /api/info, keyed with the scale's key (scaleProof). */
+  proof?: string;
+  wifi: { ssid: string; ip?: string; rssi?: number; channel: number; hotspot: string; hotspotOn: boolean };
+  setup: { trial: 'idle' | 'testing' | 'connected' | 'failed'; error: string; ip?: string; saved: boolean };
+  adopt?: { waiting: boolean; expiresIn: number; hub?: string };
+  link?: { url: string; lastAt?: number; lastCode?: number; lastError?: string; queued?: number };
+  relay?: {
+    enabled: boolean;
+    url: string;
+    heard: number;
+    sent: number;
+    dropped?: number;
+    lastAt?: number;
+    lastCode?: number;
+    lastError: string;
+  };
+  clock?: { valid: boolean; source: string; epoch: number };
+  scales: { index: number; id: string; name: string; kind: string; ok: boolean; calibrated?: boolean }[];
+  system: {
+    uptime: number;
+    heap: number;
+    sketchSize?: number;
+    freeSketch?: number;
+    sketchMd5?: string;
+    resetReason?: string;
+    chip?: string;
+    boot?: number;
+  };
+}
+
+/** One platform in the scale's settings (GET /api/settings `scales`). */
+export interface ScaleSettingsPlatform {
+  index?: number;
+  enabled: boolean;
+  name: string;
+  kind: string;
+  dt: number;
+  sck: number;
+  calibrated?: boolean;
+  container: number;
+  capacity: number;
+  density: number;
+  low: number;
+  pourMin: number;
+  /** Firmware 1.0.2 on: up to this much (g) with a pour soon after is purging the line (0: off). */
+  purgeMax?: number;
+  /** Firmware 1.0.2 on: how soon (s) the pour must follow. */
+  purgeGap?: number;
+  leakGph: number;
+  smoothing?: number;
+  stable?: number;
+  sim?: boolean;
+  [key: string]: unknown;
+}
+
+/** The scale's settings as it shows them (secrets hidden). Only what the hub uses is typed. */
+export interface ScaleSettings {
+  name: string;
+  hostname?: string;
+  scales: ScaleSettingsPlatform[];
+  log?: { enabled: boolean; interval: number; retention?: number };
+  link?: { url: string; tokenSet?: boolean };
+  relay?: { enabled: boolean; url: string; tokenSet?: boolean };
+  /** Its own updates: pre-releases too, and whether it checks daily by itself. */
+  update?: { betas: boolean; check: boolean };
+  [key: string]: unknown;
+}
+
+/** How the scale's own updates are going (GET /api/update). */
+export interface ScaleUpdateStatus {
+  model: string;
+  current: string;
+  repo: string;
+  betas: boolean;
+  check: boolean;
+  state: 'idle' | 'checking' | 'downloading' | 'installing' | 'restarting';
+  /** 0-100 while downloading or installing. */
+  percent: number | null;
+  /** What went wrong with the last check or install ('' if nothing). */
+  error: string;
+  /** When it last checked, unix seconds (0: never). */
+  checkedAt: number;
+  /** The newer firmware it knows of, or null. */
+  available: { version: string; tag: string; beta: boolean; size: number; url: string } | null;
+}
+
+/** What the hub hands a scale when it sets it up or takes it over. */
+export interface ScaleClaim {
+  token: string;
+  hub: string;
+  name?: string;
+  link?: { url: string; token: string };
+  relay?: { enabled: boolean; url: string; token: string };
+  settings?: Record<string, unknown>;
+  /** The hub's clock (epoch s), for a scale that hasn't got the time (it logs nothing until it has). */
+  time?: number;
+}
+
+export interface ScaleSetupBody extends ScaleClaim {
+  ssid: string;
+  password: string;
+  channel: number;
+}
+
+export interface ScaleSetupStatus {
+  trial: 'idle' | 'testing' | 'connected' | 'failed';
+  error: string;
+  ip?: string;
+  saved: boolean;
+  channel?: number;
+}
+
+/** A platform's live state in GET /api/status (only what the hub uses). */
+export interface ScaleStatusPlatform {
+  i: number;
+  enabled: boolean;
+  present?: boolean;
+  calibrated?: boolean;
+  gross?: number | null;
+  net?: number | null;
+  pct?: number | null;
+  stable?: boolean;
+  op?: string | null;
+  opProgress?: number;
+  last?: { ok: boolean; msg: string; ago: number; id: number };
+  [key: string]: unknown;
+}
+
+export interface ScaleStatus {
+  scales: ScaleStatusPlatform[];
+  time?: { epoch: number; valid: boolean; source: string };
+  [key: string]: unknown;
+}
+
+/** What a scale with key `token` answers to `challenge` (the firmware's /api/info). */
+export function scaleProof(token: string, id: string, challenge: string): string {
+  return createHmac('sha256', token).update(`rbscale-proof:${id}:${challenge}`).digest('hex');
+}
+
+/** Whether `proof` is the scale's answer to `challenge`, compared in constant time. */
+export function provesScaleKey(proof: unknown, token: string, id: string, challenge: string): boolean {
+  if (typeof proof !== 'string' || !/^[0-9a-f]{64}$/i.test(proof)) return false;
+  return timingSafeEqual(Buffer.from(proof.toLowerCase(), 'hex'), Buffer.from(scaleProof(token, id, challenge), 'hex'));
+}
+
+export { ScreenRequestError as ScaleRequestError };
+
+/** A RogueBrew Scale (its firmware's web API is the other side). */
+export class ScaleClient {
+  constructor(
+    readonly host: string,
+    private readonly token: string | null = null,
+    private readonly localAddress?: string,
+  ) {}
+
+  private bearer(): Record<string, string> {
+    return this.token ? { Authorization: 'Bearer ' + this.token } : {};
+  }
+
+  private async call<T>(
+    method: string,
+    path: string,
+    json?: unknown,
+    timeoutMs = 10_000,
+    auth = true,
+  ): Promise<{ status: number; data: T }> {
+    const headers: Record<string, string> = auth ? this.bearer() : {};
+    if (json !== undefined) headers['Content-Type'] = 'application/json';
+    const res = await request(this.host, path, {
+      method,
+      headers,
+      body: json === undefined ? undefined : JSON.stringify(json),
+      timeoutMs,
+      localAddress: this.localAddress,
+    });
+    let data: unknown = null;
+    try {
+      data = JSON.parse(res.body.toString('utf8'));
+    } catch {}
+    if (res.status < 200 || res.status >= 300) {
+      const error = (data as { error?: string } | null)?.error;
+      throw new ScreenRequestError(error ?? `HTTP ${res.status}`, res.status);
+    }
+    return { status: res.status, data: data as T };
+  }
+
+  private async json<T>(method: string, path: string, body?: unknown, timeoutMs?: number, auth = true): Promise<T> {
+    return (await this.call<T>(method, path, body, timeoutMs, auth)).data;
+  }
+
+  /** What the scale says about itself. Never sent with the key; with `challenge`, a scale that has one proves it. */
+  info(timeoutMs = 8000, challenge?: string): Promise<ScaleInfo> {
+    return this.json('GET', `/api/info${challenge ? `?challenge=${challenge}` : ''}`, undefined, timeoutMs, false);
+  }
+
+  /**
+   * Has the scale here prove it's scale `id` with this client's key, without sending the key. Throws if it's another
+   * scale, not a scale at all, or one without the key (reset, or taken over by another hub): status 401.
+   */
+  async prove(id: string, timeoutMs = 8000): Promise<ScaleInfo> {
+    const challenge = randomBytes(16).toString('hex');
+    const info = await this.info(timeoutMs, challenge);
+    if (info.id !== id) throw new ScreenRequestError('another device is at that address', null);
+    if (!this.token || !provesScaleKey(info.proof, this.token, id, challenge)) {
+      throw new ScreenRequestError("the scale there doesn't have the hub's key", 401);
+    }
+    return info;
+  }
+
+  setup(body: ScaleSetupBody): Promise<{ ok: boolean; trial: string; channel?: number }> {
+    return this.json('POST', '/api/setup', body);
+  }
+
+  setupStatus(): Promise<ScaleSetupStatus> {
+    return this.json('GET', '/api/setup', undefined, 4000);
+  }
+
+  finish(): Promise<unknown> {
+    return this.json('POST', '/api/setup/finish');
+  }
+
+  /** Takes the scale over: done (true), or waiting for its button to be pressed (false). */
+  async adopt(body: ScaleClaim): Promise<boolean> {
+    const res = await this.call<{ ok: boolean; waiting?: string }>('POST', '/api/adopt', body);
+    return res.status === 200 && !res.data?.waiting;
+  }
+
+  release(): Promise<unknown> {
+    return this.json('POST', '/api/release', {});
+  }
+
+  settings(): Promise<ScaleSettings> {
+    return this.json('GET', '/api/settings');
+  }
+
+  /** Changes settings: only the fields given. */
+  async changeSettings(body: Record<string, unknown>): Promise<ScaleSettings> {
+    const res = await this.json<{ ok: boolean; settings?: ScaleSettings }>('POST', '/api/settings', body);
+    return res.settings ?? (await this.settings());
+  }
+
+  status(): Promise<ScaleStatus> {
+    return this.json('GET', '/api/status');
+  }
+
+  /** The averages a platform logged between two times (s): `p` is [[t, g], …], at most `points` of them. */
+  history(scale: number, from: number, to: number, points: number): Promise<{ bucket: number; p: [number, number][] }> {
+    return this.json('GET', `/api/history?scale=${scale}&from=${from}&to=${to}&points=${points}`, undefined, 20_000, false);
+  }
+
+  /** Zeroing or calibrating a platform: done by the scale over a couple of seconds of readings. */
+  op(index: number, op: string, mass?: number): Promise<unknown> {
+    return this.json('POST', '/api/scale', { i: index, op, ...(mass !== undefined ? { mass } : {}) });
+  }
+
+  /** Sets the scale's clock (ms), if it hasn't got the time from the internet (or always, with `force`). */
+  time(epochMs: number, force = false): Promise<{ ok: boolean; set: boolean }> {
+    return this.json('POST', '/api/time', { epoch: Math.floor(epochMs / 1000), force });
+  }
+
+  identify(): Promise<unknown> {
+    return this.json('POST', '/api/identify');
+  }
+
+  reboot(): Promise<unknown> {
+    return this.json('POST', '/api/reboot');
+  }
+
+  /** Factory reset: forgets everything (its Wi-Fi too, unless kept). */
+  reset(keepWifi = false): Promise<unknown> {
+    return this.json('POST', '/api/reset', { keepWifi });
+  }
+
+  async log(): Promise<string> {
+    const res = await request(this.host, '/api/log', { headers: this.bearer(), localAddress: this.localAddress });
+    if (res.status !== 200) throw new ScreenRequestError(`HTTP ${res.status}`, res.status);
+    return res.body.toString('utf8');
+  }
+
+  /** How its own updates are going, and the newer firmware it knows of. */
+  updateStatus(timeoutMs = 6000): Promise<ScaleUpdateStatus> {
+    return this.json('GET', '/api/update', undefined, timeoutMs);
+  }
+
+  /**
+   * Has it look for newer firmware, or download and install the newest it knows of and restart: both carry on after it
+   * answers (202). Throws with status 409 if it's busy already, 404 if there's nothing newer to install.
+   */
+  update(action: 'check' | 'install'): Promise<unknown> {
+    return this.json('POST', '/api/update', { action });
+  }
+}

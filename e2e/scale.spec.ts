@@ -1,0 +1,79 @@
+import type { Pill, ScaleBoard } from '@rapthooker/shared';
+import { expect, test } from './helpers';
+
+/** The pretend scale already on the network (two platforms: a CO2 cylinder and a keg), from the hub's mock mode. */
+const SCALE = '024248000004';
+const CO2 = `scale-${SCALE}-0`;
+
+// Removes the scale again at the end, so the specs after this one see the hub as they would without it.
+test('a RogueBrew Scale on the network is added from its tab, set up, zeroed, updated and removed', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  try {
+    await page.goto('/#/');
+    await page.getByRole('button', { name: 'Add device' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Add a device' });
+    await dialog.getByRole('tab', { name: /RogueBrew Scale/ }).click();
+    const network = dialog.getByRole('region', { name: 'On your network' });
+    const found = network.locator('.hotspot').filter({ hasText: `rb-scale-${SCALE.slice(-6)}` });
+    await expect(found).toBeVisible({ timeout: 30_000 });
+    await found.getByRole('button', { name: 'Add' }).click();
+    await expect(dialog.getByRole('heading', { name: /is added/ })).toBeVisible({ timeout: 30_000 });
+    await dialog.getByRole('link', { name: 'Set up what it weighs' }).click();
+
+    // Its first platform, a CO2 cylinder.
+    await expect(page).toHaveURL(new RegExp(`#/pill/${CO2}$`));
+    await expect(page.getByRole('heading', { level: 1, name: 'CO2' })).toBeVisible();
+    await expect(page.locator('.hero').getByText('Left')).toBeVisible();
+    await expect(page.locator('.hero .gravity-value')).toContainText('kg');
+
+    // What's on it: saved on the scale, and the hub's copy follows.
+    const panel = page.locator('.scale-panel');
+    const holds = panel.getByLabel('It holds (kg)');
+    await expect(holds).toHaveValue('6.35');
+    await expect(panel.getByLabel('Container')).toHaveValue('co2');
+    await holds.fill('6.5');
+    await panel.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Saved on the scale')).toBeVisible();
+    await expect
+      .poll(async () => ((await (await request.get('/api/pills')).json()) as Pill[]).find((p) => p.id === CO2)?.scale?.capacityG)
+      .toBe(6500);
+
+    // Zeroing it: the scale does it, and says how it went.
+    await panel.getByRole('button', { name: 'Start', exact: true }).click();
+    await expect(panel.getByText('On it now')).toBeVisible();
+    await panel.getByRole('button', { name: 'Zero', exact: true }).click();
+    await expect(panel.locator('.notice.success')).toBeVisible();
+    await expect(panel.getByRole('heading', { name: 'What it noticed' })).toBeVisible();
+
+    // It updates itself: it says what newer firmware it found, and installs it when asked.
+    const board = page.getByRole('region', { name: 'The scale' });
+    await expect(board.getByRole('button', { name: 'Check for updates' })).toBeVisible();
+    await board.getByRole('button', { name: 'Update to 1.1.0' }).click();
+    await expect(page.getByText('Updated to 1.1.0')).toBeVisible({ timeout: 30_000 });
+    await expect(board.getByRole('button', { name: /^Update to/ })).toHaveCount(0);
+
+    // Pounds, in this browser.
+    if (test.info().project.name === 'phone') await page.getByRole('button', { name: 'Display options' }).click();
+    await page.getByRole('group', { name: 'Weight unit' }).filter({ visible: true }).getByRole('button', { name: 'lb, pounds' }).click();
+    await expect(page.locator('.hero .gravity-value')).toContainText('lb');
+
+    // On the dashboard, both platforms have a card.
+    await page.goto('/#/');
+    const card = page.locator('article.pill-card').filter({ has: page.getByRole('link', { name: 'CO2', exact: true }) });
+    await expect(card.getByText('CO2 cylinder')).toBeVisible();
+    await expect(page.locator('article.pill-card').filter({ has: page.getByRole('link', { name: 'Keg', exact: true }) })).toBeVisible();
+
+    // Removing the scale removes both.
+    await card.getByRole('link', { name: 'CO2', exact: true }).click();
+    await page.getByRole('button', { name: 'Remove scale' }).click();
+    await page
+      .getByRole('dialog', { name: /^Remove / })
+      .getByRole('button', { name: 'Remove scale' })
+      .click();
+    await expect(page).toHaveURL(/#\/$/);
+    await expect(page.locator('article.pill-card').filter({ has: page.getByRole('link', { name: 'CO2', exact: true }) })).toHaveCount(0);
+  } finally {
+    const scales = (await (await request.get('/api/scales')).json()) as { boards: ScaleBoard[] };
+    if (scales.boards.some((b) => b.id === SCALE)) await request.delete(`/api/scales/${SCALE}`);
+  }
+});

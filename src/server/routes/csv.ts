@@ -5,20 +5,38 @@ import type { Store } from '../db.js';
 import { calibrate } from '../pills.js';
 
 const csvNumber = (v: number | null, d: number) => (v === null || !Number.isFinite(v) ? '' : v.toFixed(d));
+const fahrenheit = (c: number | null) => (c === null ? null : cToF(c));
 
 /**
  * A pill's calibrated readings between two times as CSV lines (the header first). The gravity is the one the pill's
  * model uses (unsmoothed), next to the gravity the pill sent. A thermometer only has the temperature and signal
- * columns. Also used by the weekly CSV backups.
+ * columns, a scale's platform the weight and what it makes. Also used by the weekly CSV backups.
  */
 export function* csvLines(store: Store, pill: Pill, from: number, to: number): Generator<string> {
   const { offsets, model } = pill;
+  if (pill.kind === 'scale') {
+    // What was in the container, from the weight and the platform as it's set up now.
+    yield 'timestamp,unix_ms,weight_g,contents_g,fill_percent,volume_litres\n';
+    for (const raw of store.iterateReadings(pill.id, from, to)) {
+      const r = calibrate(raw, offsets, undefined, undefined, undefined, pill.scale);
+      yield [
+        new Date(r.ts).toISOString(),
+        r.ts,
+        csvNumber(r.weight ?? null, 1),
+        csvNumber(r.contents ?? null, 1),
+        csvNumber(r.fill ?? null, 1),
+        csvNumber(r.volume ?? null, 3),
+      ].join(',') + '\n';
+    }
+    return;
+  }
   if (pill.kind === 'thermometer') {
     yield 'timestamp,unix_ms,temperature_c,temperature_f,rssi_dbm\n';
     for (const raw of store.iterateReadings(pill.id, from, to)) {
       const r = calibrate(raw, offsets);
-      yield [new Date(r.ts).toISOString(), r.ts, csvNumber(r.temperature, 2), csvNumber(cToF(r.temperature), 2), r.rssi ?? ''].join(',') +
-        '\n';
+      yield [new Date(r.ts).toISOString(), r.ts, csvNumber(r.temperature, 2), csvNumber(fahrenheit(r.temperature), 2), r.rssi ?? ''].join(
+        ',',
+      ) + '\n';
     }
     return;
   }
@@ -34,7 +52,7 @@ export function* csvLines(store: Store, pill: Pill, from: number, to: number): G
         csvNumber(r.fill ?? null, 1),
         csvNumber(r.volume ?? null, 2),
         csvNumber(r.temperature, 2),
-        csvNumber(cToF(r.temperature), 2),
+        csvNumber(fahrenheit(r.temperature), 2),
         csvNumber(r.battery, 1),
         r.rssi ?? '',
       ].join(',') + '\n';
@@ -51,7 +69,7 @@ export function* csvLines(store: Store, pill: Pill, from: number, to: number): G
         csvNumber(r.gravity, 5),
         csvNumber(r.gravity === null ? null : sgToPlato(r.gravity), 2),
         csvNumber(r.temperature, 2),
-        csvNumber(cToF(r.temperature), 2),
+        csvNumber(fahrenheit(r.temperature), 2),
         csvNumber(r.battery, 1),
         csvNumber(r.voltage ?? null, 3),
         r.rssi ?? '',
@@ -71,7 +89,7 @@ export function* csvLines(store: Store, pill: Pill, from: number, to: number): G
       csvNumber(r.gravity, 5),
       csvNumber(r.gravity === null ? null : sgToPlato(r.gravity), 2),
       csvNumber(r.temperature, 2),
-      csvNumber(cToF(r.temperature), 2),
+      csvNumber(fahrenheit(r.temperature), 2),
       csvNumber(r.velocity, 3),
       csvNumber(r.battery, 1),
       r.rssi ?? '',

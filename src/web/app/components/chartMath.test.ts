@@ -239,6 +239,15 @@ describe('mergeHistory', () => {
     expect(m.pillGravity).toEqual([1, 1, null, null, 1]);
   });
 
+  it("swaps in a scale's weight and a Laser Level's distance too, so they stay in line with the times", () => {
+    const base = hist([0, 100, 200, 300], { weight: [10, 11, 12, 13], distance: [1, 2, 3, 4] });
+    const detail = { ...hist([150, 160, 170], { weight: [20, 21, 22], distance: [5, 6, 7] }), from: 150, to: 170 };
+    const m = mergeHistory(base, detail)!;
+    expect(m.ts).toEqual([0, 100, 150, 160, 170, 200, 300]);
+    expect(m.weight).toEqual([10, 11, 20, 21, 22, 12, 13]);
+    expect(m.distance).toEqual([1, 2, 5, 6, 7, 3, 4]);
+  });
+
   it('returns whichever exists', () => {
     const base = hist([0]);
     expect(mergeHistory(base, null)).toBe(base);

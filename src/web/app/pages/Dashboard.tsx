@@ -23,6 +23,7 @@ import { ArrangeList } from './dashboard/ArrangeList';
 import { PillRow, pillStatus } from './dashboard/PillRow';
 import { ThermometerCard } from './dashboard/ThermometerCard';
 import { LaserCard } from './dashboard/LaserCard';
+import { ScaleCard } from './dashboard/ScaleCard';
 import { caughtPercent } from './pill/Tiles';
 import { NearbyCard } from './dashboard/NearbyCard';
 import { AddDeviceButton } from './devices/AddDevice';
@@ -108,11 +109,13 @@ export function Dashboard() {
   const brewing = active.filter((p) => p.brew).length;
   const thermometers = active.filter((p) => p.kind === 'thermometer').length;
   const lasers = active.filter((p) => p.kind === 'laser-level').length;
-  const hydrometers = active.length - thermometers - lasers;
+  const scales = active.filter((p) => p.kind === 'scale').length;
+  const hydrometers = active.length - thermometers - lasers - scales;
   const recording = [
     ...(hydrometers ? [tp(hydrometers, '{count} pill recording', '{count} pills recording')] : []),
     ...(thermometers ? [tp(thermometers, '{count} thermometer recording', '{count} thermometers recording')] : []),
     ...(lasers ? [tp(lasers, '{count} keg level recording', '{count} keg levels recording')] : []),
+    ...(scales ? [tp(scales, '{count} scale recording', '{count} scales recording')] : []),
     ...(brewing ? [tp(brewing, '{count} brew on the go', '{count} brews on the go')] : []),
   ].join(' · ');
   const shown = brewingOnly && !arranging ? ordered.filter((p) => p.brew) : ordered;
@@ -263,6 +266,8 @@ export function Dashboard() {
                   <ThermometerCard key={p.id} pill={p} />
                 ) : p.kind === 'laser-level' ? (
                   <LaserCard key={p.id} pill={p} />
+                ) : p.kind === 'scale' ? (
+                  <ScaleCard key={p.id} pill={p} />
                 ) : (
                   <PillCard key={p.id} pill={p} />
                 ),

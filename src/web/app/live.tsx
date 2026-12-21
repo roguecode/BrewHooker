@@ -6,6 +6,7 @@ import {
   type LiveMessage,
   type NearbyPill,
   type Pill,
+  type ScaleBoard,
   type ScreenDevice,
   type Session,
   type UpdateInfo,
@@ -53,6 +54,10 @@ interface LiveContext {
   screens: ScreenDevice[];
   /** Applies a screen returned by the API straight away. */
   upsertScreen: (screen: ScreenDevice) => void;
+  /** The hub's RogueBrew Scales (the ESP32s; their platforms are among the pills), kept up to date like the pills. */
+  scales: ScaleBoard[];
+  /** Applies a scale returned by the API straight away. */
+  upsertScale: (scale: ScaleBoard) => void;
 }
 
 const Ctx = createContext<LiveContext | null>(null);
@@ -78,6 +83,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [screens, setScreens] = useState<ScreenDevice[]>(cache?.screens ?? []);
+  const [scales, setScales] = useState<ScaleBoard[]>([]);
   const listeners = useRef(new Set<Listener>());
 
   const dismiss = useCallback((id: string) => setToasts((t) => t.filter((x) => x.id !== id)), []);
@@ -135,6 +141,9 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const upsertScreen = useCallback((screen: ScreenDevice) => {
     setScreens((cur) => (cur.some((s) => s.id === screen.id) ? cur.map((s) => (s.id === screen.id ? screen : s)) : [...cur, screen]));
   }, []);
+  const upsertScale = useCallback((scale: ScaleBoard) => {
+    setScales((cur) => (cur.some((s) => s.id === scale.id) ? cur.map((s) => (s.id === scale.id ? scale : s)) : [...cur, scale]));
+  }, []);
 
   // Reconnect when the role changes (signing in or out), so live updates match what this user may see.
   const role = session?.role;
@@ -160,6 +169,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           setClockSynced(msg.clockSynced);
           if (msg.hub) setHub(msg.hub);
           setScreens(msg.screens ?? []);
+          setScales(msg.scales ?? []);
           setLoaded(true);
           setCachedAt(null);
           // The hub is reachable: ask who's signed in if that failed before (a phone still joining the network) or is
@@ -193,6 +203,12 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           break;
         case 'screen-removed':
           setScreens((cur) => cur.filter((s) => s.id !== msg.screenId));
+          break;
+        case 'scale':
+          upsertScale(msg.scale);
+          break;
+        case 'scale-removed':
+          setScales((cur) => cur.filter((s) => s.id !== msg.scaleId));
           break;
         default:
           break;
@@ -258,7 +274,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       ws = undefined;
       old?.close();
     };
-  }, [toast, upsertPill, upsertScreen, refreshSession, role]);
+  }, [toast, upsertPill, upsertScreen, upsertScale, refreshSession, role]);
 
   // Keep a copy of the live state for offline use: at most every few seconds, and when the page is put away.
   const snapshot = useRef({ pills, nearby, ble, clockSynced, hub, screens });
@@ -319,6 +335,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       upsertPill,
       screens,
       upsertScreen,
+      scales,
+      upsertScale,
     }),
     [
       pills,
@@ -340,6 +358,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       upsertPill,
       screens,
       upsertScreen,
+      scales,
+      upsertScale,
     ],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

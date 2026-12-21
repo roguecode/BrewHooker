@@ -28,21 +28,28 @@ interface Instance {
   txt?: Record<string, string>;
 }
 
+/** A service instance answered on the network: its TXT record, IPv4 address (with the port if not 80) and host name. */
+export interface Answered {
+  txt: Record<string, string>;
+  ip: string;
+  hostname: string;
+}
+
 /**
- * RaptHooker screens on the network, from mDNS (they advertise _rhscreen._tcp with their id, model, firmware and
- * whether they're claimed). Asks on every LAN interface: one socket for all of them asks on just one.
+ * Instances of an mDNS service (`_rhscreen._tcp.local`) on the network. Asks on every LAN interface: one socket for all
+ * of them asks on just one.
  */
-export async function browseScreens(log: Logger, ms = 3000): Promise<FoundScreen[]> {
+export async function browseService(log: Logger, service: string, ms = 3000): Promise<Answered[]> {
   const instances = new Map<string, Instance>();
   const addresses = new Map<string, string>();
   const sockets: ReturnType<typeof mdns>[] = [];
   const onResponse = (res: mdns.ResponsePacket) => {
     for (const a of [...(res.answers ?? []), ...(res.additionals ?? [])]) {
-      if (a.type === 'PTR' && a.name === SERVICE) {
+      if (a.type === 'PTR' && a.name === service) {
         if (!instances.has(String(a.data))) instances.set(String(a.data), {});
-      } else if (a.type === 'SRV' && a.name.endsWith(`.${SERVICE}`)) {
+      } else if (a.type === 'SRV' && a.name.endsWith(`.${service}`)) {
         instances.set(a.name, { ...instances.get(a.name), host: a.data.target, port: a.data.port });
-      } else if (a.type === 'TXT' && a.name.endsWith(`.${SERVICE}`)) {
+      } else if (a.type === 'TXT' && a.name.endsWith(`.${service}`)) {
         const list = (Array.isArray(a.data) ? a.data : [a.data]) as (Buffer | string)[];
         const txt = Object.fromEntries(
           list.map((b) => String(b)).flatMap((s) => (s.includes('=') ? [[s.slice(0, s.indexOf('=')), s.slice(s.indexOf('=') + 1)]] : [])),
@@ -63,24 +70,37 @@ export async function browseScreens(log: Logger, ms = 3000): Promise<FoundScreen
       log.debug({ err: (err as Error).message, address }, "can't use mDNS here");
     }
   }
-  const ask = () => sockets.forEach((m) => m.query({ questions: [{ name: SERVICE, type: 'PTR' }] }));
+  const ask = () => sockets.forEach((m) => m.query({ questions: [{ name: service, type: 'PTR' }] }));
   ask();
   await sleep(Math.min(1000, ms / 2));
   ask();
   await sleep(ms - Math.min(1000, ms / 2));
   for (const m of sockets) m.destroy();
-  const out: FoundScreen[] = [];
+  const out: Answered[] = [];
   for (const i of instances.values()) {
     const ip = i.host ? addresses.get(i.host) : undefined;
-    if (!i.txt?.id || !/^[0-9a-f]{12}$/.test(i.txt.id) || !ip) continue;
+    if (!i.txt || !ip) continue;
+    out.push({ txt: i.txt, ip: i.port && i.port !== 80 ? `${ip}:${i.port}` : ip, hostname: (i.host ?? '').replace(/\.local$/, '') });
+  }
+  return out;
+}
+
+/**
+ * RaptHooker screens on the network, from mDNS (they advertise _rhscreen._tcp with their id, model, firmware and
+ * whether they're claimed).
+ */
+export async function browseScreens(log: Logger, ms = 3000): Promise<FoundScreen[]> {
+  const out: FoundScreen[] = [];
+  for (const { txt, ip, hostname } of await browseService(log, SERVICE, ms)) {
+    if (!txt.id || !/^[0-9a-f]{12}$/.test(txt.id)) continue;
     out.push({
-      id: i.txt.id,
-      model: i.txt.model ?? '',
-      firmware: i.txt.fw ?? '',
-      api: Number(i.txt.api ?? 1),
-      ip: i.port && i.port !== 80 ? `${ip}:${i.port}` : ip,
-      hostname: (i.host ?? '').replace(/\.local$/, ''),
-      claimed: i.txt.claimed === '1',
+      id: txt.id,
+      model: txt.model ?? '',
+      firmware: txt.fw ?? '',
+      api: Number(txt.api ?? 1),
+      ip,
+      hostname,
+      claimed: txt.claimed === '1',
     });
   }
   return out;

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Pill } from '@rapthooker/shared';
+import { parseScaleAddress, type Pill } from '@rapthooker/shared';
 import { useUnits, volumeNumber } from '../../units';
 import { dateOnly, dateTime, days, duration, fixed, signalQuality, timeAgo, timeOnly } from '../../format';
 import { Icon, type IconName } from '../../components/Icon';
@@ -7,6 +7,7 @@ import { CollapsiblePanel, usePanelOpen } from '../../components/CollapsiblePane
 import { BatteryBar, SignalBars } from '../../components/ui';
 import { t, tp } from '../../i18n';
 import { KegBar, LOW_FILL, vesselOf } from '../devices/keg';
+import { capacityLitres, platformOf, rateText, weightParts } from '../devices/scale';
 import './pill.css';
 
 function Tile({
@@ -163,7 +164,7 @@ export function Tiles({ pill, now }: { pill: Pill; now: number }) {
       )}
     </Tile>
   );
-  const wifi = pill.kind === 'ispindel';
+  const wifi = pill.kind === 'ispindel' || pill.kind === 'scale';
   const signalTile = (
     <Tile
       icon={wifi ? 'wifi' : 'signal'}
@@ -180,9 +181,11 @@ export function Tiles({ pill, now }: { pill: Pill; now: number }) {
       }
       warn={weakSignal}
       title={
-        wifi
-          ? t("The iSpindel's Wi-Fi signal strength: the closer to 0 dBm, the stronger. Anything better than −80 dBm is fine.")
-          : t('Bluetooth signal strength: the closer to 0 dBm, the stronger. Anything better than −85 dBm is fine.')
+        pill.kind === 'scale'
+          ? t("The scale's Wi-Fi signal strength: the closer to 0 dBm, the stronger. Anything better than −80 dBm is fine.")
+          : wifi
+            ? t("The iSpindel's Wi-Fi signal strength: the closer to 0 dBm, the stronger. Anything better than −80 dBm is fine.")
+            : t('Bluetooth signal strength: the closer to 0 dBm, the stronger. Anything better than −85 dBm is fine.')
       }
     >
       <SignalBars rssi={pill.live.rssi} />
@@ -236,6 +239,87 @@ export function Tiles({ pill, now }: { pill: Pill; now: number }) {
         {intervalTile}
         {lastHeardTile}
         <Tile icon="bluetooth" k="Bluetooth" v={pill.address} s="RAPT Thermometer" mono />
+        {sinceTile}
+      </section>
+    );
+  }
+
+  if (pill.kind === 'scale') {
+    const p = platformOf(pill);
+    const live = pill.scaleLive ?? null;
+    const litres = capacityLitres(p);
+    const scale = u.volumeScale(pill.servingUnit);
+    const left = weightParts(u, r?.contents);
+    const parsed = parseScaleAddress(pill.address);
+    return (
+      <section className="tiles pill-tiles" aria-label={t('Latest values')}>
+        {litres !== null ? (
+          <Tile
+            icon="beer"
+            k={t('In the keg')}
+            v={volumeNumber(scale, r?.volume)}
+            unit={scale.symbol}
+            s={t('of {amount}', { amount: u.volumeText(litres, pill.servingUnit, true) })}
+          >
+            <KegBar fill={r?.fill} color={pill.color} low={p.lowPct} />
+          </Tile>
+        ) : (
+          <Tile
+            icon="scale"
+            k={t('Left')}
+            v={left.value}
+            unit={left.unit}
+            s={p.capacityG > 0 ? t('of {amount}', { amount: u.weightText(p.capacityG, 1) }) : t('Set its size to see how full it is')}
+          >
+            <KegBar fill={r?.fill} color={pill.color} low={p.lowPct} label={t('How full it is')} />
+          </Tile>
+        )}
+        <Tile
+          icon="percent"
+          k={t('Full')}
+          v={r?.fill == null ? '–' : fixed(r.fill, 0)}
+          unit="%"
+          warn={r?.fill != null && r.fill < p.lowPct}
+        />
+        <Tile
+          icon="scale"
+          k={t('Weight')}
+          v={weightParts(u, r?.weight).value}
+          unit={u.weightLabel}
+          s={t('Everything on the platform, the container too')}
+        />
+        {litres !== null && <Tile icon="scale" k={t('Left')} v={left.value} unit={left.unit} s={t('The beer, by weight')} />}
+        <Tile
+          icon="activity"
+          k={t('Loss')}
+          v={rateText(u, live?.lossRate)}
+          s={t('Lately, with nothing being poured')}
+          warn={live?.leak === true}
+          title={t('Alerts when it’s over {rate}', { rate: rateText(u, p.leakGph) })}
+        />
+        <Tile
+          icon="clock"
+          k={t('Today')}
+          v={live?.day ? u.weightText(live.day.usedG) : '–'}
+          s={
+            live?.day?.pours != null
+              ? tp(live.day.pours, '{count} pour', '{count} pours')
+              : live?.day?.since
+                ? t('Since {time}', { time: timeOnly(live.day.since) })
+                : undefined
+          }
+        />
+        {signalTile}
+        {intervalTile}
+        {lastHeardTile}
+        <Tile icon="cpu" k={t('Firmware')} v={pill.info.firmware ?? '–'} s="RogueBrew Scale" mono />
+        <Tile
+          icon="wifi"
+          k="RogueBrew Scale"
+          v={parsed ? parsed.board : pill.address}
+          s={parsed ? t('Platform {n}', { n: parsed.index + 1 }) : undefined}
+          mono
+        />
         {sinceTile}
       </section>
     );

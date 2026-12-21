@@ -49,6 +49,19 @@ describe('appendReading', () => {
     const h = appendReading(history(), reading(2000), 60_000);
     expect(h.pillGravity).toBeUndefined();
     expect(h.pillVelocity).toBeUndefined();
+    expect(h.weight).toBeUndefined();
+  });
+
+  it("adds a scale's weight and a Laser Level's distance to the histories that have them", () => {
+    const scale = appendReading(
+      history({ temperature: [null], weight: [13150] }),
+      reading(2000, { gravity: null, temperature: null, weight: 13100 }),
+      60_000,
+    );
+    expect(scale.weight).toEqual([13150, 13100]);
+    expect(scale.temperature).toEqual([null, null]);
+    const laser = appendReading(history({ distance: [120] }), reading(2000, { distance: 130 }), 60_000);
+    expect(laser.distance).toEqual([120, 130]);
   });
 
   it('adds a row of nulls after a gap, and ignores readings it already has', () => {

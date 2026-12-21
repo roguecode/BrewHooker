@@ -48,6 +48,14 @@ const KINDS: Record<
     add: () => t('Add Laser Level'),
     failed: () => t("Couldn't add the Laser Level"),
   },
+  // Never found nearby: a scale is set up from Add device. Here so every kind has its words.
+  scale: {
+    icon: 'scale',
+    heading: () => 'RogueBrew Scale',
+    label: (id) => t('Name for the scale {id} (optional)', { id }),
+    add: () => t('Add device'),
+    failed: () => t("Couldn't add the scale"),
+  },
 };
 
 /** A device heard nearby, or an iSpindel sending to the hub, that can be added. */

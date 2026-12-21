@@ -255,14 +255,15 @@ export class BrewService extends EventEmitter {
       startGravity = this.autoOg(pillId, firstAt, reading.ts) ?? startGravity;
       if (s.ogAuto) og = startGravity ?? og;
     }
+    const t = reading.temperature;
     let stats: BrewStats = {
       ...s,
       og,
       startGravity,
       gravity: reading.gravity,
-      tempMin: s.tempMin === null ? reading.temperature : Math.min(s.tempMin, reading.temperature),
-      tempMax: s.tempMax === null ? reading.temperature : Math.max(s.tempMax, reading.temperature),
-      tempAvg: s.tempAvg === null ? reading.temperature : (s.tempAvg * s.readings + reading.temperature) / n,
+      tempMin: t === null ? s.tempMin : s.tempMin === null ? t : Math.min(s.tempMin, t),
+      tempMax: t === null ? s.tempMax : s.tempMax === null ? t : Math.max(s.tempMax, t),
+      tempAvg: t === null ? s.tempAvg : s.tempAvg === null ? t : (s.tempAvg * s.readings + t) / n,
       readings: n,
       firstReadingAt: firstAt,
       lastReadingAt: reading.ts,

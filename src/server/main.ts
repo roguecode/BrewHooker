@@ -31,6 +31,8 @@ import { createScreens } from './screens/index.js';
 import { FakeScreen } from './screens/simulator.js';
 import { IspindelService } from './ispindel/service.js';
 import { FakeIspindel } from './ispindel/simulator.js';
+import { createScales } from './scales/index.js';
+import { FakeScale } from './scales/simulator.js';
 
 declare const __RAPTHOOKER_VERSION__: string | undefined;
 declare const __RAPTHOOKER_BUILD__: { commit: string | null; changes: boolean; builtAt: number } | undefined;
@@ -155,17 +157,19 @@ async function main(): Promise<void> {
     maintenance,
     restart: () => void shutdown('restart'),
   });
-  // iSpindels' set-up shares the screens' Wi-Fi control (one thing on a hotspot at a time).
+  // iSpindels' and scales' set-up share the screens' Wi-Fi control (one thing on a hotspot at a time).
   const fakeIspindels: FakeIspindel[] = [];
+  const fakeScales: FakeScale[] = [];
   let ispindelBusy = (): boolean => false;
-  const { screens, fakes, wifi } = createScreens({
+  let scaleBusy = (): boolean => false;
+  const { screens, fakes, wifi, esptool } = createScreens({
     config,
     store,
     settings,
     system,
     log: log.child({ svc: 'screens' }),
-    hotspots: () => fakeIspindels,
-    wifiBusy: () => ispindelBusy(),
+    hotspots: () => [...fakeIspindels, ...fakeScales],
+    wifiBusy: () => ispindelBusy() || scaleBusy(),
   });
   screens.load();
   if (config.screens.wifi === 'mock') {
@@ -187,10 +191,36 @@ async function main(): Promise<void> {
     pills,
     wifi,
     addresses: hubUrl ? async () => [{ kind: 'lan', url: hubUrl }] : () => system.addresses({ tailscale: false }),
-    screensBusy: () => screens.busy(),
+    screensBusy: () => screens.busy() || scaleBusy(),
     log: log.child({ svc: 'ispindel' }),
   });
   ispindelBusy = () => ispindel.busy();
+  const { scales } = createScales({
+    config,
+    store,
+    pills,
+    tokens,
+    settings,
+    system,
+    wifi,
+    esptool,
+    log: log.child({ svc: 'scales' }),
+    version: VERSION,
+    wifiBusy: () => screens.busy() || ispindel.busy(),
+    clockTrusted: () => clock.trusted,
+    fakes: fakeScales,
+  });
+  scaleBusy = () => scales.busy();
+  scales.load();
+  if (config.screens.wifi === 'mock') {
+    // A pretend RogueBrew Scale in setup mode, and one already on the network that nobody has, ready to be set up from
+    // Add device; they then report every 15 seconds. Each has newer pretend firmware to update itself to.
+    for (const opts of [{}, { mac: '02:42:48:00:00:04', onNetwork: 'Brewery', platforms: 2, autoPressMs: 3000 }]) {
+      const fake = new FakeScale({ networks: { Brewery: 'hops-and-barley' }, logEveryMs: 15_000, ...opts });
+      await fake.start();
+      fakeScales.push(fake);
+    }
+  }
 
   const guarded = (what: string, fn: () => void) => {
     try {
@@ -220,6 +250,7 @@ async function main(): Promise<void> {
   clock.on('trusted', ({ synced }: { synced: boolean }) => {
     log.info({ synced }, synced ? 'clock synced' : 'gave up waiting for the clock to sync; using it as it is');
     void webhooks.tick();
+    scales.clockNowTrusted();
   });
 
   const app = await buildServer(
@@ -243,6 +274,7 @@ async function main(): Promise<void> {
       screens,
       ispindel,
       kegs,
+      scales,
       logs,
       version: VERSION,
       startedAt: Date.now(),
@@ -259,6 +291,7 @@ async function main(): Promise<void> {
   system.start();
   screens.start();
   ispindel.start();
+  scales.start();
   void mqtt.start().catch((err: Error) => log.error({ err: err.message }, 'MQTT failed to start'));
   await scanner.start().catch((err: Error) => log.error({ err: err.message }, 'bluetooth failed to start'));
   try {
@@ -293,8 +326,10 @@ async function main(): Promise<void> {
     system.stop();
     screens.stop();
     ispindel.stop();
+    scales.stop();
     for (const fake of fakes) await fake.stop();
     for (const fake of fakeIspindels) await fake.stop();
+    for (const fake of fakeScales) await fake.stop();
     await webhooks.stop();
     await mqtt.stop().catch(() => undefined);
     await scanner.stop().catch(() => undefined);

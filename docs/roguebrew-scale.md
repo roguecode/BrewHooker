@@ -1,0 +1,117 @@
+# RogueBrew Scales
+
+A RogueBrew Scale sits under a CO2 cylinder or a keg and weighs it all day (up to four of them on one scale), so you can
+see how much is left without lifting anything. It's a Bluetooth relay for the hub too.
+
+The scale is its own project, and RaptHooker is one of the things it works with. Its firmware is
+[RogueBrewScaleFirmware](https://github.com/roguecode/RogueBrewScaleFirmware), whose README is the scale's own
+documentation: its lights and buttons, its web page, its API and the webhooks it can send by itself. Its releases have
+the firmware for each board it runs on.
+
+This page is about using one with the hub.
+
+## Adding it to the hub
+
+On the dashboard, press **Add device** and open the **RogueBrew Scale** tab. The hub looks for scales in four places
+and lists whatever it finds:
+
+- **Plugged into this hub.** Plug the scale's board into one of the hub's USB ports. If it's a brand new board, hold its
+  **BOOT** button while you plug it in (only the first time). Pick it, choose the Wi-Fi it should join (the hub suggests
+  its own) and give it a name, then press **Set it up**. The hub works out which board it is (what the scale says it
+  is, or else from its chip), downloads the firmware for that board from the newest release of the
+  [firmware](https://github.com/roguecode/RogueBrewScaleFirmware/releases) (a pre-release only if nothing else has been
+  released yet), checks it (its size, MD5 and SHA-256, that it's for that board and chip, and the flash layout) and puts
+  it on. Then it waits for the board to start, hands it the Wi-Fi details over USB and finds it on your network. A
+  scale that's been set up before keeps its calibration. The hub keeps the firmware it downloaded (in `scale-firmware`
+  in its data folder), so it can set up another board of the same kind without the internet. If the firmware runs on
+  more than one board with the same chip, the hub asks which it is. This needs esptool on the hub, which the Pi
+  installer adds for you.
+- **In setup mode nearby.** A scale that isn't on Wi-Fi opens its own network, called `RogueBrew-Scale-XXXXXX`. The
+  hub joins that network for about a minute to set the scale up, just as it does for screens and iSpindels. If Wi-Fi is
+  the hub's only connection it drops off your network while it does this, and the page reconnects by itself when it's
+  back.
+- **On your network.** A scale that's on your Wi-Fi already (set up from its own page, say) is found by its name,
+  `rb-scale-xxxxxx` (the end of its MAC address). If no other hub has it, it's added straight away. If another hub has
+  it, or it has an admin password, the hub needs to know it's really yours: its light blinks (purple, or yellow and green
+  taking turns on the RogueBrew Scale board), and you have 2 minutes to **press BOOT briefly**.
+- **By its address.** Type in its IP address if the hub can't find it by itself.
+
+Scales only use 2.4 GHz Wi-Fi, and the network has to reach the hub. Guest and IoT networks often keep devices apart, so
+a scale on one may join fine but never get through to the hub.
+
+## Its platforms are devices
+
+Each platform that's switched on becomes a device, named after the platform. Open its page from its card on the
+dashboard; everything about the scale is under **Scale**:
+
+1. **Zero and calibrate it**, once: press **Start** under **Zero and calibrate**, take everything off and press
+   **Zero**, then put on something you know the weight of, type in its weight and press **Calibrate**.
+2. **Tell it what's on it**: a CO2 cylinder, a keg or something else, what the container weighs empty and how much it
+   holds when full (or put it on empty and press **It's on, empty**, then full and **It's on, full**).
+3. **Choose when to warn you**: running low (15 % to start with), a cylinder's leak rate, a keg's smallest pour, and how
+   it tells purging the line from a pour.
+
+The scale keeps these settings itself, and the hub keeps a copy. You can switch the scale's other platforms on and off
+there too, and **Find it** blinks its light.
+
+## What it reports
+
+The scale sends the hub what it logs (the weight on each platform, averaged over a minute) and whatever it notices:
+pours from a keg, refills, a container taken off and put back, running low, empty, a leak and load cell faults. If the
+hub was switched off or couldn't reach it for a while, the hub fills in the gap from the scale's own log.
+
+What's stored is the weight on the platform; what's left is worked out from the platform's settings when it's shown, so
+changing them changes the history too. A platform shows what's left in kg or lb (a keg's in litres, pints or a unit of
+your own), how full it is, its chart, what it noticed, how fast it's been losing weight and how much went today, and you
+can keg a beer up on a keg's platform. It works like any other device:
+
+- [Alerts](alerts.md): **Running low** and **CO2 leaking**.
+- [Webhooks](webhooks.md): `weight_g`, `contents_g` (and their `_kg` versions), `fill_percent` and a keg's `volume_l`.
+  A scale doesn't measure temperature, so `temperature` is null.
+- [MQTT and Home Assistant](home-assistant.md): what's left, the weight, how full it is, the loss rate and a keg's
+  volume.
+- [Screens](screens.md), the CSV export and the [API](api.md) (devices of kind `scale`).
+
+It passes on the Bluetooth adverts it hears from RAPT devices and Tilts too, like an [ESPHome relay](relay.md). It's on
+from the start, and you can switch it off under **Scale**. The hub gives each scale a relay token of its own, listed
+under **Settings → API tokens**.
+
+## Updates
+
+The scale updates itself, from its firmware's releases on GitHub, so the hub doesn't need new firmware of its own. It
+looks for a newer version every day, and its platforms' pages say when it has found one (**1.1.0 available**):
+
+- **Update to …** has the scale download and install it, then restart on it. The hub waits for it to come back on the
+  new version. Its settings, calibration and log stay as they were.
+- **Check for updates** has it look now.
+- **Include betas** offers it pre-releases of its firmware too, for trying out what's coming. Switch it off to go back
+  to releases only (it moves to the next release once there's one newer than the beta it's on).
+
+## Removing it
+
+- **Remove platform**, under **Platform settings**, deletes that platform's device and its readings, and switches the
+  platform off on the scale.
+- **Remove scale**, under **Scale**, takes every one of its platforms off the hub along with their readings, and tells
+  the scale to forget the hub. If the scale is offline, it's told the next time it reports.
+
+To keep the readings, archive the platforms instead.
+
+## If something's not right
+
+- **"The hub couldn't get the scale firmware from GitHub"** when setting one up over USB: the hub needs the internet to
+  download the firmware the first time. Once it has, it keeps it for the next board.
+- **"Not calibrated"**: until it's calibrated, the numbers don't mean much. See [Its platforms](#its-platforms-are-devices).
+- **Its clock isn't set**: a scale only logs once it knows the time. It normally gets it from the internet, and if it
+  can't, the hub gives it the time as soon as it reports.
+- **It doesn't come back after setting up over USB**: a board put in its boot loader by holding BOOT stays there until
+  it's reset. Press its RESET button, or unplug it and plug it back in.
+- Anything else about the scale itself (its lights, wiring, load cells): see the
+  [firmware's README](https://github.com/roguecode/RogueBrewScaleFirmware#readme).
+
+## Trying it without one
+
+In development mode (`npm run dev:server` without a config file), the hub has two pretend scales to play with: one in
+setup mode, and one already on the network with two platforms (a CO2 cylinder and a keg), which presses its own BOOT
+button 3 seconds after the hub asks. Both have a pretend newer firmware to update themselves to. There's a pretend board
+on USB too, with pretend firmware, so nothing is downloaded. They all know the Wi-Fi `Brewery` (password
+`hops-and-barley`). See [development.md](development.md), which also says how to try firmware you've built yourself.

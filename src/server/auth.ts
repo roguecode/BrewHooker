@@ -1,6 +1,6 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { FastifyRequest } from 'fastify';
-import { ISPINDEL_PATH, type ApiToken, type Session, type TokenScope } from '@rapthooker/shared';
+import { ISPINDEL_PATH, SCALE_REPORT_PATH, type ApiToken, type Session, type TokenScope } from '@rapthooker/shared';
 import type { Config } from './config.js';
 import { bearer } from './tokens.js';
 
@@ -65,6 +65,8 @@ const RELAY_PATH = '/api/relay';
 function tokenSession(tokens: TokenVerifier, req: FastifyRequest, token: string): Pick<Session, 'role' | 'user' | 'via'> {
   const method = req.method.toUpperCase();
   const path = req.url.split('?')[0] ?? '';
+  // A RogueBrew Scale's report carries the key the hub gave that scale, not an API token: routes/scales.ts checks it.
+  if (method === 'POST' && path === SCALE_REPORT_PATH) return { role: 'viewer', user: 'scale', via: 'token' };
   const read = tokens.verify(token, 'read');
   if (read) {
     if (!READ_METHODS.has(method)) throw new TokenError('API tokens can only read. Sign in as the owner to make changes.', 403);

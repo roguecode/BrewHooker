@@ -141,31 +141,32 @@ as it will be sent.
 
 ### Variables
 
-| Variable                                             |                                                                                                                      |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `name`, `name_slug`                                  | The pill's name, and as `lower-case-with-dashes`                                                                     |
-| `pill_id`, `chip_id`                                 | RaptHooker's id; a number from the last 3 bytes of the Bluetooth address (like an iSpindel ID; an iSpindel's own ID) |
-| `address`, `rapt_id`                                 | Bluetooth address (`ISPINDEL:` and its chip id for an iSpindel); the MAC address the RAPT app shows                  |
-| `firmware`, `device_type`                            | e.g. `20250319_055542_b3788ba`, `PillG1`                                                                             |
-| `device`                                             | `pill`, `thermometer` for a RAPT Bluetooth Thermometer, `ispindel`, `tilt` or `laser-level`                          |
-| `gravity`, `gravity_unit`, `gravity_label`           | In the webhook's unit; `G` or `P`; `SG` or `°P`                                                                      |
-| `gravity_sg`, `gravity_plato`, `gravity_points`      | Always in that unit (points: 1.0465 → 46.5)                                                                          |
-| `temperature`, `temp_unit`                           | In the webhook's unit; `C` or `F`                                                                                    |
-| `temperature_c`, `temperature_f`                     | Always in that unit                                                                                                  |
-| `velocity`                                           | Gravity points per day, negative while fermenting (empty until the pill has enough data)                             |
-| `plausible`                                          | `true` when the pill looks like it's floating, `false` when the reading looks wrong                                  |
-| `pill_gravity_sg`, `pill_velocity`                   | What the pill itself sent, even when RaptHooker works the gravity or velocity out itself                             |
-| `battery`, `rssi`, `tilt`                            | %, dBm at the hub (an iSpindel's Wi-Fi signal), degrees from vertical                                                |
-| `battery_voltage`                                    | Battery, V: iSpindels send it (their `battery` % is worked out from it); `null` for RAPT devices                     |
-| `volume_l`, `fill_percent`, `distance_mm`            | A RAPT Laser Level's keg: litres in it, how full it is (%), and mm down to the beer; `null` for other devices        |
-| `accel_x`, `accel_y`, `accel_z`                      | Raw accelerometer                                                                                                    |
-| `timestamp`, `timestamp_unix`, `timestamp_ms`        | When the reading was taken (ISO 8601 UTC, seconds, ms)                                                               |
-| `age_seconds`, `interval`                            | How old the reading is; the webhook's interval in seconds                                                            |
-| `brew_id`, `brew_name`, `brew_style`, `brew_started` | The pill's running brew (empty when none)                                                                            |
-| `brew_og`, `brew_target_fg`                          | In the webhook's gravity unit                                                                                        |
-| `brew_abv`, `brew_attenuation`, `brew_days`          | So far                                                                                                               |
-| `hub_name`                                           | This hub's name (Settings)                                                                                           |
-| `app`, `app_version`                                 | `RaptHooker` and its version                                                                                         |
+| Variable                                             |                                                                                                                                                          |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`, `name_slug`                                  | The pill's name, and as `lower-case-with-dashes`                                                                                                         |
+| `pill_id`, `chip_id`                                 | RaptHooker's id; a number from the last 3 bytes of the Bluetooth address (like an iSpindel ID; an iSpindel's own ID)                                     |
+| `address`, `rapt_id`                                 | Bluetooth address (`ISPINDEL:` and its chip id for an iSpindel); the MAC address the RAPT app shows                                                      |
+| `firmware`, `device_type`                            | e.g. `20250319_055542_b3788ba`, `PillG1`                                                                                                                 |
+| `device`                                             | `pill`, `thermometer` for a RAPT Bluetooth Thermometer, `ispindel`, `tilt`, `laser-level` or `scale`                                                     |
+| `gravity`, `gravity_unit`, `gravity_label`           | In the webhook's unit; `G` or `P`; `SG` or `°P`                                                                                                          |
+| `gravity_sg`, `gravity_plato`, `gravity_points`      | Always in that unit (points: 1.0465 → 46.5)                                                                                                              |
+| `temperature`, `temp_unit`                           | In the webhook's unit (`null` for a scale); `C` or `F`                                                                                                   |
+| `temperature_c`, `temperature_f`                     | Always in that unit                                                                                                                                      |
+| `velocity`                                           | Gravity points per day, negative while fermenting (empty until the pill has enough data)                                                                 |
+| `plausible`                                          | `true` when the pill looks like it's floating, `false` when the reading looks wrong                                                                      |
+| `pill_gravity_sg`, `pill_velocity`                   | What the pill itself sent, even when RaptHooker works the gravity or velocity out itself                                                                 |
+| `battery`, `rssi`, `tilt`                            | %, dBm at the hub (an iSpindel's Wi-Fi signal), degrees from vertical                                                                                    |
+| `battery_voltage`                                    | Battery, V: iSpindels send it (their `battery` % is worked out from it); `null` for RAPT devices                                                         |
+| `volume_l`, `fill_percent`, `distance_mm`            | How much is in a keg in litres, how full it is (%), and mm down to the beer. Laser Levels have all three, scales the first two; `null` for other devices |
+| `weight_g`, `weight_kg`, `contents_g`, `contents_kg` | A scale's platform: the weight of everything on it, and of just what's in the container; `null` for other devices                                        |
+| `accel_x`, `accel_y`, `accel_z`                      | Raw accelerometer                                                                                                                                        |
+| `timestamp`, `timestamp_unix`, `timestamp_ms`        | When the reading was taken (ISO 8601 UTC, seconds, ms)                                                                                                   |
+| `age_seconds`, `interval`                            | How old the reading is; the webhook's interval in seconds                                                                                                |
+| `brew_id`, `brew_name`, `brew_style`, `brew_started` | The pill's running brew (empty when none)                                                                                                                |
+| `brew_og`, `brew_target_fg`                          | In the webhook's gravity unit                                                                                                                            |
+| `brew_abv`, `brew_attenuation`, `brew_days`          | So far                                                                                                                                                   |
+| `hub_name`                                           | This hub's name (Settings)                                                                                                                               |
+| `app`, `app_version`                                 | `RaptHooker` and its version                                                                                                                             |
 
 In batch mode the batch body also has `items` and `count` (see [batch mode](#all-pills-in-one-request-batch-mode)).
 
@@ -179,6 +180,10 @@ An [iSpindel](ispindel.md) has no accelerometer variables either. Its `pill_grav
 
 A [RAPT Laser Level](laser-level.md) has no gravity (so no brew), and its keg in `volume_l`, `fill_percent` and
 `distance_mm`, with its temperature, battery and signal. Pick it on its own for a webhook built around those.
+
+A [RogueBrew Scale](roguebrew-scale.md)'s platform doesn't measure gravity, temperature or battery either. You'll find
+what it weighs in `weight_g` and `contents_g` (or their `_kg` versions), how full it is in `fill_percent`, a keg's
+litres in `volume_l`, and the scale's Wi-Fi signal in `rssi`.
 
 ## Presets
 

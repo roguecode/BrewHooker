@@ -18,6 +18,7 @@ export function OverviewStrip({
   view,
   color,
   tempOnly = false,
+  values,
   onChange,
 }: {
   history: History | null;
@@ -27,6 +28,8 @@ export function OverviewStrip({
   color: string;
   /** A thermometer: the temperature is the line (there's no gravity). */
   tempOnly?: boolean;
+  /** The line to draw instead (a scale's weight), with no second line. */
+  values?: (number | null)[];
   onChange: (win: TimeWindow) => void;
 }) {
   const el = useRef<HTMLDivElement | null>(null);
@@ -114,7 +117,9 @@ export function OverviewStrip({
       onPointerCancel={onPointerEnd}
     >
       {history && history.ts.length > 1 ? (
-        tempOnly ? (
+        values ? (
+          <Sparkline ts={history.ts} values={values} color={color} from={bounds.from} to={bounds.to} minSpan={100} />
+        ) : tempOnly ? (
           <Sparkline ts={history.ts} values={history.temperature} color={color} from={bounds.from} to={bounds.to} minSpan={2} />
         ) : (
           <Sparkline

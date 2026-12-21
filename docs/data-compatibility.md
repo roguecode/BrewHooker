@@ -16,18 +16,19 @@ fails them. If a change can't be made that way, stop and ask.
 
 Everything is in one SQLite database, `/var/lib/rapthooker/rapthooker.db` on a Pi (see [db.ts](../src/server/db.ts)):
 
-| Table                                             | What                                                                                                                                                                                |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pills`                                           | Every device you've added (pills, thermometers, iSpindels, Tilts, Laser Levels and any kind to come), with its settings as JSON. "Pill" in table and column names means any device. |
-| `readings`                                        | Every reading, one row per device and time. Raw readings older than `rawRetentionDays` are deleted.                                                                                 |
-| `rollups`                                         | 15-minute sums of the readings. Once raw readings are deleted they're the only history left, so they're as precious as the readings.                                                |
-| `brews`, `brew_events`, `brew_alerts`             | Brews, their timelines and their own alerts.                                                                                                                                        |
-| `brew_profiles`                                   | Profiles: alerts and planned events a brew can start with, as JSON.                                                                                                                 |
-| `webhooks`, `webhook_state`, `webhook_deliveries` | Webhooks, how far each has got, and their recent deliveries.                                                                                                                        |
-| `alert_rules`, `alert_state`, `alert_events`      | Alerts.                                                                                                                                                                             |
-| `channels`, `push_subs`, `api_tokens`             | Notification channels, browsers with notifications on, API tokens.                                                                                                                  |
-| `screens`                                         | [Screens](./rapthooker-screens.md) the hub has set up, by MAC address, with their settings (and the key the hub gave each) as JSON.                                                 |
-| `meta`                                            | Hub settings (as JSON) and bookkeeping.                                                                                                                                             |
+| Table                                             | What                                                                                                                                                                                       |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pills`                                           | Every device you've added (pills, thermometers, iSpindels, Tilts, Laser Levels and any kind to come), with its settings as JSON. "Pill" in table and column names means any device.        |
+| `readings`                                        | Every reading, one row per device and time. Raw readings older than `rawRetentionDays` are deleted.                                                                                        |
+| `rollups`                                         | 15-minute sums of the readings. Once raw readings are deleted they're the only history left, so they're as precious as the readings.                                                       |
+| `brews`, `brew_events`, `brew_alerts`             | Brews, their timelines and their own alerts.                                                                                                                                               |
+| `brew_profiles`                                   | Profiles: alerts and planned events a brew can start with, as JSON.                                                                                                                        |
+| `webhooks`, `webhook_state`, `webhook_deliveries` | Webhooks, how far each has got, and their recent deliveries.                                                                                                                               |
+| `alert_rules`, `alert_state`, `alert_events`      | Alerts.                                                                                                                                                                                    |
+| `channels`, `push_subs`, `api_tokens`             | Notification channels, browsers with notifications on, API tokens.                                                                                                                         |
+| `screens`                                         | [Screens](./rapthooker-screens.md) the hub has set up, by MAC address, with their settings (and the key the hub gave each) as JSON.                                                        |
+| `scale_boards`, `scale_events`                    | [RogueBrew Scales](./roguebrew-scale.md) the hub has set up, by MAC address, with their settings and keys as JSON, and everything each platform noticed (pours, refills, leaks and so on). |
+| `meta`                                            | Hub settings (as JSON) and bookkeeping.                                                                                                                                                    |
 
 Outside the database: `rapthooker.config.json`, the push keys, and the backups (see [Backups](./backups.md)).
 
@@ -58,9 +59,9 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
   their own SQL. A new column needs a default that's right for the rows an older version writes without knowing
   the column. The rollups' `*_missing` counts are an example: counting the readings that lacked a measurement, rather
   than those that had it, keeps a bucket right when an older version adds a pill's reading (which has everything).
-  For a measurement no older version ever records (an iSpindel's `tilt` and `voltage`, a Laser Level's `distance`),
-  it's the other way round: the rollups count the readings that had it (`tilt_n`, `voltage_n`, `distance_n`), so a row
-  an older version adds rightly counts as having none of them.
+  For a measurement no older version ever records (an iSpindel's `tilt` and `voltage`, a Laser Level's `distance`, a
+  scale's `weight`), it's the other way round: the rollups count the readings that had it (`tilt_n`, `voltage_n`,
+  `distance_n`, `weight_n`), so a row an older version adds rightly counts as having none of them.
 - **Never shut older versions out.** `minSchema` in `meta` (`MIN_SCHEMA_KEY`) makes versions that don't know that many
   migrations refuse the database. No migration and no code may set it (a test checks): people must always be able to
   go back. Versions still honour it, in case a build ever did, and refuse rather than damage the data.
@@ -68,7 +69,11 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
   `readings`, plus a sum and a `<name>_missing` count in `rollups` (see migration 4), or a `<name>_n` count if older
   versions never record it (migrations 6 and 7), written in `Store.addReading` and averaged in `Store.history` and
   `Store.prunedRollups`. Store what the device measured, not what's worked out from it with settings that can change:
-  a Laser Level's readings keep the distance, and how full the keg was comes from its `vessel` when shown.
+  a Laser Level's readings keep the distance, and how full the keg was comes from its `vessel` when shown. A scale's
+  readings work the same way. They keep the weight on the platform, and what's in the container is worked out from the
+  platform's settings when it's shown. Scales are also the first devices with no temperature at all, so their `temp` is
+  NULL (allowed since migration 4). Any code that reads a reading's temperature has to cope with null
+  (`Reading.temperature` is `number | null`).
 - **Size.** Migrations run while the hub starts, and the installer gives an update 60 seconds to answer. Go over
   `readings` once at most: copying a million readings takes a couple of seconds on a PC and up to half a minute on a
   Pi. A rebuilt table leaves the old one's space unused in the file (and in every backup): the hub compacts the
@@ -82,7 +87,7 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
   brews, webhook and alert state, MQTT topics and Home Assistant's unique ids, links. Never change how an existing
   device's id or address is worked out, or its history is orphaned and Home Assistant gets duplicates.
 - **Kinds.** Each device's settings have a `kind` (`DeviceKind`: `pill`, `thermometer`, `ispindel`, `tilt`,
-  `laser-level`). A new kind of
+  `laser-level`, `scale`). A new kind of
   device gets a new value. Existing devices keep theirs; settings saved without one are pills. A version that doesn't know a kind
   lists the device but records nothing for it and doesn't change its kind.
 - **One set of tables.** A new kind's readings go in `readings` and `rollups` like everything else, with NULL for what
@@ -96,7 +101,16 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
 - **Not Bluetooth.** A device that isn't heard over Bluetooth still needs an `address` that's unique and never
   changes, prefixed so it can't clash with a Bluetooth address. An iSpindel's is `ISPINDEL:` and its chip id in hex
   (`ISPINDEL:64983F`), and its id `ispindel-64983f`: the chip id is part of the ESP8266, so it survives a new name,
-  new firmware or a reset.
+  new firmware or a reset. A scale's platform is `SCALE:` followed by the scale's MAC address and the platform's number
+  (`SCALE:3C84279A1B2C:0`), and its id is `scale-3c84279a1b2c-0`.
+- **Scales** (migration 12). Each platform is a device of kind `scale`. Its JSON has the platform's settings under
+  `scale` (the container, its empty weight and capacity, the beer's density, and the warning thresholds). The scale
+  keeps these settings too, and the hub's copy follows whatever the scale says. The scale itself, the board, is a row in
+  `scale_boards` along with its keys, and `scale_events` keeps what each platform noticed. Readings are stored at the
+  time the scale logged them, on whole minutes, so a reading the hub fills in later from the scale's own log lands on
+  the same row instead of adding a second one. A version from before scales lists the platforms but records nothing for
+  them, and ignores both tables. If you delete a platform in such a version, its events are left behind, but they do
+  nothing without the device.
 - **Hub-held secrets.** The token iSpindels send with each reading is an API token with the `ispindel` scope, kept
   in `meta` (`ispindelToken`) so the owner can see it again; `ispindelPending` remembers for 2 hours which iSpindels
   the hub has just set up, so it adds them when their first reading comes, even after a restart.
@@ -151,6 +165,15 @@ People's own setups depend on these, and changes break them silently:
   call, a new field, a new name in `features`); nothing changes meaning or goes away, and `FW_API` goes up when the hub
   needs to know. The hub checks `api` or `features` before using anything newer, and the firmware ignores what it
   doesn't know in a request. Screens' settings (in their own flash) keep keys an older firmware doesn't know.
+- **Scales' firmware** ([RogueBrewScaleFirmware](https://github.com/roguecode/RogueBrewScaleFirmware), its own
+  repository) follows the same rules. Its API and the events it sends only ever gain things, `FW_API` goes up when the
+  hub needs to know about a change (2: it updates itself, `/api/update`), and its settings file keeps anything an older
+  firmware doesn't understand. Its flash layout (the same for every board: app0 at 0x10000, app1, LittleFS at 0x310000)
+  is written once, over USB, so every later firmware has to fit its app partitions and keep the LittleFS partition,
+  which holds the settings and the readings log. The hub checks the boot blob and image of any firmware it puts on a
+  board over USB against that layout (`scaleBootProblems`). Its releases' `firmware.json` and per-board manifests are
+  what hubs download firmware by: they only gain fields, and a board's `model` never changes. The firmware a hub
+  downloads is kept in `scale-firmware` in its data folder (older versions ignore it).
 - **ESP32 boards' flash layout** ([partitions-esp32.csv](../firmware/screen/partitions-esp32.csv)) is written once,
   over USB, and can't be changed by an update: every later firmware has to fit its app partitions and read its
   settings from the `rhscreen` partition, in the same sector format the hub writes.

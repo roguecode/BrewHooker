@@ -33,6 +33,8 @@ export function createScreens(deps: {
   screens: ScreenManager;
   fakes: FakeScreen[];
   usb: UsbFlasher;
+  /** The real USB set-up, shared with scales (one thing on the ports at a time); null when it's off or pretend. */
+  esptool: EsptoolFlasher | null;
   wifi: WifiController;
 } {
   const { config, log } = deps;
@@ -46,6 +48,7 @@ export function createScreens(deps: {
   else wifi = new NoWifi('unsupported-os');
 
   const usbMode = config.screens.usb;
+  const esptool = usbMode === 'off' || usbMode === 'mock' ? null : new EsptoolFlasher(config.screens.python, log);
   const usb: UsbFlasher =
     usbMode === 'off'
       ? new NoUsb('off')
@@ -57,7 +60,7 @@ export function createScreens(deps: {
             },
             { networks: { Brewery: 'hops-and-barley' } },
           )
-        : new EsptoolFlasher(config.screens.python, log);
+        : esptool!;
 
   const mock = mode === 'mock' || usbMode === 'mock';
   const { hubUrl } = config.screens;
@@ -89,5 +92,5 @@ export function createScreens(deps: {
       : () => browseScreens(log),
     wifiBusy: deps.wifiBusy,
   });
-  return { screens, fakes, usb, wifi };
+  return { screens, fakes, usb, esptool, wifi };
 }

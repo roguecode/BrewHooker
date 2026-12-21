@@ -15,8 +15,10 @@ npm run build        # src/web/dist and src/server/dist/rapthooker.cjs (one file
 Without a `rapthooker.config.json`, the server runs in development mode: simulated pills (they behave like real ones,
 including re-sending their previous reading), a simulated "Smart weather clock" and GeekMagic Ultra on their stock
 firmware to set up as screens (with pretend Wi-Fi: `screens.wifi` is `mock`), a pretend iSpindel in setup mode to set up from **Add device**
-(it knows the Wi-Fi `Brewery`), a pretend ESP32 board on USB (`screens.usb` is `mock`), data in `./data`, and this
-computer treated as the owner.
+(it knows the Wi-Fi `Brewery`), two pretend RogueBrew Scales (one waiting in setup mode, and one already on the
+network with two platforms; both have pretend newer firmware to update themselves to), a pretend ESP32 board on USB
+(`screens.usb` is `mock`; the scale tab gets a pretend ESP32-S3 instead, with pretend scale firmware, so nothing is
+downloaded), data in `./data`, and this computer treated as the owner.
 
 `npm run seed -- laser` (or `pills`, `thermometer`) adds just those, to the database in `./data` (or
 `RAPTHOOKER_DATA_DIR`). Stop the server first.
@@ -50,7 +52,8 @@ npm run firmware     # the screens' firmware (needs PlatformIO; the SDC2's first
 
 `npm run test:compat` ([scripts/release-compat.mjs](../scripts/release-compat.mjs)) downloads each published release
 (every `v*` tag with a published release, betas too; `--releases 0.7.0,0.8.0` for some) and takes one data folder through: the release sets up a
-hub and records, this build upgrades it, the release runs on it again, then this build again. After each, every table,
+hub and records, this build upgrades it (adding a thermometer and a pretend scale with two platforms, neither of which
+older releases know about), the release runs on it again, then this build again. After each, every table,
 column, reading, device, brew and hub setting must still be there, unchanged. CI runs it on every push, and the release
 workflow won't publish anything (a beta included) that fails it. See [Keeping people's data](./data-compatibility.md).
 
@@ -58,6 +61,13 @@ Screens are simulated in tests and development (`src/server/screens/simulator.ts
 RaptHooker one, and pretend Wi-Fi). To try a real one from a Windows PC with a Wi-Fi adapter, run the built server with
 a config that has `"screens": { "wifi": "netsh" }`: the PC joins the screen's hotspot while its wired connection keeps
 the hub reachable.
+
+RogueBrew Scales are simulated too (`src/server/scales/simulator.ts`). Their firmware has a repository of its own
+([RogueBrewScaleFirmware](https://github.com/roguecode/RogueBrewScaleFirmware)): a hub downloads the firmware for a
+board it sets up over USB from the firmware's releases on GitHub, and keeps it in `scale-firmware` in its data folder. To try firmware
+you've built yourself, set `RAPTHOOKER_SCALE_FIRMWARE` to a folder with each board's `<model>.bin`, `<model>.boot.bin`
+and `<model>.json` (a firmware checkout's `bin/`), and the hub uses those instead, in mock mode too:
+`RAPTHOOKER_SCALE_FIRMWARE=../RogueBrewScaleFirmware/bin npm run dev:server`.
 
 ## Build and deploy it yourself
 

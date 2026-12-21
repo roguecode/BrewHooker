@@ -254,6 +254,74 @@ function schema10Database(file: string): void {
   db.close();
 }
 
+/** What 0.11.0 runs to record an alert going off (with the brew it went off in) and keep the latest 500. */
+function addAlertEvent011(db: DatabaseSync, at: number, brewId: string | null) {
+  db.prepare(
+    'INSERT INTO alert_events (rule_id, rule_name, pill_id, at, kind, message, value, brew_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  ).run('rule1', 'Battery low', PILL, at, 'fired', 'Battery at 9%', 9, brewId);
+  db.prepare('DELETE FROM alert_events WHERE id <= (SELECT id FROM alert_events ORDER BY id DESC LIMIT 1 OFFSET 500)').run();
+}
+
+/** What 0.11.0 runs to record a reading: its own column lists, which know nothing of a scale's weight. */
+function addReading011(
+  db: DatabaseSync,
+  pillId: string,
+  r: { ts: number; sg: number | null; temp: number | null; battery: number | null; rssi: number | null; distance?: number | null },
+) {
+  db.prepare(
+    'INSERT OR IGNORE INTO readings (pill_id, ts, sg, temp, velocity, battery, rssi, x, y, z, tilt, voltage, distance, flags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  ).run(pillId, r.ts, r.sg, r.temp, null, r.battery, r.rssi, null, null, null, null, null, r.distance ?? null, 0);
+  const missing = (v: number | null): [number, number] => (v === null ? [0, 1] : [v, 0]);
+  const sum = (v: number | null | undefined): [number, number] => (v === null || v === undefined ? [0, 0] : [v, 1]);
+  db.prepare(
+    `INSERT INTO rollups (pill_id, bucket, n, sg, sg_n, sg_all, sg_missing, temp, temp_missing, velocity, velocity_n, battery,
+       battery_missing, rssi, rssi_n, x, y, z, xyz_missing, tilt, tilt_n, voltage, voltage_n, distance, distance_n)
+     VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (pill_id, bucket) DO UPDATE SET
+       n = n + 1, sg = sg + excluded.sg, sg_n = sg_n + excluded.sg_n, sg_all = sg_all + excluded.sg_all,
+       sg_missing = sg_missing + excluded.sg_missing, temp = temp + excluded.temp, temp_missing = temp_missing + excluded.temp_missing,
+       velocity = velocity + excluded.velocity, velocity_n = velocity_n + excluded.velocity_n,
+       battery = battery + excluded.battery, battery_missing = battery_missing + excluded.battery_missing,
+       rssi = rssi + excluded.rssi, rssi_n = rssi_n + excluded.rssi_n,
+       x = x + excluded.x, y = y + excluded.y, z = z + excluded.z, xyz_missing = xyz_missing + excluded.xyz_missing,
+       tilt = tilt + excluded.tilt, tilt_n = tilt_n + excluded.tilt_n, voltage = voltage + excluded.voltage,
+       voltage_n = voltage_n + excluded.voltage_n, distance = distance + excluded.distance, distance_n = distance_n + excluded.distance_n`,
+  ).run(
+    pillId,
+    r.ts - (r.ts % ROLLUP_MS),
+    ...sum(r.sg),
+    ...missing(r.sg),
+    ...missing(r.temp),
+    0,
+    0,
+    ...missing(r.battery),
+    ...sum(r.rssi),
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    ...sum(r.distance),
+  );
+}
+
+/**
+ * A database as RaptHooker 0.11.0 (schema 11) left it: schema 10's, upgraded, plus an alert that went off in a brew and
+ * waits to be acknowledged, and a reading. Keep it as it is when adding a migration.
+ */
+function schema11Database(file: string): void {
+  schema10Database(file);
+  const db = new DatabaseSync(file);
+  for (const sql of MIGRATIONS.slice(10, 11)) db.exec(sql);
+  db.exec('PRAGMA user_version = 11');
+  addAlertEvent011(db, T0 + 3 * DAY, 'brew1');
+  addReading011(db, PILL, { ts: T0 + 3 * DAY, sg: 1.012, temp: 18.5, battery: 80, rssi: -60 });
+  db.close();
+}
+
 /** Every row of every table, as these columns (all of them, unless given). */
 function dump(db: DatabaseSync, columns?: Record<string, string[]>): { rows: Rows; columns: Record<string, string[]> } {
   const tables = (
@@ -365,6 +433,8 @@ describe('upgrading the database', () => {
         voltage: null,
         // Added by v7 (Laser Levels): NULL too.
         distance: null,
+        // Added by v12 (scales): NULL too.
+        weight: null,
         flags: 0,
       });
       expect(
@@ -938,6 +1008,125 @@ describe('upgrading a database from 0.10.0 (schema 10)', () => {
       const d = add('battery', T0 + 6 * DAY, null);
       const e = add('battery', T0 + 6 * DAY, null);
       expect(store.ackAlertEvents('all', T0 + 7 * DAY)).toEqual([d, e]);
+    } finally {
+      store.close();
+    }
+  });
+});
+
+describe('upgrading a database from 0.11.0 (schema 11)', () => {
+  const SCALE = 'scale-3c84279a1b2c-0';
+
+  it('keeps every row and value, and adds an empty weight column and empty tables for scales', () => {
+    const file = join(tempDir(), 'rapthooker.db');
+    schema11Database(file);
+    const raw = new DatabaseSync(file);
+    const before = dump(raw);
+    raw.close();
+    expect(Object.values(before.rows).every((rows) => rows.length > 0)).toBe(true);
+
+    const store = new Store(file);
+    try {
+      expect(store.schemaVersion).toBe(MIGRATIONS.length);
+      const after = dump(store.db, before.columns);
+      expect(Object.keys(after.rows).sort()).toEqual(Object.keys(before.rows).sort());
+      for (const table of Object.keys(before.rows)) {
+        const rows = table === 'meta' ? after.rows[table]!.filter((r) => !addedBookkeeping(r, before.rows.meta!)) : after.rows[table];
+        expect(rows, table).toEqual(before.rows[table]);
+      }
+      // v12: no reading had a weight, and no 15-minute average counts one.
+      expect(store.db.prepare('SELECT COUNT(*) AS n FROM readings WHERE weight IS NOT NULL').get()).toEqual({ n: 0 });
+      expect(store.db.prepare('SELECT COUNT(*) AS n FROM rollups WHERE weight != 0 OR weight_n != 0').get()).toEqual({ n: 0 });
+      expect(store.listScaleBoardRows()).toEqual([]);
+      expect(store.listScaleEvents(PILL, 10)).toEqual([]);
+      const h = store.history(PILL, T0 - 2 * DAY, T0 + 4 * DAY, { maxPoints: 1000, gapMs: DAY, offsets: { gravity: 0, temperature: 0 } });
+      expect(h.weight).toBeUndefined();
+    } finally {
+      store.close();
+    }
+  });
+
+  it('stays right when 0.11.0 is put back and records into it, next to a scale this version recorded', () => {
+    const file = join(tempDir(), 'rapthooker.db');
+    schema11Database(file);
+    const store = new Store(file);
+    const scaleReading = { sg: null, temp: null, velocity: null, battery: null, rssi: -58, x: null, y: null, z: null, flags: 0 };
+    store.addReading(SCALE, { ...scaleReading, ts: T0 + 4 * DAY, weight: 13_150.2 });
+    store.saveScaleBoard('3c84279a1b2c', { name: 'Keezer', token: 'k' }, T0);
+    store.addScaleEvent(SCALE, T0 + 4 * DAY, 'pour', { g: 573 });
+    store.close();
+
+    // 0.11.0 put back: it records a pill's reading with its own SQL, into the same 15-minute bucket.
+    const db = new DatabaseSync(file);
+    addReading011(db, PILL, { ts: T0 + 4 * DAY + 1000, sg: 1.0118, temp: 18.4, battery: 80, rssi: -60 });
+    addReading011(db, PILL, { ts: T0 + 4 * DAY + 2000, sg: 1.0117, temp: 18.3, battery: 80, rssi: -61 });
+    expect(db.prepare('SELECT weight FROM readings WHERE pill_id = ? AND ts > ?').all(PILL, T0 + 4 * DAY)).toEqual([
+      { weight: null },
+      { weight: null },
+    ]);
+    db.close();
+
+    const again = new Store(file);
+    try {
+      // The pill's readings count as having no weight; the scale's keeps its own.
+      expect(again.db.prepare('SELECT n, weight, weight_n FROM rollups WHERE pill_id = ? AND bucket = ?').get(PILL, T0 + 4 * DAY)).toEqual({
+        n: 2,
+        weight: 0,
+        weight_n: 0,
+      });
+      expect(again.db.prepare('SELECT n, weight, weight_n, temp_missing FROM rollups WHERE pill_id = ?').get(SCALE)).toEqual({
+        n: 1,
+        weight: 13_150.2,
+        weight_n: 1,
+        temp_missing: 1,
+      });
+      expect(again.latestReadings(SCALE, 1)[0]).toMatchObject({ weight: 13_150.2, temp: null, sg: null });
+      expect(again.latestReadings(PILL, 1)[0]).toMatchObject({ sg: 1.0117, temp: 18.3, weight: null });
+      expect(again.listScaleBoardRows()).toMatchObject([{ id: '3c84279a1b2c' }]);
+      expect(again.listScaleEvents(SCALE, 10)).toMatchObject([{ kind: 'pour', at: T0 + 4 * DAY }]);
+    } finally {
+      again.close();
+    }
+  });
+
+  it("keeps a scale's weight in its 15-minute averages, for when its readings are gone", () => {
+    const store = new Store(join(tempDir(), 'rapthooker.db'));
+    try {
+      const reading = { sg: null, temp: null, velocity: null, battery: null, rssi: -61, x: null, y: null, z: null, flags: 0 };
+      store.addReading(SCALE, { ...reading, ts: T0 + 60_000, weight: 13_000 });
+      store.addReading(SCALE, { ...reading, ts: T0 + 120_000, weight: 12_900 });
+      expect(store.db.prepare('SELECT n, weight, weight_n, temp_missing, sg_missing FROM rollups WHERE pill_id = ?').get(SCALE)).toEqual({
+        n: 2,
+        weight: 25_900,
+        weight_n: 2,
+        temp_missing: 2,
+        sg_missing: 2,
+      });
+      expect(store.maxWeight(SCALE, T0, T0 + DAY)).toBe(13_000);
+      store.pruneRaw(T0 + DAY);
+      const h = store.history(SCALE, T0 - DAY, T0 + DAY, {
+        maxPoints: 10,
+        gapMs: DAY,
+        offsets: { gravity: 0, temperature: 0 },
+        rawFrom: T0 + DAY,
+      });
+      expect(h.weight?.filter((v) => v !== null)).toEqual([12_950]);
+      expect(h.temperature.filter((v) => v !== null)).toEqual([]);
+      expect(h.gravity.filter((v) => v !== null)).toEqual([]);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("deletes a platform's events with it, and nothing else's", () => {
+    const store = new Store(join(tempDir(), 'rapthooker.db'));
+    try {
+      store.addScaleEvent(SCALE, T0, 'refill', { added_g: 6000 });
+      store.addScaleEvent('scale-3c84279a1b2c-1', T0, 'pour', { g: 500 });
+      expect(store.hasScaleEvent(SCALE, T0, 'refill')).toBe(true);
+      store.deletePill(SCALE);
+      expect(store.listScaleEvents(SCALE, 10)).toEqual([]);
+      expect(store.listScaleEvents('scale-3c84279a1b2c-1', 10)).toHaveLength(1);
     } finally {
       store.close();
     }

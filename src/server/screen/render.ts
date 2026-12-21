@@ -5,6 +5,7 @@ import {
   gravityDecimals,
   measuresGravity,
   plausibleGravity,
+  platformValues,
   SG_STEADY_DECIMALS,
   sgToPlato,
   vesselFill,
@@ -126,14 +127,24 @@ function describe(d: ScreenDevice, opts: ScreenOptions, s: ScreenStrings, c: Scr
     sg === null || sg === undefined || !Number.isFinite(sg) ? '–' : plato ? `${num(sgToPlato(sg), gd)} °P` : num(sg, gd);
   const thermometer = !measuresGravity(pill.kind);
   const laser = pill.kind === 'laser-level';
+  const scale = pill.kind === 'scale';
   const show = new Set(opts.show);
 
   let big: Big | null = null;
   let second: string | null = null;
-  const tempBig = (): Big => ({ main: r ? num(temp(r.temperature), td) : '–', tail: '', unit: tempUnit, label: t('Temperature') });
-  if (laser && show.has('gravity')) {
-    // A Laser Level's main value is how much beer is left.
+  const tempBig = (): Big => ({
+    main: r && r.temperature !== null ? num(temp(r.temperature), td) : '–',
+    tail: '',
+    unit: tempUnit,
+    label: t('Temperature'),
+  });
+  if ((laser || (scale && pill.scale?.container === 'keg')) && show.has('gravity')) {
+    // A Laser Level's (or a keg scale's) main value is how much beer is left.
     big = { main: r?.volume == null ? '–' : num(r.volume, 1), tail: '', unit: 'L', label: t('Volume') };
+    second = r?.fill == null ? null : t('{pct}% full', { pct: num(r.fill, 0) });
+  } else if (scale && show.has('gravity')) {
+    // A CO2 cylinder's: how much gas is left.
+    big = { main: r?.contents == null ? '–' : num(r.contents / 1000, 2), tail: '', unit: 'kg', label: t('Contents') };
     second = r?.fill == null ? null : t('{pct}% full', { pct: num(r.fill, 0) });
   } else if (!thermometer && show.has('gravity')) {
     const sg = r?.gravity;
@@ -178,35 +189,24 @@ function describe(d: ScreenDevice, opts: ScreenOptions, s: ScreenStrings, c: Scr
             : rssi >= -93
               ? tc('signal', 'Weak')
               : tc('signal', 'Very weak');
-  const stats: Stat[] = laser
+  const kegScale = scale && pill.scale?.container === 'keg';
+  const stats: Stat[] = scale
     ? [
         { icon: 'percent', label: t('Full'), value: r?.fill == null ? '–' : `${num(r.fill, 0)}%` },
-        {
-          icon: 'battery',
-          label: t('Battery'),
-          value: r?.battery == null ? '–' : `${Math.round(r.battery)}%`,
-          danger: r?.battery != null && r.battery < 20,
-        },
+        kegScale
+          ? { icon: 'activity', label: t('Contents'), value: r?.contents == null ? '–' : num(r.contents / 1000, 2), unit: 'kg' }
+          : {
+              icon: 'activity',
+              label: t('Loss'),
+              value: pill.scaleLive?.lossRate == null ? '–' : num(pill.scaleLive.lossRate, 0),
+              unit: pill.scaleLive?.lossRate == null ? undefined : 'g/h',
+              danger: !!pill.scaleLive?.leak,
+            },
         { icon: 'signal', label: t('Signal'), value: signal },
       ]
-    : thermometer
+    : laser
       ? [
-          {
-            icon: 'activity',
-            label: t('Last 24 h'),
-            value: d.day ? `${num(temp(d.day.min), td)}–${num(temp(d.day.max), td)}` : '–',
-            unit: d.day ? tempUnit : undefined,
-          },
-          { icon: 'signal', label: t('Signal'), value: signal },
-        ]
-      : [
-          { icon: 'percent', label: 'ABV', value: brew?.stats.abv == null ? '–' : `${num(brew.stats.abv, 1)}%` },
-          {
-            icon: 'activity',
-            label: t('Velocity'),
-            value: r?.velocity == null ? '–' : `${r.velocity > 0 ? '+' : ''}${num(r.velocity, 1)}`,
-            unit: r?.velocity == null ? undefined : t('pts/day'),
-          },
+          { icon: 'percent', label: t('Full'), value: r?.fill == null ? '–' : `${num(r.fill, 0)}%` },
           {
             icon: 'battery',
             label: t('Battery'),
@@ -214,7 +214,33 @@ function describe(d: ScreenDevice, opts: ScreenOptions, s: ScreenStrings, c: Scr
             danger: r?.battery != null && r.battery < 20,
           },
           { icon: 'signal', label: t('Signal'), value: signal },
-        ];
+        ]
+      : thermometer
+        ? [
+            {
+              icon: 'activity',
+              label: t('Last 24 h'),
+              value: d.day ? `${num(temp(d.day.min), td)}–${num(temp(d.day.max), td)}` : '–',
+              unit: d.day ? tempUnit : undefined,
+            },
+            { icon: 'signal', label: t('Signal'), value: signal },
+          ]
+        : [
+            { icon: 'percent', label: 'ABV', value: brew?.stats.abv == null ? '–' : `${num(brew.stats.abv, 1)}%` },
+            {
+              icon: 'activity',
+              label: t('Velocity'),
+              value: r?.velocity == null ? '–' : `${r.velocity > 0 ? '+' : ''}${num(r.velocity, 1)}`,
+              unit: r?.velocity == null ? undefined : t('pts/day'),
+            },
+            {
+              icon: 'battery',
+              label: t('Battery'),
+              value: r?.battery == null ? '–' : `${Math.round(r.battery)}%`,
+              danger: r?.battery != null && r.battery < 20,
+            },
+            { icon: 'signal', label: t('Signal'), value: signal },
+          ];
 
   let chartInput: ChartInput | null = null;
   const h = d.history;
@@ -226,33 +252,51 @@ function describe(d: ScreenDevice, opts: ScreenOptions, s: ScreenStrings, c: Scr
       format: (v: number) => `${num(v, 0)}°`,
     });
     const vessel = pill.vessel ?? DEFAULT_VESSEL;
-    chartInput = laser
-      ? {
-          ts: h.ts,
-          from: d.from,
-          to: d.to,
-          main: {
-            values: (h.distance ?? []).map((v) => vesselFill(v, vessel)?.volume ?? null),
-            color: pill.color,
-            minSpan: 1,
-            format: (v: number) => num(v, 0),
-          },
-        }
-      : thermometer
-        ? { ts: h.ts, from: d.from, to: d.to, main: tempSeries(pill.color, 2) }
-        : {
+    const platform = pill.scale;
+    chartInput =
+      scale && platform
+        ? {
             ts: h.ts,
             from: d.from,
             to: d.to,
             main: {
-              values: plato ? h.gravity.map((v) => (v === null ? null : sgToPlato(v))) : h.gravity,
-              skip: h.implausible,
+              // What was in the container: litres in a keg, kg of gas in a cylinder.
+              values: (h.weight ?? []).map((w) => {
+                const v = platformValues(w, platform);
+                return v === null ? null : kegScale ? v.volume : v.contents / 1000;
+              }),
               color: pill.color,
-              minSpan: plato ? 1 : 0.004,
-              format: (v: number) => num(v, gd),
+              minSpan: 1,
+              format: (v: number) => num(v, kegScale ? 0 : 1),
             },
-            second: tempSeries(c.seriesTemp, 3),
-          };
+          }
+        : laser
+          ? {
+              ts: h.ts,
+              from: d.from,
+              to: d.to,
+              main: {
+                values: (h.distance ?? []).map((v) => vesselFill(v, vessel)?.volume ?? null),
+                color: pill.color,
+                minSpan: 1,
+                format: (v: number) => num(v, 0),
+              },
+            }
+          : thermometer
+            ? { ts: h.ts, from: d.from, to: d.to, main: tempSeries(pill.color, 2) }
+            : {
+                ts: h.ts,
+                from: d.from,
+                to: d.to,
+                main: {
+                  values: plato ? h.gravity.map((v) => (v === null ? null : sgToPlato(v))) : h.gravity,
+                  skip: h.implausible,
+                  color: pill.color,
+                  minSpan: plato ? 1 : 0.004,
+                  format: (v: number) => num(v, gd),
+                },
+                second: tempSeries(c.seriesTemp, 3),
+              };
   }
 
   return {

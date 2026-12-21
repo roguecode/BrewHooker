@@ -280,7 +280,7 @@ function ThermometerStep({ pill, save, busy }: { pill: Pill; save: Save; busy: b
             step="0.1"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder={r ? u.tempValue(r.temperature).toFixed(1) : undefined}
+            placeholder={r && r.temperature !== null ? u.tempValue(r.temperature).toFixed(1) : undefined}
           />
         </label>
       </div>

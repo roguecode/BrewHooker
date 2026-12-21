@@ -83,7 +83,7 @@ export function ThermometerCard({ pill }: { pill: Pill }) {
         <div>
           <div className="reading-label">{t('Temperature')}</div>
           <div className="gravity-value">
-            {r ? u.tempNumber(u.tempValue(r.temperature)) : '–'}
+            {r && r.temperature !== null ? u.tempNumber(u.tempValue(r.temperature)) : '–'}
             <span className="unit">{u.tempLabel}</span>
           </div>
         </div>

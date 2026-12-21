@@ -1,0 +1,726 @@
+import { useCallback, useEffect, useId, useState } from 'react';
+import { CONTAINER_KINDS, parseScaleAddress, type ContainerKind, type Pill, type ScaleBoard, type ScaleEvent } from '@rapthooker/shared';
+import { errorText } from '../../api';
+import { useLive, useLiveMessages } from '../../live';
+import { useUnits } from '../../units';
+import { dateTime, fixed, signalQuality, timeAgo, useNow } from '../../format';
+import { href } from '../../router';
+import { t } from '../../i18n';
+import { Icon } from '../../components/Icon';
+import { CollapsiblePanel, usePanelOpen } from '../../components/CollapsiblePanel';
+import { Confirm, SignalBars, Switch } from '../../components/ui';
+import { scalesApi, type PlatformStatus } from '../devices/scalesApi';
+import { CONTAINER_LABELS, platformOf, rateText, scaleFlags } from '../devices/scale';
+
+const OZ = 28.349523125;
+/** How often the platform is asked what's on it while it's being zeroed or calibrated. */
+const STATUS_EVERY_MS = 1_000;
+
+/**
+ * A scale's platform on its page: what's on it and when to warn, zeroing and calibrating it, what it noticed (pours,
+ * refills, leaks...), and the scale itself.
+ */
+export function ScalePlatformPanel({ pill }: { pill: Pill }) {
+  const { isOwner, scales } = useLive();
+  const [open, toggle] = usePanelOpen('pill.scale', true);
+  const at = parseScaleAddress(pill.address);
+  const board = at ? scales.find((s) => s.id === at.board) : undefined;
+  const flags = scaleFlags(pill);
+  return (
+    <CollapsiblePanel
+      open={open}
+      onToggle={toggle}
+      className="scale-panel"
+      title={
+        <>
+          <Icon name="scale" /> {t('Scale')}
+        </>
+      }
+      badges={
+        !open &&
+        flags.length > 0 && (
+          <>
+            {flags.map((f) => (
+              <span key={f.label} className={`chip ${f.tone}`}>
+                <Icon name="alert" size={12} /> {f.label}
+              </span>
+            ))}
+          </>
+        )
+      }
+    >
+      {flags.length > 0 && (
+        <div className="chips">
+          {flags.map((f) => (
+            <span key={f.label} className={`chip ${f.tone}`} title={f.title}>
+              <Icon name="alert" size={12} /> {f.label}
+              {f.title && <span className="sr-only">: {f.title}</span>}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="grid two">
+        <ContainerForm pill={pill} canEdit={isOwner && board?.state !== 'offline'} />
+        {isOwner ? <Weigh pill={pill} offline={board?.state === 'offline'} /> : <div />}
+      </div>
+      <hr className="divider" />
+      <EventList pill={pill} />
+      {board && (
+        <>
+          <hr className="divider" />
+          <BoardSection board={board} pill={pill} isOwner={isOwner} />
+        </>
+      )}
+    </CollapsiblePanel>
+  );
+}
+
+/** What's on the platform: a CO2 cylinder, a keg or anything else, what it weighs empty, and when to warn. */
+function ContainerForm({ pill, canEdit }: { pill: Pill; canEdit: boolean }) {
+  const u = useUnits();
+  const { toast, upsertPill } = useLive();
+  const ids = {
+    kind: useId(),
+    empty: useId(),
+    capacity: useId(),
+    density: useId(),
+    low: useId(),
+    leak: useId(),
+    pour: useId(),
+    purge: useId(),
+    gap: useId(),
+  };
+  const p = platformOf(pill);
+  const lb = u.weight === 'lb';
+  const small = lb ? 'oz' : 'g';
+  const smallPerG = lb ? 1 / OZ : 1;
+  const shown = useCallback(
+    () => ({
+      container: p.container,
+      empty: fixed(u.weightValue(p.emptyG), 2),
+      capacity: fixed(u.weightValue(p.capacityG), 2),
+      density: fixed(p.density, 3),
+      low: String(p.lowPct),
+      leak: fixed(p.leakGph * smallPerG, lb ? 1 : 0),
+      pour: fixed(p.pourMinG * smallPerG, lb ? 1 : 0),
+      purge: fixed(p.purgeMaxG * smallPerG, lb ? 1 : 0),
+      gap: String(p.purgeGapS),
+    }),
+    [p.container, p.emptyG, p.capacityG, p.density, p.lowPct, p.leakGph, p.pourMinG, p.purgeMaxG, p.purgeGapS, u, smallPerG, lb],
+  );
+  const [form, setForm] = useState(shown);
+  const [busy, setBusy] = useState(false);
+  // The scale (or another browser) can change them: an empty or full weighing, say.
+  useEffect(() => setForm(shown()), [shown]);
+  const set = (k: keyof ReturnType<typeof shown>) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const keg = form.container === 'keg';
+
+  const save = async () => {
+    const n = (s: string) => Number(s.replace(',', '.'));
+    const patch = {
+      container: form.container,
+      emptyG: Math.round(u.weightFromDisplay(n(form.empty)) * 10) / 10,
+      capacityG: Math.round(u.weightFromDisplay(n(form.capacity)) * 10) / 10,
+      density: n(form.density),
+      lowPct: n(form.low),
+      leakGph: Math.round((n(form.leak) / smallPerG) * 10) / 10,
+      pourMinG: Math.round((n(form.pour) / smallPerG) * 10) / 10,
+      purgeMaxG: Math.round((n(form.purge) / smallPerG) * 10) / 10,
+      purgeGapS: Math.round(n(form.gap)),
+    };
+    if (Object.values(patch).some((v) => typeof v === 'number' && !Number.isFinite(v))) {
+      toast({ tone: 'error', title: t('Those need to be numbers') });
+      return;
+    }
+    setBusy(true);
+    try {
+      const platform = await scalesApi.patchPlatform(pill.id, patch);
+      upsertPill({ ...pill, scale: platform });
+      toast({ tone: 'success', title: t('Saved on the scale') });
+    } catch (err) {
+      toast({ tone: 'error', title: t("Couldn't save"), body: errorText(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (canEdit && !busy) void save();
+      }}
+    >
+      <h4>{t("What's on it")}</h4>
+      <fieldset className="form-grid" disabled={!canEdit || busy}>
+        <label className="field" htmlFor={ids.kind}>
+          <span>{t('Container')}</span>
+          <select id={ids.kind} className="input" value={form.container} onChange={set('container')}>
+            {CONTAINER_KINDS.map((k: ContainerKind) => (
+              <option key={k} value={k}>
+                {t(CONTAINER_LABELS[k])}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field" htmlFor={ids.empty}>
+          <span>{t('Empty, it weighs ({unit})', { unit: u.weightLabel })}</span>
+          <input id={ids.empty} className="input num" inputMode="decimal" value={form.empty} onChange={set('empty')} />
+        </label>
+        <label className="field" htmlFor={ids.capacity}>
+          <span>{t('It holds ({unit})', { unit: u.weightLabel })}</span>
+          <input id={ids.capacity} className="input num" inputMode="decimal" value={form.capacity} onChange={set('capacity')} />
+        </label>
+        {keg && (
+          <label className="field" htmlFor={ids.density}>
+            <span>{t('Beer density (g/ml)')}</span>
+            <input id={ids.density} className="input num" inputMode="decimal" value={form.density} onChange={set('density')} />
+          </label>
+        )}
+        <label className="field" htmlFor={ids.low}>
+          <span>{t('Running low under (%)')}</span>
+          <input id={ids.low} className="input num" inputMode="decimal" value={form.low} onChange={set('low')} />
+        </label>
+        {keg ? (
+          <>
+            <label className="field" htmlFor={ids.pour}>
+              <span>{t('Smallest pour ({unit})', { unit: small })}</span>
+              <input id={ids.pour} className="input num" inputMode="decimal" value={form.pour} onChange={set('pour')} />
+            </label>
+            <label className="field" htmlFor={ids.purge}>
+              {/* i18n: a keg on a scale: beer run off to purge the line before a pour, up to this much */}
+              <span>{t('Purge up to ({unit})', { unit: small })}</span>
+              <input id={ids.purge} className="input num" inputMode="decimal" value={form.purge} onChange={set('purge')} />
+            </label>
+            <label className="field" htmlFor={ids.gap}>
+              {/* i18n: a keg on a scale: how soon a pour must follow what was run off for that to have been purging the line */}
+              <span>{t('Pour within (s)')}</span>
+              <input id={ids.gap} className="input num" inputMode="numeric" value={form.gap} onChange={set('gap')} />
+            </label>
+          </>
+        ) : (
+          <label className="field" htmlFor={ids.leak}>
+            <span>{t('Leaking over ({unit}/h, 0 for never)', { unit: small })}</span>
+            <input id={ids.leak} className="input num" inputMode="decimal" value={form.leak} onChange={set('leak')} />
+          </label>
+        )}
+      </fieldset>
+      <p className="hint" style={{ marginTop: 0 }}>
+        {keg
+          ? t('The keg empty, and the beer in it when full: a 19 L keg holds about 19.2 kg. Or weigh it empty and full, alongside.')
+          : t('Stamped on the cylinder: its empty (tare) weight, and how much CO2 it holds. Or weigh it empty and full, alongside.')}
+      </p>
+      {keg && (
+        <p className="hint" style={{ marginTop: 0 }}>
+          {t(
+            'Running off up to that much with a pour that soon after is purging the line: it goes with that pour, not as one of its own (0 for never). On its own, it’s a taster.',
+          )}
+        </p>
+      )}
+      {canEdit && (
+        <div className="row">
+          <button type="submit" className="btn" disabled={busy}>
+            {busy ? <span className="spinner" aria-hidden="true" /> : null} {t('Save')}
+          </button>
+        </div>
+      )}
+    </form>
+  );
+}
+
+/** Zeroing and calibrating the platform, and weighing the container empty or full: done by the scale, followed here. */
+function Weigh({ pill, offline }: { pill: Pill; offline: boolean }) {
+  const u = useUnits();
+  const { toast } = useLive();
+  const massId = useId();
+  const [status, setStatus] = useState<PlatformStatus['platform']>(null);
+  const [watching, setWatching] = useState(false);
+  const [mass, setMass] = useState('');
+  const [sent, setSent] = useState<string | null>(null);
+  const p = status;
+  const running = !!p?.op;
+
+  // Followed while open: what's on it, and how an operation is going. One that finishes changes the platform's
+  // settings, and the hub sends its copy of them on.
+  useEffect(() => {
+    if (!watching || offline) return;
+    let stop = false;
+    const tick = async () => {
+      try {
+        const s = await scalesApi.status(pill.id);
+        if (!stop) setStatus(s.platform);
+      } catch {}
+    };
+    void tick();
+    const timer = window.setInterval(() => void tick(), STATUS_EVERY_MS);
+    return () => {
+      stop = true;
+      window.clearInterval(timer);
+    };
+  }, [watching, offline, pill.id]);
+
+  const run = async (op: 'tare' | 'calibrate' | 'empty' | 'full' | 'cancel', grams?: number) => {
+    try {
+      await scalesApi.op(pill.id, { op, ...(grams !== undefined ? { mass: grams } : {}) });
+      setSent(op);
+      setWatching(true);
+    } catch (err) {
+      toast({ tone: 'error', title: t("The scale couldn't do that"), body: errorText(err) });
+    }
+  };
+
+  if (offline) {
+    return (
+      <div className="stack">
+        <h4>{t('Zero and calibrate')}</h4>
+        <p className="muted small">{t("The scale is offline: it's zeroed and calibrated when it's back.")}</p>
+      </div>
+    );
+  }
+
+  const grams = Number(mass.replace(',', '.'));
+  return (
+    <div className="stack">
+      <h4>{t('Zero and calibrate')}</h4>
+      {!watching ? (
+        <>
+          <p className="small muted">
+            {t('Zero it with nothing on it, then calibrate it with something you know the weight of. Do it once, when it’s built.')}
+          </p>
+          <div className="row">
+            <button type="button" className="btn" onClick={() => setWatching(true)}>
+              <Icon name="scale" size={16} /> {t('Start')}
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="scale-live" aria-live="polite">
+            <div className="reading-label">{t('On it now')}</div>
+            <div className="gravity-value">
+              {p?.gross == null ? '–' : fixed(u.weightValue(p.gross), 2)}
+              <span className="unit">{u.weightLabel}</span>
+            </div>
+            <div className="small muted">
+              {p ? (p.stable ? t('Steady') : t('Settling…')) : t('Asking the scale…')}
+              {p && p.calibrated === false && ` · ${t('Not calibrated')}`}
+            </div>
+          </div>
+
+          {running ? (
+            <div className="notice">
+              <span className="spinner" aria-hidden="true" />
+              <p className="grow">
+                {p?.opSettling
+                  ? t('The scale is waiting for the reading to settle: keep it still.')
+                  : t('The scale is weighing: keep it still.')}
+                {p?.opProgress != null && !p.opSettling && <span className="num"> {Math.round(p.opProgress * 100)}%</span>}
+              </p>
+              <button type="button" className="btn small" onClick={() => void run('cancel')}>
+                {t('Cancel')}
+              </button>
+            </div>
+          ) : (
+            p?.last &&
+            sent && (
+              <div className={`notice ${p.last.ok ? 'success' : 'danger'}`} role="status">
+                <Icon name={p.last.ok ? 'circleCheck' : 'alert'} />
+                <p>{p.last.msg}</p>
+              </div>
+            )
+          )}
+
+          <ol className="device-steps">
+            <li>
+              {t('Take everything off it.')}{' '}
+              <button type="button" className="btn small" disabled={running} onClick={() => void run('tare')}>
+                {t('Zero')}
+              </button>
+            </li>
+            <li>
+              <form
+                className="row"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (grams > 0) void run('calibrate', u.weightFromDisplay(grams));
+                }}
+              >
+                <label htmlFor={massId}>{t('Put on something you know the weight of:')}</label>
+                <input
+                  id={massId}
+                  className="input num"
+                  style={{ width: '7rem' }}
+                  inputMode="decimal"
+                  placeholder={u.weight === 'lb' ? '10' : '5'}
+                  value={mass}
+                  onChange={(e) => setMass(e.target.value)}
+                  aria-describedby={`${massId}-unit`}
+                />
+                <span id={`${massId}-unit`}>{u.weightLabel}</span>
+                <button type="submit" className="btn small" disabled={running || !(grams > 0)}>
+                  {t('Calibrate')}
+                </button>
+              </form>
+            </li>
+          </ol>
+          <p className="small muted">{t('Then, to weigh the container instead of typing it in:')}</p>
+          <div className="row">
+            <button type="button" className="btn small" disabled={running} onClick={() => void run('empty')}>
+              {t("It's on, empty")}
+            </button>
+            <button type="button" className="btn small" disabled={running} onClick={() => void run('full')}>
+              {t("It's on, full")}
+            </button>
+            <button type="button" className="btn small ghost" onClick={() => setWatching(false)}>
+              {t('Done')}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** What a scale noticed, as a line. */
+function useEventText() {
+  const u = useUnits();
+  return (e: ScaleEvent, pill: Pill): string => {
+    const d = e.data;
+    const n = (k: string): number | null => (typeof d[k] === 'number' ? (d[k] as number) : null);
+    const g = (k: string) => u.weightText(n(k));
+    switch (e.kind) {
+      case 'pour': {
+        const vol = (k: string, gk: string) => {
+          const ml = n(k);
+          return ml !== null ? u.volumeText(ml / 1000, pill.servingUnit) : g(gk);
+        };
+        const amount = vol('ml', 'g');
+        if (d.top_up === true) return t('Topped up {amount}', { amount });
+        if (n('purged_g') !== null)
+          // i18n: a pour from a keg on a scale, after beer was run off to purge the line first
+          return t('Poured {amount}, after purging {purged}', { amount, purged: vol('purged_ml', 'purged_g') });
+        return t('Poured {amount}', { amount });
+      }
+      case 'refill':
+        return t('Refilled: {amount} more', { amount: g('added_g') });
+      case 'removed':
+        return t('Taken off');
+      case 'placed':
+        return t('Put back on');
+      case 'low':
+        return t('Running low: {percent}% left', { percent: fixed(n('percent') ?? 0, 0) });
+      case 'low_cleared':
+        return t('No longer running low');
+      case 'empty':
+        return t('Empty');
+      case 'leak':
+        return t('Leaking? Losing {rate}', { rate: rateText(u, n('rate_g_per_h')) });
+      case 'leak_cleared':
+        return t('No longer leaking');
+      case 'fault':
+        return typeof d.message === 'string' && d.message ? `${t('Load cell fault')}: ${d.message}` : t('Load cell fault');
+      case 'fault_cleared':
+        return t('Load cells working again');
+    }
+  };
+}
+
+const EVENT_ICONS: Record<ScaleEvent['kind'], 'beer' | 'up' | 'down' | 'alert' | 'circleCheck'> = {
+  pour: 'beer',
+  refill: 'up',
+  removed: 'up',
+  placed: 'down',
+  low: 'alert',
+  low_cleared: 'circleCheck',
+  empty: 'alert',
+  leak: 'alert',
+  leak_cleared: 'circleCheck',
+  fault: 'alert',
+  fault_cleared: 'circleCheck',
+};
+
+function EventList({ pill }: { pill: Pill }) {
+  const [events, setEvents] = useState<ScaleEvent[] | null>(null);
+  const [all, setAll] = useState(false);
+  const text = useEventText();
+  const now = useNow(30_000);
+  const limit = all ? 200 : 10;
+
+  useEffect(() => {
+    let stop = false;
+    void scalesApi.events(pill.id, limit).then(
+      (e) => !stop && setEvents(e),
+      () => !stop && setEvents([]),
+    );
+    return () => {
+      stop = true;
+    };
+  }, [pill.id, limit]);
+
+  useLiveMessages((msg) => {
+    if (msg.type === 'scale-event' && msg.event.pillId === pill.id) {
+      setEvents((cur) => (cur && !cur.some((e) => e.id === msg.event.id) ? [msg.event, ...cur].slice(0, limit) : cur));
+    }
+  });
+
+  return (
+    <section className="stack" aria-label={t('What it noticed')}>
+      <h4>{t('What it noticed')}</h4>
+      {events === null ? (
+        <div className="skeleton" style={{ height: '4rem' }} />
+      ) : events.length === 0 ? (
+        <p className="small muted">{t('Nothing yet: pours, refills and warnings show here.')}</p>
+      ) : (
+        <ul className="scale-events">
+          {events.map((e) => (
+            <li key={e.id}>
+              <Icon name={EVENT_ICONS[e.kind]} size={14} />
+              <span className="grow">{text(e, pill)}</span>
+              <time className="small muted" dateTime={new Date(e.at).toISOString()} title={dateTime(e.at)}>
+                {timeAgo(e.at, now)}
+              </time>
+            </li>
+          ))}
+        </ul>
+      )}
+      {events && events.length >= 10 && !all && (
+        <div className="row">
+          <button type="button" className="btn small ghost" onClick={() => setAll(true)}>
+            {t('Show more')}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The scale this platform is on: how it's doing, its other platforms, relaying, its firmware (it updates itself, from
+ * its firmware's releases: the hub has it look, and install what it found), and removing it.
+ */
+function BoardSection({ board, pill, isOwner }: { board: ScaleBoard; pill: Pill; isOwner: boolean }) {
+  const { toast, upsertScale } = useLive();
+  const now = useNow(15_000);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const signal = signalQuality(board.rssi);
+  const offline = board.state === 'offline';
+
+  const act = async (what: string, fn: () => Promise<unknown>, done?: string | ((scale: ScaleBoard | null) => string)) => {
+    setBusy(what);
+    try {
+      const r = await fn();
+      const scale = r && typeof r === 'object' && 'platforms' in r ? (r as ScaleBoard) : null;
+      if (scale) upsertScale(scale);
+      if (done) toast({ tone: 'success', title: typeof done === 'string' ? done : done(scale) });
+    } catch (err) {
+      toast({ tone: 'error', title: t("The scale couldn't do that"), body: errorText(err) });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <section className="stack" aria-label={t('The scale')}>
+      <div className="row">
+        <h4 className="grow">
+          {board.name}{' '}
+          <span className={`chip${board.state === 'online' ? ' brew' : board.state === 'offline' ? ' warning' : ''}`}>
+            {board.state === 'online' ? t('Online') : board.state === 'late' ? t('Late') : board.state === 'offline' ? t('Offline') : '…'}
+          </span>
+        </h4>
+        {board.ip && (
+          <a className="btn small ghost" href={`http://${board.ip}/`} target="_blank" rel="noreferrer">
+            <Icon name="external" size={14} /> {t('Its own page')}
+          </a>
+        )}
+      </div>
+      <dl className="facts">
+        <div>
+          <dt>{t('Address')}</dt>
+          <dd className="num">
+            {board.ip ?? '–'} · {board.hostname}.local
+          </dd>
+        </div>
+        <div>
+          <dt>{t('Firmware')}</dt>
+          <dd className="num">
+            {board.firmware ?? '–'}
+            {board.updating ? (
+              <span className="chip"> {t('Updating…')}</span>
+            ) : (
+              board.update && <span className="chip brew"> {t('{version} available', { version: board.update })}</span>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>{t('Signal')}</dt>
+          <dd>
+            <span className={`signal-quality ${signal?.quality ?? ''}`}>{signal ? `${signal.label} · ${signal.rssi} dBm` : '–'}</span>{' '}
+            <SignalBars rssi={board.rssi} />
+          </dd>
+        </div>
+        <div>
+          <dt>{t('Last heard')}</dt>
+          <dd>{timeAgo(board.lastSeenAt, now)}</dd>
+        </div>
+        {board.relay && (
+          <div>
+            <dt>{t('Bluetooth relay')}</dt>
+            <dd>
+              {board.relay.enabled
+                ? t('Passed on {sent} of {heard} heard', { sent: board.relay.sent, heard: board.relay.heard })
+                : t('Off')}
+              {board.relay.lastError && <span className="small muted"> · {board.relay.lastError}</span>}
+            </dd>
+          </div>
+        )}
+      </dl>
+      {board.clockValid === false && (
+        <div className="notice warning">
+          <Icon name="clock" />
+          <p>{t("The scale's clock isn't set yet, so it isn't logging. The hub sets it when the scale next reports.")}</p>
+        </div>
+      )}
+      {board.error && !offline && (
+        <div className="notice danger">
+          <Icon name="alert" />
+          <p>{board.error}</p>
+        </div>
+      )}
+
+      <h5>{t('Platforms')}</h5>
+      <ul className="scale-platforms">
+        {board.platforms.map((p) => (
+          <li key={p.index}>
+            {isOwner && (
+              <Switch
+                on={p.enabled}
+                disabled={offline || busy !== null || (p.enabled && p.pillId === pill.id)}
+                label={p.enabled ? t('Turn {name} off', { name: p.name }) : t('Turn {name} on', { name: p.name })}
+                onChange={(on) =>
+                  void act(`p${p.index}`, () => scalesApi.patch(board.id, { platforms: [{ index: p.index, enabled: on }] }))
+                }
+              />
+            )}
+            <span className="grow">
+              {p.pillId && p.pillId !== pill.id ? <a href={href.pill(p.pillId)}>{p.name}</a> : <strong>{p.name}</strong>}
+              <span className="small muted">
+                {' '}
+                · {t('Platform {n}', { n: p.index + 1 })} · DT {p.dt} / SCK {p.sck}
+                {p.enabled ? ` · ${t(CONTAINER_LABELS[p.container])}` : ` · ${t('Off')}`}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      {isOwner && (
+        <div className="row">
+          <label className="row" style={{ gap: '0.5rem' }}>
+            <Switch
+              on={board.relay?.enabled ?? false}
+              disabled={offline || busy !== null}
+              label={t('Pass on what it hears over Bluetooth')}
+              onChange={(on) => void act('relay', () => scalesApi.patch(board.id, { relay: on }))}
+            />
+            <span>{t('Pass on what it hears over Bluetooth (a relay)')}</span>
+          </label>
+        </div>
+      )}
+      {isOwner && (
+        <div className="row">
+          <label className="row" style={{ gap: '0.5rem' }}>
+            <Switch
+              on={board.betas}
+              disabled={offline || busy !== null || board.updating}
+              label={t('Include betas')}
+              onChange={(on) => void act('betas', () => scalesApi.patch(board.id, { betas: on }))}
+            />
+            <span>{t('Include betas')}</span>
+          </label>
+        </div>
+      )}
+      {isOwner && (
+        <div className="row">
+          {board.update && (
+            <button
+              type="button"
+              className="btn primary"
+              disabled={offline || busy !== null || board.updating}
+              onClick={() =>
+                void act(
+                  'update',
+                  () => scalesApi.update(board.id),
+                  (s) => t('Updated to {version}', { version: s?.firmware ?? '' }),
+                )
+              }
+            >
+              {board.updating || busy === 'update' ? <span className="spinner" aria-hidden="true" /> : <Icon name="download" size={16} />}{' '}
+              {t('Update to {version}', { version: board.update })}
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn"
+            disabled={offline || busy !== null || board.updating}
+            onClick={() =>
+              void act(
+                'check',
+                () => scalesApi.check(board.id),
+                (s) => (s?.update ? t('{version} available', { version: s.update }) : t('Up to date')),
+              )
+            }
+          >
+            {busy === 'check' ? <span className="spinner" aria-hidden="true" /> : <Icon name="refresh" size={16} />}{' '}
+            {t('Check for updates')}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={offline || busy !== null}
+            onClick={() => void act('identify', () => scalesApi.identify(board.id), t('Its light is blinking'))}
+          >
+            <Icon name="eye" size={16} /> {t('Find it')}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={offline || busy !== null}
+            onClick={() => void act('reboot', () => scalesApi.reboot(board.id), t('Restarting'))}
+          >
+            <Icon name="refresh" size={16} /> {t('Restart')}
+          </button>
+          <button type="button" className="btn danger" disabled={busy !== null} onClick={() => setConfirm(true)}>
+            <Icon name="trash" size={16} /> {t('Remove scale')}
+          </button>
+        </div>
+      )}
+      {confirm && (
+        <Confirm
+          title={t('Remove {name}?', { name: board.name })}
+          body={
+            <p>
+              {t(
+                "This removes every platform on it from the hub, with all of their readings, and the scale forgets this hub. This can't be undone. (To keep the readings, archive the platforms instead.)",
+              )}
+            </p>
+          }
+          confirm={t('Remove scale')}
+          danger
+          onClose={() => setConfirm(false)}
+          onConfirm={async () => {
+            try {
+              await scalesApi.remove(board.id);
+              toast({ tone: 'success', title: t('{name} removed', { name: board.name }) });
+              window.location.hash = '#/';
+            } catch (err) {
+              toast({ tone: 'error', title: t("Couldn't remove it"), body: errorText(err) });
+            }
+          }}
+        />
+      )}
+    </section>
+  );
+}

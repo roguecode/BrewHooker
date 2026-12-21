@@ -32,6 +32,7 @@ export function liveRoutes({ app, s, isOwner, broadcast }: RouteContext, sockets
         clockSynced: s.clock.trusted,
         hub: s.settings.hub(),
         screens: s.screens.list(),
+        scales: s.scales?.list() ?? [],
       } satisfies LiveMessage),
     );
     const forget = () => sockets.delete(socket);

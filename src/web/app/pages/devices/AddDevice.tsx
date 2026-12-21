@@ -8,6 +8,7 @@ import { Modal } from '../../components/ui';
 import { NearbyCard } from '../dashboard/NearbyCard';
 import { DeviceArt, DeviceIntro } from './DeviceArt';
 import { IspindelPanel } from './IspindelTab';
+import { ScalePanel } from './ScaleTab';
 import './devices.css';
 
 /** The kinds of device that can be added, in the order of the dialog's tabs. */
@@ -17,6 +18,7 @@ const TABS: { kind: DeviceKind; icon: IconName; name: string; what: () => string
   { kind: 'laser-level', icon: 'beer', name: 'RAPT Laser Level', what: () => t('Keg level · Bluetooth'), experimental: true },
   { kind: 'tilt', icon: 'tilt', name: 'Tilt', what: () => t('Hydrometer · Bluetooth'), experimental: true },
   { kind: 'ispindel', icon: 'wifi', name: 'iSpindel', what: () => t('Hydrometer · Wi-Fi') },
+  { kind: 'scale', icon: 'scale', name: 'RogueBrew Scale', what: () => t('CO2 and kegs by weight · Wi-Fi') },
 ];
 
 type BluetoothKind = 'pill' | 'thermometer' | 'tilt' | 'laser-level';
@@ -169,7 +171,13 @@ export function AddDeviceDialog({ onClose, initial }: { onClose: () => void; ini
         })}
       </div>
       <div role="tabpanel" id={`${base}-panel-${tab}`} aria-labelledby={`${base}-tab-${tab}`} className="device-panel" tabIndex={0}>
-        {tab === 'ispindel' ? <IspindelPanel onAdded={onClose} /> : <BluetoothPanel kind={tab as BluetoothKind} onAdded={onClose} />}
+        {tab === 'ispindel' ? (
+          <IspindelPanel onAdded={onClose} />
+        ) : tab === 'scale' ? (
+          <ScalePanel onAdded={onClose} />
+        ) : (
+          <BluetoothPanel kind={tab as BluetoothKind} onAdded={onClose} />
+        )}
       </div>
     </Modal>
   );

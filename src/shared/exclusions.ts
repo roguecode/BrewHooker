@@ -270,7 +270,8 @@ export function windowsIn<T extends TimeWindow>(wins: readonly T[] | undefined, 
   return (wins ?? []).filter((w) => w.to >= bounds.from && w.from <= bounds.to);
 }
 
-type NumberColumn = 'gravity' | 'temperature' | 'velocity' | 'battery' | 'rssi' | 'tilt' | 'distance' | 'pillGravity' | 'pillVelocity';
+type NumberColumn =
+  'gravity' | 'temperature' | 'velocity' | 'battery' | 'rssi' | 'tilt' | 'distance' | 'weight' | 'pillGravity' | 'pillVelocity';
 const NUMBER_COLUMNS: NumberColumn[] = [
   'gravity',
   'temperature',
@@ -279,6 +280,7 @@ const NUMBER_COLUMNS: NumberColumn[] = [
   'rssi',
   'tilt',
   'distance',
+  'weight',
   'pillGravity',
   'pillVelocity',
 ];

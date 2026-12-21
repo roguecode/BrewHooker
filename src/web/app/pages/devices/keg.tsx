@@ -25,15 +25,25 @@ export const volumeSeries = (h: History, vessel: Vessel): (number | null)[] =>
 /** Below this the bar shows the keg is nearly empty. */
 export const LOW_FILL = 15;
 
-/** How full the keg is, as a bar. */
-export function KegBar({ fill, color }: { fill: number | null | undefined; color: string }) {
+/** How full the keg (or a scale's container) is, as a bar. */
+export function KegBar({
+  fill,
+  color,
+  low = LOW_FILL,
+  label,
+}: {
+  fill: number | null | undefined;
+  color: string;
+  low?: number;
+  label?: string;
+}) {
   const pct = fill === null || fill === undefined ? 0 : Math.max(0, Math.min(100, fill));
   return (
     <div
-      className={`keg-bar${fill != null && fill < LOW_FILL ? ' low' : ''}`}
+      className={`keg-bar${fill != null && fill < low ? ' low' : ''}`}
       style={{ '--pill': color } as CSSProperties}
       role="meter"
-      aria-label={t('How full the keg is')}
+      aria-label={label ?? t('How full the keg is')}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={fill == null ? undefined : Math.round(pct)}

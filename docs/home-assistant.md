@@ -139,7 +139,9 @@ KegLand (an iSpindel by _iSpindel_, a Tilt by _Tilt Hydrometer_), and connected 
 | Gravity velocity                    | points/day | Negative while fermenting                                                                           |
 | Battery                             | %          |                                                                                                     |
 | Battery voltage                     | V          | Diagnostic, iSpindels only                                                                          |
-| Volume, Fill, Distance to the beer  | L, %, mm   | RAPT Laser Levels only (Distance is diagnostic)                                                     |
+| Volume, Fill, Distance to the beer  | L, %, mm   | RAPT Laser Levels (Distance is diagnostic). Scales have Fill, and Volume for a keg                  |
+| Contents, Weight on the scale       | g          | Scales only (Weight on the scale is diagnostic)                                                     |
+| Loss rate                           | g/h        | Scales only, diagnostic: how fast it's been getting lighter while it's just sitting there           |
 | Brew                                |            | The running brew's name; unknown when no brew is running                                            |
 | Original gravity                    | (SG)       | The brew's OG                                                                                       |
 | ABV                                 | %          | The brew's ABV so far                                                                               |
@@ -169,6 +171,13 @@ A [RAPT Laser Level](laser-level.md) appears as a _RAPT Laser Level_ device with
 `volume_storage` sensor), **Fill** (%), **Distance to the beer** (mm, diagnostic), **Temperature** (the sensor's own),
 **Battery**, **Signal strength** and **Last reading**. Its state has `volume`, `fill` and `distance` (`null` for other
 devices), and its gravity, velocity, tilt and brew fields are `null`. A low-keg automation can trigger on **Fill**.
+
+A [RogueBrew Scale](roguebrew-scale.md)'s platform appears as a _RogueBrew Scale_ device. Its main sensor is
+**Contents**, what's in the container in grams. It's a `weight` sensor, so Home Assistant can show it in kg or lb for you.
+It also has **Fill** (%), **Volume** (litres, for a keg only), **Signal strength** (the scale's Wi-Fi) and **Last
+reading**, plus two diagnostic sensors: **Weight on the scale**, which includes the container, and **Loss rate**. It
+doesn't measure temperature, so its state has `temperature` as `null`, and it adds `weight`, `contents` and `loss_rate`,
+which are `null` for every other device.
 
 An example automation, a notification when a fermenter gets too warm:
 
@@ -217,6 +226,9 @@ An example state:
   "distance": null,
   "fill": null,
   "volume": null,
+  "weight": null,
+  "contents": null,
+  "loss_rate": null,
   "plausible": true,
   "pill_gravity": 1.0123,
   "pill_velocity": -4.2,
@@ -229,18 +241,19 @@ An example state:
 }
 ```
 
-| Field                                            | Meaning                                                                                                   |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| `gravity`, `gravity_plato`                       | The gravity in use (SG, 4 decimals) and in °Plato, calibration offsets applied                            |
-| `temperature`                                    | °C, offset applied                                                                                        |
-| `velocity`                                       | Gravity points per day (from the pill, or RaptHooker's own if you chose that), or `null`                  |
-| `battery`, `rssi`, `tilt`                        | Battery %, signal strength at the hub (dBm), angle from vertical (°)                                      |
-| `battery_voltage`                                | Battery volts, from iSpindels; `null` for RAPT devices                                                    |
-| `volume`, `fill`, `distance`                     | A RAPT Laser Level's keg: litres, % full, mm down to the beer; `null` for other devices                   |
-| `plausible`                                      | `false` when the pill doesn't look like it's floating                                                     |
-| `pill_gravity`, `pill_velocity`                  | What the pill itself sent (they differ from the above if RaptHooker works out gravity or velocity itself) |
-| `timestamp`                                      | When the reading was taken (UTC)                                                                          |
-| `brew_name`, `og`, `abv`, `attenuation`, `stage` | The running brew, or `null` when there's none                                                             |
+| Field                                            | Meaning                                                                                                                                                        |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gravity`, `gravity_plato`                       | The gravity in use (SG, 4 decimals) and in °Plato, calibration offsets applied                                                                                 |
+| `temperature`                                    | °C, offset applied (`null` for a scale)                                                                                                                        |
+| `velocity`                                       | Gravity points per day (from the pill, or RaptHooker's own if you chose that), or `null`                                                                       |
+| `battery`, `rssi`, `tilt`                        | Battery %, signal strength at the hub (dBm), angle from vertical (°)                                                                                           |
+| `battery_voltage`                                | Battery volts, from iSpindels; `null` for RAPT devices                                                                                                         |
+| `volume`, `fill`, `distance`                     | How much is in a keg in litres, how full it is (%), and mm down to the beer. Laser Levels have all three, scales `fill` and a keg's `volume`; `null` otherwise |
+| `weight`, `contents`, `loss_rate`                | A scale's platform: grams on it, grams in the container, and how many grams an hour it's been losing lately; `null` for other devices                          |
+| `plausible`                                      | `false` when the pill doesn't look like it's floating                                                                                                          |
+| `pill_gravity`, `pill_velocity`                  | What the pill itself sent (they differ from the above if RaptHooker works out gravity or velocity itself)                                                      |
+| `timestamp`                                      | When the reading was taken (UTC)                                                                                                                               |
+| `brew_name`, `og`, `abv`, `attenuation`, `stage` | The running brew, or `null` when there's none                                                                                                                  |
 
 With **Skip readings that look wrong** on, a reading from a pill that isn't floating isn't published to the state
 topic (Home Assistant keeps the last good one), but `<topic>/<pill id>/plausible` still changes to `false` so the

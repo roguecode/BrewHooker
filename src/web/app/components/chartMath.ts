@@ -182,7 +182,19 @@ export function detailRange(view: TimeWindow | null, bounds: TimeWindow, overvie
 }
 
 type Column = Exclude<keyof History, 'pillId' | 'from' | 'to' | 'bucketMs' | 'ts'>;
-const COLUMNS: Column[] = ['gravity', 'temperature', 'velocity', 'battery', 'rssi', 'tilt', 'implausible', 'pillGravity', 'pillVelocity'];
+const COLUMNS: Column[] = [
+  'gravity',
+  'temperature',
+  'velocity',
+  'battery',
+  'rssi',
+  'tilt',
+  'distance',
+  'weight',
+  'implausible',
+  'pillGravity',
+  'pillVelocity',
+];
 
 /** The whole-range history with the detailed part swapped in where it covers. */
 export function mergeHistory(base: History | null, detail: History | null): History | null {

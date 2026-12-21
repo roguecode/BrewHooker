@@ -4,8 +4,8 @@
 
 RaptHooker - A fully local dashboard for Kegland Rapt devices that runs on a Raspberry Pi.
 
-- Track any number of RAPT Pills, RAPT Bluetooth Thermometers and iSpindels, and (experimental) Tilts and RAPT Laser
-  Levels
+- Track any number of RAPT Pills, RAPT Bluetooth Thermometers and iSpindels, (experimental) Tilts and RAPT Laser
+  Levels, and keep an eye on your CO2 cylinders and kegs with a [RogueBrew Scale](docs/roguebrew-scale.md)
 - Unlimited webhooks and integrations at any frequency
 - All data is stored on your own hardware and can't be accessed by arbitrary employees
 - Only requires a cheap Raspberry Pi with SD card and power, and a PC to install it for the first time
@@ -43,6 +43,9 @@ Kiosk mode, for an always-on screen in the brewery:
 - **Tilt** (gravity and temperature, experimental: not tried with a real one yet), any colour, Pro too
   ([guide](docs/tilt.md)).
 - **RAPT Laser Level** (how full a keg is, experimental: not tried with a real one yet) ([guide](docs/laser-level.md)).
+- **RogueBrew Scale** (new): a scale that weighs your CO2 cylinders and kegs, so you can see what's left. The hub sets it
+  up and looks after it for you (over USB it downloads the scale's firmware and puts it on), and the scale keeps its
+  firmware up to date itself. It doubles as a Bluetooth relay too ([guide](docs/roguebrew-scale.md)).
 
 Press **Add device** on the dashboard to add any of them.
 

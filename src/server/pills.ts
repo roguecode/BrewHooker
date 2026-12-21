@@ -2,15 +2,19 @@ import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import {
   DEFAULT_PILL_MODEL,
+  DEFAULT_PLATFORM,
   DEFAULT_VESSEL,
   PILL_COLORS,
   SMOOTHING_MS,
   TILT_COLOR_HEX,
   fitTilt,
   isIspindelAddress,
+  isScaleAddress,
   measuresGravity,
   normalizeAddress,
+  parseScaleAddress,
   pillIdFromAddress,
+  platformValues,
   plausibleGravity,
   raptIdFromAddress,
   slopePerDay,
@@ -27,6 +31,8 @@ import {
   type PillInfo,
   type PillModel,
   type Reading,
+  type ScaleLive,
+  type ScalePlatform,
   type ServingUnit,
   type Vessel,
 } from '@rapthooker/shared';
@@ -50,8 +56,10 @@ interface PillConfig {
   exclusions: ChartExclusion[];
   /** The keg under a RAPT Laser Level (Laser Levels only). */
   vessel?: Vessel;
-  /** A Laser Level's own unit for how much is left. */
+  /** A Laser Level's (or keg scale's) own unit for how much is left. */
   servingUnit?: ServingUnit | null;
+  /** What's on a scale's platform and how it's weighed: the hub's copy of the scale's settings (scales only). */
+  scale?: ScalePlatform;
 }
 
 /** Values RaptHooker works out from the stored readings, refreshed with each new reading. */
@@ -103,6 +111,8 @@ interface PillState {
   /** A Tilt's or Laser Level's reading as last decoded, taken as a reading once a minute like a thermometer's. */
   beacon: Beacon | null;
   beaconMono: number | null;
+  /** A scale's platform as the scale last said it was (not kept: it comes again with its next report). */
+  scaleLive: ScaleLive | null;
 }
 
 /** What a Tilt or Laser Level last sent: a reading without its time and signal. */
@@ -259,7 +269,7 @@ function infoFrom(d: DeviceAdvert, info: PillInfo): PillInfo {
  * The kinds of device this version understands. One added by a newer version (and kept after going back to this one)
  * is listed, but nothing is recorded for it and its kind isn't changed.
  */
-const KNOWN_KINDS: ReadonlySet<string> = new Set<DeviceKind>(['pill', 'thermometer', 'ispindel', 'tilt', 'laser-level']);
+const KNOWN_KINDS: ReadonlySet<string> = new Set<DeviceKind>(['pill', 'thermometer', 'ispindel', 'tilt', 'laser-level', 'scale']);
 
 const shortAddress = (address: string) => address.slice(-5).replace(':', '');
 
@@ -272,10 +282,13 @@ const defaultName = (kind: DeviceKind, address: string): string =>
         ? `Tilt ${shortAddress(address)}`
         : kind === 'laser-level'
           ? `RAPT Laser Level ${shortAddress(address)}`
-          : `RAPT Thermometer ${shortAddress(address)}`;
+          : kind === 'scale'
+            ? `Scale ${(parseScaleAddress(address)?.index ?? 0) + 1}`
+            : `RAPT Thermometer ${shortAddress(address)}`;
 
-/** A Bluetooth address, or an iSpindel's (ISPINDEL: and its chip id in hex). */
-const validAddress = (addr: string): boolean => /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(addr) || /^ISPINDEL:[0-9A-F]{6,8}$/.test(addr);
+/** A Bluetooth address, an iSpindel's (ISPINDEL: and its chip id in hex) or a scale platform's (SCALE:, its id and number). */
+const validAddress = (addr: string): boolean =>
+  /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(addr) || /^ISPINDEL:[0-9A-F]{6,8}$/.test(addr) || parseScaleAddress(addr) !== null;
 
 const r6 = (v: number): number => Math.round(v * 1e6) / 1e6;
 
@@ -334,8 +347,9 @@ export function calibrate(
   model: PillModel = DEFAULT_PILL_MODEL,
   derived: Derived = NO_DERIVED,
   vessel: Vessel = DEFAULT_VESSEL,
+  platform?: ScalePlatform,
 ): Reading {
-  const temperature = Math.round((raw.temp + offsets.temperature) * 1e4) / 1e4;
+  const temperature = raw.temp === null ? null : Math.round((raw.temp + offsets.temperature) * 1e4) / 1e4;
   const pillGravity = raw.sg === null ? null : r6(raw.sg + offsets.gravity);
   const modelled = modelGravity(raw, offsets, model);
   let gravity = modelled === null ? null : r6(modelled);
@@ -358,6 +372,8 @@ export function calibrate(
     pillVelocity: gravity === null ? null : raw.velocity,
     // A Laser Level's: how far down the beer is, and so how full its keg is.
     ...(raw.distance !== null && raw.distance !== undefined ? laserValues(raw.distance, vessel) : {}),
+    // A scale's platform: what's on it, and so what's in the container.
+    ...(raw.weight !== null && raw.weight !== undefined ? scaleValues(raw.weight, platform) : {}),
   };
 }
 
@@ -366,8 +382,23 @@ const laserValues = (distance: number, vessel: Vessel): Pick<Reading, 'distance'
   return { distance, fill: v?.fill ?? null, volume: v?.volume ?? null };
 };
 
+const scaleValues = (weight: number, platform: ScalePlatform | undefined): Pick<Reading, 'weight' | 'contents' | 'fill' | 'volume'> => {
+  const v = platform ? platformValues(weight, platform) : null;
+  return { weight: Math.round(weight * 10) / 10, contents: v?.contents ?? null, fill: v?.fill ?? null, volume: v?.volume ?? null };
+};
+
+/** A platform's settings with what older saves (or a newer version's) don't have filled in, keeping what they do. */
+export function upgradePlatform(saved: Partial<ScalePlatform> | undefined, address: string): ScalePlatform {
+  const at = parseScaleAddress(address);
+  return { ...DEFAULT_PLATFORM, ...saved, board: at?.board ?? saved?.board ?? '', index: at?.index ?? saved?.index ?? 0 };
+}
+
 /** Fills in what older saved configs don't have. */
-function upgradeConfig(c: Partial<PillConfig> & Pick<PillConfig, 'name' | 'color' | 'offsets' | 'info'>, order: number): PillConfig {
+function upgradeConfig(
+  c: Partial<PillConfig> & Pick<PillConfig, 'name' | 'color' | 'offsets' | 'info'>,
+  order: number,
+  address: string,
+): PillConfig {
   const model = { ...DEFAULT_PILL_MODEL, ...c.model };
   return {
     kind: 'pill',
@@ -377,6 +408,7 @@ function upgradeConfig(c: Partial<PillConfig> & Pick<PillConfig, 'name' | 'color
     order: c.order ?? order,
     exclusions: Array.isArray(c.exclusions) ? c.exclusions : [],
     ...(c.kind === 'laser-level' ? { vessel: { ...DEFAULT_VESSEL, ...c.vessel } } : {}),
+    ...(c.kind === 'scale' ? { scale: upgradePlatform(c.scale, address) } : {}),
   };
 }
 
@@ -412,7 +444,7 @@ export class PillService extends EventEmitter {
   load(): void {
     this.ignored = new Set(JSON.parse(this.store.getMeta(IGNORED_KEY) ?? '[]') as string[]);
     this.store.listPillRows().forEach((row, index) => {
-      const config = upgradeConfig(JSON.parse(row.json) as PillConfig, index);
+      const config = upgradeConfig(JSON.parse(row.json) as PillConfig, index, row.address);
       const recentRows = this.store.latestReadings(row.id, GAPS + 1);
       const ts = recentRows.map((r) => r.ts).reverse();
       const gaps = ts
@@ -442,6 +474,7 @@ export class PillService extends EventEmitter {
         lastSampleMono: null,
         beacon: null,
         beaconMono: null,
+        scaleLive: null,
       };
       state.online = this.isOnline(state);
       this.refreshDerived(state);
@@ -498,6 +531,11 @@ export class PillService extends EventEmitter {
     return this.pills.get(id)?.config.vessel ?? DEFAULT_VESSEL;
   }
 
+  /** What's on a scale's platform and how it's weighed (scales only). */
+  platform(id: string): ScalePlatform | undefined {
+    return this.pills.get(id)?.config.scale;
+  }
+
   /** Ranges left out of the pill's charts. */
   exclusions(id: string): ChartExclusion[] {
     return this.pills.get(id)?.config.exclusions ?? [];
@@ -505,7 +543,12 @@ export class PillService extends EventEmitter {
 
   latest(id: string): Reading | null {
     const s = this.pills.get(id);
-    return s?.latest ? calibrate(s.latest, s.config.offsets, s.config.model, s.derived, s.config.vessel) : null;
+    return s?.latest ? this.shown(s, s.latest) : null;
+  }
+
+  /** A stored reading as shown and sent, with everything the device's settings say about it. */
+  private shown(s: PillState, raw: RawReading): Reading {
+    return calibrate(raw, s.config.offsets, s.config.model, s.derived, s.config.vessel, s.config.scale);
   }
 
   intervalSec(id: string): number | null {
@@ -561,7 +604,8 @@ export class PillService extends EventEmitter {
       info: s.config.info,
       exclusions: s.config.exclusions,
       ...(s.config.vessel ? { vessel: s.config.vessel } : {}),
-      ...(s.config.kind === 'laser-level' ? { servingUnit: s.config.servingUnit ?? null } : {}),
+      ...(s.config.kind === 'laser-level' || s.config.kind === 'scale' ? { servingUnit: s.config.servingUnit ?? null } : {}),
+      ...(s.config.scale ? { scale: s.config.scale, scaleLive: s.scaleLive } : {}),
       live: {
         lastHeardAt: s.lastHeardAt,
         lastReadingAt: s.lastReadingAt,
@@ -569,12 +613,12 @@ export class PillService extends EventEmitter {
         online: s.online,
         rssi: s.rssi,
         intervalSec: this.intervalSec(s.id),
-        latest: s.latest ? calibrate(s.latest, s.config.offsets, s.config.model, s.derived, s.config.vessel) : null,
+        latest: s.latest ? this.shown(s, s.latest) : null,
         computedVelocity: s.derived.velocity,
         caught: s.derived.caught,
       },
       brew: this.brewOf(s.id),
-      ...(s.config.kind === 'laser-level' ? { keg: this.kegOf(s.id) } : {}),
+      ...(s.config.kind === 'laser-level' || s.config.kind === 'scale' ? { keg: this.kegOf(s.id) } : {}),
     };
   }
 
@@ -636,9 +680,14 @@ export class PillService extends EventEmitter {
 
   // Changes from the app
 
-  adopt(address: string, input: { name?: string; color?: string }): Pill {
+  /**
+   * Adds a device by its address. A scale's platform is only added by the scales' set-up (ScaleService), which knows
+   * what's on it (`scale`).
+   */
+  adopt(address: string, input: { name?: string; color?: string; scale?: Partial<ScalePlatform>; firmware?: string | null }): Pill {
     const addr = normalizeAddress(address);
     if (!validAddress(addr)) throw new PillError('That is not a Bluetooth address');
+    if (isScaleAddress(addr) && !input.scale) throw new PillError('A scale is added from Add device → RogueBrew Scale');
     const existingId = this.byAddress.get(addr);
     if (existingId) {
       const s = this.pills.get(existingId)!;
@@ -649,7 +698,7 @@ export class PillService extends EventEmitter {
     const near = this.nearbyPills.get(addr);
     const used = new Set([...this.pills.values()].map((p) => p.config.color));
     // Added by address before it was heard, it's taken to be a pill until it turns out otherwise (see settleKind()).
-    const kind = isIspindelAddress(addr) ? 'ispindel' : (near?.kind ?? 'pill');
+    const kind: DeviceKind = isIspindelAddress(addr) ? 'ispindel' : isScaleAddress(addr) ? 'scale' : (near?.kind ?? 'pill');
     // A Tilt is known by its colour ("Tilt Red"), which it's given in the app too.
     const tiltColor = kind === 'tilt' ? near?.info.deviceType?.split(' ').pop() : undefined;
     const config: PillConfig = {
@@ -665,9 +714,16 @@ export class PillService extends EventEmitter {
       // An iSpindel or a Tilt doesn't send a velocity: RaptHooker works it out.
       model: kind === 'ispindel' || kind === 'tilt' ? { ...DEFAULT_PILL_MODEL, velocitySource: 'computed' } : { ...DEFAULT_PILL_MODEL },
       order: Math.max(-1, ...[...this.pills.values()].map((p) => p.config.order)) + 1,
-      info: near?.info ?? (kind === 'ispindel' ? ISPINDEL_INFO : NO_INFO),
+      info:
+        near?.info ??
+        (kind === 'ispindel'
+          ? ISPINDEL_INFO
+          : kind === 'scale'
+            ? { firmware: input.firmware ?? null, deviceType: 'RogueBrew Scale', payloadVersion: null }
+            : NO_INFO),
       exclusions: [],
       ...(kind === 'laser-level' ? { vessel: { ...DEFAULT_VESSEL } } : {}),
+      ...(kind === 'scale' ? { scale: upgradePlatform(input.scale, addr) } : {}),
     };
     const state: PillState = {
       id,
@@ -691,6 +747,7 @@ export class PillService extends EventEmitter {
       lastSampleMono: near?.lastSampleMono ?? null,
       beacon: near?.beacon ?? null,
       beaconMono: near?.beaconMono ?? null,
+      scaleLive: null,
     };
     // A pill removed earlier may have left nothing behind; make sure its id is free.
     this.store.deletePill(id);
@@ -729,8 +786,8 @@ export class PillService extends EventEmitter {
       }
     }
     if (patch.vessel !== undefined && s.config.kind !== 'laser-level') throw new PillError('Only a RAPT Laser Level has a keg to set up');
-    if (patch.servingUnit !== undefined && s.config.kind !== 'laser-level')
-      throw new PillError('Only a RAPT Laser Level has a unit of its own');
+    if (patch.servingUnit !== undefined && s.config.kind !== 'laser-level' && s.config.kind !== 'scale')
+      throw new PillError('Only a RAPT Laser Level or a scale has a unit of its own');
     if (patch.name !== undefined) s.config.name = patch.name.trim() || s.config.name;
     if (patch.color !== undefined) s.config.color = patch.color;
     if (patch.offsets !== undefined) s.config.offsets = patch.offsets;
@@ -949,6 +1006,96 @@ export class PillService extends EventEmitter {
     return 'recorded';
   }
 
+  // Scales (Wi-Fi, see scales/service.ts)
+
+  /** Platforms of a scale the hub has, by their number on it. */
+  platformsOf(boardId: string): Map<number, string> {
+    const out = new Map<number, string>();
+    for (const s of this.pills.values())
+      if (s.config.kind === 'scale' && s.config.scale?.board === boardId) out.set(s.config.scale.index, s.id);
+    return out;
+  }
+
+  /**
+   * A platform's settings as the scale has them (the hub's copy, which its readings are shown by), and the scale's
+   * firmware. Only what's given changes; the platform's place (its scale and number) never does.
+   */
+  setPlatform(id: string, platform: Partial<ScalePlatform>, firmware?: string | null): Pill | null {
+    const s = this.pills.get(id);
+    if (!s?.config.scale) return null;
+    const { board, index } = s.config.scale;
+    const next: ScalePlatform = { ...s.config.scale, ...platform, board, index };
+    let changed = JSON.stringify(next) !== JSON.stringify(s.config.scale);
+    s.config.scale = next;
+    if (firmware !== undefined && firmware !== s.config.info.firmware) {
+      s.config.info = { ...s.config.info, firmware };
+      changed = true;
+    }
+    if (changed) {
+      this.save(s);
+      this.emitPill(s);
+    }
+    return this.view(s);
+  }
+
+  /** What a scale said about one of its platforms just now (it was heard, with this Wi-Fi signal). */
+  scaleHeard(id: string, live: ScaleLive | null, at: number, rssi: number | null): void {
+    const s = this.pills.get(id);
+    if (!s?.config.scale || s.config.archived) return;
+    if (live) s.scaleLive = live;
+    s.lastHeardAt = Math.max(s.lastHeardAt ?? 0, at);
+    if (rssi !== null) s.rssi = rssi;
+    s.online = this.isOnline(s);
+    this.emitPill(s);
+  }
+
+  /** The newest reading kept for a device (ms), or null. */
+  lastReadingAt(id: string): number | null {
+    return this.pills.get(id)?.lastReadingAt ?? null;
+  }
+
+  /**
+   * Readings a scale logged for a platform: the weight on it (g) at times on the scale's own clock. Ones newer than
+   * anything kept are recorded as they come (and go to webhooks, alerts and MQTT); older ones (a gap filled from the
+   * scale's log after the hub was away) go in their place quietly. A reading kept already is skipped. Returns how many
+   * were new.
+   */
+  scaleReadings(id: string, points: readonly { ts: number; weight: number }[], rssi: number | null): number {
+    const s = this.pills.get(id);
+    if (!s?.config.scale || s.config.archived) return 0;
+    let added = 0;
+    for (const p of [...points].sort((a, b) => a.ts - b.ts)) {
+      if (!Number.isFinite(p.ts) || !Number.isFinite(p.weight)) continue;
+      const raw: RawReading = {
+        ts: Math.round(p.ts),
+        sg: null,
+        temp: null,
+        velocity: null,
+        battery: null,
+        rssi,
+        x: null,
+        y: null,
+        z: null,
+        weight: Math.round(p.weight * 10) / 10,
+        flags: 0,
+      };
+      if (s.lastReadingAt === null || raw.ts > s.lastReadingAt) {
+        this.commit(s, raw);
+        added++;
+      } else if (this.store.addReading(s.id, { ...raw, rssi: null })) {
+        added++;
+        if (s.firstReadingAt === null || raw.ts < s.firstReadingAt) s.firstReadingAt = raw.ts;
+      }
+    }
+    if (added) {
+      s.lastHeardAt = Math.max(s.lastHeardAt ?? 0, s.lastReadingAt ?? 0);
+      if (rssi !== null) s.rssi = rssi;
+      s.online = this.isOnline(s);
+      this.emitPill(s);
+    }
+    return added;
+  }
+
   private ispindelNearby(post: Extract<IspindelDecoded, { ok: true }>, mono: number): void {
     const { address, raw } = post;
     const isNew = !this.nearbyPills.has(address);
@@ -1112,7 +1259,7 @@ export class PillService extends EventEmitter {
     s.firstReadingAt ??= raw.ts;
     s.latest = raw;
     this.refreshDerived(s);
-    this.emit('reading', s.id, calibrate(raw, s.config.offsets, s.config.model, s.derived));
+    this.emit('reading', s.id, this.shown(s, raw));
   }
 
   private flushPending(): void {

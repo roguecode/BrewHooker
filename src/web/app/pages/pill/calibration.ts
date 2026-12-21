@@ -59,8 +59,9 @@ export function baseGravity(
 /** The gravity offset that makes plain water read 1.000 (rounded to 0.0001). */
 export const waterOffset = (base: number): number => r4(1 - base) + 0;
 
-/** The temperature offset (°C, to 0.01) that makes the pill agree with a thermometer. */
+/** The temperature offset (°C, to 0.01) that makes the pill agree with a thermometer (the one it has without a temperature). */
 export function thermometerOffset(referenceC: number, r: Pick<Reading, 'temperature'>, offsets: Offsets): number {
+  if (r.temperature === null) return offsets.temperature;
   return Math.round((referenceC - (r.temperature - offsets.temperature)) * 100) / 100 + 0;
 }
 

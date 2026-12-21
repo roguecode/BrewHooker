@@ -56,7 +56,7 @@ function isScreen(v: unknown): v is ScreenDevice {
 }
 
 /** A saved device's kind: saved before thermometers were supported, everything was a pill. */
-const KINDS: readonly DeviceKind[] = ['pill', 'thermometer', 'ispindel', 'tilt', 'laser-level'];
+const KINDS: readonly DeviceKind[] = ['pill', 'thermometer', 'ispindel', 'tilt', 'laser-level', 'scale'];
 const kindOf = (kind: unknown): DeviceKind => (KINDS.includes(kind as DeviceKind) ? (kind as DeviceKind) : 'pill');
 
 function hubFrom(v: unknown): HubSettings {

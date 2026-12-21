@@ -30,6 +30,10 @@ export const SHARED_ALERT_STRINGS = [
   tk('The pill needs charging'),
   tk('Pill goes quiet'),
   tk('Nothing heard from the pill for a while'),
+  tk('Running low'),
+  tk('A keg or CO2 cylinder is less full than this'),
+  tk('CO2 leaking'),
+  tk('A cylinder on a scale loses more grams an hour than this while nothing is happening'),
 
   // CHANNEL_KINDS: ntfy
   tk('Free push notifications through the ntfy app, no account needed'),

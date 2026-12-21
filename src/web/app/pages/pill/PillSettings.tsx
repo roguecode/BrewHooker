@@ -22,6 +22,7 @@ export function PillSettings({ pill }: { pill: Pill }) {
   const thermometer = !measuresGravity(pill.kind);
   const laser = pill.kind === 'laser-level';
   const tilt = pill.kind === 'tilt';
+  const scale = pill.kind === 'scale';
   // The offsets as the boxes show them: rounded, so an offset whose box wasn't touched is saved as it was.
   const shownG = String(Math.round(pill.offsets.gravity * 10000) / 10);
   const shownT = String(Math.round(temperatureDeltaIn(pill.offsets.temperature, tempUnit) * 100) / 100);
@@ -53,7 +54,15 @@ export function PillSettings({ pill }: { pill: Pill }) {
         title={
           <>
             <Icon name="sliders" />{' '}
-            {laser ? t('Laser Level settings') : tilt ? t('Tilt settings') : thermometer ? t('Thermometer settings') : t('Pill settings')}
+            {scale
+              ? t('Platform settings')
+              : laser
+                ? t('Laser Level settings')
+                : tilt
+                  ? t('Tilt settings')
+                  : thermometer
+                    ? t('Thermometer settings')
+                    : t('Pill settings')}
           </>
         }
       >
@@ -91,71 +100,80 @@ export function PillSettings({ pill }: { pill: Pill }) {
               </div>
             </div>
           </div>
-          <form
-            className="stack"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const g = gOff === shownG ? pill.offsets.gravity : Number(gOff) / 1000;
-              const temp = tOff === shownT ? pill.offsets.temperature : tempUnit === 'F' ? (Number(tOff) * 5) / 9 : Number(tOff);
-              if (!Number.isFinite(g) || !Number.isFinite(temp)) return;
-              void save({ offsets: { gravity: g, temperature: temp } }, t('Calibration saved'));
-            }}
-          >
-            <div className="form-grid">
-              {!thermometer && (
+          {/* A scale has nothing to offset: it's zeroed and calibrated on the scale (its own panel). */}
+          {!scale && (
+            <form
+              className="stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const g = gOff === shownG ? pill.offsets.gravity : Number(gOff) / 1000;
+                const temp = tOff === shownT ? pill.offsets.temperature : tempUnit === 'F' ? (Number(tOff) * 5) / 9 : Number(tOff);
+                if (!Number.isFinite(g) || !Number.isFinite(temp)) return;
+                void save({ offsets: { gravity: g, temperature: temp } }, t('Calibration saved'));
+              }}
+            >
+              <div className="form-grid">
+                {!thermometer && (
+                  <label className="field">
+                    <span>{t('Gravity offset (points)')}</span>
+                    <input
+                      className="input num"
+                      type="number"
+                      step="0.1"
+                      min={-50}
+                      max={50}
+                      value={gOff}
+                      onChange={(e) => setGOff(e.target.value)}
+                    />
+                  </label>
+                )}
                 <label className="field">
-                  <span>{t('Gravity offset (points)')}</span>
+                  <span>{t('Temperature offset ({unit})', { unit: u.tempLabel })}</span>
                   <input
                     className="input num"
                     type="number"
                     step="0.1"
-                    min={-50}
-                    max={50}
-                    value={gOff}
-                    onChange={(e) => setGOff(e.target.value)}
+                    min={u.temperature === 'F' ? -18 : -10}
+                    max={u.temperature === 'F' ? 18 : 10}
+                    value={tOff}
+                    onChange={(e) => setTOff(e.target.value)}
                   />
                 </label>
-              )}
-              <label className="field">
-                <span>{t('Temperature offset ({unit})', { unit: u.tempLabel })}</span>
-                <input
-                  className="input num"
-                  type="number"
-                  step="0.1"
-                  min={u.temperature === 'F' ? -18 : -10}
-                  max={u.temperature === 'F' ? 18 : 10}
-                  value={tOff}
-                  onChange={(e) => setTOff(e.target.value)}
-                />
-              </label>
-            </div>
-            <p className="hint" style={{ marginTop: 0 }}>
-              {thermometer
-                ? t('Added to every reading, including history and webhooks.')
-                : pill.kind === 'ispindel'
-                  ? t(
-                      "Added to every reading, including history and webhooks. 1 point = 0.001 SG, so −2 turns 1.012 into 1.010. Use the iSpindel's own formula, or RaptHooker's calibration wizard, first; this is for fine-tuning.",
-                    )
-                  : tilt
+              </div>
+              <p className="hint" style={{ marginTop: 0 }}>
+                {thermometer
+                  ? t('Added to every reading, including history and webhooks.')
+                  : pill.kind === 'ispindel'
                     ? t(
-                        "Added to every reading, including history and webhooks. 1 point = 0.001 SG, so −2 turns 1.012 into 1.010. A Tilt's own calibration (in Tilt's app) isn't in what it sends: calibrate it here.",
+                        "Added to every reading, including history and webhooks. 1 point = 0.001 SG, so −2 turns 1.012 into 1.010. Use the iSpindel's own formula, or RaptHooker's calibration wizard, first; this is for fine-tuning.",
                       )
-                    : t(
-                        'Added to every reading, including history and webhooks. 1 point = 0.001 SG, so −2 turns 1.012 into 1.010. Calibrate the pill in the RAPT app first; this is for fine-tuning.',
-                      )}
-            </p>
-            <div className="row">
-              <button type="submit" className="btn">
-                {t('Save calibration')}
-              </button>
-              {!thermometer && (
-                <button type="button" className="btn ghost" onClick={() => setWizard('water')}>
-                  <Icon name="flask" size={16} /> {t('Calibration wizard')}
+                    : tilt
+                      ? t(
+                          "Added to every reading, including history and webhooks. 1 point = 0.001 SG, so −2 turns 1.012 into 1.010. A Tilt's own calibration (in Tilt's app) isn't in what it sends: calibrate it here.",
+                        )
+                      : t(
+                          'Added to every reading, including history and webhooks. 1 point = 0.001 SG, so −2 turns 1.012 into 1.010. Calibrate the pill in the RAPT app first; this is for fine-tuning.',
+                        )}
+              </p>
+              <div className="row">
+                <button type="submit" className="btn">
+                  {t('Save calibration')}
                 </button>
-              )}
-            </div>
-          </form>
+                {!thermometer && (
+                  <button type="button" className="btn ghost" onClick={() => setWizard('water')}>
+                    <Icon name="flask" size={16} /> {t('Calibration wizard')}
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
         </div>
+        {scale && pill.scale?.container === 'keg' && (
+          <>
+            <hr className="divider" />
+            <ServingUnitSettings pill={pill} />
+          </>
+        )}
         {laser && (
           <>
             <hr className="divider" />
@@ -181,7 +199,15 @@ export function PillSettings({ pill }: { pill: Pill }) {
           </button>
           <button type="button" className="btn danger" onClick={() => setConfirm('delete')}>
             <Icon name="trash" size={16} />{' '}
-            {laser ? t('Remove Laser Level') : tilt ? t('Remove Tilt') : thermometer ? t('Remove thermometer') : t('Remove pill')}
+            {scale
+              ? t('Remove platform')
+              : laser
+                ? t('Remove Laser Level')
+                : tilt
+                  ? t('Remove Tilt')
+                  : thermometer
+                    ? t('Remove thermometer')
+                    : t('Remove pill')}
           </button>
         </div>
       </CollapsiblePanel>
@@ -209,9 +235,13 @@ export function PillSettings({ pill }: { pill: Pill }) {
               {thermometer ? (
                 <Trans
                   text={
-                    laser
-                      ? t("This deletes {what}. This can't be undone. (To keep them, archive it instead.)")
-                      : t("This deletes {what}. This can't be undone. (To keep them, archive the thermometer instead.)")
+                    scale
+                      ? t(
+                          "This deletes {what} and turns the platform off on the scale. This can't be undone. (To keep them, archive it instead.)",
+                        )
+                      : laser
+                        ? t("This deletes {what}. This can't be undone. (To keep them, archive it instead.)")
+                        : t("This deletes {what}. This can't be undone. (To keep them, archive the thermometer instead.)")
                   }
                   values={{ what: <strong>{t('all of its readings')}</strong> }}
                 />

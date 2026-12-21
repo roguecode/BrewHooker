@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { vesselFill, type DeviceKind, type Keg, type Vessel } from '@rapthooker/shared';
+import { platformValues, vesselFill, type DeviceKind, type Keg, type ScalePlatform, type Vessel } from '@rapthooker/shared';
 import type { KegRow, Store } from './db.js';
 import type { Logger } from './log.js';
 
@@ -17,6 +17,8 @@ export class KegError extends Error {
 export interface KegPills {
   kind(id: string): DeviceKind | null;
   vessel(id: string): Vessel;
+  /** What's on a scale's platform (scales only). */
+  platform?(id: string): ScalePlatform | undefined;
   kegOf: (pillId: string) => Keg | null;
 }
 
@@ -28,6 +30,8 @@ interface KegJson {
   brewId: string | null;
   /** mm down to the beer when it was kegged up (the fullest it was soon after): kept, as its readings may be pruned. */
   startDistance?: number;
+  /** On a scale: g on the platform when it was kegged up (the heaviest it was soon after), kept likewise. */
+  startWeight?: number;
 }
 
 export interface KegInput {
@@ -53,10 +57,10 @@ const clean = (input: KegInput, base: KegJson): KegJson => ({
 });
 
 /**
- * Kegs: a beer kegged up under a RAPT Laser Level, from when it was kegged until the keg is emptied. Its name, style
- * and ABV are only for showing (they can be copied from a brew); how much is in it comes from the Laser Level's
- * readings. Kegging up another beer ends the one before. Emits 'keg' (Keg) when one changes and 'removed' (Keg) when
- * one is deleted.
+ * Kegs: a beer kegged up under a RAPT Laser Level (or on a scale's platform set up for a keg), from when it was kegged
+ * until the keg is emptied. Its name, style and ABV are only for showing (they can be copied from a brew); how much is
+ * in it comes from the Laser Level's readings (or the scale's). Kegging up another beer ends the one before. Emits 'keg'
+ * (Keg) when one changes and 'removed' (Keg) when one is deleted.
  */
 export class KegService extends EventEmitter {
   constructor(
@@ -86,7 +90,9 @@ export class KegService extends EventEmitter {
   start(pillId: string, input: KegInput): Keg {
     const kind = this.pills.kind(pillId);
     if (!kind) throw new KegError('Unknown device', 404);
-    if (kind !== 'laser-level') throw new KegError('Only a RAPT Laser Level can have a beer kegged up');
+    const kegScale = kind === 'scale' && this.pills.platform?.(pillId)?.container === 'keg';
+    if (kind !== 'laser-level' && !kegScale)
+      throw new KegError('Only a RAPT Laser Level or a scale weighing a keg can have a beer kegged up');
     const now = this.now();
     const keggedAt = Math.min(input.keggedAt ?? now, now);
     // The beer before is gone once another is kegged up.
@@ -123,7 +129,10 @@ export class KegService extends EventEmitter {
     }
     const next = clean(patch, json);
     // Kegged up at another time: how much went in is worked out again.
-    if (keggedAt !== row.kegged_at) delete next.startDistance;
+    if (keggedAt !== row.kegged_at) {
+      delete next.startDistance;
+      delete next.startWeight;
+    }
     return this.saveRow({ ...row, json: JSON.stringify(next), kegged_at: keggedAt, ended_at: endedAt });
   }
 
@@ -153,14 +162,29 @@ export class KegService extends EventEmitter {
 
   private view(row: KegRow): Keg {
     const json = JSON.parse(row.json) as KegJson;
-    let distance = json.startDistance ?? null;
-    if (distance === null) {
-      const until = Math.min(row.ended_at ?? Infinity, row.kegged_at + START_WINDOW_MS);
-      distance = this.store.minDistance(row.pill_id, row.kegged_at, until);
-      // Kept once the window is over, as the readings may be pruned later.
-      if (distance !== null && this.now() >= until) {
-        this.store.saveKeg({ ...row, json: JSON.stringify({ ...json, startDistance: distance } satisfies KegJson) });
+    const until = Math.min(row.ended_at ?? Infinity, row.kegged_at + START_WINDOW_MS);
+    let startVolume: number | null;
+    const platform = this.pills.kind(row.pill_id) === 'scale' ? this.pills.platform?.(row.pill_id) : undefined;
+    if (platform) {
+      // On a scale: the heaviest it was soon after kegging up.
+      let weight = json.startWeight ?? null;
+      if (weight === null) {
+        weight = this.store.maxWeight(row.pill_id, row.kegged_at, until);
+        if (weight !== null && this.now() >= until) {
+          this.store.saveKeg({ ...row, json: JSON.stringify({ ...json, startWeight: weight } satisfies KegJson) });
+        }
       }
+      startVolume = weight === null ? null : (platformValues(weight, platform)?.volume ?? null);
+    } else {
+      let distance = json.startDistance ?? null;
+      if (distance === null) {
+        distance = this.store.minDistance(row.pill_id, row.kegged_at, until);
+        // Kept once the window is over, as the readings may be pruned later.
+        if (distance !== null && this.now() >= until) {
+          this.store.saveKeg({ ...row, json: JSON.stringify({ ...json, startDistance: distance } satisfies KegJson) });
+        }
+      }
+      startVolume = distance === null ? null : (vesselFill(distance, this.pills.vessel(row.pill_id))?.volume ?? null);
     }
     return {
       id: row.id,
@@ -172,7 +196,7 @@ export class KegService extends EventEmitter {
       keggedAt: row.kegged_at,
       endedAt: row.ended_at,
       createdAt: row.created_at,
-      startVolume: distance === null ? null : (vesselFill(distance, this.pills.vessel(row.pill_id))?.volume ?? null),
+      startVolume,
     };
   }
 }

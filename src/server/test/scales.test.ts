@@ -1,0 +1,808 @@
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  MAX_PLATFORMS,
+  scaleDeviceId,
+  scaleHostname,
+  scaleHotspot,
+  type ScaleBoard,
+  type ScaleSetupProgress,
+  type UsbPort,
+} from '@rapthooker/shared';
+import { parseConfig } from '../config.js';
+import { ClockGuard } from '../clock.js';
+import { PillService } from '../pills.js';
+import { BrewService } from '../brews.js';
+import { WebhookService } from '../webhooks.js';
+import { AlertService } from '../alerts.js';
+import { Maintenance } from '../maintenance.js';
+import { buildServer, Settings } from '../server.js';
+import { UnavailableScanner } from '../ble/scanner.js';
+import type { PushService } from '../push.js';
+import { MqttService } from '../mqtt.js';
+import { ChannelService } from '../channels.js';
+import { UpdateService } from '../updates.js';
+import { SystemService } from '../system.js';
+import { TokenService } from '../tokens.js';
+import { LogBuffer } from '../logbuffer.js';
+import { MockWifi } from '../screens/simulator.js';
+import { md5 } from '../screens/firmware.js';
+import {
+  parseFirmwareJson,
+  scaleBootProblems,
+  scaleFirmwareProblems,
+  scaleImageProblems,
+  sha256,
+  type ScaleBoardFirmware,
+} from '../scales/firmware.js';
+import {
+  GitHubScaleFirmware,
+  pickScaleRelease,
+  SCALE_RELEASES_API,
+  ScaleFirmwareError,
+  type GitHubRelease,
+  type ScaleFirmwareSource,
+} from '../scales/firmware-source.js';
+import { platformFromSettings, ScaleService } from '../scales/service.js';
+import {
+  FakeScale,
+  fakeScaleBoot,
+  fakeScaleImage,
+  fakeScaleManifest,
+  MockScaleFirmware,
+  MockScaleUsb,
+  PRETEND_BOARDS,
+} from '../scales/simulator.js';
+import { silent, tempStore, testIspindel, testScreens } from './helpers.js';
+
+const cleanups: (() => Promise<void> | void)[] = [];
+afterEach(async () => {
+  for (const c of cleanups.splice(0).reverse()) await c();
+});
+
+const owner = { 'tailscale-user-login': 'me@example.com' };
+const NETWORKS = { Brewery: 'hops-and-barley' };
+
+async function hub(
+  opts: { fakes?: FakeScale[]; clockTrusted?: () => boolean; firmware?: ScaleFirmwareSource; chip?: string; otherPorts?: UsbPort[] } = {},
+) {
+  const t = tempStore();
+  const config = parseConfig({ dataDir: t.dir, webDir: `${t.dir}/no-web` }, t.dir, t.dir);
+  const clock = new ClockGuard({ syncFile: null, maxWaitMs: 0 });
+  const pills = new PillService(t.store, clock, silent);
+  const brews = new BrewService(t.store, pills, silent);
+  pills.brewOf = (id) => brews.activeFor(id);
+  const webhooks = new WebhookService(
+    t.store,
+    { pills, brews, clockTrusted: () => true, version: 't', fetch: (async () => new Response('ok')) as typeof fetch },
+    silent,
+  );
+  const push = {
+    publicKey: 'k',
+    send: async () => undefined,
+    subscribe: () => undefined,
+    unsubscribe: () => undefined,
+  } as unknown as PushService;
+  const settings = new Settings(t.store);
+  const alerts = new AlertService(t.store, { pills, brews, units: () => settings.units() }, push, silent);
+  const tokens = new TokenService(t.store);
+  const fakes: FakeScale[] = [...(opts.fakes ?? [])];
+  for (const f of fakes) await f.start();
+  const wifi = new MockWifi(() => fakes);
+  const usb = new MockScaleUsb(
+    async (fake) => {
+      await fake.start();
+      fakes.push(fake);
+    },
+    { networks: NETWORKS, logEveryMs: 3_600_000, chip: opts.chip, otherPorts: opts.otherPorts },
+  );
+  let port = 0;
+  const scales = new ScaleService({
+    store: t.store,
+    pills,
+    tokens,
+    settings,
+    wifi,
+    usb,
+    firmware: opts.firmware ?? new MockScaleFirmware('1.0.0'),
+    addresses: async () => [{ kind: 'lan', url: `http://127.0.0.1:${port}` }],
+    lookup: async (hostname) => fakes.find((f) => f.hostname === hostname && f.online)?.address ?? null,
+    browse: async () =>
+      fakes
+        .filter((f) => f.online)
+        .map((f) => ({
+          id: f.id,
+          model: f.model,
+          firmware: f.firmware,
+          api: 2,
+          ip: f.address,
+          hostname: f.hostname,
+          claimed: !!f.token,
+          hub: f.hub,
+        })),
+    log: silent,
+    fast: true,
+    clockTrusted: opts.clockTrusted,
+  });
+  scales.load();
+  const app = await buildServer({
+    config,
+    store: t.store,
+    pills,
+    brews,
+    webhooks,
+    alerts,
+    push,
+    maintenance: new Maintenance(t.store, silent, { backupDir: '', backupTime: '03:00', keep: 1, rawRetentionDays: 0 }),
+    scanner: new UnavailableScanner('test'),
+    clock,
+    settings,
+    mqtt: new MqttService({ pills, brews, settings, version: 't' }, silent),
+    channels: new ChannelService(t.store, silent),
+    updates: new UpdateService('t', settings, silent),
+    system: new SystemService(config, t.store, silent),
+    tokens,
+    screens: testScreens(t.store, settings),
+    ispindel: testIspindel(t.store, tokens, pills),
+    scales,
+    logs: new LogBuffer(),
+    version: 't',
+    startedAt: Date.now(),
+  });
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  port = (app.server.address() as AddressInfo).port;
+  cleanups.push(async () => {
+    scales.stop();
+    for (const f of fakes) await f.stop();
+    await app.close();
+    t.cleanup();
+  });
+  return { app, pills, scales, tokens, store: t.store, wifi, usb, fakes };
+}
+
+/** Waits for the set-up running to end, and returns how. */
+async function finished(scales: ScaleService): Promise<ScaleSetupProgress> {
+  for (let i = 0; i < 500; i++) {
+    const p = scales.setupProgress();
+    if (p && p.state !== 'running') return p;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error('the set-up never ended');
+}
+
+const until = async (what: () => boolean, ms = 5000) => {
+  const end = Date.now() + ms;
+  while (!what()) {
+    if (Date.now() > end) throw new Error('timed out');
+    await new Promise((r) => setTimeout(r, 20));
+  }
+};
+
+/** A pretend GitHub with the scale firmware's releases: it answers for the list of releases and their files. */
+function fakeGitHub(releases: { tag: string; prerelease?: boolean; draft?: boolean; files: Record<string, Buffer | string> }[]) {
+  const calls: string[] = [];
+  let offline = false;
+  const fetchFn = (async (input: string | URL | Request) => {
+    const url = String(input);
+    calls.push(url);
+    if (offline) throw new TypeError('fetch failed');
+    if (url === SCALE_RELEASES_API) {
+      return Response.json(
+        releases.map((r) => ({
+          tag_name: r.tag,
+          draft: r.draft ?? false,
+          prerelease: r.prerelease ?? false,
+          html_url: `https://github.test/releases/tag/${r.tag}`,
+          assets: Object.keys(r.files).map((name) => ({ name, browser_download_url: `https://github.test/download/${r.tag}/${name}` })),
+        })),
+      );
+    }
+    const m = /^https:\/\/github\.test\/download\/([^/]+)\/(.+)$/.exec(url);
+    const file = m ? releases.find((r) => r.tag === m[1])?.files[m[2]!] : undefined;
+    if (file === undefined) return new Response('Not Found', { status: 404 });
+    return new Response(typeof file === 'string' ? file : new Uint8Array(file));
+  }) as typeof fetch;
+  return { fetch: fetchFn, calls, setOffline: (v: boolean) => (offline = v) };
+}
+
+/** A release's files as the firmware's release workflow makes them: firmware.json, and each board's three files. */
+function releaseFiles(
+  version: string,
+  boards = PRETEND_BOARDS,
+  change: (m: ScaleBoardFirmware) => ScaleBoardFirmware = (m) => m,
+): Record<string, Buffer | string> {
+  const files: Record<string, Buffer | string> = {};
+  const manifests = boards.map((b) => {
+    const data = fakeScaleImage(version, b.model);
+    const boot = fakeScaleBoot();
+    const m = change(fakeScaleManifest(b, version, data, boot));
+    files[`${b.model}.bin`] = data;
+    files[`${b.model}.boot.bin`] = boot;
+    files[`${b.model}.json`] = JSON.stringify(m);
+    return m;
+  });
+  files['firmware.json'] = JSON.stringify({ version, api: 2, boards: manifests });
+  return files;
+}
+
+function tempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'rh-scale-fw-'));
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+const usbSetup = { via: 'usb' as const, port: MockScaleUsb.PORT, ssid: 'Brewery', password: '', name: '' };
+
+describe('RogueBrew Scales', () => {
+  it('checks firmware the way the scale does, for the chip its board has', async () => {
+    expect(scaleImageProblems(fakeScaleImage('1.0.0'), 9)).toEqual([]);
+    expect(scaleBootProblems(fakeScaleBoot())).toEqual([]);
+    const other = fakeScaleImage('1.0.0');
+    other[12] = 0;
+    expect(scaleImageProblems(other, 9)).toEqual(['not for the ESP32-S3']);
+    // The RogueBrew Scale board's is for its ESP32-C3, and only that.
+    const c3 = fakeScaleImage('1.0.0', 'rbscale-a');
+    expect(scaleImageProblems(c3, 5)).toEqual([]);
+    expect(scaleImageProblems(c3, 9)).toEqual(['not for the ESP32-S3']);
+    // Pretend firmware (mock mode) passes everything real firmware has to.
+    const pretend = new MockScaleFirmware('2.0.0');
+    expect(pretend.latest().boards.map((b) => [b.model, b.chip, b.chipId])).toEqual([
+      ['esp32s3-supermini', 'esp32s3', 9],
+      ['rbscale-a', 'esp32c3', 5],
+    ]);
+    for (const b of pretend.latest().boards) {
+      const fw = await pretend.get(b.model);
+      expect(scaleFirmwareProblems(fw.board, fw.data, fw.boot)).toEqual([]);
+    }
+    // An image that isn't the one its manifest says, though it's fine otherwise.
+    const m = fakeScaleManifest(PRETEND_BOARDS[1]!, '2.0.0');
+    const s3 = fakeScaleImage('2.0.0', 'esp32s3-supermini');
+    expect(scaleFirmwareProblems({ ...m, size: s3.length, md5: md5(s3), sha256: sha256(s3) }, s3, fakeScaleBoot())).toEqual([
+      'rbscale-a.bin: not for the ESP32-C3',
+    ]);
+    // Manifests for another flash layout, or with a chip id that isn't their chip's, aren't used.
+    expect(
+      parseFirmwareJson({ version: '2.0.0', api: 2, boards: [m, { ...m, model: 'x', appAt: 0x20000 }, { ...m, model: 'y', chipId: 9 }] })
+        ?.boards,
+    ).toEqual([m]);
+  });
+
+  it('takes over one on the network that nobody has, adds its platforms and records what it logs', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
+    const { app, pills, scales, tokens } = await hub({ fakes: [fake] });
+
+    const started = await app.inject({
+      method: 'POST',
+      url: '/api/scales/setup',
+      headers: owner,
+      payload: { via: 'lan', address: fake.address, name: 'Keezer' },
+    });
+    expect(started.statusCode).toBe(200);
+    const done = await finished(scales);
+    expect(done).toMatchObject({ state: 'done', boardId: fake.id, via: 'lan' });
+    expect(done.steps.map((s) => s.step)).toEqual(['identify', 'done']);
+
+    // It has the hub's key, where to report and relay to, and a relay token of its own.
+    expect(fake.token).toMatch(/^[A-Za-z0-9_-]{16,64}$/);
+    expect(fake.link.url).toMatch(/\/api\/scales\/report$/);
+    expect(fake.relay).toMatchObject({ enabled: true, url: expect.stringMatching(/\/api\/relay$/) as string });
+    expect(tokens.list()).toEqual([expect.objectContaining({ name: 'RogueBrew Scale Keezer', scope: 'relay' })]);
+
+    const co2 = scaleDeviceId(fake.id, 0);
+    const keg = scaleDeviceId(fake.id, 1);
+    await until(() => pills.get(co2)?.scale?.emptyG === 6800 && pills.get(keg)?.scale?.emptyG === 4200);
+    expect(pills.get(co2)).toMatchObject({ kind: 'scale', name: 'CO2', scale: { container: 'co2', emptyG: 6800, capacityG: 6350 } });
+    expect(pills.get(keg)).toMatchObject({ kind: 'scale', name: 'Keg', scale: { container: 'keg', emptyG: 4200, density: 1.01 } });
+
+    await fake.tick();
+    await until(() => pills.get(keg)?.live.latest !== null);
+    expect(fake.sent.at(-1)).toEqual({ event: 'log', status: 200 });
+    const latest = pills.get(keg)!.live.latest!;
+    expect(latest).toMatchObject({ weight: 19_200, contents: 15_000, temperature: null, gravity: null });
+    expect(latest.fill).toBeCloseTo(78.2, 1);
+    expect(latest.volume).toBeCloseTo(14.851, 3);
+    expect(pills.get(keg)!.scaleLive).toMatchObject({ ok: true, removed: false });
+    expect(scales.get(fake.id)).toMatchObject({
+      state: 'online',
+      firmware: '1.0.0',
+      platforms: [{ enabled: true, pillId: co2 }, { enabled: true, pillId: keg }, { enabled: false }, { enabled: false }],
+    });
+    expect(scales.get(fake.id)!.platforms).toHaveLength(MAX_PLATFORMS);
+  });
+
+  it('waits for the button of one another hub has, and takes it over once it is pressed', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000, autoPressMs: null });
+    fake.token = 'another-hubs-key-0123456789';
+    fake.hub = 'Shed';
+    const { scales } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await until(() => scales.setupProgress()?.step === 'button');
+    expect(fake.waiting).not.toBeNull();
+    expect(fake.press()).toBe(true);
+    const done = await finished(scales);
+    expect(done).toMatchObject({ state: 'done', boardId: fake.id });
+    expect(done.steps.map((s) => s.step)).toEqual(['identify', 'button', 'done']);
+    expect(fake.token).not.toBe('another-hubs-key-0123456789');
+  });
+
+  it("gives up on the button after a while, and leaves the other hub's scale alone", async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000, autoPressMs: null });
+    fake.token = 'another-hubs-key-0123456789';
+    const { scales } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    expect(await finished(scales)).toMatchObject({ state: 'failed', error: 'button-timeout' });
+    expect(fake.token).toBe('another-hubs-key-0123456789');
+    expect(scales.list()).toEqual([]);
+  });
+
+  it('sets one up from its hotspot with the Wi-Fi the hub is on', async () => {
+    const fake = new FakeScale({ networks: NETWORKS, logEveryMs: 3_600_000 });
+    const { scales, wifi, pills } = await hub({ fakes: [fake] });
+    expect(fake.hotspot).toBe(scaleHotspot(fake.id));
+    await scales.startSetup({ via: 'wifi', hotspot: fake.hotspot!, ssid: 'Brewery', password: '', name: 'Garage' });
+    const done = await finished(scales);
+    expect(done).toMatchObject({ state: 'done', boardId: fake.id, hubBack: true });
+    expect(done.steps.map((s) => s.step)).toEqual(['hotspot', 'identify', 'wifi', 'back', 'find', 'done']);
+    expect(wifi.current).toBe('Brewery');
+    expect(fake.wifi).toEqual({ ssid: 'Brewery', pass: 'hops-and-barley' });
+    // One platform: the device takes the name it was given.
+    expect(pills.get(scaleDeviceId(fake.id, 0))).toMatchObject({ name: 'Garage', kind: 'scale' });
+  });
+
+  it('says a wrong password is wrong, and keeps nothing', async () => {
+    const fake = new FakeScale({ networks: NETWORKS, logEveryMs: 3_600_000 });
+    const { scales, tokens } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'wifi', hotspot: fake.hotspot!, ssid: 'Brewery', password: 'not-it-at-all', name: '' });
+    expect(await finished(scales)).toMatchObject({ state: 'failed', error: 'wrong-password', hubBack: true });
+    expect(scales.list()).toEqual([]);
+    // The relay token made for it went again.
+    expect(tokens.list()).toEqual([]);
+  });
+
+  it("sets one up over the hub's USB: firmware, then the Wi-Fi over the USB", async () => {
+    const { scales, usb, fakes } = await hub();
+    await scales.startSetup({ via: 'usb', port: MockScaleUsb.PORT, ssid: 'Brewery', password: '', name: 'Cellar' });
+    const done = await finished(scales);
+    expect(done).toMatchObject({ state: 'done', via: 'usb' });
+    expect(done.steps.map((s) => s.step)).toEqual(['identify', 'download', 'install', 'restart', 'wifi', 'find', 'done']);
+    expect(usb.writes).toEqual(['boot, firmware esp32s3-supermini 1.0.0']);
+    expect(fakes).toHaveLength(1);
+    expect(fakes[0]!.token).toBeTruthy();
+    expect(scales.get(fakes[0]!.id)).toMatchObject({ name: 'Cellar', model: 'esp32s3-supermini', firmware: '1.0.0' });
+  });
+
+  it('keeps the name of a scale set up over USB again without one, and only asks ports that look like a board', async () => {
+    const serial: UsbPort = { path: '/dev/ttyAMA0', name: 'Serial port (a modem, say)', vid: null, pid: null, likely: false };
+    const { scales, usb, fakes } = await hub({ otherPorts: [serial] });
+    const input = { via: 'usb' as const, port: MockScaleUsb.PORT, ssid: 'Brewery', password: '', name: 'Cellar' };
+    await scales.startSetup(input);
+    expect(await finished(scales)).toMatchObject({ state: 'done' });
+    scales.forget(scales.setupProgress()!.id);
+    await scales.startSetup({ ...input, name: '' });
+    expect(await finished(scales)).toMatchObject({ state: 'done' });
+    expect(usb.writes).toHaveLength(2);
+    expect(scales.get(fakes[0]!.id)).toMatchObject({ name: 'Cellar' });
+    expect(fakes[0]!.name).toBe('Cellar');
+    // Waiting for it to come back on its new firmware, it never asked the port that isn't a board's.
+    expect(usb.asked.length).toBeGreaterThan(0);
+    expect(usb.asked.flat()).not.toContain(serial.path);
+  });
+
+  it('turns away reports from scales it has not got, or with the wrong key', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    const { app, scales } = await hub({ fakes: [fake] });
+    const body = { schema: 1, event: 'log', time: Math.floor(Date.now() / 1000), device: { id: fake.id }, data: { records: [] } };
+    expect((await app.inject({ method: 'POST', url: '/api/scales/report', payload: body })).statusCode).toBe(410);
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const wrong = await app.inject({ method: 'POST', url: '/api/scales/report', payload: body, headers: { authorization: 'Bearer nope' } });
+    expect(wrong.statusCode).toBe(401);
+    const right = await app.inject({
+      method: 'POST',
+      url: '/api/scales/report',
+      payload: body,
+      headers: { authorization: `Bearer ${fake.link.token}` },
+    });
+    expect(right.statusCode).toBe(200);
+  });
+
+  it("fills a gap from the scale's own log when its reports didn't reach the hub", async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    const { pills, scales, store } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const id = scaleDeviceId(fake.id, 0);
+    await fake.tick();
+    await until(() => pills.get(id)?.live.latest !== null);
+    // The hub is away for a while: it logs, but its reports go nowhere.
+    const t0 = Math.floor(Date.now() / 1000);
+    const link = fake.link.url;
+    fake.link.url = 'http://127.0.0.1:9/api/scales/report';
+    for (let i = 1; i <= 5; i++) fake.records[0]!.push([t0 + i * 60, 13_000 - i]);
+    fake.link.url = link;
+    // Its next report is 6 minutes on: what was logged between is fetched from it.
+    fake.records[0]!.push([t0 + 360, 12_990]);
+    await fake.report('log', undefined, { interval: 60, records: [{ index: 0, t: t0 + 360, g: 12_990 }] }, t0 + 360);
+    await until(() => store.countReadings(id) === 7);
+    expect(store.readingsFrom(id, 0, 10).map((r) => r.weight)).toEqual([
+      expect.any(Number),
+      12_999,
+      12_998,
+      12_997,
+      12_996,
+      12_995,
+      12_990,
+    ]);
+  });
+
+  it("changes what's on a platform on the scale, and shows its readings by it", async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    const { app, pills, scales } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const id = scaleDeviceId(fake.id, 0);
+    await until(() => pills.get(id)?.scale?.emptyG === 6800);
+    const res = await app.inject({
+      method: 'PATCH',
+      url: `/api/pills/${id}/scale`,
+      headers: owner,
+      payload: { container: 'keg', emptyG: 4000, capacityG: 19_000 },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(fake.platforms[0]).toMatchObject({ kind: 'keg', container: 4000, capacity: 19_000 });
+    expect(pills.get(id)!.scale).toMatchObject({ container: 'keg', emptyG: 4000, capacityG: 19_000 });
+    // How it tells the line being purged from a pour: the scale's defaults, then changed from here.
+    expect(pills.get(id)!.scale).toMatchObject({ purgeMaxG: 100, purgeGapS: 60 });
+    const purge = await app.inject({
+      method: 'PATCH',
+      url: `/api/pills/${id}/scale`,
+      headers: owner,
+      payload: { purgeMaxG: 150, purgeGapS: 45 },
+    });
+    expect(purge.statusCode).toBe(200);
+    expect(fake.platforms[0]).toMatchObject({ purgeMax: 150, purgeGap: 45 });
+    expect(pills.get(id)!.scale).toMatchObject({ purgeMaxG: 150, purgeGapS: 45 });
+    expect(
+      (await app.inject({ method: 'PATCH', url: `/api/pills/${id}/scale`, headers: owner, payload: { purgeGapS: 1 } })).statusCode,
+    ).toBe(400);
+    // Zeroing and calibrating are the scale's to do.
+    expect(
+      (await app.inject({ method: 'POST', url: `/api/pills/${id}/scale/op`, headers: owner, payload: { op: 'tare' } })).statusCode,
+    ).toBe(200);
+    expect(fake.events).toContain('op tare 0');
+    const status = await app.inject({ method: 'GET', url: `/api/pills/${id}/scale/status`, headers: owner });
+    expect(status.json()).toMatchObject({ platform: { i: 0, last: { ok: true } } });
+    // And nobody but the owner.
+    expect((await app.inject({ method: 'POST', url: `/api/pills/${id}/scale/op`, payload: { op: 'tare' } })).statusCode).toBe(403);
+  });
+
+  it('gives a platform on firmware from before purges the defaults it would have had, and keeps purges turned off', () => {
+    const older = {
+      enabled: true,
+      name: 'Keg',
+      kind: 'keg',
+      dt: 13,
+      sck: 12,
+      container: 4200,
+      capacity: 19_190,
+      density: 1.01,
+      low: 15,
+      pourMin: 40,
+      leakGph: 25,
+    };
+    expect(platformFromSettings(older)).toMatchObject({ pourMinG: 40, purgeMaxG: 100, purgeGapS: 60 });
+    expect(platformFromSettings({ ...older, purgeMax: 0, purgeGap: 30 })).toMatchObject({ purgeMaxG: 0, purgeGapS: 30 });
+  });
+
+  it('keeps what a scale notices, once', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
+    const { app, scales } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const keg = scaleDeviceId(fake.id, 1);
+    fake.pour(1, 568);
+    await until(() => scales.events(keg).length === 1);
+    const res = await app.inject({ method: 'GET', url: `/api/pills/${keg}/scale/events` });
+    expect(res.json()).toEqual([
+      expect.objectContaining({ kind: 'pour', pillId: keg, data: expect.objectContaining({ g: 568 }) as object }),
+    ]);
+  });
+
+  it('keeps what a newer version saved about a scale, its platforms too, when it saves the scale', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
+    const { app, scales, store } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    // As a newer version would leave it: a field of its own, one on a platform, and a fifth platform.
+    const row = store.listScaleBoardRows().find((r) => r.id === fake.id)!;
+    const saved = JSON.parse(row.json) as { platforms: Record<string, unknown>[] } & Record<string, unknown>;
+    saved.future = { colour: 'teal' };
+    saved.platforms[0]!.tareHistory = [1, 2];
+    saved.platforms.push({ index: 4, enabled: true, name: 'Scale 5', future: true });
+    store.saveScaleBoard(fake.id, saved, row.created_at);
+    scales.load();
+
+    const res = await app.inject({ method: 'PATCH', url: `/api/scales/${fake.id}`, headers: owner, payload: { name: 'Renamed' } });
+    expect(res.statusCode).toBe(200);
+    const after = JSON.parse(store.listScaleBoardRows().find((r) => r.id === fake.id)!.json) as typeof saved;
+    expect(after).toMatchObject({ name: 'Renamed', future: { colour: 'teal' } });
+    expect(after.platforms.find((p) => p.index === 0)).toMatchObject({ enabled: true, tareHistory: [1, 2] });
+    expect(after.platforms.find((p) => p.index === 4)).toEqual({ index: 4, enabled: true, name: 'Scale 5', future: true });
+    expect(scales.get(fake.id)!.platforms).toHaveLength(MAX_PLATFORMS);
+  });
+
+  it("gives a scale the hub's time only once the hub's clock can be believed, and never over NTP's", async () => {
+    let trusted = false;
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000, noClock: true });
+    const ntp = new FakeScale({ mac: '02:42:48:00:00:09', onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    const { scales } = await hub({ fakes: [fake, ntp], clockTrusted: () => trusted });
+    for (const f of [fake, ntp]) {
+      await scales.startSetup({ via: 'lan', address: f.address, name: '' });
+      expect(await finished(scales)).toMatchObject({ state: 'done' });
+      scales.forget(scales.setupProgress()!.id);
+    }
+    // It reports with no time: the hub, on a stale clock, leaves it be.
+    await fake.tick();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(fake.timesSet).toEqual([]);
+    expect(scales.get(fake.id)!.clockValid).toBe(false);
+
+    trusted = true;
+    scales.clockNowTrusted();
+    await until(() => fake.timesSet.length === 1);
+    expect(fake.timesSet[0]).toBeCloseTo(Date.now() / 1000, -1);
+    // One with NTP's time keeps it.
+    expect(ntp.timesSet).toEqual([]);
+    expect(ntp.clockSource).toBe('ntp');
+  });
+
+  it('lets go of a scale when it is removed, with its platforms and its relay token', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
+    const { app, pills, scales, tokens } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    expect(pills.list()).toHaveLength(2);
+    const res = await app.inject({ method: 'DELETE', url: `/api/scales/${fake.id}`, headers: owner });
+    expect(res.statusCode).toBe(204);
+    expect(fake.events).toContain('released');
+    expect(fake.token).toBe('');
+    expect(pills.list()).toEqual([]);
+    expect(tokens.list()).toEqual([]);
+    expect(scales.list()).toEqual([]);
+  });
+});
+
+describe('RogueBrew Scale firmware', () => {
+  it('sets boards up with the newest full release, or a pre-release when there is none', () => {
+    const rel = (tag: string, extra: Partial<GitHubRelease> = {}, json = true): GitHubRelease => ({
+      tag_name: tag,
+      prerelease: tag.includes('-'),
+      assets: json ? [{ name: 'firmware.json', browser_download_url: `https://github.test/${tag}/firmware.json` }] : [],
+      ...extra,
+    });
+    expect(
+      pickScaleRelease([rel('v2.1.0-beta.1'), rel('v3.0.0', { draft: true }), rel('v2.2.0', {}, false), rel('v2.0.0'), rel('v1.9.0')])
+        ?.tag_name,
+    ).toBe('v2.0.0');
+    expect(pickScaleRelease([rel('v2.0.0-beta.1'), rel('v2.0.0-beta.2'), rel('v1.0.0', {}, false)])?.tag_name).toBe('v2.0.0-beta.2');
+    // Marked a pre-release on GitHub, whatever its version says.
+    expect(pickScaleRelease([rel('v2.1.0', { prerelease: true }), rel('v2.0.0')])?.tag_name).toBe('v2.0.0');
+    expect(pickScaleRelease([rel('nightly'), rel('v1.0.0', { draft: true })])).toBeNull();
+  });
+
+  it("downloads a board's firmware from the release, checks it, keeps it, and uses what it kept without the internet", async () => {
+    const dir = tempDir();
+    const gh = fakeGitHub([
+      { tag: 'v2.1.0-beta.1', prerelease: true, files: releaseFiles('2.1.0-beta.1') },
+      { tag: 'v2.0.0', files: releaseFiles('2.0.0') },
+    ]);
+    let now = 1_800_000_000_000;
+    const source = new GitHubScaleFirmware(dir, { version: 't', log: silent, fetch: gh.fetch, now: () => now });
+    expect(source.latest()).toBeNull();
+    expect(await source.refresh()).toMatchObject({ version: '2.0.0', tag: 'v2.0.0', beta: false });
+    // Asked again soon, it doesn't go to GitHub again unless it's made to; hours later it does.
+    await source.refresh();
+    expect(gh.calls.filter((c) => c === SCALE_RELEASES_API)).toHaveLength(1);
+    await source.refresh(true);
+    now += 7 * 3_600_000;
+    await source.refresh();
+    expect(gh.calls.filter((c) => c === SCALE_RELEASES_API)).toHaveLength(3);
+    expect(gh.calls.some((c) => c.includes('2.1.0-beta.1'))).toBe(false);
+
+    const fw = await source.get('rbscale-a');
+    expect(fw.board).toMatchObject({ model: 'rbscale-a', chip: 'esp32c3', chipId: 5, version: '2.0.0' });
+    expect(fw.data.equals(fakeScaleImage('2.0.0', 'rbscale-a'))).toBe(true);
+    expect(readdirSync(join(dir, '2.0.0')).sort()).toEqual(['firmware.json', 'rbscale-a.bin', 'rbscale-a.boot.bin']);
+    // Kept: not downloaded again.
+    const downloads = gh.calls.filter((c) => c.endsWith('.bin')).length;
+    expect(downloads).toBe(2);
+    await source.get('rbscale-a');
+    expect(gh.calls.filter((c) => c.endsWith('.bin'))).toHaveLength(downloads);
+
+    // A hub that starts without the internet, and has lost its last look, uses what it kept.
+    gh.setOffline(true);
+    rmSync(join(dir, 'check.json'));
+    const offline = new GitHubScaleFirmware(dir, { version: 't', log: silent, fetch: gh.fetch, now: () => now });
+    expect(offline.latest()).toMatchObject({ version: '2.0.0', boards: [expect.objectContaining({ model: 'rbscale-a' })] });
+    expect(await offline.refresh(true)).toMatchObject({ version: '2.0.0' });
+    expect(offline.problem()).toMatch(/Couldn't reach GitHub/);
+    expect((await offline.get('rbscale-a')).board.version).toBe('2.0.0');
+    // It can't make up what it never downloaded.
+    await expect(offline.get('esp32s3-supermini')).rejects.toThrow(ScaleFirmwareError);
+    await expect(offline.get('esp32s3-supermini')).rejects.toThrow(/Couldn't reach GitHub/);
+  });
+
+  it('turns down firmware that is not what its manifest says, and keeps none of it', async () => {
+    for (const [change, why] of [
+      [(m: ScaleBoardFirmware) => ({ ...m, md5: '0'.repeat(32) }), "rbscale-a.bin: MD5 doesn't match"],
+      [(m: ScaleBoardFirmware) => ({ ...m, sha256: '0'.repeat(64) }), "rbscale-a.bin: SHA-256 doesn't match"],
+      [(m: ScaleBoardFirmware) => ({ ...m, boot: { ...m.boot, sha256: 'f'.repeat(64) } }), "rbscale-a.boot.bin: SHA-256 doesn't match"],
+      [(m: ScaleBoardFirmware) => ({ ...m, size: m.size + 16 }), 'bytes, not'],
+    ] as const) {
+      const dir = tempDir();
+      const gh = fakeGitHub([{ tag: 'v2.0.0', files: releaseFiles('2.0.0', PRETEND_BOARDS, change) }]);
+      const source = new GitHubScaleFirmware(dir, { version: 't', log: silent, fetch: gh.fetch });
+      expect(await source.refresh()).toMatchObject({ version: '2.0.0' });
+      const err = await source.get('rbscale-a').catch((e: Error) => e);
+      expect(err).toBeInstanceOf(ScaleFirmwareError);
+      expect((err as Error).message).toContain("didn't pass its checks");
+      expect((err as Error).message).toContain(why);
+      expect(existsSync(join(dir, '2.0.0'))).toBe(false);
+    }
+  });
+
+  it('sets up a RogueBrew Scale board over USB with its own firmware from GitHub, picked by its chip', async () => {
+    const gh = fakeGitHub([{ tag: 'v2.0.0', files: releaseFiles('2.0.0') }]);
+    const firmware = new GitHubScaleFirmware(tempDir(), { version: 't', log: silent, fetch: gh.fetch });
+    const { scales, usb, fakes } = await hub({ firmware, chip: 'esp32c3' });
+    await scales.startSetup(usbSetup);
+    expect(await finished(scales)).toMatchObject({ state: 'done' });
+    expect(usb.writes).toEqual(['boot, firmware rbscale-a 2.0.0']);
+    expect(gh.calls.filter((c) => c.endsWith('.bin')).map((c) => c.split('/').pop())).toEqual(['rbscale-a.bin', 'rbscale-a.boot.bin']);
+    expect(fakes[0]).toMatchObject({ model: 'rbscale-a', firmware: '2.0.0', name: 'RogueBrew Scale' });
+    expect(scales.get(fakes[0]!.id)).toMatchObject({ model: 'rbscale-a', firmware: '2.0.0', hostname: scaleHostname(fakes[0]!.id) });
+    expect((await scales.info(true)).firmware).toBe('2.0.0');
+  });
+
+  it('asks which board it is when the firmware has more than one for its chip, and then goes by what the board says', async () => {
+    const boards = [...PRETEND_BOARDS, { model: 'other-s3', name: 'Another S3 board', chip: 'esp32s3' }];
+    const { scales, usb, fakes } = await hub({ firmware: new MockScaleFirmware('1.0.0', boards) });
+    await scales.startSetup(usbSetup);
+    const failed = await finished(scales);
+    expect(failed).toMatchObject({
+      state: 'failed',
+      error: 'choose-board',
+      boards: [
+        { model: 'esp32s3-supermini', name: 'ESP32-S3 SuperMini' },
+        { model: 'other-s3', name: 'Another S3 board' },
+      ],
+    });
+    expect(failed.detail).toContain('Another S3 board (other-s3)');
+    expect(usb.writes).toEqual([]);
+    scales.forget(failed.id);
+
+    await scales.startSetup({ ...usbSetup, model: 'other-s3' });
+    expect(await finished(scales)).toMatchObject({ state: 'done', boards: null });
+    expect(usb.writes).toEqual(['boot, firmware other-s3 1.0.0']);
+    expect(fakes[0]!.model).toBe('other-s3');
+    scales.forget(scales.setupProgress()!.id);
+
+    // Set up again: it says which it is.
+    await scales.startSetup(usbSetup);
+    expect(await finished(scales)).toMatchObject({ state: 'done' });
+    expect(usb.writes).toEqual(['boot, firmware other-s3 1.0.0', 'boot, firmware other-s3 1.0.0']);
+    scales.forget(scales.setupProgress()!.id);
+
+    // Picked as a board it can't be (another chip's).
+    await scales.startSetup({ ...usbSetup, model: 'rbscale-a' });
+    expect(await finished(scales)).toMatchObject({ state: 'failed', error: 'wrong-board' });
+    expect(usb.writes).toHaveLength(2);
+  });
+
+  it("says when there's no firmware to be had, before touching the board, and when the firmware isn't for that board", async () => {
+    const gh = fakeGitHub([]);
+    gh.setOffline(true);
+    const { scales, usb } = await hub({ firmware: new GitHubScaleFirmware(tempDir(), { version: 't', log: silent, fetch: gh.fetch }) });
+    await scales.startSetup(usbSetup);
+    expect(await finished(scales)).toMatchObject({
+      state: 'failed',
+      error: 'no-firmware',
+      detail: expect.stringMatching(/Couldn't reach GitHub/) as string,
+    });
+    expect(usb.writes).toEqual([]);
+    expect((await scales.info(true)).firmware).toBeNull();
+
+    const c6 = await hub({ chip: 'esp32c6' });
+    await c6.scales.startSetup(usbSetup);
+    expect(await finished(c6.scales)).toMatchObject({
+      state: 'failed',
+      error: 'wrong-board',
+      detail: expect.stringContaining('ESP32C6') as string,
+    });
+    expect(c6.usb.writes).toEqual([]);
+  });
+
+  it('has a scale look for updates and update itself, with betas when it is offered them', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000, updateStepMs: 5 });
+    const { app, scales, pills } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    // It looked when it started, and says what it found.
+    await until(() => scales.get(fake.id)?.update === '1.1.0');
+    expect(scales.get(fake.id)).toMatchObject({ firmware: '1.0.0', update: '1.1.0', betas: false, updating: false });
+    // And in its reports.
+    fake.available = { version: '1.1.1', tag: 'v1.1.1', beta: false, size: 1, url: '' };
+    await fake.tick();
+    await until(() => scales.get(fake.id)?.update === '1.1.1');
+    fake.available = null;
+
+    // Only the owner.
+    expect((await app.inject({ method: 'POST', url: `/api/scales/${fake.id}/check` })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: `/api/scales/${fake.id}/update` })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'PATCH', url: `/api/scales/${fake.id}`, payload: { betas: true } })).statusCode).toBe(403);
+
+    // Betas are the scale's own setting.
+    const betas = await app.inject({ method: 'PATCH', url: `/api/scales/${fake.id}`, headers: owner, payload: { betas: true } });
+    expect(betas.statusCode).toBe(200);
+    expect(betas.json<ScaleBoard>()).toMatchObject({ betas: true });
+    expect(fake.update).toEqual({ betas: true, check: true });
+    const checked = await app.inject({ method: 'POST', url: `/api/scales/${fake.id}/check`, headers: owner });
+    expect(checked.statusCode).toBe(200);
+    expect(checked.json<ScaleBoard>()).toMatchObject({ update: '1.2.0-beta.1', betas: true });
+
+    // Updating: it downloads and installs it, restarts, and comes back on it.
+    const updated = await app.inject({ method: 'POST', url: `/api/scales/${fake.id}/update`, headers: owner });
+    expect(updated.statusCode).toBe(200);
+    expect(updated.json<ScaleBoard>()).toMatchObject({ firmware: '1.2.0-beta.1', update: null, updating: false, error: null });
+    expect(fake.firmware).toBe('1.2.0-beta.1');
+    expect(fake.events).toContain('update to 1.2.0-beta.1');
+    expect(pills.get(scaleDeviceId(fake.id, 0))!.info.firmware).toBe('1.2.0-beta.1');
+    // Nothing newer now.
+    expect((await app.inject({ method: 'POST', url: `/api/scales/${fake.id}/update`, headers: owner })).statusCode).toBe(404);
+
+    // Betas off again.
+    const off = await app.inject({ method: 'PATCH', url: `/api/scales/${fake.id}`, headers: owner, payload: { betas: false } });
+    expect(off.json<ScaleBoard>()).toMatchObject({ betas: false });
+    expect(fake.update.betas).toBe(false);
+  });
+
+  it('notices an update that fails straight away, every time, even with the same error as the last', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000, updateStepMs: 5 });
+    const { app, scales } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    fake.updateFailsAt = 'start';
+    for (let i = 0; i < 2; i++) {
+      fake.updateFails = "Couldn't download the firmware: no DNS";
+      const started = Date.now();
+      const res = await app.inject({ method: 'POST', url: `/api/scales/${fake.id}/update`, headers: owner });
+      expect(res.statusCode).toBe(502);
+      expect(res.json<{ error: string }>().error).toContain('no DNS');
+      expect(Date.now() - started).toBeLessThan(2000);
+    }
+    expect(fake.firmware).toBe('1.0.0');
+    expect(scales.get(fake.id)).toMatchObject({ updating: false, error: expect.stringContaining('no DNS') as string });
+  });
+
+  it("says why a scale's update didn't work", async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000, updateStepMs: 5 });
+    const { app, scales } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    fake.updateFails = "Couldn't download the firmware: connection reset";
+    expect(scales.get(fake.id)).toMatchObject({ update: '1.1.0' });
+    const res = await app.inject({ method: 'POST', url: `/api/scales/${fake.id}/update`, headers: owner });
+    expect(res.statusCode).toBe(502);
+    expect(res.json<{ error: string }>().error).toContain('connection reset');
+    expect(scales.get(fake.id)).toMatchObject({
+      firmware: '1.0.0',
+      update: '1.1.0',
+      updating: false,
+      error: expect.stringContaining('connection reset') as string,
+    });
+    expect(fake.firmware).toBe('1.0.0');
+  });
+});

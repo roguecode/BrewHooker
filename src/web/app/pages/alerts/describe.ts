@@ -24,6 +24,8 @@ export function describeAlert(r: Pick<AlertRuleInput, 'kind' | 'threshold' | 'ho
         : tp(r.threshold, 'Gravity dropping more than {count} point a day', 'Gravity dropping more than {count} points a day');
     case 'percent':
       return `${t(info.label)} ${r.threshold}%`;
+    case 'rate':
+      return t('Losing more than {grams} g an hour', { grams: r.threshold });
     case 'days':
       return tp(r.threshold, '{count} day into the brew', '{count} days into the brew');
     default:

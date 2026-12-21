@@ -12,11 +12,14 @@ export const normalizeAddress = (address: string): string => address.trim().toUp
 export const plausibleGravity = (sg: number): boolean => sg >= 0.98 && sg <= 1.2;
 
 /**
- * Stable device id from its address: a Bluetooth address's hex digits, or "ispindel-<chip id>" for an iSpindel. How
- * an existing kind's id is worked out must never change (readings, brews and Home Assistant use it).
+ * Stable device id from its address: a Bluetooth address's hex digits, "ispindel-<chip id>" for an iSpindel, or
+ * "scale-<scale id>-<platform>" for a platform on a RogueBrew Scale. How an existing kind's id is worked out must never
+ * change (readings, brews and Home Assistant use it).
  */
 export const pillIdFromAddress = (address: string): string => {
   const a = normalizeAddress(address);
+  const scale = /^SCALE:([0-9A-F]{12}):([0-3])$/.exec(a);
+  if (scale) return `scale-${scale[1]!.toLowerCase()}-${scale[2]}`;
   if (a.startsWith('ISPINDEL:'))
     return `ispindel-${a
       .slice('ISPINDEL:'.length)
@@ -41,7 +44,7 @@ export interface AlertKindInfo {
   kind: AlertKind;
   label: string;
   /** What the threshold measures ('velocity': points per day the gravity is dropping; 'drop': points it has dropped). */
-  measure: 'temperature' | 'gravity' | 'points' | 'drop' | 'velocity' | 'percent' | 'days' | 'minutes';
+  measure: 'temperature' | 'gravity' | 'points' | 'drop' | 'velocity' | 'percent' | 'days' | 'minutes' | 'rate';
   defaultThreshold: number;
   describe: string;
 }
@@ -109,7 +112,24 @@ export const ALERT_KINDS: AlertKindInfo[] = [
     defaultThreshold: 60,
     describe: 'Nothing heard from the pill for a while',
   },
+  {
+    kind: 'fill_below',
+    label: 'Running low',
+    measure: 'percent',
+    defaultThreshold: 15,
+    describe: 'A keg or CO2 cylinder is less full than this',
+  },
+  {
+    kind: 'leak_rate',
+    label: 'CO2 leaking',
+    measure: 'rate',
+    defaultThreshold: 25,
+    describe: 'A cylinder on a scale loses more grams an hour than this while nothing is happening',
+  },
 ];
+
+/** Alerts about how full a keg or cylinder is, which only scales and Laser Levels can go off for. */
+export const CONTAINER_ALERT_KINDS: ReadonlySet<AlertKind> = new Set<AlertKind>(['fill_below', 'leak_rate']);
 
 export const alertKindInfo = (kind: AlertKind): AlertKindInfo => ALERT_KINDS.find((k) => k.kind === kind) ?? ALERT_KINDS[0]!;
 
