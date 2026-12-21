@@ -68,7 +68,16 @@ const owner = { 'tailscale-user-login': 'me@example.com' };
 const NETWORKS = { Brewery: 'hops-and-barley' };
 
 async function hub(
-  opts: { fakes?: FakeScale[]; clockTrusted?: () => boolean; firmware?: ScaleFirmwareSource; chip?: string; otherPorts?: UsbPort[] } = {},
+  opts: {
+    fakes?: FakeScale[];
+    clockTrusted?: () => boolean;
+    firmware?: ScaleFirmwareSource;
+    chip?: string;
+    otherPorts?: UsbPort[];
+    now?: () => number;
+    /** How long a look on the network takes, ms. */
+    browseMs?: number;
+  } = {},
 ) {
   const t = tempStore();
   const config = parseConfig({ dataDir: t.dir, webDir: `${t.dir}/no-web` }, t.dir, t.dir);
@@ -101,33 +110,39 @@ async function hub(
     { networks: NETWORKS, logEveryMs: 3_600_000, chip: opts.chip, otherPorts: opts.otherPorts },
   );
   let port = 0;
-  const scales = new ScaleService({
-    store: t.store,
-    pills,
-    tokens,
-    settings,
-    wifi,
-    usb,
-    firmware: opts.firmware ?? new MockScaleFirmware('1.0.0'),
-    addresses: async () => [{ kind: 'lan', url: `http://127.0.0.1:${port}` }],
-    lookup: async (hostname) => fakes.find((f) => f.hostname === hostname && f.online)?.address ?? null,
-    browse: async () =>
-      fakes
-        .filter((f) => f.online)
-        .map((f) => ({
-          id: f.id,
-          model: f.model,
-          firmware: f.firmware,
-          api: f.api,
-          ip: f.address,
-          hostname: f.hostname,
-          claimed: !!f.token,
-          hub: f.hub,
-        })),
-    log: silent,
-    fast: true,
-    clockTrusted: opts.clockTrusted,
-  });
+  // Another one can be made on the same data: the hub started again.
+  const service = () =>
+    new ScaleService({
+      store: t.store,
+      pills,
+      tokens,
+      settings,
+      wifi,
+      usb,
+      firmware: opts.firmware ?? new MockScaleFirmware('1.0.0'),
+      addresses: async () => [{ kind: 'lan', url: `http://127.0.0.1:${port}` }],
+      lookup: async (hostname) => fakes.find((f) => f.hostname === hostname && f.online)?.address ?? null,
+      browse: async () => {
+        if (opts.browseMs) await new Promise((r) => setTimeout(r, opts.browseMs));
+        return fakes
+          .filter((f) => f.online)
+          .map((f) => ({
+            id: f.id,
+            model: f.model,
+            firmware: f.firmware,
+            api: f.api,
+            ip: f.address,
+            hostname: f.hostname,
+            claimed: !!f.token,
+            hub: f.hub,
+          }));
+      },
+      log: silent,
+      fast: true,
+      clockTrusted: opts.clockTrusted,
+      now: opts.now,
+    });
+  const scales = service();
   scales.load();
   const app = await buildServer({
     config,
@@ -161,7 +176,7 @@ async function hub(
     await app.close();
     t.cleanup();
   });
-  return { app, pills, scales, tokens, store: t.store, wifi, usb, fakes };
+  return { app, pills, scales, tokens, store: t.store, wifi, usb, fakes, service };
 }
 
 /** Waits for the set-up running to end, and returns how. */
@@ -471,6 +486,42 @@ describe('RogueBrew Scales', () => {
     // Firmware from before API level 3 can't be asked.
     fake.api = 2;
     await expect(scales.usbCommand({ command: 'hotspot', port: MockScaleUsb.PORT })).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it('offers only new scales in setup mode, not the hotspot a scale it has or one on the network opens as it starts', async () => {
+    const opts = { networks: NETWORKS, logEveryMs: 3_600_000, startHotspotMs: 120_000 };
+    const mine = new FakeScale({ ...opts, mac: '02:42:48:00:00:31', onNetwork: 'Brewery' });
+    const nobodys = new FakeScale({ ...opts, mac: '02:42:48:00:00:32', onNetwork: 'Brewery' });
+    const fresh = new FakeScale({ ...opts, mac: '02:42:48:00:00:33' });
+    let later = 0;
+    const { scales, service } = await hub({ fakes: [mine, nobodys, fresh], now: () => Date.now() + later, browseMs: 100 });
+    await scales.startSetup({ via: 'lan', address: mine.address, name: '' });
+    await finished(scales);
+    const offered = async (s = scales) => {
+      await s.scan(true);
+      return s.hotspots().map((h) => h.ssid);
+    };
+    expect([mine, nobodys, fresh].every((f) => f.hotspot)).toBe(true);
+    // A look on the network is under way: the scan waits for it.
+    void scales.discover();
+    expect(await offered()).toEqual([scaleHotspot(fresh.id)]);
+    expect(scales.found().map((f) => f.id)).toEqual([nobodys.id]);
+
+    // The hub starts again (a power cut): it hasn't heard from its scale yet, nor looked on the network.
+    const again = service();
+    again.load();
+    const both = [scaleHotspot(nobodys.id), scaleHotspot(fresh.id)].sort();
+    expect((await offered(again)).sort()).toEqual(both);
+    await again.discover();
+    expect(again.hotspots().map((h) => h.ssid)).toEqual([scaleHotspot(fresh.id)]);
+
+    // Its scale is reset and off the network: it isn't new until the hub hasn't heard from it in a while.
+    mine.factoryReset();
+    await until(() => mine.hotspot !== null);
+    await scales.discover();
+    expect(await offered()).toEqual([scaleHotspot(fresh.id)]);
+    later = 16 * 60_000;
+    expect((await offered()).sort()).toEqual([scaleHotspot(mine.id), scaleHotspot(fresh.id)].sort());
   });
 
   it('turns away reports from scales it has not got, or with the wrong key', async () => {

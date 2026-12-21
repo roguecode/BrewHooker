@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 import {
+  isIspindelHotspot,
+  isScaleHotspot,
   SCREEN_MODELS,
   screenAddress,
   screenStock,
@@ -497,11 +499,11 @@ function SetupForm({
   const look = useNewLook();
   const ids = { name: useId(), pill: useId(), ssid: useId(), other: useId(), password: useId(), model: useId() };
   const usb = target.kind === 'usb';
-  // The networks the screen could join: 2.4 GHz ones that aren't screens, the hub's own first.
+  // The networks the screen could join: 2.4 GHz ones that aren't screens, scales or iSpindels, the hub's own first.
   const hubSsid = wifi?.ssid ?? null;
-  const choices = [
-    ...new Set([...(hubSsid ? [hubSsid] : []), ...nets.filter((n) => n.band === 2.4 && n.kind === null && n.ssid).map((n) => n.ssid)]),
-  ];
+  const joinable = (n: WifiNetwork) =>
+    n.band === 2.4 && n.kind === null && n.ssid && !isScaleHotspot(n.ssid) && !isIspindelHotspot(n.ssid, n.secure);
+  const choices = [...new Set([...(hubSsid ? [hubSsid] : []), ...nets.filter(joinable).map((n) => n.ssid)])];
   const again = target.kind === 'usb' ? target.screen : undefined;
   const [name, setName] = useState(() => again?.name ?? newScreenName(screens.map((s) => s.name)));
   const [pillId, setPillId] = useState<string | null>(again?.pillId ?? null);

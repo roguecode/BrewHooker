@@ -36,7 +36,8 @@ and lists whatever it finds:
   hub joins that network for about a minute to set the scale up, just as it does for screens and iSpindels. If Wi-Fi is
   the hub's only connection it drops off your network while it does this, and the page reconnects by itself when it's
   back. To open it again on a scale that's on Wi-Fi, unplug it and plug it back in three times, a few seconds unplugged
-  each time, or hold BOOT for 3 seconds.
+  each time, or hold BOOT for 3 seconds. A scale also opens it for 2 minutes each time it starts, so the hub doesn't
+  list one it already has, or one that's on your network.
 - **On your network.** A scale that's on your Wi-Fi already (set up from its own page, say) is found by its name,
   `rb-scale-xxxxxx` (the end of its MAC address). If no other hub has it, it's added straight away. If another hub has
   it, or it has an admin password, the hub needs to know it's really yours: its light blinks (purple, or yellow and green

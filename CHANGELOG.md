@@ -97,6 +97,7 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
   stick
 - MQTT and Home Assistant were working out a RAPT Laser Level's volume and fill as if it were on a 19 L keg, whatever
   keg you'd set up. They now use the keg on its page, as its card and webhooks already did
+- Setting a screen up no longer suggests an iSpindel's or a scale's setup network as the Wi-Fi to put it on
 
 ## [0.12.1] - 2026-12-11
 

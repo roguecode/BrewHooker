@@ -219,6 +219,8 @@ export interface FakeScaleOptions {
   autoConfirmBy?: 'button' | 'power';
   /** How long it's unplugged for, in a pretend power cycle, ms. */
   powerOffMs?: number;
+  /** It opens its setup hotspot for this long each time it starts, even on Wi-Fi, ms (the firmware's 2 minutes; 0: not). */
+  startHotspotMs?: number;
   /** Its firmware's HTTP API level (3: it can be told yes by a power cycle, and takes ?RBSCALE-HOTSPOT over USB). */
   api?: number;
   /** Its clock isn't set until the hub sets it. */
@@ -316,6 +318,7 @@ export class FakeScale extends EventEmitter {
       autoPressMs: opts.autoPressMs === undefined ? null : opts.autoPressMs,
       autoConfirmBy: opts.autoConfirmBy ?? 'button',
       powerOffMs: opts.powerOffMs ?? 3000,
+      startHotspotMs: opts.startHotspotMs ?? 0,
       restartMs: opts.restartMs ?? 300,
       updateStepMs: opts.updateStepMs ?? 150,
     };
@@ -443,6 +446,7 @@ export class FakeScale extends EventEmitter {
 
   async start(): Promise<void> {
     await this.listen();
+    this.started();
     this.timer = setInterval(() => void this.tick(), this.opts.logEveryMs);
     this.timer.unref?.();
     // It has looked for newer firmware by the time it's up (and looks daily), as the firmware does.
@@ -494,6 +498,7 @@ export class FakeScale extends EventEmitter {
     await sleep(offMs);
     if (opts.newAddress) await this.listen();
     this.down = false;
+    this.started();
     if (this.api >= 3 && this.waiting && Date.now() <= this.waiting.until) {
       this.claim(this.waiting.body);
       this.events.push('adopt: confirmed by a power cycle');
@@ -1025,8 +1030,13 @@ export class FakeScale extends EventEmitter {
     this.down = true;
     setTimeout(() => {
       this.down = false;
+      this.started();
       if (this.online) void this.report('online', undefined, { reason: 'boot' });
     }, this.opts.restartMs).unref?.();
+  }
+
+  private started(): void {
+    if (this.opts.startHotspotMs) this.hotspotUntil = Math.max(this.hotspotUntil, Date.now() + this.opts.startHotspotMs);
   }
 }
 

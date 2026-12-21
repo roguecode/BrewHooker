@@ -155,6 +155,8 @@ interface PendingClaim {
 const MINUTE = 60_000;
 /** A scale that hasn't reported for this long is asked whether it's still there (and told where to report). */
 const QUIET_MS = 3 * MINUTE;
+/** Not heard from in this long: offline. */
+const OFFLINE_MS = 15 * MINUTE;
 const TICK_MS = MINUTE;
 /** Its relay and clock are read this often. */
 const INFO_MS = 5 * MINUTE;
@@ -223,12 +225,18 @@ export class ScaleService extends EventEmitter {
   private readonly pending = new Map<string, PendingClaim>();
   private readonly locks = new Map<string, Promise<unknown>>();
   private foundList: FoundScale[] = [];
+  /** Every scale's setup hotspot in the last scan; hotspotList is those of scales new to the hub. */
+  private hotspotsSeen: ScaleHotspot[] = [];
   private hotspotList: ScaleHotspot[] = [];
+  /** The scales the last look on the network found, the hub's own too. */
+  private onNetwork = new Set<string>();
+  private readonly startedAt: number;
   private scannedAt: number | null = null;
   private browsedAt = 0;
   private watchUntil = 0;
   private lastFresh = 0;
   private scanning: Promise<void> | null = null;
+  private browsing: Promise<FoundScale[]> | null = null;
   private readonly states = new Map<string, ScaleState>();
   private readonly emitTimers = new Map<string, NodeJS.Timeout>();
   private readonly nameTimers = new Map<string, NodeJS.Timeout>();
@@ -238,6 +246,7 @@ export class ScaleService extends EventEmitter {
   constructor(private readonly deps: ScaleServiceDeps) {
     super();
     this.now = deps.now ?? Date.now;
+    this.startedAt = this.now();
     deps.pills.on('removed', (pillId: string) => this.platformRemoved(pillId));
     deps.pills.on('pill', (pill: { id: string; kind: string; name: string; scale?: ScalePlatform }) => {
       if (pill.kind === 'scale' && pill.scale) this.nameChanged(pill.scale.board, pill.scale.index, pill.name);
@@ -313,7 +322,7 @@ export class ScaleService extends EventEmitter {
     if (b.lastSeenAt === null) return 'unknown';
     const age = this.now() - b.lastSeenAt;
     if (age < QUIET_MS) return 'online';
-    if (age < 15 * MINUTE) return 'late';
+    if (age < OFFLINE_MS) return 'late';
     return 'offline';
   }
 
@@ -485,6 +494,7 @@ export class ScaleService extends EventEmitter {
       this.foundList = this.foundList.filter((f) => f.id !== id);
       this.emitFound();
     }
+    this.showHotspots();
     this.changed(id, true);
     this.need(id, 'settings');
     this.need(id, 'time');
@@ -886,6 +896,29 @@ export class ScaleService extends EventEmitter {
     this.emit('found', this.found(), this.hotspots(), this.scannedAt);
   }
 
+  /** Offers the setup hotspots of scales new to the hub, and says when that changes. */
+  private showHotspots(force = false): void {
+    const list = this.hotspotsSeen.filter((h) => this.newScaleHotspot(h.ssid));
+    const changed = JSON.stringify(list.map((h) => h.ssid)) !== JSON.stringify(this.hotspotList.map((h) => h.ssid));
+    for (const h of list)
+      if (!this.hotspotList.some((f) => f.ssid === h.ssid)) this.deps.log.info({ ssid: h.ssid }, 'found a scale in setup mode');
+    this.hotspotList = list;
+    if (changed || force) this.emitFound();
+  }
+
+  /**
+   * A scale opens its hotspot for a couple of minutes each time it starts, so one the hub has, or that's on the network,
+   * isn't new. Unless the hub hasn't heard from it in a while: it may have been reset.
+   */
+  private newScaleHotspot(ssid: string): boolean {
+    const tail = ssid.slice(-6).toLowerCase();
+    for (const id of this.onNetwork) if (id.endsWith(tail)) return false;
+    for (const [id, b] of this.boards) {
+      if (id.endsWith(tail) && this.now() - (b.lastSeenAt ?? this.startedAt) < OFFLINE_MS) return false;
+    }
+    return true;
+  }
+
   /** Someone is looking: scan properly every few seconds for a while. */
   watch(): void {
     this.watchUntil = this.now() + WATCH_MS;
@@ -900,15 +933,13 @@ export class ScaleService extends EventEmitter {
         const nets = await this.deps.wifi.scan({ cached: !fresh });
         const at = this.now();
         if (fresh) this.lastFresh = at;
-        const list = nets
+        this.hotspotsSeen = nets
           .filter((n) => !n.secure && isScaleHotspot(n.ssid))
           .map((n): ScaleHotspot => ({ ssid: n.ssid, bssid: n.bssid, signal: n.signal, channel: n.channel, seenAt: at }));
-        const changed = JSON.stringify(list.map((h) => h.ssid)) !== JSON.stringify(this.hotspotList.map((h) => h.ssid));
-        for (const h of list)
-          if (!this.hotspotList.some((f) => f.ssid === h.ssid)) this.deps.log.info({ ssid: h.ssid }, 'found a scale in setup mode');
-        this.hotspotList = list;
         this.scannedAt = at;
-        if (changed || fresh) this.emitFound();
+        // What's on the network decides which are new: a look that's under way first.
+        await this.browsing?.catch(() => undefined);
+        this.showHotspots(fresh);
       } catch (err) {
         this.deps.log.debug({ err: (err as Error).message }, 'looking for scale hotspots failed');
       } finally {
@@ -919,14 +950,21 @@ export class ScaleService extends EventEmitter {
   }
 
   /** Looks for scales on the network (mDNS) the hub hasn't got. */
-  async discover(): Promise<FoundScale[]> {
+  discover(): Promise<FoundScale[]> {
+    this.browsing ??= this.browse().finally(() => (this.browsing = null));
+    return this.browsing;
+  }
+
+  private async browse(): Promise<FoundScale[]> {
     this.browsedAt = this.now();
     const all = await this.deps.browse().catch(() => [] as FoundScale[]);
     const list = all.filter((f) => !this.boards.has(f.id));
     const changed =
       JSON.stringify(list.map((f) => [f.id, f.ip, f.claimed])) !== JSON.stringify(this.foundList.map((f) => [f.id, f.ip, f.claimed]));
     this.foundList = list;
+    this.onNetwork = new Set(all.map((f) => f.id));
     if (changed) this.emitFound();
+    this.showHotspots();
     // A scale the hub has, somewhere new: talk to it there.
     for (const f of all) {
       const b = this.boards.get(f.id);
@@ -1248,6 +1286,7 @@ export class ScaleService extends EventEmitter {
     this.states.delete(id);
     this.deps.log.info({ id }, 'scale removed');
     this.emit('removed', id);
+    this.showHotspots();
   }
 
   /** A platform's device was deleted: the scale stops weighing it (if it answers), so it isn't added back. */
