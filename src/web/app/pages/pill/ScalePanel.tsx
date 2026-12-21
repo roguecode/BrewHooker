@@ -92,7 +92,7 @@ export function ScalePlatformPanel({ pill }: { pill: Pill }) {
       )}
       <div className="grid two">
         <ContainerForm pill={pill} canEdit={isOwner && on && board?.state !== 'offline'} />
-        {isOwner && on ? <Weigh pill={pill} offline={board?.state === 'offline'} /> : <div />}
+        {isOwner && on ? <Weigh pill={pill} offline={board?.state === 'offline'} updating={board?.updating === true} /> : <div />}
       </div>
       <hr className="divider" />
       <EventList pill={pill} />
@@ -269,7 +269,7 @@ function ContainerForm({ pill, canEdit }: { pill: Pill; canEdit: boolean }) {
 }
 
 /** Zeroing and calibrating the platform, and weighing the container empty or full: done by the scale, followed here. */
-function Weigh({ pill, offline }: { pill: Pill; offline: boolean }) {
+function Weigh({ pill, offline, updating }: { pill: Pill; offline: boolean; updating: boolean }) {
   const u = useUnits();
   const { toast } = useLive();
   const massId = useId();
@@ -282,9 +282,10 @@ function Weigh({ pill, offline }: { pill: Pill; offline: boolean }) {
   const running = !!p?.op && !pollError;
 
   // Followed while open: what's on it, and how an operation is going, asked again a moment after each answer. One that
-  // finishes changes the platform's settings, and the hub sends its copy of them on.
+  // finishes changes the platform's settings, and the hub sends its copy of them on. Not while the scale updates itself:
+  // it restarts.
   useEffect(() => {
-    if (!watching || offline) return;
+    if (!watching || offline || updating) return;
     let stop = false;
     let timer: number | undefined;
     const tick = async () => {
@@ -304,7 +305,7 @@ function Weigh({ pill, offline }: { pill: Pill; offline: boolean }) {
       stop = true;
       window.clearTimeout(timer);
     };
-  }, [watching, offline, pill.id]);
+  }, [watching, offline, updating, pill.id]);
 
   const run = async (op: 'tare' | 'calibrate' | 'empty' | 'full' | 'cancel', grams?: number) => {
     try {
