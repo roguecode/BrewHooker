@@ -6,7 +6,7 @@ import {
   gravityStable,
   measuresGravity,
   plausibleGravity,
-  predictFermentation,
+  predictFermentationSteps,
   SMOOTHING_MS,
   type AbvFormula,
   type Brew,
@@ -17,6 +17,7 @@ import {
   type BrewInput,
   type BrewStats,
   type DeviceKind,
+  type FermentationSteps,
   type GravityPoint,
   type History,
   type Offsets,
@@ -72,6 +73,31 @@ const PLAN_AHEAD_MS = 365 * DAY;
 /** Readings per brew for the fit, and for comparing brews. */
 const FIT_POINTS = 1500;
 const COMPARE_POINTS = 400;
+/** How long a fit done in slices runs before whatever else is waiting gets a turn. */
+const SLICE_MS = 20;
+
+type Analysis = Pick<BrewStats, 'stable' | 'prediction'>;
+
+/** Runs every step at once. */
+function complete<T>(steps: FermentationSteps<T>): T {
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** Runs the steps a slice at a time, with a turn for anything else waiting after each. */
+async function inSlices<T>(steps: FermentationSteps<T>): Promise<T> {
+  for (;;) {
+    const until = performance.now() + SLICE_MS;
+    for (;;) {
+      const r = steps.next();
+      if (r.done) return r.value;
+      if (performance.now() >= until) break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
 
 const median = (xs: number[]): number | null => {
   if (xs.length === 0) return null;
@@ -114,6 +140,15 @@ export class BrewService extends EventEmitter {
   private readonly analysedAt = new Map<string, number>();
   /** The hub's ABV formula (set from the hub settings). */
   abvFormula: () => AbvFormula = () => 'standard';
+  /**
+   * Fits running brews' curves a slice at a time, just after they're due (a slow machine, which keeps answering
+   * meanwhile): a running brew's stats come at once and its prediction a little later. A finished brew's, which are
+   * saved, are still worked out at once.
+   */
+  analyseInSlices = false;
+  /** Running brews waiting for their curve to be fitted in slices, and the fitting going on. */
+  private readonly waiting = new Set<string>();
+  private fitting: Promise<void> | null = null;
 
   constructor(
     private readonly store: Store,
@@ -270,7 +305,8 @@ export class BrewService extends EventEmitter {
     const now = this.now();
     if (now - (this.analysedAt.get(brew.id) ?? 0) >= ANALYSE_EVERY_MS) {
       this.analysedAt.set(brew.id, now);
-      stats = { ...stats, ...this.analyse(brew, og, now) };
+      if (this.analyseInSlices) this.analyseLater(brew.id);
+      else stats = { ...stats, ...this.analyse(brew, og, now) };
     }
     const updated = { ...brew, stats: this.withDerived(stats, false) };
     this.live.set(brew.id, updated);
@@ -518,7 +554,11 @@ export class BrewService extends EventEmitter {
   }
 
   /** Whether the gravity has settled, and the fitted fermentation curve's prediction. Never throws. */
-  private analyse(b: Subject, og: number | null, end: number): Pick<BrewStats, 'stable' | 'prediction'> {
+  private analyse(b: Subject, og: number | null, end: number): Analysis {
+    return complete(this.analysis(b, og, end));
+  }
+
+  private *analysis(b: Subject, og: number | null, end: number): FermentationSteps<Analysis> {
     try {
       const h = this.series(b.pillId, b.startedAt, end, FIT_POINTS);
       const points: GravityPoint[] = [];
@@ -526,12 +566,55 @@ export class BrewService extends EventEmitter {
         const g = h.gravity[i];
         if (g != null && h.implausible[i] === false && t >= b.startedAt && plausibleGravity(g)) points.push({ t, g });
       });
+      // In slices, reading the history, the stability check and the fit each have a turn of their own.
+      yield;
       const stable = gravityStable(points, { og });
-      const prediction = predictFermentation(points, { stable, og, targetFg: b.targetFg, now: end });
+      yield;
+      const prediction = yield* predictFermentationSteps(points, { stable, og, targetFg: b.targetFg, now: end });
       return { stable, prediction };
     } catch (err) {
       this.log.error({ err: (err as Error).stack ?? String(err), brew: b.id }, "couldn't fit the fermentation curve");
       return { stable: false, prediction: null };
+    }
+  }
+
+  /** A running brew's curve, fitted in slices soon (analyseInSlices). */
+  private analyseLater(id: string): void {
+    this.waiting.add(id);
+    this.fitting ??= this.fitWaiting();
+  }
+
+  /** Resolves once the running brews waiting for their curve have it (at once when none are). */
+  whenAnalysed(): Promise<void> {
+    return this.fitting ?? Promise.resolve();
+  }
+
+  private async fitWaiting(): Promise<void> {
+    try {
+      for (;;) {
+        // Asked for while a brew is being set up: it's in place by then.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const id = this.waiting.values().next().value;
+        if (id === undefined) return;
+        this.waiting.delete(id);
+        const brew = this.live.get(id);
+        if (!brew) continue;
+        try {
+          const og = brew.stats.og;
+          const subject: Subject = { id, pillId: brew.pillId, startedAt: brew.startedAt, targetFg: brew.targetFg };
+          const result = await inSlices(this.analysis(subject, og, this.now()));
+          const now = this.live.get(id);
+          // Changed meanwhile (its start, OG or target FG): that asked for another fit.
+          if (!now || now.startedAt !== brew.startedAt || now.targetFg !== brew.targetFg || now.stats.og !== og) continue;
+          const updated = { ...now, stats: this.withDerived({ ...now.stats, ...result }, false) };
+          this.live.set(id, updated);
+          this.emit('brew', updated);
+        } catch (err) {
+          this.log.error({ err: (err as Error).stack ?? String(err), brew: id }, "couldn't fit the fermentation curve");
+        }
+      }
+    } finally {
+      this.fitting = null;
     }
   }
 
@@ -555,7 +638,10 @@ export class BrewService extends EventEmitter {
     const startGravity = agg.firstTs === null ? null : this.autoOg(row.pill_id, agg.firstTs, end, pruned);
     const og = input.og ?? startGravity;
     const subject: Subject = { id: row.id, pillId: row.pill_id, startedAt: row.started_at, targetFg: input.targetFg };
+    const later = row.ended_at === null && this.analyseInSlices;
     if (row.ended_at === null) this.analysedAt.set(row.id, this.now());
+    if (later) this.analyseLater(row.id);
+    const last = this.live.get(row.id)?.stats;
     const stats: BrewStats = {
       og,
       ogAuto: input.og === null,
@@ -570,7 +656,8 @@ export class BrewService extends EventEmitter {
       firstReadingAt: agg.firstTs,
       lastReadingAt: agg.lastTs,
       finalAbv: null,
-      ...this.analyse(subject, og, end),
+      // In slices: what was known until the fit's done.
+      ...(later ? { stable: last?.stable ?? false, prediction: last?.prediction ?? null } : this.analyse(subject, og, end)),
     };
     return this.withDerived(stats, row.ended_at !== null);
   }

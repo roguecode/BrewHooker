@@ -78,6 +78,7 @@ export function detectPlatform(): Platform {
     },
     updateAsset: firmwareName,
     startedAfter: __node.started(),
+    slow: true,
     missing: BOARDS[b.id] ?? {},
   };
 }

@@ -106,6 +106,7 @@ async function main(): Promise<void> {
   const pills = new PillService(store, clock, log.child({ svc: 'pills' }), Date.now, { holdMs: 2500 });
   const brews = new BrewService(store, pills, log.child({ svc: 'brews' }));
   brews.abvFormula = () => settings.hub().abvFormula;
+  brews.analyseInSlices = machine.slow;
   pills.brewOf = (id) => brews.activeFor(id);
   const kegs = new KegService(store, pills, log.child({ svc: 'kegs' }));
   pills.load();
