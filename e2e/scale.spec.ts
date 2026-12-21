@@ -52,8 +52,8 @@ test('a RogueBrew Scale on the network is added from its tab, set up, zeroed, up
     await expect(page.getByText('Updated to 1.1.0')).toBeVisible({ timeout: 30_000 });
     await expect(board.getByRole('button', { name: /^Update to/ })).toHaveCount(0);
 
-    // Pounds, in this browser.
-    if (test.info().project.name === 'phone') await page.getByRole('button', { name: 'Display options' }).click();
+    // Pounds, in this browser (in the ⋮ menu up to 1360 px wide).
+    if (page.viewportSize()!.width <= 1360) await page.getByRole('button', { name: 'Display options' }).click();
     await page.getByRole('group', { name: 'Weight unit' }).filter({ visible: true }).getByRole('button', { name: 'lb, pounds' }).click();
     await expect(page.locator('.hero .gravity-value')).toContainText('lb');
 
