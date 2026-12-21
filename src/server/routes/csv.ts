@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
 import type { FastifyReply } from 'fastify';
-import { cToF, sgToPlato, type Pill } from '@rapthooker/shared';
+import { cToF, isTemperatureOnly, sgToPlato, type Pill } from '@rapthooker/shared';
 import type { Store } from '../db.js';
 import { calibrate } from '../pills.js';
 
@@ -13,7 +13,7 @@ const csvNumber = (v: number | null, d: number) => (v === null || !Number.isFini
  */
 export function* csvLines(store: Store, pill: Pill, from: number, to: number): Generator<string> {
   const { offsets, model } = pill;
-  if (pill.kind === 'thermometer') {
+  if (isTemperatureOnly(pill.kind)) {
     yield 'timestamp,unix_ms,temperature_c,temperature_f,rssi_dbm\n';
     for (const raw of store.iterateReadings(pill.id, from, to)) {
       const r = calibrate(raw, offsets);

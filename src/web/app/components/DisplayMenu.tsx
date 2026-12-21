@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { toggleDemoMode, useDemoMode } from '../demo';
 import { Icon } from './Icon';
 import { ThemeSwitch } from './ThemeSwitch';
 import { PalettePicker } from './PalettePicker';
@@ -19,6 +20,7 @@ export function DisplayMenu() {
 function DisplayOptions() {
   const langId = useId();
   const { choice, setLocale } = useI18n();
+  const demo = useDemoMode();
   return (
     <>
       <div className="menu-section">
@@ -58,6 +60,10 @@ function DisplayOptions() {
         <Icon name="tv" /> {t('TV mode')}
         <span className="small faint">{t('Big readings for a spare screen')}</span>
       </a>
+      <button type="button" className="menu-item" data-close-menu onClick={() => toggleDemoMode()}>
+        <Icon name="flask" /> {demo ? t('Leave demo mode') : t('Show demo data')}
+        <span className="small faint">{t('Try sample devices without touching your data')}</span>
+      </button>
     </>
   );
 }

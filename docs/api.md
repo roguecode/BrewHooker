@@ -41,13 +41,15 @@ All times are milliseconds since 1970 (UTC). Gravity is SG and temperature °C, 
 Every device is a "pill" in the API, with a `kind` that says what it is and what its readings have. Whatever a device
 doesn't measure is `null`.
 
-| `kind`        | Device                             | Its readings have                                                                                                                                |
-| ------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `pill`        | RAPT Pill                          | `gravity`, `temperature`, `velocity`, `battery`, `rssi`, `tilt` and the accelerometer (`x`, `y`, `z`)                                            |
-| `thermometer` | RAPT Bluetooth Thermometer         | Only `temperature` and `rssi`                                                                                                                    |
-| `ispindel`    | [iSpindel](ispindel.md)            | What a pill's have, plus `voltage` (its battery, V; `battery` is the charge estimated from it), but no `x`, `y`, `z`. `rssi` is its Wi-Fi signal |
-| `tilt`        | [Tilt](tilt.md)                    | `gravity`, `temperature`, `velocity` and `rssi`. No `battery`, `tilt` or `x`, `y`, `z`                                                           |
-| `laser-level` | [RAPT Laser Level](laser-level.md) | `distance` (mm down to the beer), `fill` (%) and `volume` (litres), `temperature` (the sensor's own), `battery` and `rssi`. No gravity           |
+| `kind`            | Device                             | Its readings have                                                                                                                                |
+| ----------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pill`            | RAPT Pill                          | `gravity`, `temperature`, `velocity`, `battery`, `rssi`, `tilt` and the accelerometer (`x`, `y`, `z`)                                            |
+| `thermometer`     | RAPT Bluetooth Thermometer         | Only `temperature` and `rssi`                                                                                                                    |
+| `temp-controller` | RAPT Temperature Controller        | Only `temperature` and `rssi`                                                                                                                    |
+| `ferm-chamber`    | RAPT Fermentation Chamber          | Only `temperature` and `rssi`                                                                                                                    |
+| `ispindel`        | [iSpindel](ispindel.md)            | What a pill's have, plus `voltage` (its battery, V; `battery` is the charge estimated from it), but no `x`, `y`, `z`. `rssi` is its Wi-Fi signal |
+| `tilt`            | [Tilt](tilt.md)                    | `gravity`, `temperature`, `velocity` and `rssi`. No `battery`, `tilt` or `x`, `y`, `z`                                                           |
+| `laser-level`     | [RAPT Laser Level](laser-level.md) | `distance` (mm down to the beer), `fill` (%) and `volume` (litres), `temperature` (the sensor's own), `battery` and `rssi`. No gravity           |
 
 `voltage` is only there for iSpindels, and `distance`, `fill` and `volume` only for Laser Levels: on other readings
 they're missing or `null`. The history only has a `distance` column for a Laser Level.
@@ -58,7 +60,10 @@ the beer kegged up under it (below), or `null`, and a `servingUnit`: its own uni
 (`{ "ml": 330, "name": "cans" }`, set the same way), or `null`. Other kinds don't have either.
 
 A device that hasn't been added yet but is heard nearby (`nearby` in `/api/state`) has a `name` if it says its own
-(iSpindels do).
+(iSpindels do), and `b1Hex` when it sends encrypted `PT B1` Bluetooth broadcasts. A RAPT Temperature Controller or
+Fermentation Chamber keeps its `thingName` secret on the hub (`hasThingName`, `probeOnly`, `linkedPillId` and
+`chamberPillIds` are returned instead; `POST /api/pills` and `PATCH /api/pills/:id` accept `thingName`, `probeOnly`,
+`linkedPillId` and `chamberPillIds`).
 
 | Endpoint                                                 | What                                                                                                                                                                                                                                                                                                                                                                                                         |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

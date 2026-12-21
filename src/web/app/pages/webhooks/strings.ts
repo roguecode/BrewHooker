@@ -86,7 +86,7 @@ export const SHARED_STRINGS: readonly string[] = [
   tk('Firmware version'),
   tk('Device type, e.g. PillG1'),
   tk(
-    '"pill", "thermometer", "ispindel", "tilt" or "laser-level" (a thermometer only sends the temperature, a Laser Level how full its keg is: the rest is null)',
+    '"pill", "thermometer", "temp-controller", "ferm-chamber", "ispindel", "tilt" or "laser-level" (thermometers and controllers only send the temperature, a Laser Level how full its keg is: the rest is null)',
   ),
   tk("Gravity in the webhook's unit (SG or °P)"),
   tk('"G" for SG or "P" for Plato (Brewfather/Brewer\'s Friend style)'),

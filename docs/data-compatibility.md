@@ -81,10 +81,11 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
 - **Identity.** A device's id is worked out from its address (`pillIdFromAddress`) and is used everywhere: readings,
   brews, webhook and alert state, MQTT topics and Home Assistant's unique ids, links. Never change how an existing
   device's id or address is worked out, or its history is orphaned and Home Assistant gets duplicates.
-- **Kinds.** Each device's settings have a `kind` (`DeviceKind`: `pill`, `thermometer`, `ispindel`, `tilt`,
-  `laser-level`). A new kind of
+- **Kinds.** Each device's settings have a `kind` (`DeviceKind`: `pill`, `thermometer`, `temp-controller`,
+  `ferm-chamber`, `ispindel`, `tilt`, `laser-level`). A new kind of
   device gets a new value. Existing devices keep theirs; settings saved without one are pills. A version that doesn't know a kind
-  lists the device but records nothing for it and doesn't change its kind.
+  lists the device (keeping its `thingName` and other JSON fields when saving) but records nothing for it and doesn't
+  change its kind.
 - **One set of tables.** A new kind's readings go in `readings` and `rollups` like everything else, with NULL for what
   it doesn't measure, so history, retention, backups and exports work for it without anything new.
 - **Decoding.** Adding a decoder must not change how existing devices' broadcasts are decoded: the captured payloads

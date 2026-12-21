@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { measuresGravity, PILL_COLORS, temperatureDeltaIn, type Pill } from '@rapthooker/shared';
+import { isRaptController, measuresGravity, PILL_COLORS, temperatureDeltaIn, type Pill } from '@rapthooker/shared';
 import { api, errorText } from '../../api';
 import { useLive } from '../../live';
 import { useUnits } from '../../units';
@@ -10,6 +10,7 @@ import { Confirm } from '../../components/ui';
 import { t } from '../../i18n';
 import { Trans } from '../../i18n/Trans';
 import { CalibrationWizard, type CalibrationStep } from './CalibrationWizard';
+import { ControllerSettings } from './ControllerSettings';
 import { DataSources } from './DataSources';
 import { ServingUnitSettings, VesselSettings } from './VesselSettings';
 import './pill.css';
@@ -20,6 +21,7 @@ export function PillSettings({ pill }: { pill: Pill }) {
   const tempUnit = u.temperature;
   // A thermometer or a Laser Level: no gravity to calibrate.
   const thermometer = !measuresGravity(pill.kind);
+  const controller = isRaptController(pill.kind);
   const laser = pill.kind === 'laser-level';
   const tilt = pill.kind === 'tilt';
   // The offsets as the boxes show them: rounded, so an offset whose box wasn't touched is saved as it was.
@@ -53,7 +55,17 @@ export function PillSettings({ pill }: { pill: Pill }) {
         title={
           <>
             <Icon name="sliders" />{' '}
-            {laser ? t('Laser Level settings') : tilt ? t('Tilt settings') : thermometer ? t('Thermometer settings') : t('Pill settings')}
+            {laser
+              ? t('Laser Level settings')
+              : tilt
+                ? t('Tilt settings')
+                : pill.kind === 'temp-controller'
+                  ? t('Temperature Controller settings')
+                  : pill.kind === 'ferm-chamber'
+                    ? t('Fermentation Chamber settings')
+                    : thermometer
+                      ? t('Thermometer settings')
+                      : t('Pill settings')}
           </>
         }
       >
@@ -156,6 +168,12 @@ export function PillSettings({ pill }: { pill: Pill }) {
             </div>
           </form>
         </div>
+        {controller && (
+          <>
+            <hr className="divider" />
+            <ControllerSettings pill={pill} />
+          </>
+        )}
         {laser && (
           <>
             <hr className="divider" />
@@ -181,7 +199,17 @@ export function PillSettings({ pill }: { pill: Pill }) {
           </button>
           <button type="button" className="btn danger" onClick={() => setConfirm('delete')}>
             <Icon name="trash" size={16} />{' '}
-            {laser ? t('Remove Laser Level') : tilt ? t('Remove Tilt') : thermometer ? t('Remove thermometer') : t('Remove pill')}
+            {laser
+              ? t('Remove Laser Level')
+              : tilt
+                ? t('Remove Tilt')
+                : pill.kind === 'temp-controller'
+                  ? t('Remove Temperature Controller')
+                  : pill.kind === 'ferm-chamber'
+                    ? t('Remove Fermentation Chamber')
+                    : thermometer
+                      ? t('Remove thermometer')
+                      : t('Remove pill')}
           </button>
         </div>
       </CollapsiblePanel>
@@ -209,7 +237,7 @@ export function PillSettings({ pill }: { pill: Pill }) {
               {thermometer ? (
                 <Trans
                   text={
-                    laser
+                    laser || controller
                       ? t("This deletes {what}. This can't be undone. (To keep them, archive it instead.)")
                       : t("This deletes {what}. This can't be undone. (To keep them, archive the thermometer instead.)")
                   }

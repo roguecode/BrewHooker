@@ -23,7 +23,7 @@ export const VARIABLES: VariableDef[] = [
     key: 'device',
     group: 'Pill',
     description:
-      '"pill", "thermometer", "ispindel", "tilt" or "laser-level" (a thermometer only sends the temperature, a Laser Level how full its keg is: the rest is null)',
+      '"pill", "thermometer", "temp-controller", "ferm-chamber", "ispindel", "tilt" or "laser-level" (thermometers and controllers only send the temperature, a Laser Level how full its keg is: the rest is null)',
   },
   { key: 'gravity', group: 'Reading', description: "Gravity in the webhook's unit (SG or °P)" },
   { key: 'gravity_unit', group: 'Reading', description: '"G" for SG or "P" for Plato (Brewfather/Brewer\'s Friend style)' },

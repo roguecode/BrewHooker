@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
-import type { IspindelInfo, IspindelSetupProgress } from '@rapthooker/shared';
+import { encodeRaptB1, type IspindelInfo, type IspindelSetupProgress } from '@rapthooker/shared';
 import { makeBle, makeNearby, makePill, makeReading, renderWithHub, settle, toastTexts } from '../../test/render';
 import { AddDeviceButton } from './AddDevice';
 
@@ -58,12 +58,14 @@ describe('Add device', () => {
     expect(tabs.map((t) => t.textContent)).toEqual([
       expect.stringContaining('RAPT Pill'),
       expect.stringContaining('RAPT Thermometer'),
+      expect.stringContaining('RAPT Temperature Controller'),
+      expect.stringContaining('RAPT Fermentation Chamber'),
       expect.stringContaining('RAPT Laser Level'),
       expect.stringContaining('Tilt'),
       expect.stringContaining('iSpindel'),
     ]);
     // The ones not tried with a real device yet say so.
-    expect(tabs.map((t) => t.textContent?.includes('experimental'))).toEqual([false, false, true, true, false]);
+    expect(tabs.map((t) => t.textContent?.includes('experimental'))).toEqual([false, false, false, false, true, true, false]);
     expect(within(dialog).getByRole('tab', { selected: true }).textContent).toContain('RAPT Thermometer');
     expect(within(dialog).getByRole('heading', { name: 'Found a RAPT Thermometer nearby' })).toBeTruthy();
 
@@ -196,5 +198,73 @@ describe('Add device: iSpindel', () => {
     expect(within(dialog).getByText(/This hub can't switch Wi-Fi networks/)).toBeTruthy();
     fireEvent.click(within(dialog).getAllByRole('button', { name: 'Set it up by hand' })[1]!);
     expect(within(dialog).getByText('Sign in as the owner to see it.')).toBeTruthy();
+  });
+
+  it('extracts thingName from brew.rapt.io page source, verifies B1 decryption, auto-matches a paired Pill, and adds a RAPT Fermentation Chamber', async () => {
+    const thing = 'FermentationChamber-11111111-2222-4333-8444-555555555555';
+    const b1Hex = encodeRaptB1('e0e2e696b610', '0a482500', '03f000', thing);
+    const nearbyB1 = makeNearby({
+      address: 'E0:E2:E6:96:B6:12',
+      raptId: 'E0:E2:E6:96:B6:10',
+      kind: 'temp-controller',
+      latest: null,
+      b1Hex,
+    });
+    const pairedPill = makePill({ id: 'c45bbeb2be0a', name: 'Lager Pill', address: 'C4:5B:BE:B2:BE:0A', raptId: 'C4:5B:BE:B2:BE:08' });
+    const added = makePill({
+      id: 'e0e2e696b612',
+      kind: 'ferm-chamber',
+      name: 'Cellar Chamber',
+      address: 'E0:E2:E6:96:B6:12',
+      raptId: 'E0:E2:E6:96:B6:10',
+      hasThingName: true,
+      probeOnly: true,
+      linkedPillId: pairedPill.id,
+      live: {
+        lastHeardAt: Date.now(),
+        lastReadingAt: Date.now(),
+        firstReadingAt: Date.now(),
+        online: true,
+        rssi: -68,
+        intervalSec: 60,
+        latest: makeReading({ gravity: null, temperature: 6.3, velocity: null, battery: null, tilt: null, x: null, y: null, z: null }),
+        computedVelocity: null,
+        caught: null,
+      },
+    });
+
+    const { view, dialog } = await open({
+      pills: [pairedPill],
+      nearby: [nearbyB1],
+      routes: { ...routes(), 'POST /api/pills': added },
+    });
+    // Opens on RAPT Temperature Controller since a B1 broadcast was heard; pasting a FermentationChamber page detects ferm-chamber!
+    expect(within(dialog).getByRole('tab', { selected: true }).textContent).toContain('RAPT Temperature Controller');
+
+    const pageSource =
+      '<script>self.__next_f.push([1,"{\\"detail\\":{\\"macAddress\\":\\"e0-e2-e6-96-b6-10_HASH1\\",\\"name\\":\\"Cellar Chamber\\",\\"thingName\\":\\"' +
+      thing +
+      '\\",\\"controlDeviceMacAddress\\":\\"c4-5b-be-b2-be-08\\",\\"controlDeviceType\\":\\"PillHydrometer\\",\\"deviceType\\":\\"FermentationChamber\\"}}"])</script>';
+    fireEvent.change(within(dialog).getByLabelText('Page source (or thingName) from brew.rapt.io'), {
+      target: { value: pageSource },
+    });
+
+    expect(within(dialog).getByText('Matches E0:E2:E6:96:B6:10 (6.3 °C)')).toBeTruthy();
+    expect((within(dialog).getByLabelText('Name') as HTMLInputElement).value).toBe('Cellar Chamber');
+
+    fireEvent.click(within(dialog).getByLabelText('Built-in probe only (paired with a Pill)'));
+    expect((within(dialog).getByLabelText('Paired Pill on this hub') as HTMLSelectElement).value).toBe(pairedPill.id);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Add Fermentation Chamber/ }));
+    await settle();
+    expect(view.calls('POST /api/pills')[0]!.body).toEqual({
+      address: 'E0:E2:E6:96:B6:12',
+      name: 'Cellar Chamber',
+      kind: 'ferm-chamber',
+      thingName: thing,
+      probeOnly: true,
+      linkedPillId: pairedPill.id,
+      chamberPillIds: [pairedPill.id],
+    });
   });
 });

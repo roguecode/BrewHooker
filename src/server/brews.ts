@@ -153,7 +153,16 @@ export class BrewService extends EventEmitter {
     const kind = this.pills.kind(pillId);
     if (!kind) throw new BrewError('Unknown pill', 404);
     if (!measuresGravity(kind)) {
-      const what = kind === 'thermometer' ? 'a thermometer' : kind === 'laser-level' ? 'a RAPT Laser Level' : 'this device';
+      const what =
+        kind === 'thermometer'
+          ? 'a thermometer'
+          : kind === 'temp-controller'
+            ? 'a RAPT Temperature Controller'
+            : kind === 'ferm-chamber'
+              ? 'a RAPT Fermentation Chamber'
+              : kind === 'laser-level'
+                ? 'a RAPT Laser Level'
+                : 'this device';
       throw new BrewError(`A brew needs a pill's gravity: ${what} can't record one`);
     }
     if (this.activeFor(pillId)) throw new BrewError('This pill already has a brew running: end it first', 409);
