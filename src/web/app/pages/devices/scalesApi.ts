@@ -12,6 +12,7 @@ import type {
   ScaleSetupProgress,
   ScaleSetupStep,
   ScalesInfo,
+  ScaleUsbCommandInput,
   ScaleUsbStatus,
 } from '@rapthooker/shared';
 import { http } from '../../api';
@@ -43,6 +44,8 @@ export const scalesApi = {
   discover: () => http.post<{ found: FoundScale[] }>('/api/scales/discover'),
   usb: () => http.get<ScaleUsbStatus>('/api/scales/usb'),
   setup: (input: ScaleSetupInput) => http.post<ScaleSetupProgress>('/api/scales/setup', input),
+  /** A scale on the hub's USB: opens its setup hotspot (for 15 minutes), or a factory reset (with its id). */
+  usbCommand: (input: ScaleUsbCommandInput) => http.post<{ ok: true; ssid?: string; minutes?: number }>('/api/scales/usb/command', input),
   forget: (setupId: string) => http.del(`/api/scales/setup/${id(setupId)}`),
   patch: (scaleId: string, patch: ScaleBoardPatch) => http.patch<ScaleBoard>(`/api/scales/${id(scaleId)}`, patch),
   remove: (scaleId: string) => http.del(`/api/scales/${id(scaleId)}`),
@@ -69,7 +72,7 @@ export const SCALE_STEP_LABELS: Record<ScaleSetupStep, string> = {
   wifi: tk('Getting it onto your Wi-Fi'),
   back: tk("Back on the hub's network"),
   find: tk('Finding it on your network'),
-  button: tk('Waiting for its button to be pressed'),
+  button: tk('Waiting for a yes at the scale'),
   done: tk('Done'),
 };
 
@@ -78,10 +81,12 @@ export const SCALE_SETUP_ERRORS: Record<ScaleSetupError, string> = {
   'no-wifi-control': tk(
     "The hub can't switch Wi-Fi networks. Set the scale up over USB, or from its own page, then add it from your network.",
   ),
-  'hotspot-failed': tk("The hub couldn't reach the scale's Wi-Fi. Hold its BOOT button for 3 seconds to open it again, then try again."),
+  'hotspot-failed': tk(
+    "The hub couldn't reach the scale's Wi-Fi. To open it again, unplug the scale and plug it back in three times (a few seconds unplugged each time) or hold its BOOT button for 3 seconds, then try again.",
+  ),
   'not-a-scale': tk("That isn't a RogueBrew Scale."),
   unreachable: tk("The scale didn't answer. Check it's on and on the same network, and try again."),
-  claimed: tk('Another hub has this scale. Add it from your network instead and press its BOOT button when asked.'),
+  claimed: tk('Another hub has this scale. Set it up over USB, or add it from your network and say yes at the scale when asked.'),
   'wrong-password': tk('Wrong Wi-Fi password.'),
   'network-not-found': tk("The scale can't see that network: it only uses 2.4 GHz Wi-Fi."),
   'no-address': tk('The scale joined the network but got no address from it.'),
@@ -94,9 +99,9 @@ export const SCALE_SETUP_ERRORS: Record<ScaleSetupError, string> = {
   'wrong-board': tk("The scale firmware isn't for that board."),
   'choose-board': tk('Which board is it? The scale firmware is for more than one board with that chip.'),
   'no-firmware': tk(
-    "The hub couldn't get the scale firmware from GitHub, and hasn't got a copy from before. Check the hub is online, then try again.",
+    "The hub couldn't get the scale firmware from GitHub, and hasn't got a copy from before. A board that runs the scale firmware already can still be set up over USB.",
   ),
   'no-restart': tk("The board didn't start its new firmware. Press its RESET button (or unplug it and plug it back in), then try again."),
-  'button-timeout': tk("Nobody pressed the scale's BOOT button in time."),
+  'button-timeout': tk('Nobody said yes at the scale in time.'),
   failed: tk('Setting up the scale failed.'),
 };

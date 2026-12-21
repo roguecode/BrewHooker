@@ -40,6 +40,7 @@ import {
 } from '../scales/firmware.js';
 import {
   GitHubScaleFirmware,
+  NoScaleFirmware,
   pickScaleRelease,
   SCALE_RELEASES_API,
   ScaleFirmwareError,
@@ -117,7 +118,7 @@ async function hub(
           id: f.id,
           model: f.model,
           firmware: f.firmware,
-          api: 2,
+          api: f.api,
           ip: f.address,
           hostname: f.hostname,
           claimed: !!f.token,
@@ -320,12 +321,40 @@ describe('RogueBrew Scales', () => {
     const { scales } = await hub({ fakes: [fake] });
     await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
     await until(() => scales.setupProgress()?.step === 'button');
+    expect(scales.setupProgress()!.confirm).toEqual(['power', 'button']);
     expect(fake.waiting).not.toBeNull();
     expect(fake.press()).toBe(true);
     const done = await finished(scales);
     expect(done).toMatchObject({ state: 'done', boardId: fake.id });
     expect(done.steps.map((s) => s.step)).toEqual(['identify', 'button', 'done']);
     expect(fake.token).not.toBe('another-hubs-key-0123456789');
+  });
+
+  it('keeps waiting while a scale is unplugged to say yes, and finds it where it comes back', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000, autoPressMs: null });
+    fake.token = 'another-hubs-key-0123456789';
+    const { scales } = await hub({ fakes: [fake] });
+    const before = fake.address;
+    await scales.startSetup({ via: 'lan', address: before, name: '' });
+    await until(() => scales.setupProgress()?.step === 'button');
+    const unplugged = fake.powerCycle(400, { newAddress: true });
+    await until(() => scales.setupProgress()?.detail === 'scale-away');
+    await unplugged;
+    const done = await finished(scales);
+    expect(done).toMatchObject({ state: 'done', boardId: fake.id });
+    expect(fake.address).not.toBe(before);
+    expect(scales.get(fake.id)).toMatchObject({ ip: fake.address });
+    expect(fake.events).toContain('adopt: confirmed by a power cycle');
+  });
+
+  it('only asks for BOOT on firmware that can only be told yes that way', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000, autoPressMs: 50, api: 2 });
+    fake.token = 'another-hubs-key-0123456789';
+    const { scales } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await until(() => scales.setupProgress()?.step === 'button');
+    expect(scales.setupProgress()!.confirm).toEqual(['button']);
+    expect(await finished(scales)).toMatchObject({ state: 'done', boardId: fake.id });
   });
 
   it("gives up on the button after a while, and leaves the other hub's scale alone", async () => {
@@ -383,12 +412,65 @@ describe('RogueBrew Scales', () => {
     scales.forget(scales.setupProgress()!.id);
     await scales.startSetup({ ...input, name: '' });
     expect(await finished(scales)).toMatchObject({ state: 'done' });
-    expect(usb.writes).toHaveLength(2);
+    // The second time it ran the firmware already: it wasn't flashed again.
+    expect(usb.writes).toHaveLength(1);
     expect(scales.get(fakes[0]!.id)).toMatchObject({ name: 'Cellar' });
     expect(fakes[0]!.name).toBe('Cellar');
     // Waiting for it to come back on its new firmware, it never asked the port that isn't a board's.
     expect(usb.asked.length).toBeGreaterThan(0);
     expect(usb.asked.flat()).not.toContain(serial.path);
+  });
+
+  it("sets up another hub's scale over USB without flashing it, with no firmware to be had", async () => {
+    const fake = new FakeScale({ mac: '02:42:48:00:00:21', onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    fake.token = 'another-hubs-key-0123456789';
+    fake.hub = 'Shed';
+    fake.name = 'Keezer';
+    const { scales, usb } = await hub({ fakes: [fake], firmware: new NoScaleFirmware() });
+    usb.plug(fake);
+    expect((await scales.usbStatus()).scales[MockScaleUsb.PORT]).toMatchObject({ id: fake.id, claimed: true, hub: 'Shed', api: 3 });
+    await scales.startSetup(usbSetup);
+    const done = await finished(scales);
+    expect(done).toMatchObject({ state: 'done', boardId: fake.id, skipped: ['download', 'install', 'restart'] });
+    expect(done.steps.map((s) => s.step)).toEqual(['identify', 'wifi', 'find', 'done']);
+    expect(usb.writes).toEqual([]);
+    expect(fake.token).not.toBe('another-hubs-key-0123456789');
+    expect(scales.get(fake.id)).toMatchObject({ name: 'Keezer' });
+  });
+
+  it('opens the setup hotspot of a scale on the USB, and resets it only with its own id', async () => {
+    const fake = new FakeScale({ mac: '02:42:48:00:00:22', onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    fake.token = 'another-hubs-key-0123456789';
+    const { app, scales, usb } = await hub({ fakes: [fake] });
+    usb.plug(fake);
+    expect(fake.hotspot).toBeNull();
+    const opened = await app.inject({
+      method: 'POST',
+      url: '/api/scales/usb/command',
+      headers: owner,
+      payload: { command: 'hotspot', port: MockScaleUsb.PORT },
+    });
+    expect(opened.json()).toEqual({ ok: true, ssid: scaleHotspot(fake.id), minutes: 15 });
+    expect(fake.hotspot).toBe(scaleHotspot(fake.id));
+    // Only the owner.
+    const viewer = await app.inject({
+      method: 'POST',
+      url: '/api/scales/usb/command',
+      payload: { command: 'hotspot', port: MockScaleUsb.PORT },
+    });
+    expect(viewer.statusCode).toBe(403);
+
+    await expect(scales.usbCommand({ command: 'factory-reset', port: MockScaleUsb.PORT, id: '0242480000ff' })).rejects.toMatchObject({
+      statusCode: 409,
+    });
+    expect(fake.token).toBe('another-hubs-key-0123456789');
+    expect(await scales.usbCommand({ command: 'factory-reset', port: MockScaleUsb.PORT, id: fake.id })).toEqual({ ok: true });
+    expect(fake).toMatchObject({ token: '', hub: '', wifi: { ssid: '', pass: '' } });
+    expect(fake.events).toContain('factory reset');
+
+    // Firmware from before API level 3 can't be asked.
+    fake.api = 2;
+    await expect(scales.usbCommand({ command: 'hotspot', port: MockScaleUsb.PORT })).rejects.toMatchObject({ statusCode: 409 });
   });
 
   it('turns away reports from scales it has not got, or with the wrong key', async () => {
@@ -690,13 +772,15 @@ describe('RogueBrew Scale firmware', () => {
     expect(fakes[0]!.model).toBe('other-s3');
     scales.forget(scales.setupProgress()!.id);
 
-    // Set up again: it says which it is.
+    // Set up again on firmware too old to update itself: it's flashed, as the board it says it is.
+    fakes[0]!.api = 1;
     await scales.startSetup(usbSetup);
     expect(await finished(scales)).toMatchObject({ state: 'done' });
     expect(usb.writes).toEqual(['boot, firmware other-s3 1.0.0', 'boot, firmware other-s3 1.0.0']);
     scales.forget(scales.setupProgress()!.id);
 
     // Picked as a board it can't be (another chip's).
+    fakes[0]!.api = 1;
     await scales.startSetup({ ...usbSetup, model: 'rbscale-a' });
     expect(await finished(scales)).toMatchObject({ state: 'failed', error: 'wrong-board' });
     expect(usb.writes).toHaveLength(2);
@@ -714,6 +798,15 @@ describe('RogueBrew Scale firmware', () => {
     });
     expect(usb.writes).toEqual([]);
     expect((await scales.info(true)).firmware).toBeNull();
+
+    // GitHub won't show the firmware's releases (its repository isn't public): it says so, rather than "none".
+    const hidden = new GitHubScaleFirmware(tempDir(), {
+      version: 't',
+      log: silent,
+      fetch: (async () => new Response('{"message":"Not Found"}', { status: 404 })) as typeof fetch,
+    });
+    expect(await hidden.refresh(true)).toBeNull();
+    expect(hidden.problem()).toMatch(/isn't public/);
 
     const c6 = await hub({ chip: 'esp32c6' });
     await c6.scales.startSetup(usbSetup);

@@ -708,6 +708,11 @@
       "pages/settings/HardwareSection.tsx"
     ]
   },
+  "{ssid}, for {minutes} minutes. It shows under In setup mode nearby.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "{ssid}, the hub's own Wi-Fi, still has the password anyone can look up ({password}): anyone nearby can join it when it comes on. Give it your own.": {
     "files": [
       "pages/settings/HardwareSection.tsx"
@@ -1662,12 +1667,12 @@
       "pages/webhooks/strings.ts"
     ]
   },
-  "Another hub (or an admin password) has it: the press shows the hub you have it in your hands. Its light blinks while it waits, for 2 minutes.": {
+  "Another hub (or an admin password) has it: this shows the hub you have it in your hands. Its light blinks while it waits, for 2 minutes.": {
     "files": [
       "pages/devices/ScaleTab.tsx"
     ]
   },
-  "Another hub has this scale. Add it from your network instead and press its BOOT button when asked.": {
+  "Another hub has this scale. Set it up over USB, or add it from your network and say yes at the scale when asked.": {
     "files": [
       "pages/devices/scalesApi.ts"
     ]
@@ -3239,6 +3244,11 @@
       "components/pngExport.ts"
     ]
   },
+  "Couldn't open its setup hotspot": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "Couldn't pause": {
     "files": [
       "pages/webhooks/PauseButton.tsx"
@@ -3263,6 +3273,11 @@
   "Couldn't remove the exclusion": {
     "files": [
       "components/ExclusionControls.tsx"
+    ]
+  },
+  "Couldn't reset the scale": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "Couldn't restart": {
@@ -4476,6 +4491,16 @@
   "Export all webhooks?": {
     "files": [
       "pages/webhooks/WebhooksPage.tsx"
+    ]
+  },
+  "Factory reset": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
+  "Factory reset {name}?": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "failed": {
@@ -5985,6 +6010,11 @@
       "pages/settings/SystemSection.tsx"
     ]
   },
+  "It forgets everything: its Wi-Fi, the hub that has it, its calibration, its settings and its log. This can't be undone. What this hub recorded from it stays here.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "It goes by the brew's OG: the one you typed in, or the pill's.": {
     "files": [
       "pages/alerts/RuleExample.tsx"
@@ -6071,6 +6101,16 @@
   "It rejoins the Wi-Fi it was on before. If it shows its own Wi-Fi set-up instead, unplug it for a few seconds and plug it back in.": {
     "files": [
       "pages/screens/ScreenEditor.tsx"
+    ]
+  },
+  "It restarts with its setup hotspot open.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
+  "It runs the scale firmware already, so the hub only gives it your Wi-Fi and its key over the USB. That works for a scale another hub has too, and keeps its calibration.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "It saves them. The iSpindel leaves setup mode, restarts and joins your Wi-Fi.": {
@@ -6233,6 +6273,11 @@
   "Its own screen": {
     "files": [
       "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "Its setup hotspot is open": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "Its Wi-Fi": {
@@ -7648,7 +7693,7 @@
       "pages/settings/TokensSection.tsx"
     ]
   },
-  "Nobody pressed the scale's BOOT button in time.": {
+  "Nobody said yes at the scale in time.": {
     "files": [
       "pages/devices/scalesApi.ts"
     ]
@@ -7695,7 +7740,7 @@
       "pages/settings/BackupSection.tsx"
     ]
   },
-  "None yet. A scale with no Wi-Fi opens one called RogueBrew-Scale-…; hold its BOOT button for 3 seconds to open it again.": {
+  "None yet. A scale with no Wi-Fi opens one called RogueBrew-Scale-…. To open it again, unplug the scale and plug it back in three times (a few seconds unplugged each time), or hold its BOOT button for 3 seconds.": {
     "files": [
       "pages/devices/ScaleTab.tsx"
     ]
@@ -8319,6 +8364,11 @@
   "Open it, choose View instructions and note the Server URL, e.g. /iot/abc123/ispindel.": {
     "files": [
       "pages/webhooks/strings.ts"
+    ]
+  },
+  "Open its setup hotspot": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "Open on another device": {
@@ -11532,7 +11582,7 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
-  "The hub couldn't get the scale firmware from GitHub, and hasn't got a copy from before. Check the hub is online, then try again.": {
+  "The hub couldn't get the scale firmware from GitHub, and hasn't got a copy from before. A board that runs the scale firmware already can still be set up over USB.": {
     "files": [
       "pages/devices/scalesApi.ts"
     ]
@@ -11552,7 +11602,7 @@
       "pages/devices/ispindelApi.ts"
     ]
   },
-  "The hub couldn't reach the scale's Wi-Fi. Hold its BOOT button for 3 seconds to open it again, then try again.": {
+  "The hub couldn't reach the scale's Wi-Fi. To open it again, unplug the scale and plug it back in three times (a few seconds unplugged each time) or hold its BOOT button for 3 seconds, then try again.": {
     "files": [
       "pages/devices/scalesApi.ts"
     ]
@@ -11933,6 +11983,16 @@
   "The scale firmware isn't for that board.": {
     "files": [
       "pages/devices/scalesApi.ts"
+    ]
+  },
+  "The scale has been reset": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
+  "The scale is off the network for now. The hub keeps waiting for it to come back.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "The scale is offline: it's zeroed and calibrated when it's back.": {
@@ -12765,6 +12825,11 @@
       "pages/devices/keg.tsx"
     ]
   },
+  "Unplug the scale and plug it back in, or press its BOOT button briefly.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "Untested": {
     "files": [
       "pages/webhooks/PresetGrid.tsx"
@@ -13138,12 +13203,12 @@
       "pages/webhooks/WebhooksPage.tsx"
     ]
   },
-  "Waiting for it to start": {
+  "Waiting for a yes at the scale": {
     "files": [
       "pages/devices/scalesApi.ts"
     ]
   },
-  "Waiting for its button to be pressed": {
+  "Waiting for it to start": {
     "files": [
       "pages/devices/scalesApi.ts"
     ]

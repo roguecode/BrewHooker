@@ -66,6 +66,12 @@ export function scaleTrialError(error: string): ScaleSetupError {
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /**
+ * How long the hub waits for someone at a scale to say yes to it taking the scale over: the scale's 2 minutes, and time
+ * for one unplugged and plugged back in at the end of them to start and join the Wi-Fi.
+ */
+const ADOPT_WAIT_MS = 160_000;
+
+/**
  * A scale being set up. Emits 'progress' (ScaleSetupProgress) at every step; `run` never throws: a failure ends it with
  * `state: 'failed'` and why.
  */
@@ -97,6 +103,8 @@ abstract class ScaleJob extends EventEmitter {
       steps: [{ step: first, at }],
       percent: null,
       boards: null,
+      confirm: null,
+      skipped: [],
     };
   }
 
@@ -307,8 +315,9 @@ export class HotspotScaleSetup extends ScaleJob {
 
 /**
  * Takes over a scale that's on the hub's network already (set up from its own page, or by another hub): hands it the
- * hub's key. One with no key and no password takes it there and then; otherwise it waits for its BOOT button to be
- * pressed, which proves someone has it in their hands, and the hub waits to see it prove it has the key.
+ * hub's key. One with no key and no password takes it there and then; otherwise someone at the scale has to say yes
+ * (unplugging it and plugging it back in, or pressing BOOT), which proves they have it in their hands, and the hub waits
+ * to see it prove it has the key.
  */
 export class LanScaleAdopt extends ScaleJob {
   constructor(
@@ -319,29 +328,52 @@ export class LanScaleAdopt extends ScaleJob {
   }
 
   protected async go(): Promise<void> {
-    const host = this.input.address;
-    const info = await new ScaleClient(host).info().catch((err: Error) => {
+    const info = await new ScaleClient(this.input.address).info().catch((err: Error) => {
       throw new ScaleSetupFailure('unreachable', err.message);
     });
     if (info.firmware !== SCALE_FIRMWARE) throw new ScaleSetupFailure('not-a-scale', info.firmware);
     const known = this.deps.tokenOf(info.id);
     const claim = this.deps.claim(info.id, this.input.name || info.name);
     // A key the hub has makes the request its own (the scale then takes it at once).
-    const done = await new ScaleClient(host, known ?? claim.token).adopt(claim).catch((err: Error & { status?: number | null }) => {
-      throw new ScaleSetupFailure(err.status === 401 ? 'claimed' : 'unreachable', err.message);
-    });
-    if (!done) {
+    const asked = await new ScaleClient(this.input.address, known ?? claim.token)
+      .adopt(claim)
+      .catch((err: Error & { status?: number | null }) => {
+        throw new ScaleSetupFailure(err.status === 401 ? 'claimed' : 'unreachable', err.message);
+      });
+    let host = this.input.address;
+    if (!asked.done) {
+      this.progress.confirm = asked.confirm;
       this.step('button');
-      const until = this.now() + this.ms(125_000);
-      for (;;) {
-        await this.wait(2000);
-        const proved = await new ScaleClient(host, claim.token).prove(info.id, 4000).catch(() => null);
-        if (proved) break;
-        if (this.now() > until) throw new ScaleSetupFailure('button-timeout');
-      }
+      host = await this.waitForYes(info, claim.token);
     }
     const found = await new ScaleClient(host, claim.token).prove(info.id).catch(() => null);
     this.progress.boardId = this.deps.save({ info: found ?? info, claim, ip: host });
+  }
+
+  /**
+   * Waits for someone at the scale to say yes, when it proves it has the hub's key; returns where it is then. Unplugging
+   * it to say so takes it off the network for a while, and it may come back at another address, so it's looked for by
+   * its name too. The scale asks for 2 minutes: the hub gives one plugged back in at the last moment time to start and
+   * join the Wi-Fi.
+   */
+  private async waitForYes(info: ScaleInfo, token: string): Promise<string> {
+    const hostname = info.hostname || scaleHostname(info.id);
+    const until = this.now() + this.ms(ADOPT_WAIT_MS);
+    let host = this.input.address;
+    for (;;) {
+      await this.wait(2000);
+      let look = await new ScaleClient(host, token).look(info.id, 4000).catch(() => null);
+      if (!look) {
+        const moved = await this.deps.lookup(hostname).catch(() => null);
+        if (moved && moved !== host) {
+          look = await new ScaleClient(moved, token).look(info.id, 4000).catch(() => null);
+          if (look) host = moved;
+        }
+      }
+      this.note(look ? null : 'scale-away');
+      if (look?.proved) return host;
+      if (this.now() > until) throw new ScaleSetupFailure('button-timeout');
+    }
   }
 }
 
@@ -355,11 +387,12 @@ interface SerialSetup {
 }
 
 /**
- * Sets up a board plugged into the hub's USB: works out which board it is (what it says it is, if it's a scale already,
- * else by its chip), gets the firmware for it (from the firmware's releases on GitHub, or the copy the hub kept), writes
- * the boot loader, partition table and firmware (its settings and readings log are left alone, so one set up again
- * keeps its calibration), waits for it to start, gives it the Wi-Fi and the hub's key over the USB, watches it join,
- * then finds it on the network and saves it. The hub never leaves its own network.
+ * Sets up a board plugged into the hub's USB. One that runs the scale's firmware already (and updates itself) is only
+ * given the Wi-Fi and the hub's key over the USB. Otherwise it works out which board it is (what it says it is, if it's
+ * a scale already, else by its chip), gets the firmware for it (from the firmware's releases on GitHub, or the copy the
+ * hub kept), writes the boot loader, partition table and firmware (its settings and readings log are left alone, so one
+ * set up again keeps its calibration) and waits for it to start first. Then it watches it join, finds it on the network
+ * and saves it. The hub never leaves its own network.
  */
 export class UsbScaleSetup extends ScaleJob {
   constructor(
@@ -393,18 +426,61 @@ export class UsbScaleSetup extends ScaleJob {
     const input = this.input;
     const status = await usb.status();
     if (!status.canSetUp) throw new ScaleSetupFailure('no-usb', status.reason);
+    // A scale already says which board it is and what it runs: asked before esptool, which restarts it.
+    const answer = (await whoisScales(usb, [input.port]).catch(() => new Map<string, ScaleUsbId>())).get(input.port) ?? null;
+    // One whose firmware updates itself (API level 2 on) only needs the Wi-Fi and the hub's key, which go over the USB
+    // without a key of their own: so a scale another hub has can be set up too, and without the firmware's releases.
+    const flash = !answer || (answer.api ?? 1) < 2;
     // What's been released lately (or the copy the hub kept, without the internet), before anything touches the board.
-    const release = await firmware.refresh(true);
-    if (!release?.boards.length) throw new ScaleSetupFailure('no-firmware', firmware.problem());
+    const release = flash ? await firmware.refresh(true) : null;
+    if (flash && !release?.boards.length) throw new ScaleSetupFailure('no-firmware', firmware.problem());
     const password = await this.password(input.ssid, input.password);
     const channel = await this.channel(input.ssid);
 
-    // A scale already says which board it is: asked before esptool, which restarts it.
-    const answer = (await whoisScales(usb, [input.port]).catch(() => new Map<string, ScaleUsbId>())).get(input.port) ?? null;
-    const said = answer?.model || null;
+    let id: string;
+    let port = input.port;
+    if (flash) {
+      ({ id, port } = await this.flash(release!.boards, answer?.model || null));
+    } else {
+      id = answer!.id;
+      this.progress.skipped = ['download', 'install', 'restart'];
+      this.deps.log.info({ port, id, firmware: answer!.firmware, claimed: answer!.claimed }, 'scale on USB runs its firmware already');
+    }
+
+    this.step('wifi');
+    // No name given: the one it has (a scale set up before keeps it), else the hub's for it, else SCALE_NAME (claim()).
+    const claim = this.deps.claim(id, input.name || answer?.name || '');
+    const seen: SerialSetup = {};
+    const line = `?RBSCALE-SETUP ${JSON.stringify({ ...claim, ssid: input.ssid, password, channel })}`;
+    const talked = await this.usb(() =>
+      usb.exchange(port, line, this.ms(90_000), (text) => {
+        const i = text.indexOf('RBSCALE-SETUP ');
+        if (i < 0) return false;
+        try {
+          Object.assign(seen, JSON.parse(text.slice(i + 'RBSCALE-SETUP '.length)) as SerialSetup);
+        } catch {
+          return false;
+        }
+        return seen.ok === false || seen.trial === 'failed' || (seen.trial === 'connected' && seen.saved === true);
+      }),
+    );
+    if (!talked) throw new ScaleSetupFailure('usb-failed', "The hub couldn't talk to the scale over USB");
+    if (seen.ok === false) throw new ScaleSetupFailure('failed', seen.error ?? null);
+    if (seen.trial === 'failed') throw new ScaleSetupFailure(scaleTrialError(seen.error ?? ''), seen.error ?? null);
+    if (seen.trial !== 'connected') throw new ScaleSetupFailure('wifi-failed', 'The scale took too long to join the network');
+
+    this.step('find');
+    const found = await this.find(id, scaleHostname(id), claim.token, seen.ip ?? null, 90_000);
+    this.progress.boardId = this.deps.save({ info: found.info, claim, ip: found.host });
+  }
+
+  /** Puts the firmware on the board, and waits for it to start it: its id, and the port it's on then. */
+  private async flash(boards: ScaleBoardFirmware[], said: string | null): Promise<{ id: string; port: string }> {
+    const { usb, firmware } = this.deps;
+    const input = this.input;
     const board = await this.usb(() => usb.identify(input.port));
     this.deps.log.info({ port: input.port, chip: board.description, mac: board.mac, flashMb: board.flashMb, said }, 'board on USB');
-    const target = this.pick(release.boards, board, said);
+    const target = this.pick(boards, board, said);
     if (board.flashMb !== null && board.flashMb < target.flashMb)
       throw new ScaleSetupFailure('wrong-board', `${board.description}, ${board.flashMb} MB flash (${target.name}: ${target.flashMb} MB)`);
     const id = board.mac.replace(/:/g, '');
@@ -436,33 +512,7 @@ export class UsbScaleSetup extends ScaleJob {
     // Its USB goes away while it restarts and comes back, maybe as another port. A board that was put in its boot loader
     // by holding BOOT stays there until it's reset by hand.
     this.step('restart');
-    const port = await this.comesBack(id);
-
-    this.step('wifi');
-    // No name given: the one it has (a scale set up before keeps it), else the hub's for it, else SCALE_NAME (claim()).
-    const claim = this.deps.claim(id, input.name || answer?.name || '');
-    const seen: SerialSetup = {};
-    const line = `?RBSCALE-SETUP ${JSON.stringify({ ...claim, ssid: input.ssid, password, channel })}`;
-    const talked = await this.usb(() =>
-      usb.exchange(port, line, this.ms(90_000), (text) => {
-        const i = text.indexOf('RBSCALE-SETUP ');
-        if (i < 0) return false;
-        try {
-          Object.assign(seen, JSON.parse(text.slice(i + 'RBSCALE-SETUP '.length)) as SerialSetup);
-        } catch {
-          return false;
-        }
-        return seen.ok === false || seen.trial === 'failed' || (seen.trial === 'connected' && seen.saved === true);
-      }),
-    );
-    if (!talked) throw new ScaleSetupFailure('usb-failed', "The hub couldn't talk to the scale over USB");
-    if (seen.ok === false) throw new ScaleSetupFailure('failed', seen.error ?? null);
-    if (seen.trial === 'failed') throw new ScaleSetupFailure(scaleTrialError(seen.error ?? ''), seen.error ?? null);
-    if (seen.trial !== 'connected') throw new ScaleSetupFailure('wifi-failed', 'The scale took too long to join the network');
-
-    this.step('find');
-    const found = await this.find(id, scaleHostname(id), claim.token, seen.ip ?? null, 90_000);
-    this.progress.boardId = this.deps.save({ info: found.info, claim, ip: found.host });
+    return { id, port: await this.comesBack(id) };
   }
 
   /**

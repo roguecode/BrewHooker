@@ -15,25 +15,33 @@ This page is about using one with the hub.
 On the dashboard, press **Add device** and open the **RogueBrew Scale** tab. The hub looks for scales in four places
 and lists whatever it finds:
 
-- **Plugged into this hub.** Plug the scale's board into one of the hub's USB ports. If it's a brand new board, hold its
-  **BOOT** button while you plug it in (only the first time). Pick it, choose the Wi-Fi it should join (the hub suggests
-  its own) and give it a name, then press **Set it up**. The hub works out which board it is (what the scale says it
-  is, or else from its chip), downloads the firmware for that board from the newest release of the
+- **Plugged into this hub.** Plug the scale into one of the hub's USB ports. Pick it, choose the Wi-Fi it should join
+  (the hub suggests its own) and give it a name, then press **Set it up**. A scale that runs its firmware already just
+  gets the Wi-Fi details and the hub's key over USB, and keeps its calibration. That works for a scale another hub has
+  too, and for one closed in its base.
+
+  A brand new board gets its firmware first: hold its **BOOT** button while you plug it in (only the first time). The
+  hub works out which board it is from its chip, downloads the firmware for that board from the newest release of the
   [firmware](https://github.com/roguecode/RogueBrewScaleFirmware/releases) (a pre-release only if nothing else has been
   released yet), checks it (its size, MD5 and SHA-256, that it's for that board and chip, and the flash layout) and puts
-  it on. Then it waits for the board to start, hands it the Wi-Fi details over USB and finds it on your network. A
-  scale that's been set up before keeps its calibration. The hub keeps the firmware it downloaded (in `scale-firmware`
-  in its data folder), so it can set up another board of the same kind without the internet. If the firmware runs on
-  more than one board with the same chip, the hub asks which it is. This needs esptool on the hub, which the Pi
-  installer adds for you.
+  it on. Then it waits for the board to start, hands it the Wi-Fi details over USB and finds it on your network. The
+  hub keeps the firmware it downloaded (in `scale-firmware` in its data folder), so it can set up another board of the
+  same kind without the internet. If the firmware runs on more than one board with the same chip, the hub asks which it
+  is. This needs esptool on the hub, which the Pi installer adds for you.
+
+  A scale on newer firmware also has **Open its setup hotspot** (for 15 minutes) and **Factory reset** here, for when
+  its BOOT button is out of reach.
+
 - **In setup mode nearby.** A scale that isn't on Wi-Fi opens its own network, called `RogueBrew-Scale-XXXXXX`. The
   hub joins that network for about a minute to set the scale up, just as it does for screens and iSpindels. If Wi-Fi is
   the hub's only connection it drops off your network while it does this, and the page reconnects by itself when it's
-  back.
+  back. To open it again on a scale that's on Wi-Fi, unplug it and plug it back in three times, a few seconds unplugged
+  each time, or hold BOOT for 3 seconds.
 - **On your network.** A scale that's on your Wi-Fi already (set up from its own page, say) is found by its name,
   `rb-scale-xxxxxx` (the end of its MAC address). If no other hub has it, it's added straight away. If another hub has
   it, or it has an admin password, the hub needs to know it's really yours: its light blinks (purple, or yellow and green
-  taking turns on the RogueBrew Scale board), and you have 2 minutes to **press BOOT briefly**.
+  taking turns on the RogueBrew Scale board), and you have 2 minutes to **unplug it and plug it back in**, or press
+  BOOT briefly (older firmware only takes BOOT). The hub keeps waiting while it's unplugged.
 - **By its address.** Type in its IP address if the hub can't find it by itself.
 
 Scales only use 2.4 GHz Wi-Fi, and the network has to reach the hub. Guest and IoT networks often keep devices apart, so
@@ -98,8 +106,10 @@ To keep the readings, archive the platforms instead.
 
 ## If something's not right
 
-- **"The hub couldn't get the scale firmware from GitHub"** when setting one up over USB: the hub needs the internet to
-  download the firmware the first time. Once it has, it keeps it for the next board.
+- **"The hub couldn't get the scale firmware from GitHub"** when setting a new board up over USB: the hub needs the
+  internet to download the firmware the first time. Once it has, it keeps it for the next board. If it says the
+  firmware's releases aren't public, there's nothing to download yet: a board that already runs the firmware can still
+  be set up over USB.
 - **"Not calibrated"**: until it's calibrated, the numbers don't mean much. See [Its platforms](#its-platforms-are-devices).
 - **Its clock isn't set**: a scale only logs once it knows the time. It normally gets it from the internet, and if it
   can't, the hub gives it the time as soon as it reports.
@@ -111,7 +121,8 @@ To keep the readings, archive the platforms instead.
 ## Trying it without one
 
 In development mode (`npm run dev:server` without a config file), the hub has two pretend scales to play with: one in
-setup mode, and one already on the network with two platforms (a CO2 cylinder and a keg), which presses its own BOOT
-button 3 seconds after the hub asks. Both have a pretend newer firmware to update themselves to. There's a pretend board
+setup mode, and one already on the network with two platforms (a CO2 cylinder and a keg), which is unplugged and plugged
+back in by itself 3 seconds after the hub asks to take it over. Both have a pretend newer firmware to update themselves
+to. There's a pretend board
 on USB too, with pretend firmware, so nothing is downloaded. They all know the Wi-Fi `Brewery` (password
 `hops-and-barley`). See [development.md](development.md), which also says how to try firmware you've built yourself.

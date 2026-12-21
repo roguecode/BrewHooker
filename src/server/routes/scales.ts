@@ -1,4 +1,11 @@
-import { SCALE_REPORT_PATH, scaleBoardPatchSchema, scaleOpSchema, scalePlatformPatchSchema, scaleSetupSchema } from '@rapthooker/shared';
+import {
+  SCALE_REPORT_PATH,
+  scaleBoardPatchSchema,
+  scaleOpSchema,
+  scalePlatformPatchSchema,
+  scaleSetupSchema,
+  scaleUsbCommandSchema,
+} from '@rapthooker/shared';
 import { z } from 'zod';
 import { bearer } from '../tokens.js';
 import type { RouteContext } from './context.js';
@@ -49,6 +56,9 @@ export function scaleRoutes({ app, s, isOwner, owner, broadcast }: RouteContext)
   app.get('/api/scales/setup', owner, async () => scales.setupProgress());
 
   app.post('/api/scales/setup', owner, async (req) => scales.startSetup(scaleSetupSchema.parse(req.body)));
+
+  // A scale on the hub's USB: open its setup hotspot, or a factory reset (firmware API level 3 on).
+  app.post('/api/scales/usb/command', owner, async (req) => scales.usbCommand(scaleUsbCommandSchema.parse(req.body)));
 
   app.delete('/api/scales/setup/:id', owner, async (req, reply) => {
     scales.forget((req.params as { id: string }).id);

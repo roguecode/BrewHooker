@@ -213,8 +213,14 @@ export interface FakeScaleOptions {
   logEveryMs?: number;
   /** Already on this network (and so not in setup mode), unclaimed. */
   onNetwork?: string;
-  /** Its button is pressed by itself this long after an adoption starts waiting for it (null: only by press()). */
+  /** Someone at it says yes by themselves this long after an adoption starts waiting for it (null: only by press()). */
   autoPressMs?: number | null;
+  /** How they say yes then: a short press of BOOT (default), or unplugging it and plugging it back in. */
+  autoConfirmBy?: 'button' | 'power';
+  /** How long it's unplugged for, in a pretend power cycle, ms. */
+  powerOffMs?: number;
+  /** Its firmware's HTTP API level (3: it can be told yes by a power cycle, and takes ?RBSCALE-HOTSPOT over USB). */
+  api?: number;
   /** Its clock isn't set until the hub sets it. */
   noClock?: boolean;
   restartMs?: number;
@@ -283,7 +289,13 @@ export class FakeScale extends EventEmitter {
   private server: http.Server | null = null;
   private timer: NodeJS.Timeout | null = null;
   private pressTimer: NodeJS.Timeout | null = null;
-  private readonly opts: Required<Omit<FakeScaleOptions, 'mac' | 'firmware' | 'onNetwork' | 'noClock' | 'model' | 'newer' | 'beta'>>;
+  /** Its setup hotspot was opened (over USB, or by power cycles) until then, ms. */
+  private hotspotUntil = 0;
+  /** Its firmware's HTTP API level (tests can make it an older one). */
+  api: number;
+  private readonly opts: Required<
+    Omit<FakeScaleOptions, 'mac' | 'firmware' | 'onNetwork' | 'noClock' | 'model' | 'newer' | 'beta' | 'api'>
+  >;
 
   constructor(opts: FakeScaleOptions = {}) {
     super();
@@ -302,9 +314,12 @@ export class FakeScale extends EventEmitter {
       platforms: opts.platforms ?? 1,
       logEveryMs: opts.logEveryMs ?? 60_000,
       autoPressMs: opts.autoPressMs === undefined ? null : opts.autoPressMs,
+      autoConfirmBy: opts.autoConfirmBy ?? 'button',
+      powerOffMs: opts.powerOffMs ?? 3000,
       restartMs: opts.restartMs ?? 300,
       updateStepMs: opts.updateStepMs ?? 150,
     };
+    this.api = opts.api ?? 3;
     this.platforms = Array.from({ length: MAX_PLATFORMS }, (_, i) => platformDefaults(i, i < this.opts.platforms));
     if (opts.onNetwork) {
       this.wifi = { ssid: opts.onNetwork, pass: this.opts.networks[opts.onNetwork] ?? '' };
@@ -415,9 +430,10 @@ export class FakeScale extends EventEmitter {
     return scaleHostname(this.id);
   }
 
-  /** The hotspot it has open: until it's on a network (and while it tries one). */
+  /** The hotspot it has open: until it's on a network (and while it tries one), or while it was asked to open it. */
   get hotspot(): string | null {
     if (this.down) return null;
+    if (this.hotspotUntil > Date.now()) return scaleHotspot(this.id);
     return this.wifi.ssid && this.trial.state !== 'testing' ? null : scaleHotspot(this.id);
   }
 
@@ -426,9 +442,7 @@ export class FakeScale extends EventEmitter {
   }
 
   async start(): Promise<void> {
-    this.server = http.createServer((req, res) => void this.handle(req, res));
-    await new Promise<void>((resolve) => this.server!.listen(0, '127.0.0.1', resolve));
-    this.port = (this.server.address() as AddressInfo).port;
+    await this.listen();
     this.timer = setInterval(() => void this.tick(), this.opts.logEveryMs);
     this.timer.unref?.();
     // It has looked for newer firmware by the time it's up (and looks daily), as the firmware does.
@@ -438,12 +452,25 @@ export class FakeScale extends EventEmitter {
     }
   }
 
+  private async listen(): Promise<void> {
+    this.server = http.createServer((req, res) => void this.handle(req, res));
+    await new Promise<void>((resolve) => this.server!.listen(0, '127.0.0.1', resolve));
+    this.port = (this.server.address() as AddressInfo).port;
+  }
+
+  private async closeServer(): Promise<void> {
+    const server = this.server;
+    this.server = null;
+    if (!server) return;
+    server.closeAllConnections?.();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+
   async stop(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
     if (this.pressTimer) clearTimeout(this.pressTimer);
     this.timer = null;
-    await new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve()));
-    this.server = null;
+    await this.closeServer();
   }
 
   /** Its BOOT button, pressed briefly: confirms an adoption that's waiting. */
@@ -453,6 +480,52 @@ export class FakeScale extends EventEmitter {
     this.waiting = null;
     this.events.push('adopt: confirmed with the button');
     return true;
+  }
+
+  /**
+   * Unplugged and plugged back in (API level 3 on): it's gone for `offMs`, maybe coming back at another address, and
+   * starts again having said yes to an adoption that was waiting (as the firmware takes the request it kept through the
+   * power cut).
+   */
+  async powerCycle(offMs = this.opts.powerOffMs, opts: { newAddress?: boolean } = {}): Promise<void> {
+    this.down = true;
+    this.events.push('power off');
+    if (opts.newAddress) await this.closeServer();
+    await sleep(offMs);
+    if (opts.newAddress) await this.listen();
+    this.down = false;
+    if (this.api >= 3 && this.waiting && Date.now() <= this.waiting.until) {
+      this.claim(this.waiting.body);
+      this.events.push('adopt: confirmed by a power cycle');
+    }
+    this.waiting = null;
+    if (this.online) void this.report('online', undefined, { reason: 'power on' });
+  }
+
+  /** Opens its setup hotspot for 15 minutes, even on Wi-Fi (?RBSCALE-HOTSPOT, or holding BOOT for 3 s). */
+  openHotspot(): string {
+    this.hotspotUntil = Date.now() + 15 * 60_000;
+    this.events.push('hotspot opened');
+    return scaleHotspot(this.id);
+  }
+
+  /** A factory reset (?RBSCALE-FACTORY-RESET <id>, or holding BOOT for 10 s): every setting and the log go. */
+  factoryReset(): void {
+    Object.assign(this, {
+      name: 'RogueBrew Scale',
+      wifi: { ssid: '', pass: '' },
+      token: '',
+      hub: '',
+      adminPass: '',
+      link: { url: '', token: '' },
+      relay: { enabled: false, url: '', token: '' },
+      waiting: null,
+      hotspotUntil: 0,
+    });
+    this.platforms = Array.from({ length: MAX_PLATFORMS }, (_, i) => platformDefaults(i, i === 0));
+    for (const r of this.records) r.length = 0;
+    this.events.push('factory reset');
+    this.restart();
   }
 
   /** What it weighs now on a platform: the container and what's in it. */
@@ -526,7 +599,7 @@ export class FakeScale extends EventEmitter {
         name: this.name,
         model: this.model,
         fw: this.firmware,
-        api: 2,
+        api: this.api,
         hostname: this.hostname,
         mac: this.mac,
         ip: '127.0.0.1',
@@ -651,7 +724,7 @@ export class FakeScale extends EventEmitter {
     return {
       firmware: SCALE_FIRMWARE,
       version: this.firmware,
-      api: 2,
+      api: this.api,
       model: this.model,
       board: this.board,
       chip: this.chip,
@@ -699,7 +772,8 @@ export class FakeScale extends EventEmitter {
       adopt: {
         waiting: !!this.waiting,
         expiresIn: this.waiting ? Math.max(0, Math.round((this.waiting.until - Date.now()) / 1000)) : 0,
-        hub: '',
+        hub: this.waiting ? String(this.waiting.body.hub ?? '') : '',
+        ...(this.api >= 3 ? { confirm: this.confirmWays() } : {}),
       },
       link: { url: this.link.url, lastCode: this.sent.at(-1)?.status ?? 0, lastError: '', queued: 0 },
       relay: { enabled: this.relay.enabled, url: this.relay.url, heard: 0, sent: 0, dropped: 0, lastError: '' },
@@ -725,6 +799,11 @@ export class FakeScale extends EventEmitter {
         boot: 1,
       },
     };
+  }
+
+  /** How someone at it can say yes to an adoption (API level 3 on): unplugging it and plugging it back in, or BOOT. */
+  private confirmWays(): string[] {
+    return ['power', 'button'];
   }
 
   /** Validates a setup body; null if it's fine, else what's wrong. */
@@ -853,10 +932,13 @@ export class FakeScale extends EventEmitter {
       this.waiting = { body: b, until: Date.now() + 120_000 };
       if (this.opts.autoPressMs !== null) {
         if (this.pressTimer) clearTimeout(this.pressTimer);
-        this.pressTimer = setTimeout(() => this.press(), this.opts.autoPressMs);
+        this.pressTimer = setTimeout(
+          () => (this.opts.autoConfirmBy === 'power' && this.api >= 3 ? void this.powerCycle() : this.press()),
+          this.opts.autoPressMs,
+        );
         this.pressTimer.unref?.();
       }
-      return send(202, { ok: true, waiting: 'button', expiresIn: 120 });
+      return send(202, { ok: true, waiting: 'button', ...(this.api >= 3 ? { confirm: this.confirmWays() } : {}), expiresIn: 120 });
     }
     if (!this.authorized(req)) return deny();
     if (path === '/api/release') {
@@ -1029,6 +1111,12 @@ export class MockScaleUsb implements ScaleUsb {
     } else if (marker) this.scale.firmware = marker.version;
   }
 
+  /** Plugs a scale that runs its firmware already (another hub's, say) into the pretend port. */
+  plug(scale: FakeScale): void {
+    this.scale = scale;
+    this.plugged = true;
+  }
+
   async ask(ports: string[], query: string): Promise<Map<string, string>> {
     this.asked.push([...ports]);
     const s = this.scale;
@@ -1037,7 +1125,7 @@ export class MockScaleUsb implements ScaleUsb {
       id: s.id,
       model: s.model,
       fw: s.firmware,
-      api: 2,
+      api: s.api,
       name: s.name,
       hostname: s.hostname,
       hotspot: scaleHotspot(s.id),
@@ -1052,7 +1140,21 @@ export class MockScaleUsb implements ScaleUsb {
   async exchange(port: string, line: string, ms: number, onLine: (line: string) => boolean): Promise<boolean> {
     this.check(port);
     const s = this.scale;
-    if (!s || !line.startsWith('?RBSCALE-SETUP ')) return true;
+    if (!s) return true;
+    if (s.api >= 3 && line === '?RBSCALE-HOTSPOT') {
+      onLine(`RBSCALE-HOTSPOT ${JSON.stringify({ ok: true, ssid: s.openHotspot(), minutes: 15 })}`);
+      return true;
+    }
+    if (s.api >= 3 && line.startsWith('?RBSCALE-FACTORY-RESET')) {
+      if (line.slice('?RBSCALE-FACTORY-RESET'.length).trim() !== s.id) {
+        onLine('RBSCALE-FACTORY-RESET {"ok":false,"error":"give its id, as ?RBSCALE has it"}');
+        return true;
+      }
+      onLine('RBSCALE-FACTORY-RESET {"ok":true}');
+      s.factoryReset();
+      return true;
+    }
+    if (!line.startsWith('?RBSCALE-SETUP ')) return true;
     let b: Record<string, unknown>;
     try {
       b = JSON.parse(line.slice('?RBSCALE-SETUP '.length)) as Record<string, unknown>;

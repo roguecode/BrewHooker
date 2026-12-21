@@ -41,6 +41,7 @@ export function parseScaleIds(answers: Map<string, string>): Map<string, ScaleUs
         claimed: d.claimed === true,
         state: str('state'),
         ip: str('ip') || null,
+        api: typeof d.api === 'number' && Number.isInteger(d.api) ? d.api : null,
       });
     } catch {}
   }

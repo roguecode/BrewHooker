@@ -7,6 +7,7 @@ import {
   type ScaleSetupProgress,
   type ScaleSetupStep,
   type ScalesInfo,
+  type ScaleUsbId,
   type ScaleUsbStatus,
 } from '@rapthooker/shared';
 import { errorText } from '../../api';
@@ -15,6 +16,7 @@ import { duration, timeAgo, useNow } from '../../format';
 import { href } from '../../router';
 import { t } from '../../i18n';
 import { Icon } from '../../components/Icon';
+import { Confirm } from '../../components/ui';
 import { DeviceIntro } from './DeviceArt';
 import { SCALE_SETUP_ERRORS, SCALE_STEP_LABELS, scalesApi } from './scalesApi';
 
@@ -23,10 +25,11 @@ const WATCH_EVERY_MS = 30_000;
 const USB_EVERY_MS = 8_000;
 
 /**
- * Adding a RogueBrew Scale: one plugged into the hub's USB (a new board gets its firmware, which the hub downloads from
- * the firmware's releases on GitHub), one in setup mode nearby
- * (its own Wi-Fi), one on the network already (set up from its own page, or another hub's), or by its address. The hub
- * does the rest: it gets the scale onto the Wi-Fi, gives it the hub's key, and adds a device for each platform.
+ * Adding a RogueBrew Scale: one plugged into the hub's USB (a board that runs the scale firmware is given the Wi-Fi over
+ * it; a new one gets its firmware first, which the hub downloads from the firmware's releases on GitHub), one in setup
+ * mode nearby (its own Wi-Fi), one on the network already (set up from its own page, or another hub's), or by its
+ * address. The hub does the rest: it gets the scale onto the Wi-Fi, gives it the hub's key, and adds a device for each
+ * platform.
  */
 export function ScalePanel({ onAdded }: { onAdded: () => void }) {
   const { isOwner, connection, toast, scales } = useLive();
@@ -59,6 +62,7 @@ export function ScalePanel({ onAdded }: { onAdded: () => void }) {
   }, [connection, load]);
 
   const running = setup?.state === 'running';
+  const refreshUsb = useCallback(() => void scalesApi.usb().then(setUsb, () => undefined), []);
   // Looks now, and keeps looking while this is open: the network, setup hotspots and the hub's USB.
   useEffect(() => {
     if (!isOwner || running) return;
@@ -74,15 +78,14 @@ export function ScalePanel({ onAdded }: { onAdded: () => void }) {
         );
     };
     look();
-    const usbCheck = () => void scalesApi.usb().then(setUsb, () => undefined);
-    usbCheck();
+    refreshUsb();
     const a = window.setInterval(look, WATCH_EVERY_MS);
-    const b = window.setInterval(usbCheck, USB_EVERY_MS);
+    const b = window.setInterval(refreshUsb, USB_EVERY_MS);
     return () => {
       window.clearInterval(a);
       window.clearInterval(b);
     };
-  }, [isOwner, running, info?.wifi.canSetUp]);
+  }, [isOwner, running, info?.wifi.canSetUp, refreshUsb]);
 
   useLiveMessages((msg) => {
     if (msg.type === 'scales-found') {
@@ -143,7 +146,7 @@ export function ScalePanel({ onAdded }: { onAdded: () => void }) {
         <div className="skeleton" style={{ height: '10rem' }} aria-busy="true" />
       ) : (
         <>
-          <UsbSection usb={usb} info={info} onStart={start} />
+          <UsbSection usb={usb} info={info} onStart={start} onChanged={refreshUsb} />
           <NetworkSection found={found} onStart={start} />
           <HotspotSection info={info} hotspots={hotspots} scannedAt={scannedAt} onStart={start} />
           <AddressSection onStart={start} />
@@ -208,14 +211,41 @@ function UsbSection({
   usb,
   info,
   onStart,
+  onChanged,
 }: {
   usb: ScaleUsbStatus | null;
   info: ScalesInfo;
   onStart: (i: ScaleSetupInput) => Promise<void>;
+  /** Something was done to a board over the USB: look at the ports again. */
+  onChanged: () => void;
 }) {
+  const { toast } = useLive();
   const [picked, setPicked] = useState<string | null>(null);
+  const [resetting, setResetting] = useState<ScaleUsbId | null>(null);
+  const [busy, setBusy] = useState(false);
   if (!usb) return null;
   const ports = usb.ports.filter((p) => p.likely);
+  const chosen = picked ? (usb.scales[picked] ?? null) : null;
+  // It runs the scale firmware and updates itself: it only needs the Wi-Fi and the hub's key, over the USB.
+  const ready = chosen !== null && (chosen.api ?? 1) >= 2;
+  const tools = chosen !== null && (chosen.api ?? 1) >= 3;
+
+  const hotspot = async (port: string) => {
+    setBusy(true);
+    try {
+      const r = await scalesApi.usbCommand({ command: 'hotspot', port });
+      toast({
+        tone: 'success',
+        title: t('Its setup hotspot is open'),
+        body: t('{ssid}, for {minutes} minutes. It shows under In setup mode nearby.', { ssid: r.ssid ?? '', minutes: r.minutes ?? 15 }),
+      });
+    } catch (err) {
+      toast({ tone: 'error', title: t("Couldn't open its setup hotspot"), body: errorText(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Section title={t('Plugged into this hub')} icon="usb">
       {!usb.canSetUp ? (
@@ -239,6 +269,7 @@ function UsbSection({
                       <strong>{scale ? scale.name || 'RogueBrew Scale' : p.name}</strong>
                       <span className="small muted num"> · {p.path}</span>
                       {scale && <span className="small muted"> · {t('firmware {version}', { version: scale.firmware })}</span>}
+                      {scale?.claimed && <span className="small muted"> · {t('has a hub: {hub}', { hub: scale.hub || '?' })}</span>}
                     </span>
                   </label>
                 </li>
@@ -246,23 +277,63 @@ function UsbSection({
             })}
           </ul>
           <p className="hint">
-            {t(
-              'A new board: hold its BOOT button while you plug it in, the first time only. Setting it up puts the firmware on it; one set up before keeps its calibration.',
-            )}{' '}
-            {info.firmware
-              ? t('The hub puts firmware {version} on it, from GitHub.', { version: info.firmware })
-              : t('The hub downloads the firmware from GitHub, so it needs to be online.')}
+            {ready
+              ? t(
+                  'It runs the scale firmware already, so the hub only gives it your Wi-Fi and its key over the USB. That works for a scale another hub has too, and keeps its calibration.',
+                )
+              : t(
+                  'A new board: hold its BOOT button while you plug it in, the first time only. Setting it up puts the firmware on it; one set up before keeps its calibration.',
+                )}{' '}
+            {ready
+              ? null
+              : info.firmware
+                ? t('The hub puts firmware {version} on it, from GitHub.', { version: info.firmware })
+                : (info.firmwareProblem ?? t('The hub downloads the firmware from GitHub, so it needs to be online.'))}
           </p>
+          {picked && chosen && tools && (
+            <div className="row">
+              <button type="button" className="btn small" disabled={busy} onClick={() => void hotspot(picked)}>
+                <Icon name="wifi" size={14} /> {t('Open its setup hotspot')}
+              </button>
+              <button type="button" className="btn small danger" disabled={busy} onClick={() => setResetting(chosen)}>
+                <Icon name="trash" size={14} /> {t('Factory reset')}
+              </button>
+            </div>
+          )}
           {picked && (
             <WifiForm key={picked} info={info} label={t('Set it up')} onStart={(w) => onStart({ via: 'usb', port: picked, ...w })} />
           )}
         </>
       )}
+      {resetting && picked && (
+        <Confirm
+          title={t('Factory reset {name}?', { name: resetting.name || 'RogueBrew Scale' })}
+          body={
+            <p>
+              {t(
+                "It forgets everything: its Wi-Fi, the hub that has it, its calibration, its settings and its log. This can't be undone. What this hub recorded from it stays here.",
+              )}
+            </p>
+          }
+          confirm={t('Factory reset')}
+          danger
+          onClose={() => setResetting(null)}
+          onConfirm={async () => {
+            try {
+              await scalesApi.usbCommand({ command: 'factory-reset', port: picked, id: resetting.id });
+              toast({ tone: 'success', title: t('The scale has been reset'), body: t('It restarts with its setup hotspot open.') });
+              onChanged();
+            } catch (err) {
+              toast({ tone: 'error', title: t("Couldn't reset the scale"), body: errorText(err) });
+            }
+          }}
+        />
+      )}
     </Section>
   );
 }
 
-/** Scales on the network that this hub hasn't got: unclaimed ones are added at once, another hub's after a button press. */
+/** Scales on the network that this hub hasn't got: unclaimed ones are added at once, another hub's after a yes at the scale. */
 function NetworkSection({ found, onStart }: { found: FoundScale[]; onStart: (i: ScaleSetupInput) => Promise<void> }) {
   const [busy, setBusy] = useState<string | null>(null);
   return (
@@ -327,7 +398,9 @@ function HotspotSection({
       {hotspots.length === 0 ? (
         <p className="device-listening small">
           <span className="radar-dot" aria-hidden="true" />{' '}
-          {t('None yet. A scale with no Wi-Fi opens one called RogueBrew-Scale-…; hold its BOOT button for 3 seconds to open it again.')}
+          {t(
+            'None yet. A scale with no Wi-Fi opens one called RogueBrew-Scale-…. To open it again, unplug the scale and plug it back in three times (a few seconds unplugged each time), or hold its BOOT button for 3 seconds.',
+          )}
         </p>
       ) : (
         <ul className="hotspot-list">
@@ -472,7 +545,10 @@ function WifiForm({
 type Mark = 'done' | 'on' | 'failed' | 'todo';
 
 function marks(p: ScaleSetupProgress): { step: ScaleSetupStep; mark: Mark }[] {
-  const steps = SCALE_SETUP_STEPS[p.via].filter((s) => s !== 'button' || p.steps.some((x) => x.step === 'button'));
+  const skipped = p.skipped ?? [];
+  const steps = SCALE_SETUP_STEPS[p.via].filter(
+    (s) => !skipped.includes(s) && (s !== 'button' || p.steps.some((x) => x.step === 'button')),
+  );
   const at = steps.indexOf(p.step);
   return steps
     .filter((s) => s !== 'done')
@@ -547,12 +623,21 @@ function ScaleSetupProgressPanel({
       {running && progress.step === 'button' && (
         <div className="notice warning">
           <Icon name="info" />
-          <p>
-            <strong>{t('Press the BOOT button on the scale, briefly.')}</strong>{' '}
-            {t(
-              'Another hub (or an admin password) has it: the press shows the hub you have it in your hands. Its light blinks while it waits, for 2 minutes.',
+          <div className="grow">
+            <p>
+              <strong>
+                {progress.confirm?.includes('power')
+                  ? t('Unplug the scale and plug it back in, or press its BOOT button briefly.')
+                  : t('Press the BOOT button on the scale, briefly.')}
+              </strong>{' '}
+              {t(
+                'Another hub (or an admin password) has it: this shows the hub you have it in your hands. Its light blinks while it waits, for 2 minutes.',
+              )}
+            </p>
+            {progress.detail === 'scale-away' && (
+              <p className="small">{t('The scale is off the network for now. The hub keeps waiting for it to come back.')}</p>
             )}
-          </p>
+          </div>
         </div>
       )}
       {running && progress.detail === 'press-reset' && (

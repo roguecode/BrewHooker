@@ -217,10 +217,12 @@ export class GitHubScaleFirmware implements ScaleFirmwareSource {
     try {
       const res = await this.ask(SCALE_RELEASES_API, 'application/vnd.github+json', LIST_TIMEOUT_MS);
       if (res.status === 404) {
+        // GitHub answers 404 for a repository it won't show (a private one) as for one that isn't there: with no
+        // releases at all, it answers an empty list.
         next = {
           checkedAt: now,
           nextAt: now + CHECK_EVERY_MS,
-          error: 'GitHub has no releases of the scale firmware.',
+          error: `GitHub won't show the scale firmware's releases (${SCALE_FIRMWARE_REPO} isn't public), so the hub can't download firmware for a new board. A board that runs the scale firmware already can still be set up over USB.`,
           release: null,
           assets: {},
         };

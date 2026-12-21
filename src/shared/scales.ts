@@ -276,10 +276,23 @@ export interface ScaleSetupProgress {
   percent: number | null;
   /** The boards it could be, when it couldn't tell which (`choose-board`), else null. */
   boards: { model: string; name: string }[] | null;
+  /**
+   * While it waits for someone at the scale to say yes (step `button`): how they can. `power` is unplugging it and
+   * plugging it back in, `button` a short press of BOOT. Null otherwise.
+   */
+  confirm: ScaleConfirm[] | null;
+  /** Steps of its kind it leaves out: over USB, a board that runs the scale's firmware already isn't flashed. */
+  skipped: ScaleSetupStep[];
 }
 
-/** A scale on one of the hub's USB ports, as it answers "?RBSCALE". */
-export type ScaleUsbId = UsbBoardId & { state: string; ip: string | null };
+/** How someone at a scale can say yes to a hub taking it over (the firmware's `adopt.confirm`). */
+export type ScaleConfirm = 'power' | 'button';
+
+/** A scale on one of the hub's USB ports, as it answers "?RBSCALE". `api`: its firmware's HTTP API level, if it says. */
+export type ScaleUsbId = UsbBoardId & { state: string; ip: string | null; api: number | null };
+
+/** What the hub can ask a scale over USB (firmware API level 3 on): open its setup hotspot, or a factory reset. */
+export type ScaleUsbCommand = 'hotspot' | 'factory-reset';
 
 /** What the Add device dialog's scale tab needs. */
 export interface ScalesInfo {
@@ -297,6 +310,8 @@ export interface ScalesInfo {
    * releases, or what it downloaded before), or null.
    */
   firmware: string | null;
+  /** Why there's none, when there isn't (GitHub couldn't be reached, or has none to give), else null. */
+  firmwareProblem: string | null;
 }
 
 export interface ScaleUsbStatus extends UsbStatus {
@@ -395,6 +410,17 @@ export const scaleSetupSchema = z.discriminatedUnion('via', [
   }),
 ]);
 export type ScaleSetupInput = z.infer<typeof scaleSetupSchema>;
+
+/** Asking a scale on the hub's USB to open its setup hotspot, or to do a factory reset (with its id, from "?RBSCALE"). */
+export const scaleUsbCommandSchema = z.discriminatedUnion('command', [
+  z.object({ command: z.literal('hotspot'), port: z.string().trim().min(1).max(200) }),
+  z.object({
+    command: z.literal('factory-reset'),
+    port: z.string().trim().min(1).max(200),
+    id: z.string().regex(/^[0-9a-f]{12}$/),
+  }),
+]);
+export type ScaleUsbCommandInput = z.infer<typeof scaleUsbCommandSchema>;
 
 const num = z.number().nullable().optional();
 

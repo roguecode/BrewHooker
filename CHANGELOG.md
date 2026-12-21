@@ -53,10 +53,10 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
   stats. The typed FG is a new column in the database: an older version ignores it, and shows the last reading's FG
   again if you go back.
 - RogueBrew Scales, to keep track of what's left in your CO2 cylinders and kegs. Each one can weigh up to four things.
-  Set one up from **Add device → RogueBrew Scale**: plug it into the hub's USB and the hub downloads the firmware for
-  its board from the [firmware's releases](https://github.com/roguecode/RogueBrewScaleFirmware/releases) and puts it on
-  (and keeps a copy for the next one), or pick it up from its setup hotspot or your network (if another hub already has
-  it, you press its BOOT button to confirm). Each platform
+  Set one up from **Add device → RogueBrew Scale**: plug it into the hub's USB (a new board gets its firmware from the
+  [firmware's releases](https://github.com/roguecode/RogueBrewScaleFirmware/releases), and the hub keeps a copy for the
+  next one), or pick it up from its setup hotspot or your network (if another hub already has it, you unplug it and plug
+  it back in, or press BOOT, to confirm). Each platform
   becomes a device with what's left (in kg or lb, or litres or pints for a keg), how full it is, a chart, and its pours,
   refills, leaks and load cell faults (beer run off to purge the line just before a pint goes with that pint, not as a
   pour of its own). You zero and calibrate it from its page, and a keg on a scale can have a beer kegged up just like a

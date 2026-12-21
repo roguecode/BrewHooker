@@ -260,7 +260,10 @@ async function main(): Promise<void> {
   if (config.screens.wifi === 'mock') {
     // A pretend RogueBrew Scale in setup mode, and one already on the network that nobody has, ready to be set up from
     // Add device; they then report every 15 seconds. Each has newer pretend firmware to update itself to.
-    for (const opts of [{}, { mac: '02:42:48:00:00:04', onNetwork: 'Brewery', platforms: 2, autoPressMs: 3000 }]) {
+    for (const opts of [
+      {},
+      { mac: '02:42:48:00:00:04', onNetwork: 'Brewery', platforms: 2, autoPressMs: 3000, autoConfirmBy: 'power' as const },
+    ]) {
       const fake = new FakeScale({ networks: { Brewery: 'hops-and-barley' }, logEveryMs: 15_000, ...opts });
       await fake.start();
       fakeScales.push(fake);

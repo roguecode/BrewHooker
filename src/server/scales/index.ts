@@ -112,7 +112,7 @@ export function createScales(deps: {
               id: f.id,
               model: f.model,
               firmware: f.firmware,
-              api: 2,
+              api: f.api,
               ip: f.address,
               hostname: f.hostname,
               claimed: !!f.token,

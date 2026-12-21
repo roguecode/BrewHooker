@@ -28,11 +28,14 @@ import {
   type ScaleSetupProgress,
   type ScalesInfo,
   type ScaleState,
+  type ScaleUsbCommandInput,
+  type ScaleUsbId,
   type ScaleUsbStatus,
 } from '@rapthooker/shared';
 import type { Store } from '../db.js';
 import type { Logger } from '../log.js';
 import { PillError, type PillService } from '../pills.js';
+import { UsbError } from '../screens/usb/types.js';
 import type { WifiController } from '../screens/wifi/types.js';
 import type { Settings } from '../settings.js';
 import type { TokenService } from '../tokens.js';
@@ -373,6 +376,7 @@ export class ScaleService extends EventEmitter {
       wifi: owner ? wifi : { ...wifi, ssid: null },
       setup: owner ? this.setupProgress() : null,
       firmware: this.firmwareVersion(),
+      firmwareProblem: this.firmwareVersion() ? null : this.deps.firmware.problem(),
     };
   }
 
@@ -908,6 +912,52 @@ export class ScaleService extends EventEmitter {
     const ask = status.canSetUp ? status.ports.filter((p) => p.likely && p.path !== busy).map((p) => p.path) : [];
     const scales = ask.length ? await whoisScales(this.deps.usb, ask).catch(() => new Map()) : new Map();
     return { ...status, scales: Object.fromEntries(scales) };
+  }
+
+  /**
+   * Asks a scale on the hub's USB to open its setup hotspot (for 15 minutes), or to do a factory reset, which takes its
+   * own id (as it answered "?RBSCALE") so it can't reach another board plugged in since. Firmware API level 3 on.
+   */
+  async usbCommand(input: ScaleUsbCommandInput): Promise<{ ok: true; ssid?: string; minutes?: number }> {
+    const { usb } = this.deps;
+    if (this.job instanceof UsbScaleSetup) throw new ScaleError('A scale is being set up over USB', 409);
+    const status = await usb.status();
+    if (!status.canSetUp) throw new ScaleError("This hub can't talk to boards over USB", 409);
+    const who = (await whoisScales(usb, [input.port]).catch(() => new Map<string, ScaleUsbId>())).get(input.port);
+    if (!who) throw new ScaleError('No scale answered on that port', 404);
+    if ((who.api ?? 1) < 3) throw new ScaleError("This scale's firmware can't do that over USB: update it first", 409);
+    if (input.command === 'factory-reset' && input.id !== who.id) throw new ScaleError('Another scale is on that port now', 409);
+    const prefix = input.command === 'hotspot' ? 'RBSCALE-HOTSPOT ' : 'RBSCALE-FACTORY-RESET ';
+    const line = input.command === 'hotspot' ? '?RBSCALE-HOTSPOT' : `?RBSCALE-FACTORY-RESET ${who.id}`;
+    const got: { answer: { ok?: unknown; error?: unknown; ssid?: unknown; minutes?: unknown } | null } = { answer: null };
+    const talked = await usb
+      .exchange(input.port, line, 8000, (text) => {
+        const i = text.indexOf(prefix);
+        // Not the line it was sent, if it prints that back.
+        if (i < 0 || text[i - 1] === '?') return false;
+        try {
+          const parsed: unknown = JSON.parse(text.slice(i + prefix.length));
+          if (!parsed || typeof parsed !== 'object') return false;
+          got.answer = parsed as typeof got.answer;
+        } catch {
+          return false;
+        }
+        return true;
+      })
+      .catch((err: Error) => {
+        throw new ScaleError(err instanceof UsbError && err.code === 'busy' ? 'The USB port is busy' : err.message, 502);
+      });
+    const said = got.answer;
+    if (!talked || !said) throw new ScaleError("The scale didn't answer over USB", 502);
+    if (said.ok !== true) throw new ScaleError(typeof said.error === 'string' && said.error ? said.error : 'The scale said no', 409);
+    this.deps.log.info({ port: input.port, id: who.id, command: input.command }, 'scale over USB');
+    return input.command === 'hotspot'
+      ? {
+          ok: true,
+          ...(typeof said.ssid === 'string' ? { ssid: said.ssid } : {}),
+          ...(typeof said.minutes === 'number' ? { minutes: said.minutes } : {}),
+        }
+      : { ok: true };
   }
 
   // ---- setting one up

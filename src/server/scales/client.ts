@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import type { ScaleConfirm } from '@rapthooker/shared';
 import { request, ScreenRequestError } from '../screens/client.js';
 
 /** What a RogueBrew Scale says about itself at /api/info (the firmware's README). Fields only get added. */
@@ -32,7 +33,7 @@ export interface ScaleInfo {
   proof?: string;
   wifi: { ssid: string; ip?: string; rssi?: number; channel: number; hotspot: string; hotspotOn: boolean };
   setup: { trial: 'idle' | 'testing' | 'connected' | 'failed'; error: string; ip?: string; saved: boolean };
-  adopt?: { waiting: boolean; expiresIn: number; hub?: string };
+  adopt?: { waiting: boolean; expiresIn: number; hub?: string; confirm?: string[] };
   link?: { url: string; lastAt?: number; lastCode?: number; lastError?: string; queued?: number };
   relay?: {
     enabled: boolean;
@@ -228,13 +229,19 @@ export class ScaleClient {
    * scale, not a scale at all, or one without the key (reset, or taken over by another hub): status 401.
    */
   async prove(id: string, timeoutMs = 8000): Promise<ScaleInfo> {
+    const { info, proved } = await this.look(id, timeoutMs);
+    if (!proved) throw new ScreenRequestError("the scale there doesn't have the hub's key", 401);
+    return info;
+  }
+
+  /**
+   * Scale `id` here, and whether it proves it has this client's key. Throws if nothing answers, or it's another device.
+   */
+  async look(id: string, timeoutMs = 8000): Promise<{ info: ScaleInfo; proved: boolean }> {
     const challenge = randomBytes(16).toString('hex');
     const info = await this.info(timeoutMs, challenge);
     if (info.id !== id) throw new ScreenRequestError('another device is at that address', null);
-    if (!this.token || !provesScaleKey(info.proof, this.token, id, challenge)) {
-      throw new ScreenRequestError("the scale there doesn't have the hub's key", 401);
-    }
-    return info;
+    return { info, proved: !!this.token && provesScaleKey(info.proof, this.token, id, challenge) };
   }
 
   setup(body: ScaleSetupBody): Promise<{ ok: boolean; trial: string; channel?: number }> {
@@ -249,10 +256,15 @@ export class ScaleClient {
     return this.json('POST', '/api/setup/finish');
   }
 
-  /** Takes the scale over: done (true), or waiting for its button to be pressed (false). */
-  async adopt(body: ScaleClaim): Promise<boolean> {
-    const res = await this.call<{ ok: boolean; waiting?: string }>('POST', '/api/adopt', body);
-    return res.status === 200 && !res.data?.waiting;
+  /**
+   * Takes the scale over: done, or waiting for someone at the scale to say yes, in one of the ways `confirm` lists
+   * (firmware API level 3 on; before that, only BOOT).
+   */
+  async adopt(body: ScaleClaim): Promise<{ done: boolean; confirm: ScaleConfirm[] }> {
+    const res = await this.call<{ ok: boolean; waiting?: string; confirm?: unknown }>('POST', '/api/adopt', body);
+    const said = Array.isArray(res.data?.confirm) ? res.data.confirm : [];
+    const confirm = said.filter((c): c is ScaleConfirm => c === 'power' || c === 'button');
+    return { done: res.status === 200 && !res.data?.waiting, confirm: confirm.length ? confirm : ['button'] };
   }
 
   release(): Promise<unknown> {
