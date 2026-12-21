@@ -20,10 +20,22 @@ export const ownerPinSchema = z.object({ pin: z.string().max(64), currentPin: z.
 
 // Pills
 
+export const raptThingNameSchema = z
+  .string()
+  .trim()
+  .min(4)
+  .max(127)
+  .refine((s) => !s.includes('\0'), 'Invalid thingName');
+
 export const adoptPillSchema = z.object({
   address: z.string().min(11).max(17),
   name: z.string().trim().max(60).optional(),
   color: pillColorSchema.optional(),
+  kind: z.enum(['temp-controller', 'ferm-chamber']).optional(),
+  thingName: raptThingNameSchema.optional(),
+  probeOnly: z.boolean().optional(),
+  linkedPillId: z.string().min(1).max(64).nullable().optional(),
+  chamberPillIds: z.array(z.string().min(1).max(64)).max(20).optional(),
 });
 
 export const tiltPointSchema = z.object({
@@ -51,6 +63,14 @@ export const pillPatchSchema = z.object({
   vessel: vesselSchema.optional(),
   /** A Laser Level's own unit for how much is left (null: none). */
   servingUnit: servingUnitSchema.nullable().optional(),
+  /** Key for decrypting a RAPT Temperature Controller or Fermentation Chamber's adverts. */
+  thingName: raptThingNameSchema.optional(),
+  /** Record only the controller's built-in probe readings heard during its paired Pill's transmissions. */
+  probeOnly: z.boolean().optional(),
+  /** The Pill on this hub paired as the controller's sensor. */
+  linkedPillId: z.string().min(1).max(64).nullable().optional(),
+  /** Hydrometers sitting inside this RAPT controller/chamber, shown on its page and combined chart. */
+  chamberPillIds: z.array(z.string().min(1).max(64)).max(20).optional(),
 });
 
 /** Kegging a beer up under a Laser Level, or changing one: everything is optional. */

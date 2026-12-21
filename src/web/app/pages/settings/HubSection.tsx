@@ -36,7 +36,7 @@ const DECIMAL_ROWS: { id: keyof Decimals; label: string; unit: string }[] = [
 
 /** The hub's name, default units, ABV formula, update checks and Bluetooth (owner only), plus this browser's own display choices. */
 export function HubSection() {
-  const { hub, ble, isOwner, toast } = useLive();
+  const { hub, ble, loaded, isOwner, toast } = useLive();
   const { choice, setLocale } = useI18n();
   // One state, so following the hub (below) sees an edit queued just before it, instead of the value it was scheduled with.
   const [form, setForm] = useState<{ draft: HubSettings; dirty: boolean }>({ draft: hub, dirty: false });
@@ -72,7 +72,7 @@ export function HubSection() {
     }
   };
 
-  const locked = !isOwner || busy;
+  const locked = !loaded || !isOwner || busy;
   return (
     <section className="panel" aria-labelledby={`${id}-title`}>
       <div className="panel-head">

@@ -1,4 +1,4 @@
-import { measuresGravity, type Pill } from '@rapthooker/shared';
+import { isRaptController, measuresGravity, type Pill } from '@rapthooker/shared';
 import { useLive } from '../../live';
 import { useUnits, volumeNumber } from '../../units';
 import { num, timeAgo, timeUntil, useNow } from '../../format';
@@ -8,9 +8,10 @@ import { PillFigure } from '../../components/PillFigure';
 import { OwnerOnly } from '../../components/ui';
 import { t } from '../../i18n';
 import { ScreenChips } from '../screens';
-import { ThermometerBadge } from '../dashboard/ThermometerCard';
+import { badgeIconFor, ThermometerBadge } from '../dashboard/ThermometerCard';
 import { KegBar, vesselOf } from '../devices/keg';
 import { BrewPanel } from './BrewPanel';
+import { ChamberPillsPanel } from './ChamberHistory';
 import { KegPanel } from './KegPanel';
 import { DataPanel } from './Tiles';
 import { HistoryPanel } from './HistoryPanel';
@@ -60,7 +61,7 @@ function PillView({ pill }: { pill: Pill }) {
         </div>
         <div className="panel hero" style={{ '--pill': pill.color } as React.CSSProperties}>
           {thermometer ? (
-            <ThermometerBadge color={pill.color} size={92} offline={!pill.live.online} icon={laser ? 'beer' : 'thermometer'} />
+            <ThermometerBadge color={pill.color} size={92} offline={!pill.live.online} icon={badgeIconFor(pill.kind)} />
           ) : (
             <PillFigure color={pill.color} tilt={r?.tilt} size={92} offline={!pill.live.online} />
           )}
@@ -81,7 +82,7 @@ function PillView({ pill }: { pill: Pill }) {
               <span>{t('Last reading {time}', { time: timeAgo(pill.live.lastReadingAt, now) })}</span>
               {/* i18n: when the next reading is due, e.g. "Next in 5 min" */}
               {pill.live.online && next && <span>{t('Next {time}', { time: timeUntil(next, now) })}</span>}
-              <span className="num">{pill.kind === 'pill' ? `RAPT ID ${pill.raptId}` : pill.address}</span>
+              <span className="num">{pill.kind === 'pill' || isRaptController(pill.kind) ? `RAPT ID ${pill.raptId}` : pill.address}</span>
             </div>
           </div>
           <div className="hero-figures">
@@ -145,6 +146,7 @@ function PillView({ pill }: { pill: Pill }) {
       )}
       {!thermometer && <BrewPanel pill={pill} />}
       {laser && <KegPanel pill={pill} />}
+      {isRaptController(pill.kind) && <ChamberPillsPanel pill={pill} />}
       <HistoryPanel pill={pill} />
       <DataPanel pill={pill} now={now} />
       {isOwner ? <PillSettings pill={pill} /> : <OwnerOnly isOwner={false}>{null}</OwnerOnly>}

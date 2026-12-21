@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { DEFAULT_HUB_SETTINGS, type HubSettings } from '@rapthooker/shared';
+import { DEFAULT_HUB_SETTINGS, type HubSettings, type Pill } from '@rapthooker/shared';
 import { ensurePill, expect, SIMULATED, test } from './helpers';
 
 test('the hub gets a name, and this browser a theme, colours and a language', async ({ page }) => {
@@ -144,4 +144,37 @@ test('records what a device the hub does not know sends, to share in an issue', 
 
   await bt.getByRole('button', { name: 'Discard' }).click();
   await expect(bt.getByRole('button', { name: 'Start recording' })).toBeVisible();
+});
+
+test('switches to demo data to try a linked Fermentation Chamber and leaves the real hub untouched', async ({ page, request }) => {
+  const before = ((await (await request.get('/api/pills')).json()) as Pill[]).map((p) => ({ id: p.id, name: p.name }));
+
+  await page.goto('/#/');
+  await page.getByRole('button', { name: 'Display options' }).click();
+  await page.getByRole('button', { name: 'Show demo data' }).click();
+
+  await expect(page.getByText('Showing sample devices in this tab only', { exact: false })).toBeVisible();
+  await page.getByRole('link', { name: 'Lager Chamber', exact: true }).click();
+  await expect(page).toHaveURL(/#\/pill\/demo-f00d5eed0052$/);
+  await expect(page.getByRole('heading', { name: 'In this chamber' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'With linked pills' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.compare-legend').getByText('Czech Pils').first()).toBeVisible();
+
+  // Adding the nearby demo encrypted controller stays in browser memory only.
+  await page.goto('/#/');
+  await page.getByRole('button', { name: 'Add device' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Add a device' });
+  await dialog.getByRole('tab', { name: /RAPT Temperature Controller/ }).click();
+  await dialog.getByRole('button', { name: 'Use sample brew.rapt.io page' }).click();
+  await expect(dialog.getByText(/Matches E0:E2:E6:96:B6:10/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Add Temperature Controller' }).click();
+  await expect(page).toHaveURL(/#\/pill\/demo-e0e2e696b612$/);
+
+  // Leaving demo mode returns to the real hub with nothing altered.
+  await page.getByRole('button', { name: 'Leave demo mode' }).click();
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(page.getByRole('link', { name: 'Lager Chamber' })).toHaveCount(0);
+
+  const after = ((await (await request.get('/api/pills')).json()) as Pill[]).map((p) => ({ id: p.id, name: p.name }));
+  expect(after).toEqual(before);
 });

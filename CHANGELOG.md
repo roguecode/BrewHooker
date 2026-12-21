@@ -7,6 +7,15 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Support for the **RAPT Temperature Controller** and **RAPT Fermentation Chamber** over Bluetooth ([#52](https://github.com/roguecode/BrewHooker/issues/52)):
+  paste the device's `brew.rapt.io` page source in **Add device** to pull out its `thingName`, check it against what's
+  heard nearby, and tell the two models apart. Link one or more Pills in that fridge to plot their gravity, wort
+  temperature and brew events alongside the controller on one chart, with an optional setting to record only its
+  built-in probe when a Pill is paired as its sensor. Older releases list these devices and keep their settings and
+  readings without recording new ones.
+- **Show demo data** in the `⋮` Display options menu (like on the ESP32 screen): opens sample devices — including a
+  linked RAPT Fermentation Chamber and a nearby encrypted Temperature Controller — in the current browser tab without
+  touching real recordings or hub settings.
 - Record what a Bluetooth device BrewHooker doesn't support yet sends (Settings → Bluetooth → Record a new device), to
   share in a GitHub issue so it can be added. For encrypted RAPT devices, paste the page source from `brew.rapt.io` to
   pull out the `thingName` and check it against what the hub heard (or use the bookmarklet or console line).

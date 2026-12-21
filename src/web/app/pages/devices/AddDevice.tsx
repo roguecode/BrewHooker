@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import type { DeviceKind } from '@rapthooker/shared';
+import { isRaptController, type DeviceKind } from '@rapthooker/shared';
 import { useLive } from '../../live';
 import { t } from '../../i18n';
 import { Trans } from '../../i18n/Trans';
@@ -8,12 +8,15 @@ import { Modal } from '../../components/ui';
 import { NearbyCard } from '../dashboard/NearbyCard';
 import { DeviceArt, DeviceIntro } from './DeviceArt';
 import { IspindelPanel } from './IspindelTab';
+import { RaptControllerPanel } from './RaptControllerTab';
 import './devices.css';
 
 /** The kinds of device that can be added, in the order of the dialog's tabs. */
 const TABS: { kind: DeviceKind; icon: IconName; name: string; what: () => string; experimental?: boolean }[] = [
   { kind: 'pill', icon: 'bluetooth', name: 'RAPT Pill', what: () => t('Hydrometer · Bluetooth') },
   { kind: 'thermometer', icon: 'thermometer', name: 'RAPT Thermometer', what: () => t('Temperature · Bluetooth') },
+  { kind: 'temp-controller', icon: 'controller', name: 'RAPT Temperature Controller', what: () => t('Temperature · Bluetooth') },
+  { kind: 'ferm-chamber', icon: 'chamber', name: 'RAPT Fermentation Chamber', what: () => t('Temperature · Bluetooth') },
   { kind: 'laser-level', icon: 'beer', name: 'RAPT Laser Level', what: () => t('Keg level · Bluetooth'), experimental: true },
   { kind: 'tilt', icon: 'tilt', name: 'Tilt', what: () => t('Hydrometer · Bluetooth'), experimental: true },
   { kind: 'ispindel', icon: 'wifi', name: 'iSpindel', what: () => t('Hydrometer · Wi-Fi') },
@@ -116,7 +119,8 @@ export function AddDeviceButton({ primary = false }: { primary?: boolean }) {
  */
 export function AddDeviceDialog({ onClose, initial }: { onClose: () => void; initial?: DeviceKind }) {
   const { nearby } = useLive();
-  const found = (kind: DeviceKind) => nearby.filter((n) => n.kind === kind);
+  const found = (kind: DeviceKind) =>
+    isRaptController(kind) ? nearby.filter((n) => Boolean(n.b1Hex)) : nearby.filter((n) => n.kind === kind);
   // Open on the kind something was found for, unless asked for one.
   const [tab, setTab] = useState<DeviceKind>(() => initial ?? TABS.find((x) => found(x.kind).length > 0)?.kind ?? 'pill');
   const base = useId();
@@ -169,7 +173,13 @@ export function AddDeviceDialog({ onClose, initial }: { onClose: () => void; ini
         })}
       </div>
       <div role="tabpanel" id={`${base}-panel-${tab}`} aria-labelledby={`${base}-tab-${tab}`} className="device-panel" tabIndex={0}>
-        {tab === 'ispindel' ? <IspindelPanel onAdded={onClose} /> : <BluetoothPanel kind={tab as BluetoothKind} onAdded={onClose} />}
+        {tab === 'ispindel' ? (
+          <IspindelPanel onAdded={onClose} />
+        ) : isRaptController(tab) ? (
+          <RaptControllerPanel kind={tab} onAdded={onClose} />
+        ) : (
+          <BluetoothPanel kind={tab as BluetoothKind} onAdded={onClose} />
+        )}
       </div>
     </Modal>
   );

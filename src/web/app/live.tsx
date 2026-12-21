@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   DEFAULT_HUB_SETTINGS,
+  isDemoId,
   type BleStatus,
   type HubSettings,
   type LiveMessage,
@@ -11,6 +12,8 @@ import {
   type UpdateInfo,
 } from '@rapthooker/shared';
 import { api, errorText } from './api';
+import { getDemoSnapshot, isDemoMode, upsertDemoPill, useDemoMode, useDemoVersion } from './demo';
+import { useNow } from './format';
 import { loadLiveCache, saveLiveCache } from './liveCache';
 
 export type Connection = 'connecting' | 'open' | 'closed';
@@ -130,6 +133,10 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   }, [refreshSession]);
 
   const upsertPill = useCallback((pill: Pill) => {
+    if (isDemoMode() || isDemoId(pill.id)) {
+      upsertDemoPill(pill);
+      return;
+    }
     setPills((cur) => (cur.some((p) => p.id === pill.id) ? cur.map((p) => (p.id === pill.id ? pill : p)) : [...cur, pill]));
   }, []);
   const upsertScreen = useCallback((screen: ScreenDevice) => {
@@ -297,19 +304,25 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const demo = useDemoMode();
+  const demoVer = useDemoVersion();
+  const demoTick = useNow(45_000);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const demoSnap = useMemo(() => (demo ? getDemoSnapshot(demoTick) : null), [demo, demoVer, demoTick]);
+
   const value = useMemo<LiveContext>(
     () => ({
-      pills,
-      nearby,
-      ble,
-      clockSynced,
+      pills: demoSnap ? demoSnap.pills : pills,
+      nearby: demoSnap ? demoSnap.nearby : nearby,
+      ble: demoSnap ? demoSnap.ble : ble,
+      clockSynced: demoSnap ? true : clockSynced,
       hub,
       update,
-      connection,
-      loaded,
-      cachedAt,
-      session,
-      isOwner: session?.role === 'owner',
+      connection: demoSnap ? 'open' : connection,
+      loaded: demoSnap ? true : loaded,
+      cachedAt: demoSnap ? null : cachedAt,
+      session: demoSnap ? demoSnap.session : session,
+      isOwner: demoSnap ? true : session?.role === 'owner',
       refreshSession,
       setSession: applySession,
       toasts,
@@ -317,10 +330,11 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       dismiss,
       subscribe,
       upsertPill,
-      screens,
+      screens: demoSnap ? [] : screens,
       upsertScreen,
     }),
     [
+      demoSnap,
       pills,
       nearby,
       ble,

@@ -792,15 +792,19 @@ export class MqttService extends EventEmitter {
         model:
           pill.kind === 'thermometer'
             ? 'RAPT Bluetooth Thermometer'
-            : pill.kind === 'ispindel'
-              ? 'iSpindel'
-              : pill.kind === 'tilt'
-                ? (pill.info.deviceType ?? 'Tilt')
-                : pill.kind === 'laser-level'
-                  ? 'RAPT Laser Level'
-                  : pill.info.deviceType
-                    ? `RAPT Pill (${pill.info.deviceType})`
-                    : 'RAPT Pill',
+            : pill.kind === 'temp-controller'
+              ? 'RAPT Temperature Controller'
+              : pill.kind === 'ferm-chamber'
+                ? 'RAPT Fermentation Chamber'
+                : pill.kind === 'ispindel'
+                  ? 'iSpindel'
+                  : pill.kind === 'tilt'
+                    ? (pill.info.deviceType ?? 'Tilt')
+                    : pill.kind === 'laser-level'
+                      ? 'RAPT Laser Level'
+                      : pill.info.deviceType
+                        ? `RAPT Pill (${pill.info.deviceType})`
+                        : 'RAPT Pill',
         ...(pill.info.firmware ? { sw_version: pill.info.firmware } : {}),
         via_device: this.hubIdentifier,
       },

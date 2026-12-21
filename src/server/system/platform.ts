@@ -54,6 +54,11 @@ export interface Platform {
    * of a crash, for the hub's log; null on a computer, whose own logs say.
    */
   startedAfter: { reason: string; unexpected: boolean; crash: string | null } | null;
+  /**
+   * A small, slow board (an ESP32): heavy work, like fitting a running brew's fermentation curve, is done a slice at a
+   * time so the hub keeps answering. False on a computer.
+   */
+  slow: boolean;
   /** Features this kind of machine hasn't got, whatever the settings. */
   missing: Partial<Record<HardwareFeatureId, HardwareFeatureNote>>;
 }
@@ -128,6 +133,7 @@ export function detectPlatform(probe: Probe = { exists: existsSync, read: readTe
     onSetupChoices: null,
     updateAsset: null,
     startedAfter: null,
+    slow: false,
     missing,
   };
 }

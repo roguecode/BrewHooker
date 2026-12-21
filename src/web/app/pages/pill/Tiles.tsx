@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Pill } from '@rapthooker/shared';
+import { isRaptController, isTemperatureOnly, type Pill } from '@rapthooker/shared';
 import { useUnits, volumeNumber } from '../../units';
 import { dateOnly, dateTime, days, duration, fixed, signalQuality, timeAgo, timeOnly } from '../../format';
 import { Icon, type IconName } from '../../components/Icon';
@@ -118,10 +118,12 @@ export function Tiles({ pill, now }: { pill: Pill; now: number }) {
   const { caught: pct, lowCatch, signal, weakSignal } = reception(pill);
   const sinceRestart = caught !== null && caught.since > now - 23 * 3_600_000;
   const thermometer = pill.kind === 'thermometer';
+  const controller = isRaptController(pill.kind);
+  const tempOnly = isTemperatureOnly(pill.kind);
   const tilt = pill.kind === 'tilt';
   const laser = pill.kind === 'laser-level';
-  // A pill or thermometer is named in the hints; a Tilt or Laser Level isn't.
-  const other = tilt || laser;
+  // A pill or thermometer is named in the hints; a Tilt, Laser Level or controller isn't.
+  const other = tilt || laser || controller;
 
   const caughtTile = (
     <Tile
@@ -203,7 +205,7 @@ export function Tiles({ pill, now }: { pill: Pill; now: number }) {
     <Tile
       icon="thermometer"
       k={t('Temperature')}
-      v={u.tempText(r?.temperature, thermometer ? undefined : Math.max(2, u.tempDecimals))}
+      v={u.tempText(r?.temperature, tempOnly ? undefined : Math.max(2, u.tempDecimals))}
       s={pill.offsets.temperature ? t('Calibrated') : undefined}
     />
   );
@@ -227,7 +229,13 @@ export function Tiles({ pill, now }: { pill: Pill; now: number }) {
     />
   );
 
-  if (thermometer) {
+  if (tempOnly) {
+    const modelName =
+      pill.kind === 'temp-controller'
+        ? 'RAPT Temperature Controller'
+        : pill.kind === 'ferm-chamber'
+          ? 'RAPT Fermentation Chamber'
+          : 'RAPT Thermometer';
     return (
       <section className="tiles pill-tiles" aria-label={t('Latest values')}>
         {temperatureTile}
@@ -235,7 +243,7 @@ export function Tiles({ pill, now }: { pill: Pill; now: number }) {
         {signalTile}
         {intervalTile}
         {lastHeardTile}
-        <Tile icon="bluetooth" k="Bluetooth" v={pill.address} s="RAPT Thermometer" mono />
+        <Tile icon="bluetooth" k="Bluetooth" v={pill.address} s={modelName} mono />
         {sinceTile}
       </section>
     );

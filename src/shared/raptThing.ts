@@ -9,6 +9,9 @@ export interface RaptThingCandidate {
   /** Uppercase AA:BB:CC:DD:EE:FF when present in the page data. */
   mac: string | null;
   deviceType: string | null;
+  /** Uppercase AA:BB:CC:DD:EE:FF of the external sensor (such as a Pill) linked to this controller, if any. */
+  controlDeviceMac?: string | null;
+  controlDeviceType?: string | null;
 }
 
 export interface RaptThingMatch extends RaptThingCandidate {
@@ -357,6 +360,8 @@ export function extractRaptThings(input: string): RaptThingCandidate[] {
         name: patch.name ?? null,
         mac: patch.mac ?? null,
         deviceType: patch.deviceType ?? null,
+        controlDeviceMac: patch.controlDeviceMac ?? null,
+        controlDeviceType: patch.controlDeviceType ?? null,
         fromDetail,
       });
       return;
@@ -366,10 +371,14 @@ export function extractRaptThings(input: string): RaptThingCandidate[] {
       if (patch.name) prev.name = patch.name;
       if (patch.mac) prev.mac = patch.mac;
       if (patch.deviceType) prev.deviceType = patch.deviceType;
+      if (patch.controlDeviceMac) prev.controlDeviceMac = patch.controlDeviceMac;
+      if (patch.controlDeviceType) prev.controlDeviceType = patch.controlDeviceType;
     } else {
       prev.name ??= patch.name ?? null;
       prev.mac ??= patch.mac ?? null;
       prev.deviceType ??= patch.deviceType ?? null;
+      prev.controlDeviceMac ??= patch.controlDeviceMac ?? null;
+      prev.controlDeviceType ??= patch.controlDeviceType ?? null;
     }
   };
 
@@ -383,8 +392,10 @@ export function extractRaptThings(input: string): RaptThingCandidate[] {
       const name = /"name"\s*:\s*"([^"]+)"/.exec(block)?.[1] ?? null;
       const mac = normalizeMac(/"mac(?:Address|_address)"\s*:\s*"([^"]+)"/.exec(block)?.[1]);
       const deviceType = /"(?:deviceType|device_type|thingType)"\s*:\s*"([^"]+)"/.exec(block)?.[1] ?? null;
+      const controlDeviceMac = normalizeMac(/"controlDeviceMacAddress"\s*:\s*"([^"]+)"/.exec(block)?.[1]);
+      const controlDeviceType = /"controlDeviceType"\s*:\s*"([^"]+)"/.exec(block)?.[1] ?? null;
       const fromDetail = mac !== null || /"firmwareVersion"\s*:/.test(block);
-      record(thingName, { name, mac, deviceType }, fromDetail);
+      record(thingName, { name, mac, deviceType, controlDeviceMac, controlDeviceType }, fromDetail);
     }
     // 2. Standalone "thingName": "..." fields (e.g. truncated pastes).
     for (const m of text.matchAll(/"thing_?[Nn]ame"\s*:\s*"([^"]+)"/g)) {

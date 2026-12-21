@@ -53,6 +53,33 @@ export function vesselFill(distance: number | null | undefined, v: Vessel): { fi
 /** Kinds of device that measure the distance down to the beer. */
 export const measuresLevel = (kind: DeviceKind | string | undefined): boolean => kind === 'laser-level';
 
+/** A RAPT Temperature Controller or RAPT Fermentation Chamber (encrypted `PT B1` Bluetooth adverts). */
+export const isRaptController = (kind: DeviceKind | string | undefined): kind is 'temp-controller' | 'ferm-chamber' =>
+  kind === 'temp-controller' || kind === 'ferm-chamber';
+
+/** Kinds of device that measure only temperature (and signal strength): no gravity, keg level or battery. */
+export const isTemperatureOnly = (kind: DeviceKind | string | undefined): boolean => kind === 'thermometer' || isRaptController(kind);
+
+/**
+ * Distinguishes a RAPT Fermentation Chamber from a standalone RAPT Temperature Controller using its `thingName`
+ * prefix (`FermentationChamber-…` vs `TempController-…`) or `deviceType` on `brew.rapt.io`.
+ */
+export function raptControllerKindFrom(thingName?: string | null, deviceType?: string | null): 'temp-controller' | 'ferm-chamber' | null {
+  for (const raw of [deviceType, thingName]) {
+    if (!raw) continue;
+    const s = raw.toLowerCase();
+    if (s.includes('chamber')) return 'ferm-chamber';
+    if (
+      s.includes('tempcontroller') ||
+      s.includes('temperaturecontroller') ||
+      s.includes('temperature controller') ||
+      /^temp_?controller/i.test(raw)
+    )
+      return 'temp-controller';
+  }
+  return null;
+}
+
 /** A Laser Level's own unit for how much is left, e.g. 330 ml called "cans". */
 export interface ServingUnit {
   ml: number;

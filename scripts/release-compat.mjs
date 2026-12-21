@@ -405,6 +405,12 @@ async function scenario(app) {
       await api(h, 'PUT', '/api/settings/hub', await api(h, 'GET', '/api/settings/hub'));
       await waitNearby(h, [THERMOMETER]);
       await api(h, 'POST', '/api/pills', { address: THERMOMETER, name: 'Compat thermometer' });
+      await api(h, 'POST', '/api/pills', {
+        address: 'E0:E2:E6:AA:BB:12',
+        name: 'Compat chamber',
+        kind: 'ferm-chamber',
+        thingName: 'FermentationChamber-11111111-2222-4333-8444-555555555555',
+      });
       await waitForReadings(h, file, ids, before);
     });
     let after = snapshot(file);
