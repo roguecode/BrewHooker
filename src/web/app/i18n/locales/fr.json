@@ -886,7 +886,6 @@
   "It isn't used for brew stats, gravity alerts or (by default) webhooks.": "Elle n'est utilisée ni pour les stats du brassin, ni pour les alertes de densité, ni (par défaut) pour les webhooks.",
   "It joins the iSpindel's own Wi-Fi hotspot for about a minute, as your phone would to set it up.": "Il rejoint le point d'accès Wi-Fi de l'iSpindel pendant environ une minute, comme le ferait votre téléphone pour le configurer.",
   "It may have been removed.": "Elle a peut-être été supprimée.",
-  "It moves to the earlier kegs. The Laser Level carries on recording either way.": "Il passe dans les fûts précédents. Le Laser Level continue d’enregistrer de toute façon.",
   "It reads the iSpindel's settings and changes only these: the Wi-Fi it joins, Service Type (HTTP), where it sends to (this hub, {where}), the token, and how often it sends. Its name (unless you give it a new one), its gravity formula and everything else stay as they are.": "Il lit les réglages de l'iSpindel et ne change que ceux-ci : le Wi-Fi qu'il rejoint, Service Type (HTTP), où il envoie (ce hub, {where}), le jeton et la fréquence d'envoi. Son nom (sauf si vous lui en donnez un nouveau), sa formule de densité et tout le reste restent tels quels.",
   "It saves them. The iSpindel leaves setup mode, restarts and joins your Wi-Fi.": "Il les enregistre. L'iSpindel quitte le mode configuration, redémarre et rejoint votre Wi-Fi.",
   "It sends on its schedule again.": "Il envoie de nouveau selon son planning.",
@@ -1176,7 +1175,6 @@
   "Only send new readings": "N'envoyer que les nouvelles mesures",
   "Only send when something changes": "N'envoyer que quand quelque chose change",
   "Only shown in this app.": "Affichée uniquement dans cette appli.",
-  "Only the keg's details are deleted: the Laser Level's readings stay.": "Seules les informations du fût sont supprimées : les mesures du Laser Level restent.",
   "Only these:": "Seulement celles-ci :",
   "Only while a brew is running": "Seulement pendant un brassin",
   "Open": "Ouvrir",
@@ -1718,7 +1716,6 @@
   "Type the hub's IP address, not a name like brewhooker.local: iSpindels can't look those up. Give the hub a fixed address in your router (a DHCP reservation) so it doesn't change.": "Saisissez l'adresse IP du hub, pas un nom comme brewhooker.local : les iSpindels ne savent pas les résoudre. Donnez au hub une adresse fixe dans votre routeur (une réservation DHCP) pour qu'elle ne change pas.",
   "Type the same topic here and send a test.": "Saisissez le même topic ici et envoyez un test.",
   "unavailable": "indisponible",
-  "Under {device}. Everything here is optional: how much is left comes from the Laser Level.": "Sous {device}. Tout est facultatif : ce qui reste vient du Laser Level.",
   "Undo": "Annuler",
   "Undo changes": "Annuler les modifications",
   "Unit removed": "Unité retirée",
@@ -2857,5 +2854,11 @@
   "The scale has been reset": "La balance a été réinitialisée",
   "The scale is off the network for now. The hub keeps waiting for it to come back.": "La balance n'est plus sur le réseau pour l'instant. Le hub attend qu'elle revienne.",
   "Unplug the scale and plug it back in, or press its BOOT button briefly.": "Débranchez la balance et rebranchez-la, ou appuyez brièvement sur son bouton BOOT.",
-  "Waiting for a yes at the scale": "En attente d'un oui sur la balance"
+  "Waiting for a yes at the scale": "En attente d'un oui sur la balance",
+  "It moves to the earlier kegs. {device} carries on recording either way.": "Il passe dans les fûts précédents. {device} continue d’enregistrer de toute façon.",
+  "Only the keg's details are deleted: {device}'s readings stay.": "Seules les informations du fût sont supprimées : les mesures de {device} restent.",
+  "The scale isn't answering: {error}": "La balance ne répond pas : {error}",
+  "This platform is switched off on the scale, so it records nothing. Switch it on under Platforms, below.": "Ce plateau est désactivé sur la balance, il n'enregistre donc rien. Activez-le plus bas, sous « Plateaux ».",
+  "This scale's firmware can't update itself: set it up again over USB to put newer firmware on it.": "Le firmware de cette balance ne peut pas se mettre à jour tout seul : configurez-la à nouveau en USB pour y mettre un firmware plus récent.",
+  "Under {device}. Everything here is optional: how much is left comes from what {device} measures.": "Sous {device}. Tout est facultatif : ce qui reste vient de ce que mesure {device}."
 }

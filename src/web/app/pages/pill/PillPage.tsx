@@ -188,7 +188,7 @@ function PillView({ pill }: { pill: Pill }) {
       )}
       {!thermometer && <BrewPanel pill={pill} />}
       {(laser || platform?.container === 'keg') && <KegPanel pill={pill} />}
-      {scale && <ScalePlatformPanel pill={pill} />}
+      {scale && <ScalePlatformPanel key={pill.id} pill={pill} />}
       {isRaptController(pill.kind) && <ChamberPillsPanel pill={pill} />}
       <HistoryPanel pill={pill} />
       <DataPanel pill={pill} now={now} />

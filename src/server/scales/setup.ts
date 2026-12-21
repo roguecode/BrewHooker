@@ -29,9 +29,10 @@ export interface ScaleSetupDeps {
   firmware: ScaleFirmwareSource;
   /**
    * What to hand a scale: its key (the one the hub has for it already, or a new one), where to report, the relay and
-   * its settings. Worked out before the hub leaves its network.
+   * its settings. Worked out before the hub leaves its network. `fresh`: new keys even for a scale the hub has, when it
+   * hasn't proved it's that scale.
    */
-  claim: (boardId: string, name: string) => ScaleClaim;
+  claim: (boardId: string, name: string, fresh?: boolean) => ScaleClaim;
   /** The key the hub has for a scale it knows, if any. */
   tokenOf: (boardId: string) => string | null;
   /** Looks for a scale on the network by its mDNS name; its address or null. */
@@ -249,7 +250,8 @@ export class HotspotScaleSetup extends ScaleJob {
       });
     if (info.firmware !== SCALE_FIRMWARE) throw new ScaleSetupFailure('not-a-scale', info.firmware);
     const known = this.deps.tokenOf(info.id);
-    // One the hub has: it has to prove it has the key before it's sent anything (it could be a fake hotspot).
+    // One that says it has a hub has to prove it has this hub's key before it's sent anything (it could be a fake
+    // hotspot). One that says it hasn't gets new keys, never the ones the hub has for that scale.
     if (info.claimed) {
       if (!known) throw new ScaleSetupFailure('claimed', info.hub || null);
       await this.client(known)
@@ -260,7 +262,7 @@ export class HotspotScaleSetup extends ScaleJob {
     }
 
     this.step('wifi');
-    const claim = this.deps.claim(info.id, input.name || info.name);
+    const claim = this.deps.claim(info.id, input.name || info.name, !info.claimed);
     await this.client(info.claimed ? known : null)
       .setup({ ...claim, ssid: input.ssid, password, channel })
       .catch((err: Error & { status?: number | null }) => {
@@ -333,9 +335,16 @@ export class LanScaleAdopt extends ScaleJob {
     });
     if (info.firmware !== SCALE_FIRMWARE) throw new ScaleSetupFailure('not-a-scale', info.firmware);
     const known = this.deps.tokenOf(info.id);
-    const claim = this.deps.claim(info.id, this.input.name || info.name);
-    // A key the hub has makes the request its own (the scale then takes it at once).
-    const asked = await new ScaleClient(this.input.address, known ?? claim.token)
+    // The keys the hub has for this scale only go to one that proves it has them: anything can be at an address.
+    const proved = known
+      ? await new ScaleClient(this.input.address, known).look(info.id).then(
+          (l) => l.proved,
+          () => false,
+        )
+      : false;
+    const claim = this.deps.claim(info.id, this.input.name || info.name, !proved);
+    // A key it has makes the request its own (the scale then takes it at once).
+    const asked = await new ScaleClient(this.input.address, proved ? known : claim.token)
       .adopt(claim)
       .catch((err: Error & { status?: number | null }) => {
         throw new ScaleSetupFailure(err.status === 401 ? 'claimed' : 'unreachable', err.message);

@@ -861,7 +861,6 @@
   "It isn't used for brew stats, gravity alerts or (by default) webhooks.": "Deze wordt niet gebruikt voor brouwselstatistieken, dichtheidsmeldingen of (standaard) webhooks.",
   "It joins the iSpindel's own Wi-Fi hotspot for about a minute, as your phone would to set it up.": "Hij maakt ongeveer een minuut verbinding met de eigen wifihotspot van de iSpindel, zoals je telefoon dat zou doen om hem in te stellen.",
   "It may have been removed.": "Misschien is hij verwijderd.",
-  "It moves to the earlier kegs. The Laser Level carries on recording either way.": "Het gaat naar de eerdere fusten. De Laser Level blijft hoe dan ook registreren.",
   "It reads the iSpindel's settings and changes only these: the Wi-Fi it joins, Service Type (HTTP), where it sends to (this hub, {where}), the token, and how often it sends. Its name (unless you give it a new one), its gravity formula and everything else stay as they are.": "Hij leest de instellingen van de iSpindel en wijzigt alleen deze: de wifi waarmee hij verbindt, Service Type (HTTP), waar hij naartoe stuurt (deze hub, {where}), het token en hoe vaak hij stuurt. Zijn naam (tenzij je hem een nieuwe geeft), zijn dichtheidsformule en al het andere blijven zoals ze zijn.",
   "It saves them. The iSpindel leaves setup mode, restarts and joins your Wi-Fi.": "Hij slaat ze op. De iSpindel verlaat de instelmodus, herstart en verbindt met je wifi.",
   "It sends on its schedule again.": "Hij verstuurt weer volgens zijn schema.",
@@ -1149,7 +1148,6 @@
   "Only send new readings": "Alleen nieuwe metingen sturen",
   "Only send when something changes": "Alleen sturen als er iets verandert",
   "Only shown in this app.": "Alleen getoond in deze app.",
-  "Only the keg's details are deleted: the Laser Level's readings stay.": "Alleen de gegevens van het fust worden verwijderd: de metingen van de Laser Level blijven.",
   "Only these:": "Alleen deze:",
   "Only while a brew is running": "Alleen terwijl er een brouwsel loopt",
   "Open": "Openen",
@@ -1688,7 +1686,6 @@
   "Type the hub's IP address, not a name like brewhooker.local: iSpindels can't look those up. Give the hub a fixed address in your router (a DHCP reservation) so it doesn't change.": "Typ het IP-adres van de hub, geen naam zoals brewhooker.local: iSpindels kunnen die niet opzoeken. Geef de hub een vast adres in je router (een DHCP-reservering) zodat het niet verandert.",
   "Type the same topic here and send a test.": "Typ hier hetzelfde topic en stuur een test.",
   "unavailable": "niet beschikbaar",
-  "Under {device}. Everything here is optional: how much is left comes from the Laser Level.": "Onder {device}. Alles hier is optioneel: hoeveel er over is, komt van de Laser Level.",
   "Undo": "Ongedaan maken",
   "Undo changes": "Wijzigingen ongedaan maken",
   "Unit removed": "Eenheid verwijderd",
@@ -2803,5 +2800,11 @@
   "The scale has been reset": "De weegschaal is gereset",
   "The scale is off the network for now. The hub keeps waiting for it to come back.": "De weegschaal is nu niet op het netwerk. De hub blijft wachten tot hij terug is.",
   "Unplug the scale and plug it back in, or press its BOOT button briefly.": "Trek de stekker van de weegschaal eruit en steek hem er weer in, of druk kort op de BOOT-knop.",
-  "Waiting for a yes at the scale": "Wachten op een ja bij de weegschaal"
+  "Waiting for a yes at the scale": "Wachten op een ja bij de weegschaal",
+  "It moves to the earlier kegs. {device} carries on recording either way.": "Het gaat naar de eerdere fusten. {device} blijft hoe dan ook registreren.",
+  "Only the keg's details are deleted: {device}'s readings stay.": "Alleen de gegevens van het fust worden verwijderd: de metingen van {device} blijven.",
+  "The scale isn't answering: {error}": "De weegschaal reageert niet: {error}",
+  "This platform is switched off on the scale, so it records nothing. Switch it on under Platforms, below.": "Dit platform staat uit op de weegschaal, dus het registreert niets. Zet het hieronder aan bij ‘Platforms’.",
+  "This scale's firmware can't update itself: set it up again over USB to put newer firmware on it.": "De firmware van deze weegschaal kan zichzelf niet bijwerken: stel hem opnieuw in via USB om nieuwere firmware erop te zetten.",
+  "Under {device}. Everything here is optional: how much is left comes from what {device} measures.": "Onder {device}. Alles hier is optioneel: hoeveel er over is, volgt uit wat {device} meet."
 }

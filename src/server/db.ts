@@ -462,7 +462,7 @@ export class Store {
         'INSERT OR IGNORE INTO readings (pill_id, ts, sg, temp, velocity, battery, rssi, x, y, z, tilt, voltage, distance, weight, flags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       );
       // Each measurement is a sum, with a count of the readings that didn't have it (see migration v4), or of those that
-      // did for tilt and voltage (v6), distance (v7) and weight (v12). sg/sg_n only count plausible readings; sg_all
+      // did for tilt and voltage (v6), distance (v7) and weight (v14). sg/sg_n only count plausible readings; sg_all
       // covers every reading with a gravity, for buckets where none were plausible.
       this.upsertRollupStmt = this.db.prepare(`
       INSERT INTO rollups (pill_id, bucket, n, sg, sg_n, sg_all, sg_missing, temp, temp_missing, velocity, velocity_n, battery,

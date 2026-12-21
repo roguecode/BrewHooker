@@ -86,7 +86,8 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
   webhooks' `temperature` variables and in MQTT's state, just as a thermometer's gravity is already `null`. Readings
   from every other device are the same as before
 - The database gets a `weight` column on readings and two new tables for scales (migration 14). Every earlier version
-  still runs on it: it lists a scale's platforms but doesn't record anything for them. The scale firmware the hub
+  still runs on it: it lists a scale's platforms but doesn't record anything for them, and shows them at 0 °C (a
+  **Temperature below** alert for every device can go off for them). The scale firmware the hub
   downloads is kept in `scale-firmware` in its data folder, which earlier versions ignore
 
 ### Fixed

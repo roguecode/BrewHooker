@@ -531,7 +531,18 @@ export class FakeScale extends EventEmitter {
   /** What it weighs now on a platform: the container and what's in it. */
   gross(index: number): number {
     const p = this.platforms[index]!;
+    if (this.lifted.has(index)) return 0;
     return Math.round((p.container + p.contents) * 10) / 10;
+  }
+
+  /** Platforms whose container has been lifted off (it weighs an empty platform, and says so). */
+  readonly lifted = new Set<number>();
+
+  /** Lifts the container off a platform (to change it, say), or puts it back. */
+  lift(index: number, off = true): void {
+    if (off) this.lifted.add(index);
+    else this.lifted.delete(index);
+    void this.report(off ? 'removed' : 'placed', index, {});
   }
 
   /** Pours from a platform (a keg): the contents go down and it reports a pour. */
@@ -569,7 +580,7 @@ export class FakeScale extends EventEmitter {
       ok: true,
       calibrated: p.factor !== 0,
       stable: true,
-      removed: false,
+      removed: this.lifted.has(index),
       fault: false,
       gross_g: this.gross(index),
       contents_g: contents,

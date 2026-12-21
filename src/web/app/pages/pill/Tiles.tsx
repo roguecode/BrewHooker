@@ -303,7 +303,7 @@ export function Tiles({ pill, now }: { pill: Pill; now: number }) {
           v={rateText(u, live?.lossRate)}
           s={t('Lately, with nothing being poured')}
           warn={live?.leak === true}
-          title={t('Alerts when it’s over {rate}', { rate: rateText(u, p.leakGph) })}
+          title={p.container !== 'keg' && p.leakGph > 0 ? t('Alerts when it’s over {rate}', { rate: rateText(u, p.leakGph) }) : undefined}
         />
         <Tile
           icon="clock"

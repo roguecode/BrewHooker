@@ -861,7 +861,6 @@
   "It isn't used for brew stats, gravity alerts or (by default) webhooks.": "Er fließt nicht in Sud-Statistiken, Dichte-Alarme oder (standardmäßig) Webhooks ein.",
   "It joins the iSpindel's own Wi-Fi hotspot for about a minute, as your phone would to set it up.": "Er verbindet sich für etwa eine Minute mit dem eigenen WLAN-Hotspot der iSpindel, so wie dein Handy es zur Einrichtung tun würde.",
   "It may have been removed.": "Vielleicht wurde sie entfernt.",
-  "It moves to the earlier kegs. The Laser Level carries on recording either way.": "Es wandert zu den früheren Fässern. Der Laser Level zeichnet so oder so weiter auf.",
   "It reads the iSpindel's settings and changes only these: the Wi-Fi it joins, Service Type (HTTP), where it sends to (this hub, {where}), the token, and how often it sends. Its name (unless you give it a new one), its gravity formula and everything else stay as they are.": "Er liest die Einstellungen der iSpindel und ändert nur diese: das WLAN, Service Type (HTTP), wohin sie sendet (dieser Hub, {where}), den Token und wie oft sie sendet. Ihr Name (außer du gibst ihr einen neuen), ihre Gravity-Formel und alles andere bleiben, wie sie sind.",
   "It saves them. The iSpindel leaves setup mode, restarts and joins your Wi-Fi.": "Er speichert sie. Die iSpindel verlässt den Einrichtungsmodus, startet neu und verbindet sich mit deinem WLAN.",
   "It sends on its schedule again.": "Er sendet wieder nach Zeitplan.",
@@ -1149,7 +1148,6 @@
   "Only send new readings": "Nur neue Messwerte senden",
   "Only send when something changes": "Nur bei Änderungen senden",
   "Only shown in this app.": "Wird nur in dieser App angezeigt.",
-  "Only the keg's details are deleted: the Laser Level's readings stay.": "Nur die Angaben zum Fass werden gelöscht: Die Messwerte des Laser Level bleiben.",
   "Only these:": "Nur diese:",
   "Only while a brew is running": "Nur während ein Sud läuft",
   "Open": "Öffnen",
@@ -1688,7 +1686,6 @@
   "Type the hub's IP address, not a name like brewhooker.local: iSpindels can't look those up. Give the hub a fixed address in your router (a DHCP reservation) so it doesn't change.": "Gib die IP-Adresse des Hubs ein, keinen Namen wie brewhooker.local: iSpindels können solche Namen nicht auflösen. Gib dem Hub in deinem Router eine feste Adresse (DHCP-Reservierung), damit sie sich nicht ändert.",
   "Type the same topic here and send a test.": "Gib hier dasselbe Topic ein und sende einen Test.",
   "unavailable": "nicht verfügbar",
-  "Under {device}. Everything here is optional: how much is left comes from the Laser Level.": "Unter {device}. Alles hier ist optional: Wie viel übrig ist, kommt vom Laser Level.",
   "Undo": "Rückgängig",
   "Undo changes": "Änderungen verwerfen",
   "Unit removed": "Einheit entfernt",
@@ -2803,5 +2800,11 @@
   "The scale has been reset": "Die Waage wurde zurückgesetzt",
   "The scale is off the network for now. The hub keeps waiting for it to come back.": "Die Waage ist gerade nicht im Netzwerk. Der Hub wartet weiter, bis sie zurück ist.",
   "Unplug the scale and plug it back in, or press its BOOT button briefly.": "Steck die Waage aus und wieder ein, oder drück kurz ihre BOOT-Taste.",
-  "Waiting for a yes at the scale": "Warten auf ein Ja an der Waage"
+  "Waiting for a yes at the scale": "Warten auf ein Ja an der Waage",
+  "It moves to the earlier kegs. {device} carries on recording either way.": "Es wandert zu den früheren Fässern. {device} zeichnet so oder so weiter auf.",
+  "Only the keg's details are deleted: {device}'s readings stay.": "Nur die Angaben zum Fass werden gelöscht: Die Messwerte von {device} bleiben.",
+  "The scale isn't answering: {error}": "Die Waage antwortet nicht: {error}",
+  "This platform is switched off on the scale, so it records nothing. Switch it on under Platforms, below.": "Diese Plattform ist an der Waage ausgeschaltet, sie zeichnet also nichts auf. Schalte sie unten unter „Plattformen“ ein.",
+  "This scale's firmware can't update itself: set it up again over USB to put newer firmware on it.": "Die Firmware dieser Waage kann sich nicht selbst aktualisieren: Richte sie über USB neu ein, um neuere Firmware aufzuspielen.",
+  "Under {device}. Everything here is optional: how much is left comes from what {device} measures.": "Unter {device}. Alles hier ist optional: Wie viel übrig ist, ergibt sich aus dem, was {device} misst."
 }

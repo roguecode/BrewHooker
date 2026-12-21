@@ -172,7 +172,7 @@ export function KegPanel({ pill }: { pill: Pill }) {
       {emptying && (
         <Confirm
           title={t('Is "{name}" empty?', { name: kegName(emptying) })}
-          body={<p>{t('It moves to the earlier kegs. The Laser Level carries on recording either way.')}</p>}
+          body={<p>{t('It moves to the earlier kegs. {device} carries on recording either way.', { device: pill.name })}</p>}
           confirm={t('Keg empty')}
           danger
           onClose={() => setEmptying(null)}
@@ -189,7 +189,7 @@ export function KegPanel({ pill }: { pill: Pill }) {
       {deleting && (
         <Confirm
           title={t('Delete "{name}"?', { name: kegName(deleting) })}
-          body={<p>{t("Only the keg's details are deleted: the Laser Level's readings stay.")}</p>}
+          body={<p>{t("Only the keg's details are deleted: {device}'s readings stay.", { device: pill.name })}</p>}
           confirm={t('Delete')}
           danger
           onClose={() => setDeleting(null)}
@@ -308,7 +308,7 @@ export function KegModal({ pill, keg, onClose }: { pill: Pill; keg: Keg | null; 
     <Modal title={keg ? t('Edit {name}', { name: kegName(keg) }) : t('Keg up')} onClose={onClose}>
       {!keg && (
         <p className="muted small">
-          {t('Under {device}. Everything here is optional: how much is left comes from the Laser Level.', { device: pill.name })}
+          {t('Under {device}. Everything here is optional: how much is left comes from what {device} measures.', { device: pill.name })}
         </p>
       )}
       {replacing && (

@@ -911,7 +911,6 @@
   "It isn't used for brew stats, gravity alerts or (by default) webhooks.": "Nie jest używany w statystykach warki, alertach gęstości ani (domyślnie) w webhookach.",
   "It joins the iSpindel's own Wi-Fi hotspot for about a minute, as your phone would to set it up.": "Na około minutę łączy się z własnym hotspotem Wi-Fi iSpindela, tak jak zrobiłby to twój telefon, żeby go skonfigurować.",
   "It may have been removed.": "Mógł zostać usunięty.",
-  "It moves to the earlier kegs. The Laser Level carries on recording either way.": "Trafi do wcześniejszych kegów. Laser Level i tak zapisuje dalej.",
   "It reads the iSpindel's settings and changes only these: the Wi-Fi it joins, Service Type (HTTP), where it sends to (this hub, {where}), the token, and how often it sends. Its name (unless you give it a new one), its gravity formula and everything else stay as they are.": "Odczytuje ustawienia iSpindela i zmienia tylko te: sieć Wi-Fi, z którą się łączy, Service Type (HTTP), dokąd wysyła (ten hub, {where}), token i jak często wysyła. Jego nazwa (chyba że nadasz mu nową), formuła gęstości i cała reszta pozostają bez zmian.",
   "It saves them. The iSpindel leaves setup mode, restarts and joins your Wi-Fi.": "Zapisuje je. iSpindel wychodzi z trybu konfiguracji, uruchamia się ponownie i łączy z twoim Wi-Fi.",
   "It sends on its schedule again.": "Znowu wysyła według harmonogramu.",
@@ -1203,7 +1202,6 @@
   "Only send new readings": "Wysyłaj tylko nowe odczyty",
   "Only send when something changes": "Wysyłaj tylko, gdy coś się zmieni",
   "Only shown in this app.": "Widoczne tylko w tej aplikacji.",
-  "Only the keg's details are deleted: the Laser Level's readings stay.": "Usuwane są tylko dane kega: odczyty Laser Level zostają.",
   "Only these:": "Tylko te:",
   "Only while a brew is running": "Tylko podczas trwającej warki",
   "Open": "Otwórz",
@@ -1748,7 +1746,6 @@
   "Type the hub's IP address, not a name like brewhooker.local: iSpindels can't look those up. Give the hub a fixed address in your router (a DHCP reservation) so it doesn't change.": "Wpisz adres IP huba, a nie nazwę typu brewhooker.local: iSpindele nie potrafią takich nazw odnaleźć. Nadaj hubowi stały adres w routerze (rezerwacja DHCP), żeby się nie zmieniał.",
   "Type the same topic here and send a test.": "Wpisz tutaj ten sam temat i wyślij test.",
   "unavailable": "niedostępny",
-  "Under {device}. Everything here is optional: how much is left comes from the Laser Level.": "Pod {device}. Wszystko tu jest opcjonalne: ile zostało, podaje Laser Level.",
   "Undo": "Cofnij",
   "Undo changes": "Cofnij zmiany",
   "Unit removed": "Usunięto jednostkę",
@@ -2911,5 +2908,11 @@
   "The scale has been reset": "Waga została zresetowana",
   "The scale is off the network for now. The hub keeps waiting for it to come back.": "Waga jest na razie poza siecią. Hub czeka, aż wróci.",
   "Unplug the scale and plug it back in, or press its BOOT button briefly.": "Odłącz wagę i podłącz ją z powrotem albo krótko naciśnij jej przycisk BOOT.",
-  "Waiting for a yes at the scale": "Czekanie na potwierdzenie na wadze"
+  "Waiting for a yes at the scale": "Czekanie na potwierdzenie na wadze",
+  "It moves to the earlier kegs. {device} carries on recording either way.": "Trafi do wcześniejszych kegów. {device} i tak zapisuje dalej.",
+  "Only the keg's details are deleted: {device}'s readings stay.": "Usuwane są tylko dane kega: odczyty z {device} zostają.",
+  "The scale isn't answering: {error}": "Waga nie odpowiada: {error}",
+  "This platform is switched off on the scale, so it records nothing. Switch it on under Platforms, below.": "Ta platforma jest wyłączona na wadze, więc nic nie zapisuje. Włącz ją niżej, w sekcji „Platformy”.",
+  "This scale's firmware can't update itself: set it up again over USB to put newer firmware on it.": "Firmware tej wagi nie potrafi się sam zaktualizować: skonfiguruj ją ponownie przez USB, aby wgrać nowszy firmware.",
+  "Under {device}. Everything here is optional: how much is left comes from what {device} measures.": "Pod {device}. Wszystko tu jest opcjonalne: ile zostało, wynika z pomiarów {device}."
 }

@@ -428,7 +428,11 @@ function KioskTile({ pill, now, stale }: { pill: Pill; now: number; stale: boole
               <div>
                 <dt>{t('Holds')}</dt>
                 <dd className="num">
-                  {litres !== null ? u.volumeText(litres, pill.servingUnit, true) : u.weightText(platform.capacityG, 1)}
+                  {litres !== null
+                    ? u.volumeText(litres, pill.servingUnit, true)
+                    : platform.capacityG > 0
+                      ? u.weightText(platform.capacityG, 1)
+                      : '–'}
                 </dd>
               </div>
             )}

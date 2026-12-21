@@ -590,7 +590,10 @@ function ScaleSetupProgressPanel({
           : progress.state === 'done'
             ? t('{name} is added', { name: board?.name ?? 'RogueBrew Scale' })
             : t('Setting up {name}', { name: progress.target })}
-        <span className="small muted num"> · {duration(Math.max(0, elapsed))}</span>
+        <span className="small muted num" aria-hidden="true">
+          {' '}
+          · {duration(Math.max(0, elapsed))}
+        </span>
       </h4>
 
       {running && connection !== 'open' && (

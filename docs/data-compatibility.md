@@ -105,13 +105,15 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
   (`ISPINDEL:64983F`), and its id `ispindel-64983f`: the chip id is part of the ESP8266, so it survives a new name,
   new firmware or a reset. A scale's platform is `SCALE:` followed by the scale's MAC address and the platform's number
   (`SCALE:3C84279A1B2C:0`), and its id is `scale-3c84279a1b2c-0`.
-- **Scales** (migration 12). Each platform is a device of kind `scale`. Its JSON has the platform's settings under
+- **Scales** (migration 14). Each platform is a device of kind `scale`. Its JSON has the platform's settings under
   `scale` (the container, its empty weight and capacity, the beer's density, and the warning thresholds). The scale
   keeps these settings too, and the hub's copy follows whatever the scale says. The scale itself, the board, is a row in
   `scale_boards` along with its keys, and `scale_events` keeps what each platform noticed. Readings are stored at the
   time the scale logged them, on whole minutes, so a reading the hub fills in later from the scale's own log lands on
   the same row instead of adding a second one. A version from before scales lists the platforms but records nothing for
-  them, and ignores both tables. If you delete a platform in such a version, its events are left behind, but they do
+  them, and ignores both tables. It reads a platform's missing temperature as 0 °C, though, so it shows the platforms
+  at 0 °C, a **Temperature below** alert for every device can go off for them, and its Home Assistant discovery adds a
+  Temperature sensor for each. If you delete a platform in such a version, its events are left behind, but they do
   nothing without the device.
 - **Hub-held secrets.** The token iSpindels send with each reading is an API token with the `ispindel` scope, kept
   in `meta` (`ispindelToken`) so the owner can see it again; `ispindelPending` remembers for 2 hours which iSpindels

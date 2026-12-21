@@ -56,6 +56,15 @@ export class NoScaleUsb implements ScaleUsb {
 }
 
 /**
+ * Whether the hub's flasher can also talk to a scale over the USB ("?RBSCALE" and the set-up line). The ESP32 hub's
+ * stands in for esptool and only flashes screens.
+ */
+function talksToScales(flasher: EsptoolFlasher): boolean {
+  const f = flasher as Partial<ScaleUsb>;
+  return typeof f.ask === 'function' && typeof f.exchange === 'function';
+}
+
+/**
  * The scales service, with the hub's Wi-Fi control (shared with screens and iSpindels) and USB (esptool, shared with
  * screens), or pretend scales and a pretend board in mock mode.
  */
@@ -89,9 +98,9 @@ export function createScales(deps: {
           },
           { networks: { Brewery: 'hops-and-barley' }, logEveryMs: 15_000 },
         )
-      : deps.esptool
+      : deps.esptool && talksToScales(deps.esptool)
         ? deps.esptool
-        : new NoScaleUsb('off');
+        : new NoScaleUsb(deps.esptool ? 'unsupported' : 'off');
   const mock = config.screens.wifi === 'mock' || usbMode === 'mock';
   const { hubUrl } = config.screens;
   const scales = new ScaleService({

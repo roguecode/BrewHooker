@@ -194,6 +194,8 @@ export interface ScaleBoard {
   betas: boolean;
   /** Updating itself. */
   updating: boolean;
+  /** Its firmware can update itself (HTTP API level 2 on); null until the hub has heard which it runs. */
+  selfUpdates: boolean | null;
   /** What went wrong the last time the hub talked to it. */
   error: string | null;
 }

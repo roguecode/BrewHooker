@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useId, useState } from 'react';
-import { CONTAINER_KINDS, parseScaleAddress, type ContainerKind, type Pill, type ScaleBoard, type ScaleEvent } from '@rapthooker/shared';
+import {
+  CONTAINER_KINDS,
+  parseScaleAddress,
+  type ContainerKind,
+  type Pill,
+  type ScaleBoard,
+  type ScaleEvent,
+  type ScalePlatformPatch,
+} from '@rapthooker/shared';
 import { errorText } from '../../api';
 import { useLive, useLiveMessages } from '../../live';
 import { useUnits } from '../../units';
@@ -13,8 +21,23 @@ import { scalesApi, type PlatformStatus } from '../devices/scalesApi';
 import { CONTAINER_LABELS, platformOf, rateText, scaleFlags } from '../devices/scale';
 
 const OZ = 28.349523125;
-/** How often the platform is asked what's on it while it's being zeroed or calibrated. */
+/** How often the platform is asked what's on it while it's being zeroed or calibrated (after each answer). */
 const STATUS_EVERY_MS = 1_000;
+
+/** A number for an input box: no grouping, so it reads back as it is. */
+const plain = (v: number, decimals: number): string => String(Number(v.toFixed(decimals)));
+
+/** A number typed into a box: a decimal point or comma, spaces and grouping ignored; NaN for none at all. */
+export function typedNumber(s: string): number {
+  let v = s.replace(/[\s\u00a0\u202f']/g, '');
+  if (!v) return NaN;
+  const point = v.lastIndexOf('.');
+  const comma = v.lastIndexOf(',');
+  // Both: the last is the decimal separator, the other groups thousands.
+  if (point >= 0 && comma >= 0) v = point > comma ? v.replace(/,/g, '') : v.replace(/\./g, '').replace(',', '.');
+  else v = v.replace(',', '.');
+  return v.trim() === '' ? NaN : Number(v);
+}
 
 /**
  * A scale's platform on its page: what's on it and when to warn, zeroing and calibrating it, what it noticed (pours,
@@ -26,6 +49,8 @@ export function ScalePlatformPanel({ pill }: { pill: Pill }) {
   const at = parseScaleAddress(pill.address);
   const board = at ? scales.find((s) => s.id === at.board) : undefined;
   const flags = scaleFlags(pill);
+  // Switched off on the scale (from here, or from another browser): it records nothing, and does nothing it's asked.
+  const on = !board || !at || board.platforms.find((x) => x.index === at.index)?.enabled !== false;
   return (
     <CollapsiblePanel
       open={open}
@@ -59,9 +84,15 @@ export function ScalePlatformPanel({ pill }: { pill: Pill }) {
           ))}
         </div>
       )}
+      {!on && (
+        <div className="notice">
+          <Icon name="info" />
+          <p>{t('This platform is switched off on the scale, so it records nothing. Switch it on under Platforms, below.')}</p>
+        </div>
+      )}
       <div className="grid two">
-        <ContainerForm pill={pill} canEdit={isOwner && board?.state !== 'offline'} />
-        {isOwner ? <Weigh pill={pill} offline={board?.state === 'offline'} /> : <div />}
+        <ContainerForm pill={pill} canEdit={isOwner && on && board?.state !== 'offline'} />
+        {isOwner && on ? <Weigh pill={pill} offline={board?.state === 'offline'} /> : <div />}
       </div>
       <hr className="divider" />
       <EventList pill={pill} />
@@ -97,13 +128,13 @@ function ContainerForm({ pill, canEdit }: { pill: Pill; canEdit: boolean }) {
   const shown = useCallback(
     () => ({
       container: p.container,
-      empty: fixed(u.weightValue(p.emptyG), 2),
-      capacity: fixed(u.weightValue(p.capacityG), 2),
-      density: fixed(p.density, 3),
+      empty: plain(u.weightValue(p.emptyG), 2),
+      capacity: plain(u.weightValue(p.capacityG), 2),
+      density: plain(p.density, 3),
       low: String(p.lowPct),
-      leak: fixed(p.leakGph * smallPerG, lb ? 1 : 0),
-      pour: fixed(p.pourMinG * smallPerG, lb ? 1 : 0),
-      purge: fixed(p.purgeMaxG * smallPerG, lb ? 1 : 0),
+      leak: plain(p.leakGph * smallPerG, lb ? 1 : 0),
+      pour: plain(p.pourMinG * smallPerG, lb ? 1 : 0),
+      purge: plain(p.purgeMaxG * smallPerG, lb ? 1 : 0),
       gap: String(p.purgeGapS),
     }),
     [p.container, p.emptyG, p.capacityG, p.density, p.lowPct, p.leakGph, p.pourMinG, p.purgeMaxG, p.purgeGapS, u, smallPerG, lb],
@@ -116,22 +147,30 @@ function ContainerForm({ pill, canEdit }: { pill: Pill; canEdit: boolean }) {
   const keg = form.container === 'keg';
 
   const save = async () => {
-    const n = (s: string) => Number(s.replace(',', '.'));
-    const patch = {
-      container: form.container,
-      emptyG: Math.round(u.weightFromDisplay(n(form.empty)) * 10) / 10,
-      capacityG: Math.round(u.weightFromDisplay(n(form.capacity)) * 10) / 10,
-      density: n(form.density),
-      lowPct: n(form.low),
-      leakGph: Math.round((n(form.leak) / smallPerG) * 10) / 10,
-      pourMinG: Math.round((n(form.pour) / smallPerG) * 10) / 10,
-      purgeMaxG: Math.round((n(form.purge) / smallPerG) * 10) / 10,
-      purgeGapS: Math.round(n(form.gap)),
+    // Only what was changed: the boxes show the settings rounded, in the units picked here.
+    const was = shown();
+    const patch: ScalePlatformPatch = {};
+    let bad = false;
+    const take = (k: Exclude<keyof typeof was, 'container'>, put: (v: number) => void) => {
+      if (form[k] === was[k]) return;
+      const v = typedNumber(form[k]);
+      if (Number.isFinite(v)) put(v);
+      else bad = true;
     };
-    if (Object.values(patch).some((v) => typeof v === 'number' && !Number.isFinite(v))) {
+    if (form.container !== was.container) patch.container = form.container;
+    take('empty', (v) => (patch.emptyG = Math.round(u.weightFromDisplay(v) * 10) / 10));
+    take('capacity', (v) => (patch.capacityG = Math.round(u.weightFromDisplay(v) * 10) / 10));
+    take('density', (v) => (patch.density = v));
+    take('low', (v) => (patch.lowPct = v));
+    take('leak', (v) => (patch.leakGph = Math.round((v / smallPerG) * 10) / 10));
+    take('pour', (v) => (patch.pourMinG = Math.round((v / smallPerG) * 10) / 10));
+    take('purge', (v) => (patch.purgeMaxG = Math.round((v / smallPerG) * 10) / 10));
+    take('gap', (v) => (patch.purgeGapS = Math.round(v)));
+    if (bad) {
       toast({ tone: 'error', title: t('Those need to be numbers') });
       return;
     }
+    if (!Object.keys(patch).length) return;
     setBusy(true);
     try {
       const platform = await scalesApi.patchPlatform(pill.id, patch);
@@ -235,28 +274,35 @@ function Weigh({ pill, offline }: { pill: Pill; offline: boolean }) {
   const { toast } = useLive();
   const massId = useId();
   const [status, setStatus] = useState<PlatformStatus['platform']>(null);
+  const [pollError, setPollError] = useState<string | null>(null);
   const [watching, setWatching] = useState(false);
   const [mass, setMass] = useState('');
   const [sent, setSent] = useState<string | null>(null);
   const p = status;
-  const running = !!p?.op;
+  const running = !!p?.op && !pollError;
 
-  // Followed while open: what's on it, and how an operation is going. One that finishes changes the platform's
-  // settings, and the hub sends its copy of them on.
+  // Followed while open: what's on it, and how an operation is going, asked again a moment after each answer. One that
+  // finishes changes the platform's settings, and the hub sends its copy of them on.
   useEffect(() => {
     if (!watching || offline) return;
     let stop = false;
+    let timer: number | undefined;
     const tick = async () => {
       try {
         const s = await scalesApi.status(pill.id);
-        if (!stop) setStatus(s.platform);
-      } catch {}
+        if (!stop) {
+          setStatus(s.platform);
+          setPollError(null);
+        }
+      } catch (err) {
+        if (!stop) setPollError(errorText(err));
+      }
+      if (!stop) timer = window.setTimeout(() => void tick(), STATUS_EVERY_MS);
     };
     void tick();
-    const timer = window.setInterval(() => void tick(), STATUS_EVERY_MS);
     return () => {
       stop = true;
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
     };
   }, [watching, offline, pill.id]);
 
@@ -296,7 +342,7 @@ function Weigh({ pill, offline }: { pill: Pill; offline: boolean }) {
         </>
       ) : (
         <>
-          <div className="scale-live" aria-live="polite">
+          <div className="scale-live" aria-live="polite" style={pollError ? { opacity: 0.5 } : undefined}>
             <div className="reading-label">{t('On it now')}</div>
             <div className="gravity-value">
               {p?.gross == null ? '–' : fixed(u.weightValue(p.gross), 2)}
@@ -307,6 +353,12 @@ function Weigh({ pill, offline }: { pill: Pill; offline: boolean }) {
               {p && p.calibrated === false && ` · ${t('Not calibrated')}`}
             </div>
           </div>
+          {pollError && (
+            <div className="notice danger" role="alert">
+              <Icon name="wifiOff" />
+              <p>{t("The scale isn't answering: {error}", { error: pollError })}</p>
+            </div>
+          )}
 
           {running ? (
             <div className="notice">
@@ -629,7 +681,10 @@ function BoardSection({ board, pill, isOwner }: { board: ScaleBoard; pill: Pill;
           </label>
         </div>
       )}
-      {isOwner && (
+      {isOwner && board.selfUpdates === false && (
+        <p className="hint">{t("This scale's firmware can't update itself: set it up again over USB to put newer firmware on it.")}</p>
+      )}
+      {isOwner && board.selfUpdates !== false && (
         <div className="row">
           <label className="row" style={{ gap: '0.5rem' }}>
             <Switch
@@ -644,7 +699,7 @@ function BoardSection({ board, pill, isOwner }: { board: ScaleBoard; pill: Pill;
       )}
       {isOwner && (
         <div className="row">
-          {board.update && (
+          {board.update && board.selfUpdates !== false && (
             <button
               type="button"
               className="btn primary"
@@ -661,21 +716,23 @@ function BoardSection({ board, pill, isOwner }: { board: ScaleBoard; pill: Pill;
               {t('Update to {version}', { version: board.update })}
             </button>
           )}
-          <button
-            type="button"
-            className="btn"
-            disabled={offline || busy !== null || board.updating}
-            onClick={() =>
-              void act(
-                'check',
-                () => scalesApi.check(board.id),
-                (s) => (s?.update ? t('{version} available', { version: s.update }) : t('Up to date')),
-              )
-            }
-          >
-            {busy === 'check' ? <span className="spinner" aria-hidden="true" /> : <Icon name="refresh" size={16} />}{' '}
-            {t('Check for updates')}
-          </button>
+          {board.selfUpdates !== false && (
+            <button
+              type="button"
+              className="btn"
+              disabled={offline || busy !== null || board.updating}
+              onClick={() =>
+                void act(
+                  'check',
+                  () => scalesApi.check(board.id),
+                  (s) => (s?.update ? t('{version} available', { version: s.update }) : t('Up to date')),
+                )
+              }
+            >
+              {busy === 'check' ? <span className="spinner" aria-hidden="true" /> : <Icon name="refresh" size={16} />}{' '}
+              {t('Check for updates')}
+            </button>
+          )}
           <button
             type="button"
             className="btn"

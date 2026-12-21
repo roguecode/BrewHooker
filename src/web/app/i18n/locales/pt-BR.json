@@ -886,7 +886,6 @@
   "It isn't used for brew stats, gravity alerts or (by default) webhooks.": "Ela não é usada nas estatísticas do lote, nos alertas de densidade nem (por padrão) nos webhooks.",
   "It joins the iSpindel's own Wi-Fi hotspot for about a minute, as your phone would to set it up.": "Ele se conecta ao hotspot Wi-Fi do próprio iSpindel por cerca de um minuto, como o seu celular faria para configurá-lo.",
   "It may have been removed.": "Ele pode ter sido removido.",
-  "It moves to the earlier kegs. The Laser Level carries on recording either way.": "Ele vai para os barris anteriores. O Laser Level continua registrando de qualquer forma.",
   "It reads the iSpindel's settings and changes only these: the Wi-Fi it joins, Service Type (HTTP), where it sends to (this hub, {where}), the token, and how often it sends. Its name (unless you give it a new one), its gravity formula and everything else stay as they are.": "Ele lê as configurações do iSpindel e muda só estas: o Wi-Fi a que ele se conecta, o Service Type (HTTP), para onde ele envia (este hub, {where}), o token e a frequência de envio. O nome dele (a menos que você dê um novo), a fórmula de densidade e todo o resto continuam como estão.",
   "It saves them. The iSpindel leaves setup mode, restarts and joins your Wi-Fi.": "Ele as salva. O iSpindel sai do modo de configuração, reinicia e se conecta ao seu Wi-Fi.",
   "It sends on its schedule again.": "Ele volta a enviar no horário programado.",
@@ -1176,7 +1175,6 @@
   "Only send new readings": "Enviar só leituras novas",
   "Only send when something changes": "Enviar só quando algo mudar",
   "Only shown in this app.": "Mostrado só neste app.",
-  "Only the keg's details are deleted: the Laser Level's readings stay.": "Só os dados do barril são excluídos: as leituras do Laser Level ficam.",
   "Only these:": "Só estes:",
   "Only while a brew is running": "Só enquanto um lote estiver em andamento",
   "Open": "Abrir",
@@ -1718,7 +1716,6 @@
   "Type the hub's IP address, not a name like brewhooker.local: iSpindels can't look those up. Give the hub a fixed address in your router (a DHCP reservation) so it doesn't change.": "Digite o endereço IP do hub, não um nome como brewhooker.local: os iSpindels não conseguem resolver esses nomes. Dê ao hub um endereço fixo no seu roteador (uma reserva de DHCP) para que ele não mude.",
   "Type the same topic here and send a test.": "Digite o mesmo tópico aqui e envie um teste.",
   "unavailable": "indisponível",
-  "Under {device}. Everything here is optional: how much is left comes from the Laser Level.": "Sob {device}. Tudo aqui é opcional: quanto resta vem do Laser Level.",
   "Undo": "Desfazer",
   "Undo changes": "Desfazer alterações",
   "Unit removed": "Unidade removida",
@@ -2857,5 +2854,11 @@
   "The scale has been reset": "A balança foi redefinida",
   "The scale is off the network for now. The hub keeps waiting for it to come back.": "A balança está fora da rede por enquanto. O hub continua esperando ela voltar.",
   "Unplug the scale and plug it back in, or press its BOOT button briefly.": "Desligue a balança da tomada e ligue de volta, ou aperte rapidamente o botão BOOT dela.",
-  "Waiting for a yes at the scale": "Aguardando um sim na balança"
+  "Waiting for a yes at the scale": "Aguardando um sim na balança",
+  "It moves to the earlier kegs. {device} carries on recording either way.": "Ele vai para os barris anteriores. {device} continua registrando de qualquer forma.",
+  "Only the keg's details are deleted: {device}'s readings stay.": "Só os dados do barril são excluídos: as leituras de {device} ficam.",
+  "The scale isn't answering: {error}": "A balança não está respondendo: {error}",
+  "This platform is switched off on the scale, so it records nothing. Switch it on under Platforms, below.": "Esta plataforma está desligada na balança, então não registra nada. Ligue-a abaixo, em “Plataformas”.",
+  "This scale's firmware can't update itself: set it up again over USB to put newer firmware on it.": "O firmware desta balança não consegue se atualizar sozinho: configure-a de novo por USB para colocar um firmware mais novo.",
+  "Under {device}. Everything here is optional: how much is left comes from what {device} measures.": "Sob {device}. Tudo aqui é opcional: quanto resta vem do que {device} mede."
 }

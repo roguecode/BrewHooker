@@ -137,7 +137,7 @@ function card(pill: Pill, hub: HubSettings, h: History | null, range: Range, now
       kind: 'thermometer',
       head: pill.kind === 'temp-controller' ? 'Temp Controller' : pill.kind === 'ferm-chamber' ? 'Ferm Chamber' : 'Thermometer',
       day: '',
-      big: r ? fixedText(temperatureIn(r.temperature, tUnit), d.temperature) : '–',
+      big: r && r.temperature !== null ? fixedText(temperatureIn(r.temperature, tUnit), d.temperature) : '–',
       tail: '',
       unit: r ? `°${tUnit}` : '',
       second: '',

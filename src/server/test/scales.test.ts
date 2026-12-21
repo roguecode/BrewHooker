@@ -520,6 +520,122 @@ describe('RogueBrew Scales', () => {
     ]);
   });
 
+  it('puts a gap it fills after being away in quietly, and only says what the newest reading was', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    const { pills, scales, store } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const id = scaleDeviceId(fake.id, 0);
+    const t0 = Math.floor(Date.now() / 1000) - 900;
+    await fake.report('log', undefined, { interval: 60, records: [{ index: 0, t: t0, g: 13_000 }] }, t0);
+    await until(() => store.countReadings(id) === 1);
+    const said: number[] = [];
+    pills.on('reading', (pillId: string, r: { ts: number }) => pillId === id && said.push(r.ts));
+    // What it logged while its reports didn't get through, every 2 minutes: then it's back.
+    for (let i = 1; i <= 5; i++) fake.records[0]!.push([t0 + i * 120, 13_000 - i]);
+    fake.log.interval = 120;
+    await fake.report('online', undefined, { reason: 'boot' });
+    await until(() => store.countReadings(id) === 6);
+    expect(said).toEqual([(t0 + 600) * 1000]);
+    expect(pills.get(id)!.live.latest).toMatchObject({ weight: 12_995 });
+  });
+
+  it("doesn't take a lifted container for an empty one", async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    const { pills, scales } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const id = scaleDeviceId(fake.id, 0);
+    const t0 = Math.floor(Date.now() / 1000) - 600;
+    const log = (t: number) => fake.report('log', undefined, { interval: 60, records: [{ index: 0, t, g: fake.gross(0) }] }, t);
+    await log(t0);
+    await until(() => pills.get(id)?.live.latest?.fill != null);
+    fake.lift(0);
+    await log(t0 + 60);
+    await until(() => pills.get(id)?.live.latest?.weight === 0);
+    expect(pills.get(id)!.live.latest).toMatchObject({ contents: null, fill: null });
+    fake.lift(0, false);
+    await log(t0 + 120);
+    await until(() => (pills.get(id)?.live.latest?.fill ?? 0) > 0);
+  });
+
+  it("never hands the keys it has for a scale to something that hasn't proved it's that scale", async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    const { scales, tokens, fakes } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const keys = { token: fake.token, link: fake.link.token, relay: fake.relay.token };
+    // Gone, and something with its id turns up in setup mode: it's given new keys, not the ones the hub has.
+    await fake.stop();
+    fakes.splice(fakes.indexOf(fake), 1);
+    const impostor = new FakeScale({ mac: fake.mac, networks: NETWORKS, logEveryMs: 3_600_000 });
+    await impostor.start();
+    fakes.push(impostor);
+    scales.forget(scales.setupProgress()!.id);
+    await scales.startSetup({ via: 'wifi', hotspot: impostor.hotspot!, ssid: 'Brewery', password: '', name: '' });
+    expect(await finished(scales)).toMatchObject({ state: 'done', boardId: fake.id });
+    expect([impostor.token, impostor.link.token, impostor.relay.token]).not.toContain(keys.token);
+    expect(impostor.link.token).not.toBe(keys.link);
+    expect(impostor.relay.token).not.toBe(keys.relay);
+    // The relay token the hub made before goes.
+    expect(tokens.list()).toHaveLength(1);
+
+    // On the network likewise: one at an address that can't prove it has the keys is only offered new ones.
+    const again = { token: impostor.token, link: impostor.link.token };
+    await impostor.stop();
+    fakes.splice(fakes.indexOf(impostor), 1);
+    const another = new FakeScale({ mac: fake.mac, onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    await another.start();
+    fakes.push(another);
+    scales.forget(scales.setupProgress()!.id);
+    await scales.startSetup({ via: 'lan', address: another.address, name: '' });
+    expect(await finished(scales)).toMatchObject({ state: 'done' });
+    expect(another.token).not.toBe(again.token);
+    expect(another.link.token).not.toBe(again.link);
+  });
+
+  it('asks a scale still being taken over to send its reports again, rather than to forget the hub', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000, autoPressMs: null });
+    fake.token = 'another-hubs-key-0123456789';
+    const { app, scales } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await until(() => scales.setupProgress()?.step === 'button');
+    const link = (fake.waiting!.body.link as { token: string }).token;
+    const body = { schema: 1, event: 'online', time: Math.floor(Date.now() / 1000), device: { id: fake.id }, data: {} };
+    const early = await app.inject({
+      method: 'POST',
+      url: '/api/scales/report',
+      payload: body,
+      headers: { authorization: `Bearer ${link}` },
+    });
+    expect(early.statusCode).toBe(503);
+    fake.press();
+    expect(await finished(scales)).toMatchObject({ state: 'done' });
+    const later = await app.inject({
+      method: 'POST',
+      url: '/api/scales/report',
+      payload: body,
+      headers: { authorization: `Bearer ${link}` },
+    });
+    expect(later.statusCode).toBe(200);
+  });
+
+  it('switches a platform off on the scale when it is back, if its device was removed while it was away', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
+    const { app, scales } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    fake.down = true;
+    const res = await app.inject({ method: 'DELETE', url: `/api/pills/${scaleDeviceId(fake.id, 1)}`, headers: owner });
+    expect(res.statusCode).toBe(204);
+    await until(() => scales.get(fake.id)?.error !== null);
+    expect(fake.platforms[1]!.enabled).toBe(true);
+    fake.down = false;
+    await fake.report('online', undefined, { reason: 'boot' });
+    await until(() => fake.platforms[1]!.enabled === false);
+    expect(scales.get(fake.id)!.platforms[1]).toMatchObject({ enabled: false, pillId: null });
+  });
+
   it("changes what's on a platform on the scale, and shows its readings by it", async () => {
     const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
     const { app, pills, scales } = await hub({ fakes: [fake] });

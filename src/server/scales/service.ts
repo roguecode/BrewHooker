@@ -115,6 +115,8 @@ interface SavedBoard {
   /** Its settings' fingerprint (its reports' device.cfg) when the hub last read them. */
   cfg: string | null;
   platforms: SavedPlatform[];
+  /** Platforms whose device was removed, that the scale is still to be told to switch off (it was away). */
+  turnOff: number[];
 }
 
 interface Board {
@@ -136,6 +138,10 @@ interface Board {
   infoAt: number;
   /** The settings fingerprint its last report had, which a successful read of its settings takes as the hub's. */
   reportedCfg: string | null;
+  /** How often it logs (s), as it last said. */
+  logInterval: number | null;
+  /** Its firmware's HTTP API level, as it last said. */
+  api: number | null;
 }
 
 /** Keys and tokens a set-up made for a scale before it was saved (dropped if the set-up fails). */
@@ -258,6 +264,8 @@ export class ScaleService extends EventEmitter {
         update: null,
         infoAt: 0,
         reportedCfg: null,
+        logInterval: null,
+        api: null,
       });
     }
   }
@@ -331,6 +339,7 @@ export class ScaleService extends EventEmitter {
       update: b.update,
       betas: s.betas,
       updating: b.updating || b.selfUpdating,
+      selfUpdates: b.api === null ? null : b.api >= 2,
       error: b.error,
     };
   }
@@ -419,6 +428,8 @@ export class ScaleService extends EventEmitter {
         update: null,
         infoAt: 0,
         reportedCfg: null,
+        logInterval: null,
+        api: null,
       });
   }
 
@@ -455,12 +466,16 @@ export class ScaleService extends EventEmitter {
       betas: info.betas ?? old?.betas ?? false,
       cfg: null,
       platforms,
+      turnOff: [],
     };
+    // Given new keys (it hadn't proved it had the old ones): the old relay token goes.
+    if (old?.relayTokenId && pending && old.relayTokenId !== pending.relayTokenId) this.deps.tokens.remove(old.relayTokenId);
     this.write(id, saved);
     const b = this.boards.get(id)!;
     b.lastSeenAt = this.now();
     b.error = null;
     b.clockValid = info.clock?.valid ?? null;
+    b.api = typeof info.api === 'number' ? info.api : b.api;
     b.update = info.update ?? null;
     b.selfUpdating = info.updating === true;
     const on = platforms.filter((p) => p.enabled);
@@ -506,12 +521,16 @@ export class ScaleService extends EventEmitter {
     const r = parsed.data;
     const id = r.device.id;
     const b = this.boards.get(id);
+    // One being set up isn't saved yet: it's asked to send it again shortly, rather than told to forget the hub.
+    const pend = this.pending.get(id);
+    if (pend && token && sameKey(token, pend.linkToken)) return { status: 503, body: { error: 'The hub is still setting this scale up' } };
     if (!b) return { status: 410, body: { error: "This hub doesn't have this scale" } };
     if (!token || !sameKey(token, b.saved.linkToken)) return { status: 401, body: { error: 'Wrong key' } };
     const now = this.now();
     b.lastSeenAt = now;
     b.error = null;
     if (typeof r.device.rssi === 'number') b.rssi = r.device.rssi;
+    if (typeof r.device.api === 'number') b.api = r.device.api;
     const fw = r.device.fw ?? b.saved.firmware;
     // Where it reported from is where it is (a port the hub had for it stays: a pretend scale's).
     const from = ip ?? r.device.ip ?? null;
@@ -562,7 +581,9 @@ export class ScaleService extends EventEmitter {
   /** Records what a scale logged, and fills any gap before it from its own log. */
   private logged(id: string, records: { index: number; t: number; g: number }[], interval: number): void {
     const devices = this.deps.pills.platformsOf(id);
-    const rssi = this.boards.get(id)?.rssi ?? null;
+    const b = this.boards.get(id);
+    const rssi = b?.rssi ?? null;
+    if (b) b.logInterval = interval;
     const byIndex = new Map<number, { ts: number; weight: number }[]>();
     for (const r of records) byIndex.set(r.index, [...(byIndex.get(r.index) ?? []), { ts: r.t * 1000, weight: r.g }]);
     for (const [index, points] of byIndex) {
@@ -644,6 +665,7 @@ export class ScaleService extends EventEmitter {
             };
           }
           now.infoAt = this.now();
+          if (typeof info.api === 'number') now.api = info.api;
           now.selfUpdating = info.updating === true;
           if (info.update !== undefined) now.update = info.update;
           const betas = typeof info.betas === 'boolean' ? info.betas : now.saved.betas;
@@ -703,10 +725,14 @@ export class ScaleService extends EventEmitter {
     )
       fix.relay = { enabled: b.saved.relay, url: urls.relay, token: b.saved.relayToken };
     if (!settings.log?.enabled) fix.log = { enabled: true };
+    // Platforms whose devices were removed while it was away.
+    const off = b.saved.turnOff.filter((i) => settings.scales[i]?.enabled !== false);
+    if (off.length) fix.scales = off.map((index) => ({ index, enabled: false }));
     if (Object.keys(fix).length) {
       settings = await client.changeSettings(fix);
       this.deps.log.info({ id, fixed: Object.keys(fix) }, "put a scale's settings right");
     }
+    if (b.saved.turnOff.length) this.write(id, { ...this.boards.get(id)!.saved, turnOff: [] });
     this.takeSettings(id, settings, info);
   }
 
@@ -714,6 +740,7 @@ export class ScaleService extends EventEmitter {
   private takeSettings(id: string, settings: ScaleSettings, info?: ScaleInfo): void {
     const b = this.boards.get(id);
     if (!b) return;
+    if (typeof settings.log?.interval === 'number' && settings.log.interval > 0) b.logInterval = settings.log.interval;
     const platforms: SavedPlatform[] = Array.from({ length: MAX_PLATFORMS }, (_, index) => {
       const p = settings.scales[index];
       const had = b.saved.platforms.find((x) => x.index === index);
@@ -749,7 +776,7 @@ export class ScaleService extends EventEmitter {
     for (const [index, pillId] of this.deps.pills.platformsOf(id)) {
       const last = this.deps.pills.lastReadingAt(pillId);
       if (last === null) continue;
-      await this.backfill(client, pillId, index, last, this.now());
+      await this.backfill(id, client, pillId, index, last, this.now());
     }
   }
 
@@ -758,26 +785,31 @@ export class ScaleService extends EventEmitter {
       const pillId = this.deps.pills.platformsOf(id).get(index);
       if (!pillId) return;
       try {
-        await this.backfill((await this.trusted(id)).client, pillId, index, from, to);
+        await this.backfill(id, (await this.trusted(id)).client, pillId, index, from, to);
       } catch (err) {
         this.fail(id, err);
       }
     });
   }
 
-  /** Readings for (from, to) ms from the scale's log, put in their place. */
-  private async backfill(client: ScaleClient, pillId: string, index: number, from: number, to: number): Promise<number> {
+  /**
+   * Readings for (from, to) ms from the scale's log, put in their place quietly (they're old news: only the newest goes
+   * on to webhooks, alerts and MQTT, if it's newer than any the hub has).
+   */
+  private async backfill(id: string, client: ScaleClient, pillId: string, index: number, from: number, to: number): Promise<number> {
     const keep = Math.min(BACKFILL_MAX_MS, (this.deps.rawRetentionDays ?? 365) * 86_400_000);
     const start = Math.max(from, this.now() - keep);
     if (to - start < 2 * MINUTE) return 0;
     let added = 0;
-    // 2000 points of a minute each per request: the scale's log averages over its interval, so these are its records.
-    const span = 2000 * 60;
+    // 2000 points of its log interval each per request: the scale averages its log over buckets of at least that, so
+    // these are its records as it logged them.
+    const interval = this.boards.get(id)?.logInterval ?? 60;
+    const span = 2000 * interval;
     for (let s = Math.floor(start / 1000) + 1; s < Math.floor(to / 1000); s += span) {
       const e = Math.min(s + span, Math.floor(to / 1000));
       const h = await client.history(index, s, e, 2000);
       const points = h.p.map(([t, g]) => ({ ts: t * 1000, weight: g })).filter((p) => p.ts > from && p.ts < to);
-      added += this.deps.pills.scaleReadings(pillId, points, null);
+      added += this.deps.pills.scaleReadings(pillId, points, null, { quiet: true });
     }
     if (added) this.deps.log.info({ pillId, added, from: new Date(from).toISOString() }, "filled a gap from a scale's log");
     return added;
@@ -990,7 +1022,7 @@ export class ScaleService extends EventEmitter {
       wifi: this.deps.wifi,
       usb: this.deps.usb,
       firmware: this.deps.firmware,
-      claim: (boardId: string, name: string) => this.claim(boardId, name, urls, made),
+      claim: (boardId: string, name: string, fresh?: boolean) => this.claim(boardId, name, urls, made, fresh),
       tokenOf: (boardId: string) => this.boards.get(boardId)?.saved.token ?? null,
       lookup: this.deps.lookup,
       save: ({ info, claim, ip }: { info: ScaleInfo; claim: ScaleClaim; ip: string | null }) => this.addBoard(info, claim, ip),
@@ -1009,11 +1041,11 @@ export class ScaleService extends EventEmitter {
       if (p.state !== 'running' && this.job === job) {
         this.lastSetup = p;
         this.job = null;
-        // Tokens made for a scale that didn't get saved go again.
+        // Tokens made for a scale that didn't get saved with them go again.
         if (p.state === 'failed') {
           for (const boardId of made) {
             const pend = this.pending.get(boardId);
-            if (pend && !this.boards.has(boardId)) this.deps.tokens.remove(pend.relayTokenId);
+            if (pend && this.boards.get(boardId)?.saved.relayTokenId !== pend.relayTokenId) this.deps.tokens.remove(pend.relayTokenId);
             this.pending.delete(boardId);
           }
         }
@@ -1025,17 +1057,21 @@ export class ScaleService extends EventEmitter {
     return job.snapshot();
   }
 
-  /** What to hand a scale being set up: the keys the hub has for it, or new ones (and a relay token). */
-  private claim(boardId: string, name: string, urls: { link: string; relay: string }, made: string[]): ScaleClaim {
-    const old = this.boards.get(boardId)?.saved;
+  /**
+   * What to hand a scale being set up: the keys the hub has for it, or new ones (and a relay token). `fresh`: new ones
+   * even for a scale the hub has, as it hasn't proved it's that scale (anything can say it is).
+   */
+  private claim(boardId: string, name: string, urls: { link: string; relay: string }, made: string[], fresh = false): ScaleClaim {
+    const had = this.boards.get(boardId)?.saved;
+    const old = fresh ? undefined : had;
     let pend = this.pending.get(boardId);
     if (!old && !pend) {
-      const relay = this.deps.tokens.create(`${SCALE_NAME} ${name || boardId.slice(-6)}`.slice(0, 60), 'relay', this.now());
+      const relay = this.deps.tokens.create(`${SCALE_NAME} ${name || had?.name || boardId.slice(-6)}`.slice(0, 60), 'relay', this.now());
       pend = { token: newKey(), linkToken: newKey(), relayTokenId: relay.id, relayToken: relay.token };
       this.pending.set(boardId, pend);
       made.push(boardId);
     }
-    let relayToken = old?.relayToken ?? pend?.relayToken ?? null;
+    let relayToken = old ? old.relayToken : (pend?.relayToken ?? null);
     if (old && (!old.relayTokenId || !this.deps.tokens.has(old.relayTokenId))) {
       // Its relay token was deleted under Settings → API tokens: a new one.
       const relay = this.deps.tokens.create(`${SCALE_NAME} ${old.name}`.slice(0, 60), 'relay', this.now());
@@ -1045,9 +1081,9 @@ export class ScaleService extends EventEmitter {
     return {
       token: old?.token ?? pend!.token,
       hub: shownHubName(this.deps.settings.hub().name) || NEW_HUB_NAME,
-      name: (name || old?.name || SCALE_NAME).slice(0, 31),
+      name: (name || had?.name || SCALE_NAME).slice(0, 31),
       link: { url: urls.link, token: old?.linkToken ?? pend!.linkToken },
-      relay: { enabled: old?.relay ?? true, url: urls.relay, token: relayToken! },
+      relay: { enabled: had?.relay ?? true, url: urls.relay, token: relayToken! },
       settings: { log: { enabled: true, interval: 60 } },
       ...(this.timeTrusted() ? { time: Math.floor(this.now() / 1000) } : {}),
     };
@@ -1147,6 +1183,10 @@ export class ScaleService extends EventEmitter {
           ...(p.dt !== undefined ? { dt: p.dt } : {}),
           ...(p.sck !== undefined ? { sck: p.sck } : {}),
         }));
+        // Switched on or off now: what was still to be switched off is settled.
+        const settled = new Set(patch.platforms.map((p) => p.index));
+        if (b.saved.turnOff.some((i) => settled.has(i)))
+          this.write(id, { ...b.saved, turnOff: b.saved.turnOff.filter((i) => !settled.has(i)) });
       }
       const settings = await client.changeSettings(body).catch((err: Error) => {
         throw new ScaleError(`The scale didn't take it: ${err.message}`, 502);
@@ -1218,12 +1258,16 @@ export class ScaleService extends EventEmitter {
     const b = this.boards.get(id!);
     if (!b) return;
     const index = Number(i);
-    this.write(id!, { ...b.saved, platforms: b.saved.platforms.map((p) => (p.index === index ? { ...p, enabled: false } : p)) });
+    const turnOff = [...new Set([...b.saved.turnOff, index])];
+    this.write(id!, { ...b.saved, turnOff, platforms: b.saved.platforms.map((p) => (p.index === index ? { ...p, enabled: false } : p)) });
     void this.serial(id!, async () => {
       try {
         const client = (await this.trusted(id!)).client;
         await client.changeSettings({ scales: [{ index, enabled: false }] });
+        const now = this.boards.get(id!);
+        if (now) this.write(id!, { ...now.saved, turnOff: now.saved.turnOff.filter((x) => x !== index) });
       } catch (err) {
+        // Told when it's back (sync()).
         this.fail(id!, err);
       }
     });
@@ -1377,6 +1421,7 @@ function upgradeBoard(raw: Record<string, unknown>, id: string): SavedBoard {
     firmware: str('firmware'),
     betas: raw.betas === true,
     cfg: str('cfg'),
+    turnOff: Array.isArray(raw.turnOff) ? raw.turnOff.filter((i): i is number => Number.isInteger(i) && i >= 0 && i < MAX_PLATFORMS) : [],
     platforms: Array.from({ length: MAX_PLATFORMS }, (_, index) => {
       const p = list.find((x) => x?.index === index) ?? {};
       return {

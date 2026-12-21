@@ -21,6 +21,8 @@ import {
   type NearbyPill,
   type Pill,
   type PillPatchBody,
+  type ScalesInfo,
+  type ScaleUsbStatus,
   type Session,
 } from '@rapthooker/shared';
 import { t } from './i18n';
@@ -70,6 +72,19 @@ const DEMO_ISPINDEL: IspindelInfo = {
   scannedAt: null,
   setup: null,
 };
+
+const DEMO_SCALES: ScalesInfo = {
+  boards: [],
+  found: [],
+  hotspots: [],
+  scannedAt: null,
+  wifi: DEMO_ISPINDEL.wifi,
+  setup: null,
+  firmware: null,
+  firmwareProblem: null,
+};
+
+const DEMO_SCALE_USB: ScaleUsbStatus = { canSetUp: false, reason: 'Demo mode is active', esptool: null, ports: [], scales: {} };
 
 interface DemoMemState {
   patches: Map<string, Partial<Pill>>;
@@ -385,6 +400,8 @@ export function handleDemoRequest(method: string, url: string, body?: unknown): 
   if (m === 'GET' && path === '/api/screens') return { handled: true, data: [] };
   if (m === 'GET' && path === '/api/tokens') return { handled: true, data: [] };
   if (m === 'GET' && path === '/api/ispindel') return { handled: true, data: DEMO_ISPINDEL };
+  if (m === 'GET' && path === '/api/scales') return { handled: true, data: DEMO_SCALES };
+  if (m === 'GET' && path === '/api/scales/usb') return { handled: true, data: DEMO_SCALE_USB };
   if (m === 'GET' && path === '/api/bluetooth/recording') return { handled: true, data: IDLE_RECORDING };
 
   // Never allow any mutating request to reach the real hub while demo mode is on!

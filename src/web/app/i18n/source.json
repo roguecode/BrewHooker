@@ -6061,7 +6061,7 @@
       "pages/alerts/RuleExample.tsx"
     ]
   },
-  "It moves to the earlier kegs. The Laser Level carries on recording either way.": {
+  "It moves to the earlier kegs. {device} carries on recording either way.": {
     "files": [
       "pages/pill/KegPanel.tsx"
     ]
@@ -8320,7 +8320,7 @@
       "pages/alerts/RuleModal.tsx"
     ]
   },
-  "Only the keg's details are deleted: the Laser Level's readings stay.": {
+  "Only the keg's details are deleted: {device}'s readings stay.": {
     "files": [
       "pages/pill/KegPanel.tsx"
     ]
@@ -12010,6 +12010,11 @@
       "pages/pill/ScalePanel.tsx"
     ]
   },
+  "The scale isn't answering: {error}": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "The scale isn't getting readings from this platform's load cells. Check its wiring.": {
     "files": [
       "pages/devices/scale.tsx"
@@ -12414,6 +12419,11 @@
       "pages/pill/BrewPanel.tsx"
     ]
   },
+  "This platform is switched off on the scale, so it records nothing. Switch it on under Platforms, below.": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "this profile": {
     "files": [
       "pages/brews/profiles.tsx"
@@ -12458,6 +12468,11 @@
   "This replaces everything on the hub with the backup.": {
     "files": [
       "pages/settings/BackupSection.tsx"
+    ]
+  },
+  "This scale's firmware can't update itself: set it up again over USB to put newer firmware on it.": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "This screen belongs to another hub.": {
@@ -12775,7 +12790,7 @@
       "pages/screens/SupportedScreens.tsx"
     ]
   },
-  "Under {device}. Everything here is optional: how much is left comes from the Laser Level.": {
+  "Under {device}. Everything here is optional: how much is left comes from what {device} measures.": {
     "files": [
       "pages/pill/KegPanel.tsx"
     ]

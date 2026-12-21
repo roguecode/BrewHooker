@@ -348,7 +348,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       upsertPill,
       screens: demoSnap ? [] : screens,
       upsertScreen,
-      scales,
+      scales: demoSnap ? [] : scales,
       upsertScale,
     }),
     [
