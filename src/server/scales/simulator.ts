@@ -221,6 +221,8 @@ export interface FakeScaleOptions {
   powerOffMs?: number;
   /** It opens its setup hotspot for this long each time it starts, even on Wi-Fi, ms (the firmware's 2 minutes; 0: not). */
   startHotspotMs?: number;
+  /** Its events have ids, the same in what it sends and in its log (the "event-id" feature; default true). */
+  eventIds?: boolean;
   /** Its firmware's HTTP API level (3: it can be told yes by a power cycle, and takes ?RBSCALE-HOTSPOT over USB). */
   api?: number;
   /** Its clock isn't set until the hub sets it. */
@@ -295,8 +297,14 @@ export class FakeScale extends EventEmitter {
   private hotspotUntil = 0;
   /** Its firmware's HTTP API level (tests can make it an older one). */
   api: number;
+  /** Its events have ids (tests can make it firmware from before they did). */
+  eventIds: boolean;
+  /** The hub can't be reached: what it sends is lost, as once the scale has stopped trying. */
+  linkCut = false;
+  /** The events it kept in its log (/api/events), as the firmware keeps them. */
+  readonly eventLog: { index: number; t: number; name: string; data: Record<string, unknown> }[] = [];
   private readonly opts: Required<
-    Omit<FakeScaleOptions, 'mac' | 'firmware' | 'onNetwork' | 'noClock' | 'model' | 'newer' | 'beta' | 'api'>
+    Omit<FakeScaleOptions, 'mac' | 'firmware' | 'onNetwork' | 'noClock' | 'model' | 'newer' | 'beta' | 'api' | 'eventIds'>
   >;
 
   constructor(opts: FakeScaleOptions = {}) {
@@ -323,6 +331,7 @@ export class FakeScale extends EventEmitter {
       updateStepMs: opts.updateStepMs ?? 150,
     };
     this.api = opts.api ?? 3;
+    this.eventIds = opts.eventIds ?? true;
     this.platforms = Array.from({ length: MAX_PLATFORMS }, (_, i) => platformDefaults(i, i < this.opts.platforms));
     if (opts.onNetwork) {
       this.wifi = { ssid: opts.onNetwork, pass: this.opts.networks[opts.onNetwork] ?? '' };
@@ -529,6 +538,7 @@ export class FakeScale extends EventEmitter {
     });
     this.platforms = Array.from({ length: MAX_PLATFORMS }, (_, i) => platformDefaults(i, i === 0));
     for (const r of this.records) r.length = 0;
+    this.eventLog.length = 0;
     this.events.push('factory reset');
     this.restart();
   }
@@ -547,15 +557,40 @@ export class FakeScale extends EventEmitter {
   lift(index: number, off = true): void {
     if (off) this.lifted.add(index);
     else this.lifted.delete(index);
-    void this.report(off ? 'removed' : 'placed', index, {});
+    this.noticed(off ? 'removed' : 'placed', index, off ? { before_g: this.platforms[index]!.contents } : { change_g: 0, off_seconds: 30 });
   }
 
-  /** Pours from a platform (a keg): the contents go down and it reports a pour. */
+  /** Pours from a platform (a keg) over 5 s: the contents go down and it reports a pour. */
   pour(index: number, grams: number): void {
     const p = this.platforms[index]!;
     const before = p.contents;
     p.contents = Math.max(0, p.contents - grams);
-    void this.report('pour', index, { g: grams, ml: Math.round(grams / p.density), before_g: before, after_g: p.contents });
+    const started = Math.floor(Date.now() / 1000) - 5;
+    this.noticed('pour', index, {
+      g: grams,
+      ml: Math.round(grams / p.density),
+      started,
+      seconds: 5,
+      before_g: before,
+      after_g: p.contents,
+    });
+  }
+
+  /**
+   * An event about a platform: kept in its log (while it's logging and its clock is set), a pour at when it began, and
+   * sent with the id it has there, as the firmware does.
+   */
+  private noticed(event: string, index: number, data: Record<string, unknown>): void {
+    let eventId: string | undefined;
+    if (this.clockValid && this.log.enabled) {
+      const name = event === 'pour' && data.top_up === true ? 'top_up' : event;
+      let t = typeof data.started === 'number' ? data.started : Math.floor(Date.now() / 1000);
+      // Two of the same never share a second.
+      while (this.eventLog.some((e) => e.index === index && e.name === name && e.t === t)) t++;
+      this.eventLog.push({ index, t, name, data });
+      if (this.eventIds) eventId = `${this.id}-${index}-${t}-${name}`;
+    }
+    void this.report(event, index, data, undefined, eventId);
   }
 
   /** Logs what every platform weighs now and reports it (as the firmware does every log interval). */
@@ -602,13 +637,18 @@ export class FakeScale extends EventEmitter {
   }
 
   /** Pushes something to the hub it reports to. */
-  async report(event: string, scale: number | undefined, data: Record<string, unknown>, time?: number): Promise<number> {
+  async report(event: string, scale: number | undefined, data: Record<string, unknown>, time?: number, eventId?: string): Promise<number> {
     if (!this.link.url || !this.online) return 0;
+    if (this.linkCut) {
+      this.sent.push({ event, status: 0 });
+      return 0;
+    }
     const url = new URL(this.link.url);
     const body = {
       schema: 1,
       event,
       id: `${this.id}-1-${this.sent.length + 1}`,
+      ...(eventId ? { event_id: eventId } : {}),
       time: this.clockValid ? (time ?? Math.floor(Date.now() / 1000)) : 0,
       device: {
         id: this.id,
@@ -764,6 +804,7 @@ export class FakeScale extends EventEmitter {
         'link',
         'relay',
         'history',
+        'events',
         'scan',
         'log',
         'identify',
@@ -773,6 +814,7 @@ export class FakeScale extends EventEmitter {
         'sim',
         'hooks',
         'serial-setup',
+        ...(this.eventIds ? ['event-id'] : []),
       ],
       ...(this.token && challenge && challenge.length >= 16 && challenge.length <= 64
         ? { proof: scaleProof(this.token, this.id, challenge) }
@@ -920,6 +962,21 @@ export class FakeScale extends EventEmitter {
         p: (this.records[i] ?? []).filter(([t]) => t >= from && t < to),
       });
     }
+    if (get && path === '/api/events') {
+      const i = Number(url.searchParams.get('scale') ?? 0);
+      const from = Number(url.searchParams.get('from') ?? 0);
+      const to = Number(url.searchParams.get('to') ?? Infinity);
+      return send(200, {
+        events: this.eventLog
+          .filter((e) => e.index === i && e.t >= from && e.t < to)
+          .map((e) => ({
+            t: e.t,
+            event: e.name,
+            ...(this.eventIds ? { event_id: `${this.id}-${i}-${e.t}-${e.name}` } : {}),
+            ...Object.fromEntries((LOGGED_NUMBERS[e.name] ?? []).flatMap((k) => (typeof e.data[k] === 'number' ? [[k, e.data[k]]] : []))),
+          })),
+      });
+    }
     if (get && path === '/api/log') return this.authorized(req) ? send(200, this.events.join('\n'), 'text/plain') : deny();
     if (get && path === '/api/update') return this.authorized(req) ? send(200, this.updateJson()) : deny();
     if (req.method !== 'POST') return send(404, { ok: false, error: 'No such API' });
@@ -985,6 +1042,15 @@ export class FakeScale extends EventEmitter {
       } else if (op === 'full') p.capacity = p.contents;
       else if (op !== 'cancel') return send(400, { ok: false, error: 'op should be tare, calibrate, empty, full or cancel' });
       this.lastOp[i] = { ok: true, msg: op, ago: 0, id: Date.now() };
+      // Kept in its log too, though never sent.
+      if ((op === 'tare' || op === 'calibrate') && this.clockValid && this.log.enabled) {
+        this.eventLog.push({
+          index: i,
+          t: Math.floor(Date.now() / 1000),
+          name: op,
+          data: op === 'calibrate' ? { mass_g: Number(b.mass) } : {},
+        });
+      }
       this.cfg++;
       this.events.push(`op ${op} ${i}`);
       return send(200, { ok: true });
@@ -1041,6 +1107,22 @@ export class FakeScale extends EventEmitter {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** The numbers the firmware keeps with each kind of event in its log (/api/events). */
+const LOGGED_NUMBERS: Record<string, string[]> = {
+  pour: ['g', 'seconds'],
+  top_up: ['g', 'seconds'],
+  refill: ['added_g', 'after_g'],
+  removed: ['before_g'],
+  placed: ['change_g', 'off_seconds'],
+  low: ['percent', 'threshold'],
+  low_cleared: ['percent'],
+  empty: ['percent'],
+  leak: ['rate_g_per_h', 'lost_g'],
+  leak_cleared: ['rate_g_per_h'],
+  calibrate: ['mass_g'],
+  fault_cleared: ['seconds'],
+};
 
 /**
  * A pretend board plugged into the hub (tests, the end-to-end tests and the development server; an ESP32-S3 unless

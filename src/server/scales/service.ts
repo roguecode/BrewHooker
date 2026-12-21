@@ -171,6 +171,10 @@ const BACKGROUND_SCAN_MS = 60_000;
 const GAP_INTERVALS = 2.5;
 /** Gaps are filled at most this far back (a scale's log keeps a few weeks; the hub keeps its raw readings so long). */
 const BACKFILL_MAX_MS = 7 * 86_400_000;
+/** Events missed in a gap are looked for from this long before it. */
+const EVENT_SLACK_MS = 5 * MINUTE;
+/** One from the scale's log is one the hub had without an id if it's the same kind, this close and (a pour) as much. */
+const EVENT_MATCH_MS = 2 * MINUTE;
 const ENDED_KEEP_MS = 15 * MINUTE;
 /** How long a scale has to download and install its own update and come back on it. */
 const UPDATE_MS = 6 * MINUTE;
@@ -574,10 +578,12 @@ export class ScaleService extends EventEmitter {
     } else if ((SCALE_EVENT_KINDS as readonly string[]).includes(r.event) && r.scale !== undefined) {
       const pillId = devices.get(r.scale);
       const at = clockOk ? r.time * 1000 : now;
-      if (pillId && !this.deps.store.hasScaleEvent(pillId, at, r.event)) {
+      // One with an id is known by it (it may have been found in the scale's log first, at the time it keeps for it).
+      const eventId = r.event_id ?? null;
+      if (pillId && !(eventId ? this.deps.store.hasScaleEventId(pillId, eventId) : this.deps.store.hasScaleEvent(pillId, at, r.event))) {
         const data = r.data ?? {};
-        const eventId = this.deps.store.addScaleEvent(pillId, at, r.event, data);
-        this.emit('event', { id: eventId, pillId, at, kind: r.event as ScaleEventKind, data } satisfies ScaleEvent);
+        const rowId = this.deps.store.addScaleEvent(pillId, at, r.event, data, eventId);
+        this.emit('event', { id: rowId, pillId, at, kind: r.event as ScaleEventKind, data } satisfies ScaleEvent);
       }
     }
     if (r.device.cfg && r.device.cfg !== b.saved.cfg) {
@@ -625,7 +631,7 @@ export class ScaleService extends EventEmitter {
         const { client, info } = await this.trusted(id);
         if (set.has('time') && info.clock && !info.clock.valid) await this.setTime(client);
         if (set.has('settings')) await this.sync(id, client, info);
-        if (set.has('gaps')) await this.fillGaps(id, client);
+        if (set.has('gaps')) await this.fillGaps(id, client, info);
       } catch (err) {
         this.fail(id, err);
       }
@@ -782,11 +788,11 @@ export class ScaleService extends EventEmitter {
   }
 
   /** Fills every platform's gap since its last reading from the scale's log (after the scale or the hub was away). */
-  private async fillGaps(id: string, client: ScaleClient): Promise<void> {
+  private async fillGaps(id: string, client: ScaleClient, info: ScaleInfo): Promise<void> {
     for (const [index, pillId] of this.deps.pills.platformsOf(id)) {
       const last = this.deps.pills.lastReadingAt(pillId);
       if (last === null) continue;
-      await this.backfill(id, client, pillId, index, last, this.now());
+      await this.backfill(id, client, pillId, index, last, this.now(), hasEventIds(info));
     }
   }
 
@@ -795,7 +801,8 @@ export class ScaleService extends EventEmitter {
       const pillId = this.deps.pills.platformsOf(id).get(index);
       if (!pillId) return;
       try {
-        await this.backfill(id, (await this.trusted(id)).client, pillId, index, from, to);
+        const { client, info } = await this.trusted(id);
+        await this.backfill(id, client, pillId, index, from, to, hasEventIds(info));
       } catch (err) {
         this.fail(id, err);
       }
@@ -804,9 +811,17 @@ export class ScaleService extends EventEmitter {
 
   /**
    * Readings for (from, to) ms from the scale's log, put in their place quietly (they're old news: only the newest goes
-   * on to webhooks, alerts and MQTT, if it's newer than any the hub has).
+   * on to webhooks, alerts and MQTT, if it's newer than any the hub has). And with `events`, the events it missed then.
    */
-  private async backfill(id: string, client: ScaleClient, pillId: string, index: number, from: number, to: number): Promise<number> {
+  private async backfill(
+    id: string,
+    client: ScaleClient,
+    pillId: string,
+    index: number,
+    from: number,
+    to: number,
+    events = false,
+  ): Promise<number> {
     const keep = Math.min(BACKFILL_MAX_MS, (this.deps.rawRetentionDays ?? 365) * 86_400_000);
     const start = Math.max(from, this.now() - keep);
     if (to - start < 2 * MINUTE) return 0;
@@ -822,6 +837,52 @@ export class ScaleService extends EventEmitter {
       added += this.deps.pills.scaleReadings(pillId, points, null, { quiet: true });
     }
     if (added) this.deps.log.info({ pillId, added, from: new Date(from).toISOString() }, "filled a gap from a scale's log");
+    if (events) {
+      await this.missedEvents(client, pillId, index, start, to).catch((err: Error) =>
+        this.deps.log.debug({ pillId, err: err.message }, "couldn't look for events a scale sent while the hub was away"),
+      );
+    }
+    return added;
+  }
+
+  /**
+   * Events a platform noticed in (from, to) ms that never reached the hub (it was away for longer than the scale keeps
+   * trying), from the scale's log. Each has the id it was sent with there, so the ones the hub has are left out. Older
+   * firmware sent them without one: those are matched by what and when.
+   */
+  private async missedEvents(client: ScaleClient, pillId: string, index: number, from: number, to: number): Promise<number> {
+    // From a little before: a pour is kept at when it began, and sent once it's over.
+    const start = from - EVENT_SLACK_MS;
+    const had = this.deps.store.scaleEventsBetween(pillId, start - EVENT_MATCH_MS, to + EVENT_MATCH_MS);
+    const ids = new Set(had.flatMap((e) => (e.event_id ? [e.event_id] : [])));
+    const unnamed = had.filter((e) => !e.event_id);
+    const density = this.deps.pills.get(pillId)?.scale?.density ?? null;
+    let added = 0;
+    let s = Math.floor(start / 1000);
+    const end = Math.ceil(to / 1000);
+    for (let page = 0; page < 20 && s < end; page++) {
+      const res = await client.events(index, s, end);
+      const list = Array.isArray(res.events) ? res.events : [];
+      let last = s;
+      for (const raw of list) {
+        const t = (raw as { t?: unknown } | null)?.t;
+        if (typeof t === 'number' && Number.isFinite(t)) last = Math.max(last, t);
+        const e = loggedEvent(raw, density);
+        if (!e || ids.has(e.eventId)) continue;
+        const twin = unnamed.findIndex((h) => h.kind === e.kind && Math.abs(h.at - e.at) <= EVENT_MATCH_MS && sameAmount(h.json, e.data));
+        if (twin >= 0) {
+          unnamed.splice(twin, 1);
+          continue;
+        }
+        ids.add(e.eventId);
+        const rowId = this.deps.store.addScaleEvent(pillId, e.at, e.kind, e.data, e.eventId);
+        this.emit('event', { id: rowId, pillId, at: e.at, kind: e.kind, data: e.data } satisfies ScaleEvent);
+        added++;
+      }
+      if (res.more !== true || last <= s) break;
+      s = last;
+    }
+    if (added) this.deps.log.info({ pillId, added }, "added events from a scale's log that the hub missed");
     return added;
   }
 
@@ -865,7 +926,7 @@ export class ScaleService extends EventEmitter {
             // Heard from again (it may not have known where to report): put its settings right and fill the gap.
             if (quiet) {
               await this.sync(id, client, info);
-              await this.fillGaps(id, client);
+              await this.fillGaps(id, client, info);
             }
             if (info.clock && !info.clock.valid) await this.setTime(client);
             this.changed(id);
@@ -1494,4 +1555,44 @@ function liveOf(p: Record<string, unknown> & { index: number }, at: number): Sca
       ? { since: typeof day.since === 'number' ? day.since * 1000 : null, usedG: numOrNull(day.used_g) ?? 0, pours: day.pours ?? null }
       : null,
   };
+}
+
+/** Its log says which events it sent, with the id it sent each with (firmware with the "event-id" feature). */
+const hasEventIds = (info: ScaleInfo): boolean => info.features?.includes('event-id') === true;
+
+/**
+ * An event from a scale's log (/api/events) as it would have come: `t` (s) when it happened (a pour's start), named
+ * as the webhooks name it (a top-up is a pour, marked as one), with the numbers it kept. Null for one that's never sent
+ * (purge, tare, calibrate) or without an id.
+ */
+function loggedEvent(
+  raw: unknown,
+  density: number | null,
+): { at: number; kind: ScaleEventKind; data: Record<string, unknown>; eventId: string } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const { t, event, event_id: eventId, ...rest } = raw as Record<string, unknown>;
+  if (typeof t !== 'number' || !Number.isInteger(t) || t < 1_700_000_000) return null;
+  if (typeof eventId !== 'string' || !eventId || eventId.length > 120) return null;
+  const kind = event === 'top_up' ? 'pour' : event;
+  if (!(SCALE_EVENT_KINDS as readonly unknown[]).includes(kind)) return null;
+  const data: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(rest)) if (/^[a-z_]{1,32}$/.test(k) && numOrNull(v) !== null) data[k] = v;
+  if (kind === 'pour') {
+    data.started = t;
+    if (event === 'top_up') data.top_up = true;
+    // What the scale works out for it when it sends it.
+    if (typeof data.g === 'number' && density && density > 0) data.ml = Math.round(data.g / density);
+  }
+  return { at: t * 1000, kind: kind as ScaleEventKind, data, eventId };
+}
+
+/** Whether an event the hub has (its JSON) is about the same amount as one from the scale's log: a pour's grams. */
+function sameAmount(json: string, data: Record<string, unknown>): boolean {
+  let had: Record<string, unknown> = {};
+  try {
+    had = JSON.parse(json) as Record<string, unknown>;
+  } catch {}
+  const a = numOrNull(had.g);
+  const b = numOrNull(data.g);
+  return a === null || b === null || Math.abs(a - b) < 1;
 }

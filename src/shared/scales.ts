@@ -466,6 +466,8 @@ export const scaleReportSchema = z
     schema: z.number().int(),
     event: z.string().min(1).max(32),
     id: z.string().max(80).optional(),
+    /** An event's own id, the same in the scale's log (/api/events): firmware with the "event-id" feature. */
+    event_id: z.string().min(1).max(120).optional(),
     time: z.number().int().min(0),
     test: z.boolean().optional(),
     device: z

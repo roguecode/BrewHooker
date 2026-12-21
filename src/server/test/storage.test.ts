@@ -1348,6 +1348,30 @@ describe("RogueBrew Scales' weights and tables (v14), on a database 0.12.1 left"
       store.close();
     }
   });
+
+  it('adds the ids scales give their events (v15) to a database with events from before them, and finds events by them', () => {
+    const file = join(tempDir(), 'rapthooker.db');
+    schema12Database(file);
+    const db = new DatabaseSync(file);
+    for (const sql of MIGRATIONS.slice(12, 14)) db.exec(sql);
+    db.exec('PRAGMA user_version = 14');
+    // An event as this version kept it before v15.
+    db.prepare('INSERT INTO scale_events (pill_id, at, kind, json) VALUES (?, ?, ?, ?)').run(SCALE, T0, 'pour', '{"g":573}');
+    db.close();
+
+    const store = new Store(file);
+    try {
+      expect(store.schemaVersion).toBe(MIGRATIONS.length);
+      expect(store.scaleEventsBetween(SCALE, T0, T0 + 1)).toEqual([{ at: T0, kind: 'pour', json: '{"g":573}', event_id: null }]);
+      const id = '3c84279a1b2c-0-1795129344-pour';
+      store.addScaleEvent(SCALE, T0 + 60_000, 'pour', { g: 300 }, id);
+      expect(store.hasScaleEventId(SCALE, id)).toBe(true);
+      expect(store.hasScaleEventId('scale-3c84279a1b2c-1', id)).toBe(false);
+      expect(store.listScaleEvents(SCALE, 10).map((e) => e.json)).toEqual(['{"g":300}', '{"g":573}']);
+    } finally {
+      store.close();
+    }
+  });
 });
 
 describe('a database from a newer version', () => {

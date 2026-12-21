@@ -760,6 +760,89 @@ describe('RogueBrew Scales', () => {
     ]);
   });
 
+  it("finds the events it missed in the scale's log once it's back, and keeps each once", async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
+    let later = 0;
+    const { app, pills, scales } = await hub({ fakes: [fake], now: () => Date.now() + later });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const keg = scaleDeviceId(fake.id, 1);
+    await fake.tick();
+    await until(() => pills.get(keg)?.live.latest != null);
+    fake.pour(1, 568);
+    await until(() => scales.events(keg).length === 1);
+    const said: string[] = [];
+    scales.on('event', (e: { kind: string }) => said.push(e.kind));
+
+    // The hub is away for longer than the scale keeps trying: what it notices then is only in its log, with a zeroing
+    // (which is never sent).
+    fake.linkCut = true;
+    fake.pour(1, 300);
+    fake.lift(1);
+    fake.lift(1, false);
+    fake.eventLog.push({ index: 1, t: Math.floor(Date.now() / 1000), name: 'tare', data: {} });
+    fake.linkCut = false;
+    later = 10 * 60_000;
+    await fake.report('online', undefined, { reason: 'boot' });
+    await until(() => scales.events(keg).length === 4);
+    const missed = fake.eventLog.find((e) => e.name === 'pour' && e.data.g === 300)!;
+    expect(
+      scales
+        .events(keg)
+        .map((e) => `${e.kind} ${e.data.g ?? ''}`)
+        .sort(),
+    ).toEqual(['placed ', 'pour 300', 'pour 568', 'removed ']);
+    expect(scales.events(keg).find((e) => e.data.g === 300)).toMatchObject({
+      at: missed.t * 1000,
+      data: { g: 300, seconds: 5, started: missed.t, ml: 297 },
+    });
+    expect(said.sort()).toEqual(['placed', 'pour', 'removed']);
+
+    // It sends one of them after all (it had it queued), and the hub looks again: none of them twice.
+    await fake.report('pour', 1, { g: 300 }, undefined, `${fake.id}-1-${missed.t}-pour`);
+    later = 20 * 60_000;
+    await fake.report('online', undefined, { reason: 'boot' });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(scales.events(keg)).toHaveLength(4);
+    const listed = await app.inject({ method: 'GET', url: `/api/pills/${keg}/scale/events` });
+    expect(listed.json()).toHaveLength(4);
+  });
+
+  it("doesn't add again what firmware sent before its events had ids, once they do", async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000, eventIds: false });
+    let later = 0;
+    const { pills, scales, store } = await hub({ fakes: [fake], now: () => Date.now() + later });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const keg = scaleDeviceId(fake.id, 1);
+    await fake.tick();
+    await until(() => pills.get(keg)?.live.latest != null);
+    fake.pour(1, 568);
+    await until(() => scales.events(keg).length === 1);
+    fake.linkCut = true;
+    fake.pour(1, 300);
+    fake.records[1]!.push([Math.floor(Date.now() / 1000) + 60, 20_000]);
+    fake.linkCut = false;
+    // Without ids, its log can't say which the hub missed: only the readings are filled in.
+    later = 10 * 60_000;
+    await fake.report('online', undefined, { reason: 'boot' });
+    await until(() => store.countReadings(keg) === 2);
+    expect(scales.events(keg)).toHaveLength(1);
+
+    // Updated to firmware whose events have ids: the one it sent without is known by what and when.
+    fake.eventIds = true;
+    later = 20 * 60_000;
+    await fake.report('online', undefined, { reason: 'boot' });
+    await until(() => scales.events(keg).length === 2);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(
+      scales
+        .events(keg)
+        .map((e) => e.data.g)
+        .sort(),
+    ).toEqual([300, 568]);
+  });
+
   it('keeps what a newer version saved about a scale, its platforms too, when it saves the scale', async () => {
     const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
     const { app, scales, store } = await hub({ fakes: [fake] });

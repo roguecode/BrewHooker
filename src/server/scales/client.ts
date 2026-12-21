@@ -290,6 +290,11 @@ export class ScaleClient {
     return this.json('GET', `/api/history?scale=${scale}&from=${from}&to=${to}&points=${points}`, undefined, 20_000, false);
   }
 
+  /** What a platform noticed between two times (s), from its log: 5000 at most, and `more` if there were more. */
+  events(scale: number, from: number, to: number): Promise<{ events?: unknown[]; more?: boolean }> {
+    return this.json('GET', `/api/events?scale=${scale}&from=${from}&to=${to}`, undefined, 20_000, false);
+  }
+
   /** Zeroing or calibrating a platform: done by the scale over a couple of seconds of readings. */
   op(index: number, op: string, mass?: number): Promise<unknown> {
     return this.json('POST', '/api/scale', { i: index, op, ...(mass !== undefined ? { mass } : {}) });

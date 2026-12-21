@@ -513,7 +513,12 @@ function EventList({ pill }: { pill: Pill }) {
 
   useLiveMessages((msg) => {
     if (msg.type === 'scale-event' && msg.event.pillId === pill.id) {
-      setEvents((cur) => (cur && !cur.some((e) => e.id === msg.event.id) ? [msg.event, ...cur].slice(0, limit) : cur));
+      // In its place: one found in the scale's log after an outage is older than some the list has.
+      setEvents((cur) =>
+        cur && !cur.some((e) => e.id === msg.event.id)
+          ? [msg.event, ...cur].sort((a, b) => b.at - a.at || b.id - a.id).slice(0, limit)
+          : cur,
+      );
     }
   });
 

@@ -67,7 +67,8 @@ there too, and **Find it** blinks its light.
 
 The scale sends the hub what it logs (the weight on each platform, averaged over a minute) and whatever it notices:
 pours from a keg, refills, a container taken off and put back, running low, empty, a leak and load cell faults. If the
-hub was switched off or couldn't reach it for a while, the hub fills in the gap from the scale's own log.
+hub was switched off or couldn't reach it for a while, the hub fills in the gap from the scale's own log, and on newer
+firmware adds what the scale noticed then too.
 
 What's stored is the weight on the platform; what's left is worked out from the platform's settings when it's shown, so
 changing them changes the history too. A platform shows what's left in kg or lb (a keg's in litres, pints or a unit of

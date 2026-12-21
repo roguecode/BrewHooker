@@ -236,6 +236,13 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX scale_events_pill ON scale_events (pill_id, at);
   `,
+  // v15: an event's own id from the scale (event_id, on firmware with the "event-id" feature), the same in what it sends
+  // and in its log, so the hub can tell which events in that log it missed while it was away. NULL for an event that came
+  // without one. Older versions don't know the column (or the table) and leave it alone.
+  `
+  ALTER TABLE scale_events ADD COLUMN event_id TEXT;
+  CREATE INDEX scale_events_event_id ON scale_events (pill_id, event_id);
+  `,
 ];
 
 /**
@@ -1052,11 +1059,11 @@ export class Store {
     return this.db.prepare('DELETE FROM scale_boards WHERE id = ?').run(id).changes > 0;
   }
 
-  addScaleEvent(pillId: string, at: number, kind: string, data: unknown): number {
+  addScaleEvent(pillId: string, at: number, kind: string, data: unknown, eventId: string | null = null): number {
     return Number(
       this.db
-        .prepare('INSERT INTO scale_events (pill_id, at, kind, json) VALUES (?, ?, ?, ?)')
-        .run(pillId, at, kind, JSON.stringify(data ?? {})).lastInsertRowid,
+        .prepare('INSERT INTO scale_events (pill_id, at, kind, json, event_id) VALUES (?, ?, ?, ?, ?)')
+        .run(pillId, at, kind, JSON.stringify(data ?? {}), eventId).lastInsertRowid,
     );
   }
 
@@ -1080,6 +1087,18 @@ export class Store {
   /** Whether a platform has an event of this kind at this time already (a scale's report can come twice). */
   hasScaleEvent(pillId: string, at: number, kind: string): boolean {
     return this.db.prepare('SELECT 1 FROM scale_events WHERE pill_id = ? AND at = ? AND kind = ?').get(pillId, at, kind) !== undefined;
+  }
+
+  /** Whether a platform has the event the scale gave this id already. */
+  hasScaleEventId(pillId: string, eventId: string): boolean {
+    return this.db.prepare('SELECT 1 FROM scale_events WHERE pill_id = ? AND event_id = ?').get(pillId, eventId) !== undefined;
+  }
+
+  /** A platform's events in [from, to) ms, with the ids the scale gave them. */
+  scaleEventsBetween(pillId: string, from: number, to: number): { at: number; kind: string; json: string; event_id: string | null }[] {
+    return this.db
+      .prepare('SELECT at, kind, json, event_id FROM scale_events WHERE pill_id = ? AND at >= ? AND at < ? ORDER BY at')
+      .all(pillId, from, to) as unknown as { at: number; kind: string; json: string; event_id: string | null }[];
   }
 
   /** The newest reading's time for a device in [from, to), or null. */
