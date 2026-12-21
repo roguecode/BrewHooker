@@ -301,3 +301,43 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* A scale's platform: what's on it (a fieldset only to switch its boxes off together), what it noticed, its board. */
+.scale-panel fieldset.form-grid {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.scale-panel h4,
+.scale-panel h5 {
+  margin: 0;
+}
+
+.scale-events,
+.scale-platforms {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.scale-events li,
+.scale-platforms li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.92rem;
+}
+
+.scale-events li > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.scale-live .gravity-value {
+  font-size: 2rem;
+}

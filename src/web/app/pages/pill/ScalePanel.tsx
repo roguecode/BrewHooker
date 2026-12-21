@@ -588,7 +588,7 @@ function BoardSection({ board, pill, isOwner }: { board: ScaleBoard; pill: Pill;
           </a>
         )}
       </div>
-      <dl className="facts">
+      <dl className="kv">
         <div>
           <dt>{t('Address')}</dt>
           <dd className="num">
