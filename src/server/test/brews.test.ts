@@ -216,6 +216,29 @@ describe('stable gravity and predictions', () => {
     t.send(1.05, MIN);
     expect(t.brews.activeFor(t.id)!.stats.prediction!.fittedAt).toBe(fitted.fittedAt);
   });
+
+  it('fits in slices on a slow board, to the same stats, and saves a finished brew with its prediction', async () => {
+    const t = setup();
+    const start = t.now();
+    const step = 15 * MIN;
+    for (let ts = start + step; ts <= start + 30 * HOUR; ts += step) add(t.store, t.id, ts, ale((ts - start) / HOUR));
+    t.advance(30 * HOUR);
+    const brew = t.brews.start(t.id, { name: 'Ale', targetFg: 1.012 }, start);
+
+    const slow = new BrewService(t.store, t.pills, silent, t.now);
+    slow.analyseInSlices = true;
+    const sent: Brew[] = [];
+    slow.on('brew', (b: Brew) => sent.push(b));
+    slow.load();
+    expect(slow.activeFor(t.id)!.stats.prediction).toBeNull();
+    await slow.whenAnalysed();
+    expect(sent.at(-1)!.stats).toEqual(brew.stats);
+    expect(slow.activeFor(t.id)!.stats).toEqual(brew.stats);
+
+    const ended = slow.end(brew.id);
+    expect(ended.stats.prediction).toEqual(brew.stats.prediction);
+    expect(slow.get(brew.id)!.stats.prediction).toEqual(brew.stats.prediction);
+  });
 });
 
 describe('brew events', () => {

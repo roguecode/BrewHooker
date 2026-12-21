@@ -18,7 +18,8 @@ export function execFile(file: string, ...rest: unknown[]): EventEmitter {
   queueMicrotask(() => {
     const err = enoent(file);
     cb?.(err, '', '');
-    child.emit('error', err);
+    // As Node's, which listens itself: an 'error' nobody listens for would be thrown.
+    if (child.listenerCount('error') > 0) child.emit('error', err);
   });
   return child;
 }

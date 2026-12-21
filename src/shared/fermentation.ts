@@ -113,6 +113,17 @@ interface Fitted {
   sse: number;
 }
 
+/** The work of a fit or a prediction, in steps: each step is one candidate curve tried. */
+export type FermentationSteps<T> = Generator<void, T, void>;
+
+/** Runs every step at once. */
+function complete<T>(steps: FermentationSteps<T>): T {
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+
 /**
  * Fits the logistic curve to gravity readings by least squares. For a given steepness and midpoint the curve is a
  * straight line in FG and (OG − FG), so those two are solved exactly and only the other two are searched: a coarse grid
@@ -122,6 +133,14 @@ interface Fitted {
  * they can, they outweigh it. Returns null with fewer than 6 points.
  */
 export function fitFermentation(points: GravityPoint[], opts: { priorFg?: number | null } = {}): FermentationCurve | null {
+  return complete(fitFermentationSteps(points, opts));
+}
+
+/** fitFermentation in steps, for a slow machine to take a few at a time (the same curve in the end). */
+export function* fitFermentationSteps(
+  points: GravityPoint[],
+  opts: { priorFg?: number | null } = {},
+): FermentationSteps<FermentationCurve | null> {
   const pts = points.filter((p) => Number.isFinite(p.t) && Number.isFinite(p.g)).sort((a, b) => a.t - b.t);
   if (pts.length < 6) return null;
   const t0 = pts[0]!.t;
@@ -181,7 +200,7 @@ export function fitFermentation(points: GravityPoint[], opts: { priorFg?: number
   const clampU = (u: number) => Math.min(uMax, Math.max(uMin, u));
   const clampM = (m: number) => Math.min(mMax, Math.max(mMin, m));
 
-  const refine = (x: number[], y: number[], start: Fitted, du: number, dm: number): Fitted => {
+  const refine = function* (x: number[], y: number[], start: Fitted, du: number, dm: number): FermentationSteps<Fitted> {
     let best = start;
     for (let i = 0; i < 200 && (du > 0.002 || dm > 0.02); i++) {
       let moved = false;
@@ -196,6 +215,7 @@ export function fitFermentation(points: GravityPoint[], opts: { priorFg?: number
           best = c;
           moved = true;
         }
+        yield;
       }
       if (!moved) {
         du /= 2;
@@ -214,9 +234,10 @@ export function fitFermentation(points: GravityPoint[], opts: { priorFg?: number
     for (let j = 0; j < mSteps; j++) {
       const c = evaluate(xs, ys, uMin + i * du, mMin + j * dm);
       if (!best || c.sse < best.sse) best = c;
+      yield;
     }
   }
-  best = refine(xs, ys, best!, du, dm);
+  best = yield* refine(xs, ys, best!, du, dm);
 
   // Second pass without the outliers.
   const residual = (fit: Fitted, x: number, y: number) => y - fit.f - fit.a / (1 + Math.exp(Math.exp(fit.u) * (x - fit.m)));
@@ -228,7 +249,7 @@ export function fitFermentation(points: GravityPoint[], opts: { priorFg?: number
   if (kept < xs.length && kept >= Math.max(6, Math.ceil(xs.length * 0.7))) {
     fx = xs.filter((_, i) => keep[i]);
     const fy = ys.filter((_, i) => keep[i]);
-    best = refine(fx, fy, evaluate(fx, fy, best.u, best.m), du / 2, dm / 2);
+    best = yield* refine(fx, fy, evaluate(fx, fy, best.u, best.m), du / 2, dm / 2);
   }
 
   const dataSse = best.sse - w * (best.f - p) ** 2;
@@ -289,6 +310,14 @@ export function predictFermentation(
   points: GravityPoint[],
   opts: { stable?: boolean; og?: number | null; targetFg?: number | null; now?: number } = {},
 ): BrewPrediction | null {
+  return complete(predictFermentationSteps(points, opts));
+}
+
+/** predictFermentation in steps, for a slow machine to take a few at a time (the same prediction in the end). */
+export function* predictFermentationSteps(
+  points: GravityPoint[],
+  opts: { stable?: boolean; og?: number | null; targetFg?: number | null; now?: number } = {},
+): FermentationSteps<BrewPrediction | null> {
   const L = FERMENTATION_LIMITS;
   const pts = points.filter((p) => Number.isFinite(p.t) && Number.isFinite(p.g)).sort((a, b) => a.t - b.t);
   if (pts.length < 2) return null;
@@ -298,6 +327,7 @@ export function predictFermentation(
   if (span < L.minFitSpanMs) return null;
   const bucket = Math.max(HOUR, Math.ceil(span / MAX_BUCKETS / HOUR) * HOUR);
   const buckets = bucketMedians(pts, bucket);
+  yield;
   // The first hour after the pill goes in can read off while it settles and bubbles cling to it.
   const settled = buckets.filter((p) => p.t >= firstAt + HOUR);
   const fitPts = settled.length >= L.minPoints ? settled : buckets;
@@ -314,7 +344,7 @@ export function predictFermentation(
     return { stage: 'lag', fg: round4(priorFg), finishAt: null, confidence: 'low', fittedAt };
   }
 
-  const curve = fitFermentation(fitPts, { priorFg });
+  const curve = yield* fitFermentationSteps(fitPts, { priorFg });
   if (!curve) return null;
   const stage = stageAt(curve, lastAt, opts.stable);
 
