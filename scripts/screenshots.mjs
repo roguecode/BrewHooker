@@ -6,7 +6,7 @@
  *   node scripts/screenshots.mjs              every picture
  *   node scripts/screenshots.mjs kiosk pill   just these
  */
-/* global document -- used in the functions that run in the browser */
+/* global document, window -- used in the functions that run in the browser */
 import { execSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -72,7 +72,7 @@ const shots = [];
 const only = new Set(process.argv.slice(2));
 const wanted = (name) => only.size === 0 || only.has(name);
 
-async function shoot(name, viewport, path, { fullPage = false, mobile = false, ready, settleMs = 1500, element } = {}) {
+async function shoot(name, viewport, path, { fullPage = false, mobile = false, ready, settleMs = 1500, element, clipTo } = {}) {
   if (!wanted(name)) return;
   const context = await browser.newContext({
     viewport,
@@ -87,11 +87,20 @@ async function shoot(name, viewport, path, { fullPage = false, mobile = false, r
   const page = await context.newPage();
   await page.goto(`${BASE}/${path}`);
   if (ready) await ready(page);
+  // Back to the top with nothing focused: a full-page picture of a scrolled page catches the sticky top bar halfway down.
+  await page.evaluate(() => {
+    document.activeElement?.blur?.();
+    window.scrollTo(0, 0);
+  });
   // Fonts, charts and the entrance animations. (The mouse isn't moved: TV mode would show its controls.)
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(settleMs);
   const file = join(OUT, `${name}.png`);
-  await (element ? page.locator(element).screenshot({ path: file }) : page.screenshot({ path: file, fullPage }));
+  if (clipTo) {
+    // From the top of the page down to the bottom of this element.
+    const box = await page.locator(clipTo).first().boundingBox();
+    await page.screenshot({ path: file, clip: { x: 0, y: 0, width: viewport.width, height: Math.ceil(box.y + box.height + 12) } });
+  } else await (element ? page.locator(element).screenshot({ path: file }) : page.screenshot({ path: file, fullPage }));
   shots.push(name);
   await context.close();
 }
@@ -126,6 +135,15 @@ try {
     body: JSON.stringify({ pin: 'screenshots' }),
   });
   if (!pin.ok) throw new Error(`Couldn't set the owner PIN: ${pin.status} ${await pin.text()}`);
+  // The simulated Tilt and Laser Level (src/server/ble/mock.ts) are dismissed, as on a hub that's been set up.
+  for (const address of ['F0:0D:5E:ED:00:20', 'F0:0D:5E:ED:00:30']) {
+    const res = await fetch(`${BASE}/api/nearby/ignore`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ address }),
+    });
+    if (!res.ok) throw new Error(`Couldn't dismiss ${address}: ${res.status} ${await res.text()}`);
+  }
   browser = await chromium.launch();
   // The lager is mid-fermentation in the simulation, so its page has predictions to show.
   const lager = (await (await fetch(`${BASE}/api/pills`)).json()).find((p) => p.name === 'Czech Pils');
@@ -136,6 +154,11 @@ try {
     ready: async (p) => {
       await p.getByRole('button', { name: 'Data', exact: true }).click();
       await p.locator('section.pill-tiles .signal-bars').waitFor();
+      // The simulated pill sends its firmware now and then: shown once it's been heard.
+      await p
+        .getByText(/_mock_/)
+        .waitFor({ timeout: 60_000 })
+        .catch(() => console.warn("The pill's firmware wasn't heard in time: its tile shows –"));
     },
   });
   await shoot('webhooks', { width: 1280, height: 900 }, '#/webhooks', {
@@ -184,6 +207,17 @@ try {
       await p.waitForFunction(() => document.querySelector('.image-link-screen img')?.naturalWidth > 0);
     },
   });
+  // Last, as it takes a pill off the hub: the spare pill, removed, is heard nearby again (README.md).
+  if (wanted('found-pill')) {
+    const spare = (await (await fetch(`${BASE}/api/pills`)).json()).find((p) => p.name === 'Spare pill');
+    const res = await fetch(`${BASE}/api/pills/${spare.id}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error(`Couldn't remove the spare pill: ${res.status} ${await res.text()}`);
+    await shoot('found-pill', { width: 420, height: 998 }, '', {
+      mobile: true,
+      clipTo: '.panel.nearby',
+      ready: (p) => p.getByText('Found a RAPT Pill nearby').waitFor({ timeout: 30_000 }),
+    });
+  }
   console.log(`Saved ${shots.map((s) => `${s}.png`).join(', ')} to ${OUT}`);
 } finally {
   await browser?.close();

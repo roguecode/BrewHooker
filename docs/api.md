@@ -24,7 +24,7 @@ last used. Deleting a token stops it working straight away.
 Send it in the `Authorization` header:
 
 ```bash
-HUB=http://rapthooker.local:8080
+HUB=http://brewhooker.local:8080
 TOKEN=rh_read_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 curl -H "Authorization: Bearer $TOKEN" $HUB/api/pills
 ```
@@ -41,14 +41,16 @@ All times are milliseconds since 1970 (UTC). Gravity is SG and temperature °C, 
 Every device is a "pill" in the API, with a `kind` that says what it is and what its readings have. Whatever a device
 doesn't measure is `null`.
 
-| `kind`        | Device                                             | Its readings have                                                                                                                                                            |
-| ------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pill`        | RAPT Pill                                          | `gravity`, `temperature`, `velocity`, `battery`, `rssi`, `tilt` and the accelerometer (`x`, `y`, `z`)                                                                        |
-| `thermometer` | RAPT Bluetooth Thermometer                         | Only `temperature` and `rssi`                                                                                                                                                |
-| `ispindel`    | [iSpindel](ispindel.md)                            | What a pill's have, plus `voltage` (its battery, V; `battery` is the charge estimated from it), but no `x`, `y`, `z`. `rssi` is its Wi-Fi signal                             |
-| `tilt`        | [Tilt](tilt.md)                                    | `gravity`, `temperature`, `velocity` and `rssi`. No `battery`, `tilt` or `x`, `y`, `z`                                                                                       |
-| `laser-level` | [RAPT Laser Level](laser-level.md)                 | `distance` (mm down to the beer), `fill` (%) and `volume` (litres), `temperature` (the sensor's own), `battery` and `rssi`. No gravity                                       |
-| `scale`       | A [RogueBrew Scale](roguebrew-scale.md)'s platform | `weight` (g on the platform), `contents` (g in the container), `fill` (%), `volume` (litres, a keg's) and `rssi` (the scale's Wi-Fi). No gravity, `temperature` or `battery` |
+| `kind`            | Device                                             | Its readings have                                                                                                                                                            |
+| ----------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pill`            | RAPT Pill                                          | `gravity`, `temperature`, `velocity`, `battery`, `rssi`, `tilt` and the accelerometer (`x`, `y`, `z`)                                                                        |
+| `thermometer`     | RAPT Bluetooth Thermometer                         | Only `temperature` and `rssi`                                                                                                                                                |
+| `temp-controller` | RAPT Temperature Controller                        | Only `temperature` and `rssi`                                                                                                                                                |
+| `ferm-chamber`    | RAPT Fermentation Chamber                          | Only `temperature` and `rssi`                                                                                                                                                |
+| `ispindel`        | [iSpindel](ispindel.md)                            | What a pill's have, plus `voltage` (its battery, V; `battery` is the charge estimated from it), but no `x`, `y`, `z`. `rssi` is its Wi-Fi signal                             |
+| `tilt`            | [Tilt](tilt.md)                                    | `gravity`, `temperature`, `velocity` and `rssi`. No `battery`, `tilt` or `x`, `y`, `z`                                                                                       |
+| `laser-level`     | [RAPT Laser Level](laser-level.md)                 | `distance` (mm down to the beer), `fill` (%) and `volume` (litres), `temperature` (the sensor's own), `battery` and `rssi`. No gravity                                       |
+| `scale`           | A [RogueBrew Scale](roguebrew-scale.md)'s platform | `weight` (g on the platform), `contents` (g in the container), `fill` (%), `volume` (litres, a keg's) and `rssi` (the scale's Wi-Fi). No gravity, `temperature` or `battery` |
 
 `voltage` is only there for iSpindels and `distance` only for Laser Levels. Laser Levels and scales both have `fill` and
 `volume`, and only scales have `weight` and `contents`. On other readings these are missing or `null`. The history has a
@@ -76,7 +78,10 @@ and `volume` from that:
 a scale also has `keg` and `servingUnit`, just like a Laser Level.
 
 A device that hasn't been added yet but is heard nearby (`nearby` in `/api/state`) has a `name` if it says its own
-(iSpindels do).
+(iSpindels do), and `b1Hex` when it sends encrypted `PT B1` Bluetooth broadcasts. A RAPT Temperature Controller or
+Fermentation Chamber keeps its `thingName` secret on the hub (`hasThingName`, `probeOnly`, `linkedPillId` and
+`chamberPillIds` are returned instead; `POST /api/pills` and `PATCH /api/pills/:id` accept `thingName`, `probeOnly`,
+`linkedPillId` and `chamberPillIds`).
 
 | Endpoint                                                 | What                                                                                                                                                                                                                                                                                                                                                                                                         |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -94,7 +99,7 @@ A device that hasn't been added yet but is heard nearby (`nearby` in `/api/state
 | `GET /api/alerts/rules`, `GET /api/alerts/events?limit=` | Alert rules and what they've fired, newest first (up to 500; with `&pillId=`, only that pill's; with `&unacked=1`, only alerts waiting to be acknowledged). Reminders of planned events are among the events, with a `ruleId` of `reminder:<event id>`. Each event has `ackedAt` (when it was acknowledged, or `null`; always `null` for one that cleared) and `brewId` (the brew it went off in, or `null`) |
 | `GET /api/webhooks`                                      | Webhooks and how they're doing (URLs, headers and bodies hidden)                                                                                                                                                                                                                                                                                                                                             |
 | `GET /api/settings/hub`                                  | The hub's name, default units, the decimals readings are shown with (`decimals`: `sg`, `plato`, `temperature`), ABV formula, whether it checks for updates (`updateCheck`) and whether it listens over Bluetooth (`bluetooth`)                                                                                                                                                                               |
-| `GET /api/status`                                        | Version, start time, database size, backups, disk space and warnings                                                                                                                                                                                                                                                                                                                                         |
+| `GET /api/status`                                        | Version, start time, database size, backups, disk space and warnings. While the hub repairs a damaged database it answers only this, with `version`, `repairing: true`, `failed` and a `message`; everything else answers 503 then                                                                                                                                                                           |
 | `GET /api/session`                                       | Who you are to the hub (`"via": "token"` for a token)                                                                                                                                                                                                                                                                                                                                                        |
 | `GET /api/live` (WebSocket)                              | Live updates: a `hello` with everything, then `reading`, `pill`, `brew`, `webhook`... messages as they happen                                                                                                                                                                                                                                                                                                |
 | `GET /api/image.png`, `GET /api/pills/:id/image.png`     | A picture of every device, or of one, for a small screen; also `.jpg` and `.bmp`. Its size, look and contents are in the query: see [screens.md](./screens.md#whats-in-the-link)                                                                                                                                                                                                                             |
@@ -127,7 +132,7 @@ curl -s -H "Authorization: Bearer $TOKEN" -o readings.csv "$HUB/api/pills/<PILL_
 Live updates from the WebSocket (with [websocat](https://github.com/vi/websocat)):
 
 ```bash
-websocat -H "Authorization: Bearer $TOKEN" ws://rapthooker.local:8080/api/live
+websocat -H "Authorization: Bearer $TOKEN" ws://brewhooker.local:8080/api/live
 ```
 
 A Home Assistant REST sensor:
@@ -136,7 +141,7 @@ A Home Assistant REST sensor:
 sensor:
   - platform: rest
     name: Fermenter gravity
-    resource: http://rapthooker.local:8080/api/pills
+    resource: http://brewhooker.local:8080/api/pills
     headers:
       Authorization: Bearer rh_read_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
     value_template: '{{ value_json[0].live.latest.gravity }}'
@@ -164,11 +169,14 @@ rule at the start of a brew, by pill id, the gravity it waits for before it can 
 
 An alert that goes off waits to be [acknowledged](./alerts.md#alerts-to-acknowledge) (`ackedAt` is `null`), until the
 owner acknowledges it, its brew ends or is deleted, or its device is removed. The live updates send `alert-acks`
-(`{ "ids": [...], "at": <ms> }`) for those acknowledged, whichever way.
+(`{ "ids": [...], "at": <ms> }`) for those acknowledged, whichever way. An event with `hidden: true` is left off the
+charts; deleting the note an alert made on a brew's timeline does that too, and the live updates send `alert-hidden`
+(`{ "ids": [...], "hidden": true }`).
 
 | Endpoint                      | What                                                                                                                |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `POST /api/alerts/events/ack` | `{ "ids": [12, 13] }` or `{ "ids": "all" }` acknowledges them; answers `{ "acked": [...] }`, those that weren't yet |
+| `PUT /api/alerts/events/:id`  | `{ "hidden": true }` takes it off the charts (`false` puts it back); answers with the event                         |
 
 A pill's charts can leave out ranges of its history (a knock while adding hops, say) and draw a curve through them
 instead; so do the pictures for screens (`/api/image.png` and the like). Only the charts change: the readings, brew stats,
@@ -201,10 +209,11 @@ there's a reading). Listing them works with a token; the rest needs the owner. T
 | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/screens/wifi`, `POST /api/screens/wifi/scan`            | Whether the hub can switch Wi-Fi networks to set a screen up (`canSetUp`, `reason`, its own `ssid`, `channel` and `band`...), and the networks it can see (a screen's own has a `kind`: `sdpro`, `geekmagic` or `rapthooker`) |
 | `POST /api/screens/setup`, `GET /api/screens/setup`               | `{ hotspot, ssid, password, name, pillId, look }` starts setting a screen up (an empty `password`: the hub's own); then how it's going. A GeekMagic Ultra or SDC2 clock on the hub's network: `{ hotspot: '', address, … }`   |
-| `POST /api/screens/install`                                       | `{ address }`: puts RaptHooker on the GeekMagic Ultra or SDC2 clock at that address on the hub's network, for a browser to finish setting it up (`{ found, firmware, confirmed }`)                                            |
+| `POST /api/screens/install`                                       | `{ address }`: puts BrewHooker on the GeekMagic Ultra or SDC2 clock at that address on the hub's network, for a browser to finish setting it up (`{ found, firmware, confirmed }`)                                            |
 | `GET /api/screens/usb`                                            | Whether the hub can set boards up over USB (`canSetUp`, `reason`, `esptool`), and its serial ports (`path`, `name`, `vid`, `pid`, `likely`)                                                                                   |
 | `POST /api/screens/usb/setup`                                     | `{ port, model, ssid, password, name, pillId, look }` starts setting up a board on the hub's USB; follow it like `/api/screens/setup`                                                                                         |
-| `GET /api/screens/found`, `POST /api/screens/discover`            | RaptHooker screens on the network that the hub doesn't have; `discover` looks again                                                                                                                                           |
+| `GET /api/screens/found`, `POST /api/screens/discover`            | BrewHooker screens on the network that the hub doesn't have; `discover` looks again                                                                                                                                           |
+| `POST /api/screens/find`                                          | `{ address }`: the BrewHooker screen at that address, for networks where `discover` can't hear it (`{ found, known }`: a found screen to adopt, or the id of one the hub has, which it now looks for there)                   |
 | `POST /api/screens/adopt`                                         | `{ id }` has a found screen show a code; `{ id, code, name }` adds it                                                                                                                                                         |
 | `POST /api/screens/manual`, `POST /api/screens/manual/done`       | Setting a screen up from a browser: a key and picture address for it, then `{ pending, id, model, ip }` once it's on the network                                                                                              |
 | `GET /api/screens/firmware/:model`                                | The firmware the hub has for a model (headers `X-Firmware-Version` and `X-Firmware-Md5`)                                                                                                                                      |
@@ -259,3 +268,15 @@ up (or take it over from another hub) once, and from then on each of its platfor
 
 The hub also sends live messages when a scale changes (`scale`, `scale-removed`), when a platform notices something
 (`scale-event`) and when it finds scales (`scales-found`). The owner also gets `scale-setup` while a set-up is running.
+
+Bluetooth recordings, for adding a device the hub doesn't know yet (**Settings → Bluetooth → Record a new device**), are
+the owner's. A recording is only kept in memory, and stops after an hour at most:
+
+| Endpoint                                     | What                                                                                                                                                                                                                                                            |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/bluetooth/recording`               | The recording: `state` (`idle`, `recording` or `stopped`), `startedAt`, `endsAt`, `stoppedAt`, `radioError` (why only relays are in it), `full`, `notes` (`at`, `text`), `deviceCount`, and the 300 `devices` with the strongest signal, with their latest data |
+| `POST /api/bluetooth/recording`              | `{ "minutes": 10 }` (60 by default, and at most) starts a new one, dropping the last: the hub listens to everything nearby until it stops                                                                                                                       |
+| `POST /api/bluetooth/recording/stop`         | Stops it                                                                                                                                                                                                                                                        |
+| `POST /api/bluetooth/recording/notes`        | `{ "text": "..." }` notes what was done to the device just now                                                                                                                                                                                                  |
+| `GET /api/bluetooth/recording/file?devices=` | A file with the notes and every change in what the devices at those comma-separated addresses sent                                                                                                                                                              |
+| `DELETE /api/bluetooth/recording`            | Forgets it                                                                                                                                                                                                                                                      |

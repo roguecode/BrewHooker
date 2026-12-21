@@ -66,10 +66,14 @@ export type RaptAdvert =
   /** A RAPT Bluetooth Thermometer's temperature, °C. */
   | { kind: 'thermometer'; temp: number }
   /** A RAPT Laser Level's reading (or, from some firmware, only that it's one: distance null). */
-  | { kind: 'laser'; laser: LaserMetrics; fingerprint: string };
+  | { kind: 'laser'; laser: LaserMetrics; fingerprint: string }
+  /** An encrypted 19-byte RAPT `PT B1` advert (Temperature Controller, Fermentation Chamber...), before decryption. */
+  | { kind: 'b1'; mac: string; rawHex: string };
 
 /** The type byte after "PT" in a RAPT Laser Level's adverts. */
 export const LASER_TYPE = 0xa1;
+/** The type byte after "PT" in encrypted RAPT B1 adverts (`"PT" B1 mac[6] nonce[4] data[6]`). */
+export const B1_TYPE = 0xb1;
 
 export interface LaserMetrics {
   /** mm from the sensor down to the beer. */
@@ -123,6 +127,10 @@ export function decodeRapt(companyId: number, data: Uint8Array): RaptAdvert | nu
   if (companyId !== RAPT_COMPANY_ID || buf.length < 3 || buf[0] !== 0x50 || buf[1] !== 0x54) return null;
 
   if (buf[2] === LASER_TYPE) return decodeLaser(buf);
+  if (buf[2] === B1_TYPE && buf.length === 19) {
+    const mac = [...buf.subarray(3, 9)].map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join(':');
+    return { kind: 'b1', mac, rawHex: buf.toString('hex') };
+  }
   if (buf[2] === 0x64) {
     const deviceType = ascii(buf.subarray(3));
     return deviceType ? { kind: 'deviceType', deviceType } : null;

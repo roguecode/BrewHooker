@@ -1,6 +1,6 @@
 # Attribution
 
-RaptHooker builds on other people's work. Thank you to all of them.
+BrewHooker builds on other people's work. Thank you to all of them.
 
 ## RAPT Pill Bluetooth format
 
@@ -19,7 +19,7 @@ RaptHooker builds on other people's work. Thank you to all of them.
   work with iSpindels: what its HTTP service posts (field names, units, `temp_units`, `gravity-unit`), its setup
   portal (the WiFiManager form at `/wifi`, how it encodes values, saving through `/wifisave`, the service list), its
   hotspot's name and how the chip id relates to its MAC address. No iSpindel code was copied: [src/server/ispindel](src/server/ispindel)
-  was written for RaptHooker and checked against a real iSpindel on firmware 6.5.1. The test fixtures are that
+  was written for BrewHooker and checked against a real iSpindel on firmware 6.5.1. The test fixtures are that
   iSpindel's posts (with a made-up token) and its configuration form (without the firmware's scripts and styles, with
   made-up settings).
 - The battery percentage is estimated from the voltage an iSpindel sends with a typical single-cell Li-ion discharge
@@ -52,7 +52,7 @@ the way these community projects found it; no code was copied from either.
 
 - **[Bluetooth-Devices/tilt-ble](https://github.com/Bluetooth-Devices/tilt-ble)** (MIT), the parser Home Assistant's
   Tilt integration uses: the Tilts' iBeacon UUIDs and their colours, °F and SG in the major and minor, and telling a
-  Tilt Pro by its minor of 5000 or more. [src/server/ble/tilt.ts](src/server/ble/tilt.ts) was written for RaptHooker
+  Tilt Pro by its minor of 5000 or more. [src/server/ble/tilt.ts](src/server/ble/tilt.ts) was written for BrewHooker
   from it; no code was copied. Not yet tried with a real Tilt.
 
 ## Passive Bluetooth scanning and relays
@@ -104,7 +104,7 @@ The presets in [src/shared/presets.ts](src/shared/presets.ts) follow each servic
   76.08 × (OG − FG) / (1.775 − OG) × FG / 0.794, is the widely used formula attributed to Ray Daniels
   (_Designing Great Beers_) and Michael L. Hall ("Brew by the Numbers", _Zymurgy_).
 - The fermentation curve in [src/shared/fermentation.ts](src/shared/fermentation.ts) is the textbook four-parameter
-  logistic (sigmoid) curve used to describe fermentation kinetics, fitted by RaptHooker's own least-squares code (the
+  logistic (sigmoid) curve used to describe fermentation kinetics, fitted by BrewHooker's own least-squares code (the
   "variable projection" idea of solving the linear parameters exactly is from Golub and Pereyra, 1973). No code was
   copied.
 
@@ -143,8 +143,8 @@ The channels in [src/server/channels.ts](src/server/channels.ts) follow each ser
   as are the service icons in [src/web/app/pages/alerts/ChannelIcon.tsx](src/web/app/pages/alerts/ChannelIcon.tsx).
 - **[Simple Icons](https://simpleicons.org)** (CC0): the GitHub and Discord logos in the top bar's Help menu
   ([src/web/app/components/HelpMenu.tsx](src/web/app/components/HelpMenu.tsx)). The logos are trademarks of GitHub and
-  Discord, used only to link to RaptHooker's pages there.
-- The RaptHooker logo and the pill illustration were drawn for this project.
+  Discord, used only to link to BrewHooker's pages there.
+- The BrewHooker logo and the pill illustration were drawn for this project.
 - Preset badges are standard Unicode emoji, rendered by your device's emoji font.
 
 ## Screen images
@@ -207,7 +207,7 @@ The channels in [src/server/channels.ts](src/server/channels.ts) follow each ser
 - **[Renovate](https://github.com/renovatebot/renovate)** keeps the dependencies up to date.
 - **[ShellCheck](https://www.shellcheck.net)** checks the shell scripts in CI.
 - The changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
-  [Semantic Versioning](https://semver.org); RaptHooker's own code compares versions and shows the changelog (no
+  [Semantic Versioning](https://semver.org); BrewHooker's own code compares versions and shows the changelog (no
   library).
 - The self-update runs through a [systemd path unit](https://www.freedesktop.org/software/systemd/man/latest/systemd.path.html),
   and checks for releases with GitHub's [REST API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release).

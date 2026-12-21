@@ -20,10 +20,22 @@ export const ownerPinSchema = z.object({ pin: z.string().max(64), currentPin: z.
 
 // Pills
 
+export const raptThingNameSchema = z
+  .string()
+  .trim()
+  .min(4)
+  .max(127)
+  .refine((s) => !s.includes('\0'), 'Invalid thingName');
+
 export const adoptPillSchema = z.object({
   address: z.string().min(11).max(17),
   name: z.string().trim().max(60).optional(),
   color: pillColorSchema.optional(),
+  kind: z.enum(['temp-controller', 'ferm-chamber']).optional(),
+  thingName: raptThingNameSchema.optional(),
+  probeOnly: z.boolean().optional(),
+  linkedPillId: z.string().min(1).max(64).nullable().optional(),
+  chamberPillIds: z.array(z.string().min(1).max(64)).max(20).optional(),
 });
 
 export const tiltPointSchema = z.object({
@@ -51,6 +63,14 @@ export const pillPatchSchema = z.object({
   vessel: vesselSchema.optional(),
   /** A Laser Level's own unit for how much is left (null: none). */
   servingUnit: servingUnitSchema.nullable().optional(),
+  /** Key for decrypting a RAPT Temperature Controller or Fermentation Chamber's adverts. */
+  thingName: raptThingNameSchema.optional(),
+  /** Record only the controller's built-in probe readings heard during its paired Pill's transmissions. */
+  probeOnly: z.boolean().optional(),
+  /** The Pill on this hub paired as the controller's sensor. */
+  linkedPillId: z.string().min(1).max(64).nullable().optional(),
+  /** Hydrometers sitting inside this RAPT controller/chamber, shown on its page and combined chart. */
+  chamberPillIds: z.array(z.string().min(1).max(64)).max(20).optional(),
 });
 
 /** Kegging a beer up under a Laser Level, or changing one: everything is optional. */
@@ -76,19 +96,24 @@ export const chartExclusionSchema = z
   .refine((e) => e.to > e.from, { message: '"to" must be after "from"', path: ['to'] });
 
 /** An advert heard by a Bluetooth relay (e.g. an ESP32 running ESPHome). */
+const advertData = z
+  .string()
+  .regex(/^([0-9A-Fa-f]{2})*$/)
+  .max(64);
+/** A 16-, 32- or 128-bit Bluetooth UUID. */
+const bluetoothUuid = z.string().regex(/^([0-9A-Fa-f]{4}|[0-9A-Fa-f]{8}|[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})$/);
+
 export const relayAdvertSchema = z.object({
   address: z.string().regex(/^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/, 'A Bluetooth address like AA:BB:CC:DD:EE:FF'),
   rssi: z.number().int().min(-127).max(20).nullable().default(null),
   /** Company id → manufacturer data (hex, without the company id). */
-  manufacturerData: z.record(
-    z.string().regex(/^\d+$/),
-    z
-      .string()
-      .regex(/^([0-9A-Fa-f]{2})*$/)
-      .max(64),
-  ),
+  manufacturerData: z.record(z.string().regex(/^\d+$/), advertData),
   /** How long ago the relay heard it, in ms, when it sends adverts in batches. */
   ageMs: z.number().int().min(0).max(300_000).optional(),
+  /** Service UUID → service data (hex). Only kept by a Bluetooth recording, like the next two. */
+  serviceData: z.record(bluetoothUuid, advertData).optional(),
+  serviceUuids: z.array(bluetoothUuid).max(32).optional(),
+  name: z.string().max(248).nullable().optional(),
 });
 
 export const relayBodySchema = z.object({
@@ -138,6 +163,8 @@ export const brewPatchSchema = z.object({
   notes: brewFields.notes.optional(),
   og: brewFields.og.optional(),
   targetFg: brewFields.targetFg.optional(),
+  /** Final gravity typed in, or null to take it from the readings. */
+  fg: sgSchema.nullable().optional(),
   startedAt: z.number().int().positive().optional(),
   endedAt: z.number().int().positive().nullable().optional(),
 });
@@ -291,6 +318,8 @@ export const alertEventsQuerySchema = z.object({
 export const alertAckSchema = z.object({
   ids: z.union([z.literal('all'), z.array(z.number().int().positive()).min(1).max(500)]),
 });
+
+export const alertEventChangeSchema = z.object({ hidden: z.boolean() });
 
 // Brew profiles
 

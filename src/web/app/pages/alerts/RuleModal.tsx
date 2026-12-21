@@ -6,6 +6,7 @@ import {
   BROWSER_PUSH,
   brewAlertInputSchema,
   CONTAINER_ALERT_KINDS,
+  isTemperatureOnly,
   measuresGravity,
   ONCE_PER_BREW,
   type AlertRuleInput,
@@ -336,7 +337,10 @@ export function RuleModal({
             {(['gravity_below', 'gravity_stable', 'velocity_slow', 'velocity_fast', 'battery_below'].includes(rule.kind) &&
               pills.some(
                 (p) =>
-                  !p.archived && (rule.kind === 'battery_below' ? p.kind === 'thermometer' || p.kind === 'tilt' : !measuresGravity(p.kind)),
+                  !p.archived &&
+                  (rule.kind === 'battery_below'
+                    ? isTemperatureOnly(p.kind) || p.kind === 'tilt' || p.kind === 'scale'
+                    : !measuresGravity(p.kind)),
               )) ||
             (CONTAINER_ALERT_KINDS.has(rule.kind) && pills.some((p) => !p.archived && p.kind !== 'scale' && p.kind !== 'laser-level')) ? (
               <span className="hint">{t("Devices that don't have this reading (a thermometer, say) are left out of this alert.")}</span>

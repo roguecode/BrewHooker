@@ -79,14 +79,14 @@ export const SHARED_STRINGS: readonly string[] = [
   // Template variables: descriptions
   tk('The name you gave the pill'),
   tk('The name in lower case with dashes (for URLs and device labels)'),
-  tk("RaptHooker's id for the pill"),
+  tk("BrewHooker's id for the pill"),
   tk('A number from the last 3 bytes of the Bluetooth address (like an iSpindel ID)'),
   tk('Bluetooth address'),
   tk('The MAC address the RAPT app shows'),
   tk('Firmware version'),
   tk('Device type, e.g. PillG1'),
   tk(
-    '"pill", "thermometer", "ispindel", "tilt", "laser-level" or "scale" (a thermometer only sends the temperature, a Laser Level how full its keg is, a scale what its platform weighs: the rest is null)',
+    '"pill", "thermometer", "temp-controller", "ferm-chamber", "ispindel", "tilt", "laser-level" or "scale" (thermometers and controllers only send the temperature, a Laser Level how full its keg is, a scale what its platform weighs: the rest is null)',
   ),
   tk("Gravity in the webhook's unit (SG or °P)"),
   tk('"G" for SG or "P" for Plato (Brewfather/Brewer\'s Friend style)'),
@@ -100,7 +100,7 @@ export const SHARED_STRINGS: readonly string[] = [
   tk('Temperature, °F'),
   tk('Gravity change, points per day (null until there is enough data)'),
   tk('true when the pill looks like it is floating, false when the reading looks wrong'),
-  tk('The gravity the pill itself sent (SG), even when RaptHooker works it out from the tilt'),
+  tk('The gravity the pill itself sent (SG), even when BrewHooker works it out from the tilt'),
   tk('The velocity the pill itself sent, points per day'),
   tk('Battery, %'),
   tk('Battery voltage, V (iSpindels; null for RAPT devices)'),
@@ -131,7 +131,7 @@ export const SHARED_STRINGS: readonly string[] = [
   tk('Days since the brew started'),
   tk('When the brew started, ISO 8601'),
   tk('The name of this hub'),
-  tk('RaptHooker version'),
+  tk('BrewHooker version'),
 
   // Batch variables: descriptions
   tk("Every pill's rendered body, separated by commas (JSON) or new lines (text)"),

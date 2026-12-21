@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { plausibleGravity, type Pill } from '@rapthooker/shared';
+import { isTemperatureOnly, plausibleGravity, shownHubName, type Pill } from '@rapthooker/shared';
 import { useLive } from '../../live';
 import { useUnits, volumeNumber } from '../../units';
 import { useCardHistory, useCardRange } from '../../hooks';
@@ -10,7 +10,7 @@ import { sortByOrder } from '../../order';
 import { useStored } from '../../storage';
 import { Icon } from '../../components/Icon';
 import { Sparkline } from '../../components/Sparkline';
-import { rangeOf } from '../dashboard/ThermometerCard';
+import { rangeOf, temperatureKindLabel } from '../dashboard/ThermometerCard';
 import { kegLevels, kegName, vesselOf, volumeSeries } from '../devices/keg';
 import { capacityLitres, CONTAINER_LABELS, platformOf, rateText, scaleSeries, weightParts } from '../devices/scale';
 import { brewDay, kioskLayout, pageItems, parseKioskSettings, ROTATE_SECONDS, serializeKioskSettings } from './layout';
@@ -169,7 +169,7 @@ export function Kiosk({ offline }: { offline: boolean }) {
       <header className="kiosk-head">
         <h1 id={titleId} className="kiosk-brand">
           <img src="/icons/icon.svg" alt="" />
-          <span className="kiosk-name">{hub.name}</span>
+          <span className="kiosk-name">{shownHubName(hub.name)}</span>
           <span className="sr-only"> {t('TV mode')}</span>
         </h1>
         {offline && (
@@ -278,7 +278,7 @@ function KioskTile({ pill, now, stale }: { pill: Pill; now: number; stale: boole
   const seen = pill.live.lastHeardAt ?? pill.live.lastReadingAt;
   const online = pill.live.online && !stale;
   const nameId = useId();
-  const thermometer = pill.kind === 'thermometer';
+  const thermometer = isTemperatureOnly(pill.kind);
   const laser = pill.kind === 'laser-level';
   const platform = pill.kind === 'scale' ? platformOf(pill) : null;
   const litres = platform ? capacityLitres(platform) : null;
@@ -319,7 +319,7 @@ function KioskTile({ pill, now, stale }: { pill: Pill; now: number; stale: boole
               t('Keg')
             )
           ) : thermometer ? (
-            t('Thermometer')
+            temperatureKindLabel(pill.kind)
           ) : brew ? (
             <>
               {brew.name} · <strong>{t('Day {n}', { n: brewDay(brew.startedAt, now) })}</strong>

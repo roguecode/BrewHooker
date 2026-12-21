@@ -11,6 +11,7 @@ import {
   STATUS_FILE,
   UpdateError,
   UpdateService,
+  betasFrom,
   compareVersions,
   isBetaVersion,
   isNewer,
@@ -28,7 +29,7 @@ const release = (tag: string, extra: Record<string, unknown> = {}) => ({
   tag_name: tag,
   name: tag,
   body: `## What's new in ${tag}\n\n- Things`,
-  html_url: `https://github.com/roguecode/RaptHooker/releases/tag/${tag}`,
+  html_url: `https://github.com/roguecode/BrewHooker/releases/tag/${tag}`,
   draft: false,
   prerelease: false,
   ...extra,
@@ -123,7 +124,7 @@ describe('UpdateService.check', () => {
       current: '0.2.0',
       latest: '0.3.0',
       available: true,
-      url: 'https://github.com/roguecode/RaptHooker/releases/tag/v0.3.0',
+      url: 'https://github.com/roguecode/BrewHooker/releases/tag/v0.3.0',
       checkedAt: 1000,
       error: null,
       state: 'idle',
@@ -135,6 +136,21 @@ describe('UpdateService.check', () => {
     expect(url).toBe(LATEST_RELEASE_API);
     expect((init.headers as Record<string, string>)['User-Agent']).toMatch(/^RaptHooker\/0\.2\.0/);
     expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("offers a release only once it has this hub's file (an ESP32 board's firmware), asking again within the hour", async () => {
+    const firmware = (v: string) => `rapthooker-${v}-esp32-p4-nano-p4rev3.bin`;
+    let assets = [{ name: 'rapthooker-0.3.0.tar.gz' }];
+    const fetch = vi.fn(async () => json(release('v0.3.0', { assets })));
+    const { service } = make({ fetch: fetch as unknown as typeof globalThis.fetch, now: () => 1000, asset: firmware });
+    expect(await service.check()).toMatchObject({ latest: null, available: false });
+    expect(JSON.parse(t.store.getMeta('update-check')!).nextAt).toBe(1000 + 3_600_000);
+    assets = [...assets, { name: firmware('0.3.0') }];
+    expect(await service.check()).toMatchObject({ latest: '0.3.0', available: true });
+    const beta = release('v0.4.0-beta.1', { prerelease: true, assets: [{ name: 'rapthooker-0.4.0-beta.1.tar.gz' }] });
+    expect(betasFrom([beta], '0.3.0')).toHaveLength(1);
+    expect(betasFrom([beta], '0.3.0', firmware)).toHaveLength(0);
+    expect(betasFrom([{ ...beta, assets: [{ name: firmware('0.4.0-beta.1') }] }], '0.3.0', firmware)).toHaveLength(1);
   });
 
   it('offers nothing for the same or an older release', async () => {
@@ -482,7 +498,7 @@ describe('UpdateService betas', () => {
       version: '0.9.0-beta.2',
       name: 'v0.9.0-beta.2',
       notes: "## What's new in v0.9.0-beta.2\n\n- Things",
-      url: 'https://github.com/roguecode/RaptHooker/releases/tag/v0.9.0-beta.2',
+      url: 'https://github.com/roguecode/BrewHooker/releases/tag/v0.9.0-beta.2',
       publishedAt: Date.parse('2026-11-05T00:00:00Z'),
     });
     expect(info).toMatchObject({ betasCheckedAt: 4000, betasError: null, prerelease: false, newerBeta: null });
@@ -596,7 +612,7 @@ describe('UpdateService betas', () => {
     await expect(service.install('0.7.0')).rejects.toMatchObject({ statusCode: 404 });
     await expect(service.install('0.8.0-beta.1')).rejects.toThrow(/isn't a version this hub can install/);
     await expect(service.install('0.9.0-beta.3')).rejects.toThrow(/isn't a version this hub can install/);
-    await expect(service.install('0.8.0')).rejects.toThrow(/already runs RaptHooker 0\.8\.0/);
+    await expect(service.install('0.8.0')).rejects.toThrow(/already runs BrewHooker 0\.8\.0/);
     for (const nonsense of ['latest', '0.9', '0.9.0+build', '0.9.0-beta.1; reboot', '../0.9.0']) {
       await expect(service.install(nonsense)).rejects.toMatchObject({ statusCode: 400 });
     }

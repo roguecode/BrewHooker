@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Install BrewHooker on an ESP32-P4 board</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+        line-height: 1.5;
+      }
+      body {
+        max-width: 36rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      li {
+        margin-bottom: 0.5rem;
+      }
+      label {
+        display: block;
+      }
+      button {
+        font: inherit;
+        padding: 0.4rem 1.2rem;
+        margin-right: 0.5rem;
+      }
+      progress {
+        width: 100%;
+      }
+      .error {
+        color: #d32f2f;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Install BrewHooker on an ESP32-P4 board</h1>
+    <p>
+      This puts <a href="https://github.com/roguecode/BrewHooker">BrewHooker</a> on a board plugged into this computer. It needs Chrome or
+      Edge.
+    </p>
+
+    <ol>
+      <li>Put a microSD card in the board.</li>
+      <li>
+        Which board is it?
+        <label><input type="radio" name="board" value="jc4880p443c" /> Guition JC4880P443C (4.3" screen)</label>
+        <label><input type="radio" name="board" value="esp32-p4-nano" /> Waveshare ESP32-P4-NANO</label>
+      </li>
+      <li>
+        Plug it in with a USB-C cable that carries data, press Connect and pick its port. The JC4880P443C has two USB-C ports: if it isn't
+        in the list, try the other one.
+      </li>
+    </ol>
+
+    <p>
+      <button id="connect">Connect</button>
+      <button id="install" disabled>Install</button>
+    </p>
+    <progress id="progress" max="1" value="0" hidden></progress>
+    <p id="status"></p>
+
+    <details>
+      <summary>Install a file you've downloaded</summary>
+      <p>A file ending in <code>-full.bin</code>, for your board: <input type="file" id="file" accept=".bin" /></p>
+    </details>
+
+    <p>
+      The data is on the card, so installing again keeps it. Setting it up, moving over from a Pi, and what to do if it doesn't start:
+      <a href="https://github.com/roguecode/BrewHooker/blob/main/docs/esp32-setup.md">the guide</a>.
+    </p>
+
+    <script type="module" src="install.js"></script>
+  </body>
+</html>

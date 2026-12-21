@@ -48,10 +48,14 @@ export interface FakeScreenOptions {
   stock?: boolean;
   /**
    * Which stock firmware: the "Smart weather clock"'s SD Pro (default), the same clock's SDC2 on an ESP32-C2 (its page
-   * asks for files named SDC2..., and it only starts an ESP32-C2 image), or a genuine GeekMagic's own ("GIFTV", /v.json
-   * and the Arduino core's /update).
+   * asks for files named SDC2..., and it turns down anything else), or a genuine GeekMagic's own ("GIFTV", /v.json and
+   * the Arduino core's /update).
    */
   stockKind?: StockKind;
+  /** An SDC2 whose page doesn't say SDC2, so it's taken for an SD Pro. */
+  hidesSdc2?: boolean;
+  /** An SDC2 without a /version page. */
+  noVersionPage?: boolean;
   /** What a GeekMagic says it is at /v.json (default the Ultra; a "SmallTV-Pro" is an ESP32). */
   geekmagicModel?: string;
   /** A GeekMagic that has joined a network with its own firmware, so has no hotspot open (it's reached by address). */
@@ -66,8 +70,9 @@ export interface FakeScreenOptions {
   /**
    * What the stock firmware's update page does with RaptHooker's firmware: takes it and says OK; takes it and
    * restarts without answering (as real screens sometimes do); refuses it (FAIL); or refuses it without answering.
+   * 'wrong-firmware' is an SD Pro that refuses its own firmware as an SDC2 does, but would take the SDC2's (none known).
    */
-  stockOta?: 'ok' | 'no-reply' | 'refuse' | 'refuse-quietly';
+  stockOta?: 'ok' | 'no-reply' | 'refuse' | 'refuse-quietly' | 'wrong-firmware';
   /** Firmware from before "proof": it can't prove it has its key. */
   legacy?: boolean;
   /**
@@ -167,6 +172,8 @@ export class FakeScreen extends EventEmitter {
       restartMs: opts.restartMs ?? 300,
       fetchPictures: opts.fetchPictures ?? true,
       stockOta: opts.stockOta ?? 'ok',
+      hidesSdc2: opts.hidesSdc2 ?? false,
+      noVersionPage: opts.noVersionPage ?? false,
     };
   }
 
@@ -289,6 +296,12 @@ export class FakeScreen extends EventEmitter {
     const start = body.indexOf('\r\n\r\n');
     const end = body.lastIndexOf(`\r\n--${boundary}`);
     return start < 0 || end < start ? null : body.subarray(start + 4, end);
+  }
+
+  /** The name of the file in a multipart body, or ''. */
+  private fileName(body: Buffer): string {
+    const head = body.subarray(0, Math.max(0, body.indexOf('\r\n\r\n'))).toString('latin1');
+    return /filename="([^"]*)"/.exec(head)?.[1] ?? '';
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -461,7 +474,7 @@ export class FakeScreen extends EventEmitter {
       }
       const marker = imageMarker(data);
       if (!marker && url.searchParams.get('force') !== '1')
-        return this.send(res, 400, { ok: false, error: 'not RaptHooker firmware for this screen' });
+        return this.send(res, 400, { ok: false, error: 'not BrewHooker firmware for this screen' });
       this.events.push(`ota ${marker?.version ?? 'stock'}`);
       this.sketchMd5 = md5;
       // An update goes into the other app slot, where the original firmware was.
@@ -516,8 +529,13 @@ export class FakeScreen extends EventEmitter {
     }
     // Made up, but where its update page's file name check would be.
     if (path === '/javascript.js') {
-      const prefix = sdc2 ? 'SDC2' : 'SDP';
+      const prefix = sdc2 && !this.opts.hidesSdc2 ? 'SDC2' : 'SDP';
       return this.send(res, 200, `function okName(f) { return f.name.startsWith('${prefix}'); }`, 'application/javascript');
+    }
+    // The SDC2 says what it is here; an SD Pro has no such page (it gets the page below).
+    if (path === '/version') {
+      this.events.push('asked /version');
+      if (sdc2 && !this.opts.noVersionPage) return this.send(res, 200, 'SDC2 V1.2.0', 'text/plain');
     }
     if (path === '/update_ota' && req.method === 'POST') {
       const data = this.filePart(body, req.headers['content-type']);
@@ -529,6 +547,15 @@ export class FakeScreen extends EventEmitter {
         this.send(res, 200, 'OK', 'text/plain');
         this.down = true;
         return;
+      }
+      if (!sdc2 && how === 'wrong-firmware') {
+        this.events.push('stock wrong firmware');
+        return this.send(res, 400, 'Wrong firmware!', 'text/plain');
+      }
+      // The SDC2 turns down a file not named SDC2... or not for its chip, and carries on as it was.
+      if (sdc2 && (!this.fileName(body).toUpperCase().startsWith('SDC2') || !data || data[0] !== 0xe9 || data[12] !== 12)) {
+        this.events.push('sdc2 wrong firmware');
+        return this.send(res, 400, 'Wrong firmware!', 'text/plain');
       }
       // The SDC2 makes room for 0xBF000 bytes, and only starts a whole ESP32-C2 image; the SD Pro cuts at 512 KB.
       const fits = sdc2 ? data !== null && data.length <= 0xbf000 && data[12] === 12 : data !== null && data.length <= 0x80000;

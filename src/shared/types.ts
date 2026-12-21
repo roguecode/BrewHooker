@@ -22,7 +22,7 @@ export const DEFAULT_DECIMALS: Decimals = { sg: 4, plato: 1, temperature: 1 };
  * hydrometer), a Tilt (a Bluetooth hydrometer, experimental), a RAPT Laser Level (how full a keg is, experimental) or a
  * platform on a RogueBrew Scale (what's on it by weight: a CO2 cylinder or a keg).
  */
-export type DeviceKind = 'pill' | 'thermometer' | 'ispindel' | 'tilt' | 'laser-level' | 'scale';
+export type DeviceKind = 'pill' | 'thermometer' | 'temp-controller' | 'ferm-chamber' | 'ispindel' | 'tilt' | 'laser-level' | 'scale';
 
 /**
  * One reading from a pill, with the pill's calibration offsets and data choices applied. A thermometer only has a
@@ -181,6 +181,14 @@ export interface Pill {
   scale?: ScalePlatform;
   /** A scale's platform as the scale last said it was (scales only; null until it's reported since the hub started). */
   scaleLive?: ScaleLive | null;
+  /** Whether a RAPT Temperature Controller or Fermentation Chamber has a thingName saved (the key itself is never sent). */
+  hasThingName?: boolean;
+  /** For a RAPT controller/chamber paired with a Pill: record only its built-in probe readings during Pill transmissions. */
+  probeOnly?: boolean;
+  /** The Pill on this hub paired as a RAPT controller/chamber's sensor, when `probeOnly` uses it. */
+  linkedPillId?: string | null;
+  /** Hydrometers sitting inside this RAPT controller/chamber, shown on its page and combined chart. */
+  chamberPillIds?: string[];
   live: PillLive;
   /** The brew running on this pill, if any. */
   brew: Brew | null;
@@ -200,6 +208,8 @@ export interface NearbyPill {
   rssi: number | null;
   latest: Reading | null;
   info: PillInfo;
+  /** Latest encrypted `PT B1` manufacturer payload in hex (`5054b1…`), so the browser can match a pasted `thingName`. */
+  b1Hex?: string | null;
 }
 
 /**
@@ -232,8 +242,20 @@ export interface BrewStats {
    * for brews that ended before this was kept).
    */
   startGravity?: number | null;
-  /** Latest gravity (or the final gravity once ended). */
+  /** Latest gravity (or the last one before the end, once ended). */
   gravity: number | null;
+  /**
+   * The final gravity: the one typed in, or the pill's just before the cold crash started, or (once the brew has ended
+   * or the gravity has settled) the latest. Null until then. The ABV and attenuation are worked out from it.
+   */
+  fg: number | null;
+  fgFrom: FinalGravitySource | null;
+  /**
+   * The brew's first cold crash that has started, and the pill's gravity just before it (null without a reading before
+   * it). Null without one, and for brews that ended before this was kept.
+   */
+  coldCrash?: { at: number; gravity: number | null } | null;
+  /** From the final gravity once there is one, otherwise from the latest. */
   abv: number | null;
   /** Apparent attenuation, %. */
   attenuation: number | null;
@@ -245,10 +267,13 @@ export interface BrewStats {
   lastReadingAt: number | null;
   /** Gravity has stopped moving (less than 1 point over 48 hours). */
   stable: boolean;
-  /** ABV once the gravity is stable (or the brew has ended). */
+  /** ABV once there's a final gravity. */
   finalAbv: number | null;
   prediction: BrewPrediction | null;
 }
+
+/** Where a brew's final gravity came from. */
+export type FinalGravitySource = 'typed' | 'cold_crash' | 'last_reading';
 
 export type BrewStage = 'lag' | 'active' | 'finishing' | 'done';
 
@@ -309,6 +334,8 @@ export interface Brew extends BrewInput {
   pillId: string;
   startedAt: number;
   endedAt: number | null;
+  /** Final gravity typed in (SG), or null to take it from the readings. */
+  fg: number | null;
   stats: BrewStats;
   events: BrewEvent[];
 }
@@ -629,6 +656,8 @@ export interface AlertEvent {
   ackedAt: number | null;
   /** The brew it went off in, or null (none was running, or an older version recorded it). */
   brewId: string | null;
+  /** Left off the charts: by the eye next to its note on a brew's timeline, or by deleting the note. */
+  hidden?: boolean;
 }
 
 export interface Session {
@@ -676,6 +705,57 @@ export interface RelayStatus {
   adverts: number;
 }
 
+/** A device heard in a Bluetooth recording (Settings > Bluetooth), as it is now. */
+export interface RecordedDevice {
+  address: string;
+  /** 'public' or 'random', when BlueZ says. */
+  addressType: string | null;
+  name: string | null;
+  /** What the hub already reads it as, if anything. */
+  known: DeviceKind | null;
+  /** What a RAPT device calls itself (PillG1...), and its firmware, if it says. */
+  deviceType: string | null;
+  firmware: string | null;
+  /** Its latest manufacturer data (hex) by company id ("0x4152"), and service data by UUID. */
+  manufacturer: Record<string, string>;
+  serviceData: Record<string, string>;
+  uuids: string[];
+  /** dBm: the latest, and the strongest. */
+  rssi: number | null;
+  bestRssi: number | null;
+  /** Adverts heard (BlueZ passes one on only when its signal strength or data changes). */
+  heard: number;
+  /** How many times its data changed. */
+  changes: number;
+  firstAt: number;
+  lastAt: number;
+  /** Adapters (hci0) and relays ("relay:shed") that heard it. */
+  sources: string[];
+}
+
+export interface RecordingNote {
+  at: number;
+  text: string;
+}
+
+/** The hub's Bluetooth recording, for adding a device it doesn't know yet. */
+export interface BluetoothRecording {
+  state: 'idle' | 'recording' | 'stopped';
+  startedAt: number | null;
+  /** When it stops by itself. */
+  endsAt: number | null;
+  stoppedAt: number | null;
+  /** Why the hub's own Bluetooth isn't in the recording (only relays are), if it isn't. */
+  radioError: string | null;
+  /** It reached a limit, so some of what was heard isn't in it. */
+  full: boolean;
+  notes: RecordingNote[];
+  /** Strongest signal first (the first 300). */
+  devices: RecordedDevice[];
+  /** All the devices heard. */
+  deviceCount: number;
+}
+
 export interface HubSettings {
   /** Shown in the header and the browser tab. */
   name: string;
@@ -698,6 +778,17 @@ export const DEFAULT_HUB_SETTINGS: HubSettings = {
   bluetooth: true,
   decimals: { ...DEFAULT_DECIMALS },
 };
+
+/**
+ * The name a new hub starts with, saved when its database is created. DEFAULT_HUB_SETTINGS keeps the old one, so hubs
+ * that never saved a name keep sending it in webhooks.
+ */
+export const NEW_HUB_NAME = 'BrewHooker';
+
+/** The hub's name as it's shown (not as webhooks send it): the old default, RaptHooker, shows as BrewHooker. */
+export function shownHubName(name: string): string {
+  return name === DEFAULT_HUB_SETTINGS.name ? NEW_HUB_NAME : name;
+}
 
 export interface MqttSettings {
   enabled: boolean;
@@ -948,6 +1039,8 @@ export type LiveMessage =
   | { type: 'alert'; event: AlertEvent }
   /** Alerts that were acknowledged (by someone, or by themselves when their brew ended). */
   | { type: 'alert-acks'; ids: number[]; at: number }
+  /** Alerts taken off the charts, or put back. */
+  | { type: 'alert-hidden'; ids: number[]; hidden: boolean }
   | { type: 'hub'; hub: HubSettings }
   | { type: 'update'; update: UpdateInfo }
   | { type: 'screen'; screen: ScreenDevice }
@@ -962,3 +1055,70 @@ export type LiveMessage =
   | { type: 'scales-found'; found: FoundScale[]; hotspots: ScaleHotspot[]; scannedAt: number | null }
   | { type: 'scale-event'; event: ScaleEvent }
   | { type: 'ping'; at: number };
+
+/** What kind of machine the hub runs on (Settings → Hardware). New kinds are added, never renamed. */
+export type HubPlatform = 'raspberry-pi' | 'linux' | 'docker' | 'windows' | 'macos' | 'esp32';
+
+/** The hub's features that depend on what it runs on, in the order Settings → Hardware lists them. */
+export const HARDWARE_FEATURES = [
+  'bluetooth',
+  'relays',
+  'webhooks',
+  'mqtt',
+  'email',
+  'notifications',
+  'screens',
+  'screenSetup',
+  'ispindelSetup',
+  'usbBackups',
+  's3Backups',
+  'selfUpdate',
+  'remoteAccess',
+  'ownScreen',
+] as const;
+export type HardwareFeatureId = (typeof HARDWARE_FEATURES)[number];
+
+/**
+ * Why a feature isn't available: this hardware can't do it, it hasn't been done for this hardware yet, it's switched
+ * off (in the settings or the config file), or it needs something the hub isn't set up with (Tailscale for HTTPS, a
+ * Wi-Fi adapter it can use...).
+ */
+export type HardwareFeatureNote = 'hardware' | 'coming' | 'off' | 'setup';
+
+export interface HardwareFeature {
+  id: HardwareFeatureId;
+  available: boolean;
+  note: HardwareFeatureNote | null;
+}
+
+/** Settings → Hardware: what the hub runs on and what it can do there. */
+export interface HardwareInfo {
+  platform: HubPlatform;
+  /** The machine, as it describes itself ("Raspberry Pi 4 Model B Rev 1.4"), when it can say. */
+  model: string | null;
+  /** Its operating system ("Debian GNU/Linux 12 (bookworm)", "ESP-IDF v5.5.6"), when known. */
+  os: string | null;
+  cpu: string | null;
+  memoryBytes: number | null;
+  /** The name it answers to on the network (name.local), when known. */
+  networkName: string | null;
+  /** The name can be changed in Settings (an ESP32 hub); on a computer it's the computer's own name. */
+  networkNameEditable: boolean;
+  /** A new name saved that takes effect when the hub next starts. */
+  networkNamePending: string | null;
+  /** The hub's time zone ("Europe/Berlin"), which daily backups and its clock go by, when it can say. */
+  timeZone: string | null;
+  /** The time zone can be set in Settings (an ESP32 hub); on a computer it's the computer's own. */
+  timeZoneEditable: boolean;
+  /** It can be emptied and put back as it came, from Settings (an ESP32 hub). */
+  factoryResettable: boolean;
+  /**
+   * The hub's own Wi-Fi hotspot, whose password is set in Settings (an ESP32 board without a screen: it comes on when the
+   * hub is off its network), for the owner; otherwise null. `defaultPassword`: it still has DEFAULT_HOTSPOT_PASSWORD.
+   */
+  hotspot: { ssid: string; defaultPassword: boolean } | null;
+  features: HardwareFeature[];
+}
+
+/** An ESP32 board's hotspot password until it's given its own (firmware/hub/main/hotspot.h): in the docs, for anyone. */
+export const DEFAULT_HOTSPOT_PASSWORD = 'brewhooker';

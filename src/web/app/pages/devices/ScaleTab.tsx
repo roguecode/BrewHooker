@@ -116,7 +116,7 @@ export function ScalePanel({ onAdded }: { onAdded: () => void }) {
         {t(
           "Weighs a CO2 cylinder or a keg (up to four on one scale) with load cells, so the hub knows what's left. It also passes on what it hears over Bluetooth, like a relay.",
         )}{' '}
-        <a href="https://github.com/roguecode/RaptHooker/blob/main/docs/roguebrew-scale.md" target="_blank" rel="noreferrer">
+        <a href="https://github.com/roguecode/BrewHooker/blob/main/docs/roguebrew-scale.md" target="_blank" rel="noreferrer">
           {t('More about it')}
         </a>
       </DeviceIntro>

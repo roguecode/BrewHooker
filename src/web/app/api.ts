@@ -20,6 +20,8 @@ import type {
   GravityUnit,
   TemperatureUnit,
 } from '@rapthooker/shared';
+import { isDemoId } from '@rapthooker/shared';
+import { DemoBlockedError, handleDemoRequest, isDemoMode } from './demo';
 import { t } from './i18n';
 
 export class ApiError extends Error {
@@ -32,6 +34,15 @@ export class ApiError extends Error {
 }
 
 export async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  if (isDemoMode() || url.split(/[/?]/).some((seg) => isDemoId(seg))) {
+    try {
+      const demo = handleDemoRequest(method, url, body);
+      if (demo.handled) return demo.data as T;
+    } catch (err) {
+      if (err instanceof DemoBlockedError) throw new ApiError(err.message, err.status);
+      throw err;
+    }
+  }
   let res: Response;
   try {
     res = await fetch(url, {
@@ -81,7 +92,17 @@ export const api = {
   setPin: (pin: string, currentPin?: string) => post<Session>('/api/owner-pin', { pin, currentPin }),
 
   state: () => get<{ pills: Pill[]; nearby: NearbyPill[]; ble: BleStatus; clockSynced: boolean }>('/api/state'),
-  adopt: (address: string, name?: string) => post<Pill>('/api/pills', { address, name }),
+  adopt: (
+    address: string,
+    name?: string,
+    extra?: {
+      kind?: 'temp-controller' | 'ferm-chamber';
+      thingName?: string;
+      probeOnly?: boolean;
+      linkedPillId?: string | null;
+      chamberPillIds?: string[];
+    },
+  ) => post<Pill>('/api/pills', { address, name, ...extra }),
   updatePill: (id: string, patch: PillPatchBody) => request<Pill>('PATCH', `/api/pills/${encodeURIComponent(id)}`, patch),
   reorderPills: (ids: string[]) => post<void>('/api/pills/order', { ids }),
   deletePill: (id: string) => request<void>('DELETE', `/api/pills/${encodeURIComponent(id)}`),
@@ -132,6 +153,8 @@ export const api = {
     ),
   /** Acknowledges alerts that went off (these, or all); answers with those that weren't yet. */
   ackAlerts: (ids: number[] | 'all') => post<{ acked: number[] }>('/api/alerts/events/ack', { ids }),
+  /** Takes an alert off the charts, or puts it back. */
+  setAlertHidden: (id: number, hidden: boolean) => request<AlertEvent>('PUT', `/api/alerts/events/${id}`, { hidden }),
 
   pushKey: () => get<{ publicKey: string }>('/api/push/key'),
   pushSubscribe: (sub: PushSubscriptionJSON) => post<void>('/api/push/subscribe', sub),

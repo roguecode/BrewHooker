@@ -375,7 +375,7 @@ function TiltStep({ pill, save, busy }: { pill: Pill; save: Save; busy: boolean 
       </ol>
       <p className="hint" style={{ marginTop: 0 }}>
         {t(
-          'Aim for 3–6 points spread from water to the highest OG you brew. RaptHooker draws a straight line through 2 points and a curve through 3 or more, then works the gravity out from how the pill tilts.',
+          'Aim for 3–6 points spread from water to the highest OG you brew. BrewHooker draws a straight line through 2 points and a curve through 3 or more, then works the gravity out from how the pill tilts.',
         )}
       </p>
       <form className="calib-add" onSubmit={(e) => void add(e)}>
@@ -467,7 +467,7 @@ function TiltStep({ pill, save, busy }: { pill: Pill; save: Save; busy: boolean 
           <Icon name="check" />
           <div className="grow">
             <p>
-              <strong>{t('Gravity is worked out by RaptHooker from the tilt.')}</strong>
+              <strong>{t('Gravity is worked out by BrewHooker from the tilt.')}</strong>
             </p>
             {pill.offsets.gravity !== 0 && (
               <p className="hint">{t('Your gravity offset ({offset}) is added on top.', { offset: points(pill.offsets.gravity) })}</p>

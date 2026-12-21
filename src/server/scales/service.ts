@@ -2,6 +2,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import {
   MAX_PLATFORMS,
+  NEW_HUB_NAME,
   SCALE_EVENT_KINDS,
   SCALE_REPORT_PATH,
   isScaleHotspot,
@@ -9,6 +10,7 @@ import {
   scaleHostname,
   scaleLogRecordsSchema,
   scaleReportSchema,
+  shownHubName,
   type ContainerKind,
   type FoundScale,
   type HubAddress,
@@ -992,7 +994,7 @@ export class ScaleService extends EventEmitter {
     }
     return {
       token: old?.token ?? pend!.token,
-      hub: this.deps.settings.hub().name || 'RaptHooker',
+      hub: shownHubName(this.deps.settings.hub().name) || NEW_HUB_NAME,
       name: (name || old?.name || SCALE_NAME).slice(0, 31),
       link: { url: urls.link, token: old?.linkToken ?? pend!.linkToken },
       relay: { enabled: old?.relay ?? true, url: urls.relay, token: relayToken! },

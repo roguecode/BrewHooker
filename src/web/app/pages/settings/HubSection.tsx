@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react';
 import {
   ABV_FORMULAS,
   decimalsFrom,
+  DEFAULT_HUB_SETTINGS,
   hubSettingsSchema,
   type Decimals,
   type GravityUnit,
@@ -35,7 +36,7 @@ const DECIMAL_ROWS: { id: keyof Decimals; label: string; unit: string }[] = [
 
 /** The hub's name, default units, ABV formula, update checks and Bluetooth (owner only), plus this browser's own display choices. */
 export function HubSection() {
-  const { hub, ble, isOwner, toast } = useLive();
+  const { hub, ble, loaded, isOwner, toast } = useLive();
   const { choice, setLocale } = useI18n();
   // One state, so following the hub (below) sees an edit queued just before it, instead of the value it was scheduled with.
   const [form, setForm] = useState<{ draft: HubSettings; dirty: boolean }>({ draft: hub, dirty: false });
@@ -71,7 +72,7 @@ export function HubSection() {
     }
   };
 
-  const locked = !isOwner || busy;
+  const locked = !loaded || !isOwner || busy;
   return (
     <section className="panel" aria-labelledby={`${id}-title`}>
       <div className="panel-head">
@@ -96,6 +97,11 @@ export function HubSection() {
           />
           <FieldError error={errors.name} />
           <span className="hint">{t('Shown in the top bar and the browser tab.')}</span>
+          {draft.name === DEFAULT_HUB_SETTINGS.name && (
+            <span className="hint">
+              {t("The old default name: it's shown as BrewHooker, and webhooks still send RaptHooker until you change it.")}
+            </span>
+          )}
         </label>
 
         <fieldset className="fieldset">
@@ -206,7 +212,7 @@ export function HubSection() {
           />
           <div>
             <strong>{t('Check for updates daily')}</strong>
-            <p className="hint">{t("Asks GitHub once a day whether there's a newer RaptHooker. Nothing about your brews is sent.")}</p>
+            <p className="hint">{t("Asks GitHub once a day whether there's a newer BrewHooker. Nothing about your brews is sent.")}</p>
           </div>
         </div>
 

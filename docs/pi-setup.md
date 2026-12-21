@@ -4,7 +4,7 @@
 
 <a href="https://www.youtube.com/watch?v=ly00YsKGYaY"><img src="images/video-install.jpg" alt="RaptHooker Pi Install Quickstart" width="480"></a>
 
-RaptHooker runs on a **Raspberry Pi 3, 4, 5 or Zero 2 W**. It needs very little: a few MB of disk a month per pill
+BrewHooker runs on a **Raspberry Pi 3, 4, 5 or Zero 2 W**. It needs very little: a few MB of disk a month per pill
 and a sliver of CPU. The original Pi Zero W (ARMv6) isn't supported.
 
 Setting it up takes about 20 minutes, most of it waiting. No experience needed: just follow the steps.
@@ -12,14 +12,14 @@ Setting it up takes about 20 minutes, most of it waiting. No experience needed: 
 ## 1. What you need
 
 - A **Raspberry Pi 3, 4, 5 or Zero 2 W** with a proper power supply (5 V / 2.5 A for a Pi 3). Under-voltage causes
-  random Bluetooth and SD card problems.
+  random Bluetooth and SD card problems; Hub status warns when it happens.
 - A decent **microSD card** (A1/A2), 8 GB or bigger, or a USB SSD.
 - A **computer** (Windows, Mac or Linux) that can write to the card. Most laptops have a slot; otherwise use a cheap
   USB card reader.
 - A **network cable** for the Pi if you can, or else your **Wi-Fi name and password**. Wi-Fi works too: the Pi's
-  Wi-Fi and Bluetooth share one radio, so RaptHooker listens [passively](#passive-scanning-kinder-to-wi-fi) to leave
+  Wi-Fi and Bluetooth share one radio, so BrewHooker listens [passively](#passive-scanning-kinder-to-wi-fi) to leave
   Wi-Fi as much of it as possible.
-- Your **RAPT Pills set to Bluetooth**, so they broadcast their readings for RaptHooker to pick up (instead of sending
+- Your **RAPT Pills set to Bluetooth**, so they broadcast their readings for BrewHooker to pick up (instead of sending
   them to KegLand's cloud). If one's on Wi-Fi, [switch it to Bluetooth](../README.md#switch-a-rapt-pill-to-bluetooth).
 
 **Where to put it:** within Bluetooth range of your fermenters. A pill floating in beer inside a fridge or a stainless
@@ -38,7 +38,7 @@ fermenter, reaches further.
    - **Storage:** your microSD card. Double-check it's the card: everything on it is wiped.
 3. Imager then asks for some settings (on older versions, select **Edit settings** when it asks about OS
    customisation). Fill in:
-   - **Hostname:** `rapthooker`, so you'll open `http://rapthooker.local:8080`.
+   - **Hostname:** `brewhooker`, so you'll open `http://brewhooker.local:8080`.
    - **Username and password:** choose your own, e.g. username `pi` (the PC deploy scripts assume it), and write them
      down.
    - **Wi-Fi:** your network's name and password, and your country. Skip this if the Pi will use a network cable.
@@ -49,19 +49,19 @@ fermenter, reaches further.
 5. Put the card in the Pi, plug in the network cable if you're using one, then plug in the power. The first start
    takes about 3 minutes.
 
-(Or write the ready-made [Raspberry Pi image](#the-ready-made-image-experimental), experimental, with RaptHooker
+(Or write the ready-made [Raspberry Pi image](#the-ready-made-image-experimental), experimental, with BrewHooker
 already on it. Then skip step 3.)
 
 ### The ready-made image (experimental)
 
-Each release also has a Raspberry Pi OS Lite (64-bit) image with RaptHooker installed: `rapthooker-<version>.img.xz`
-under [Releases](https://github.com/roguecode/RaptHooker/releases). Write it with Raspberry Pi Imager (**Choose OS →
+Each release also has a Raspberry Pi OS Lite (64-bit) image with BrewHooker installed: `rapthooker-<version>.img.xz`
+under [Releases](https://github.com/roguecode/BrewHooker/releases). Write it with Raspberry Pi Imager (**Choose OS →
 Use custom**) and, when Imager offers OS customisation, **set a username and password**, Wi-Fi and SSH there: the
 image has no default login. Without that, the first boot asks for a username and password on a screen and keyboard.
-The Pi is called `rapthooker`, so once it's up open `http://rapthooker.local:8080`. The image is built automatically
+The Pi is called `brewhooker`, so once it's up open `http://brewhooker.local:8080`. The image is built automatically
 and hasn't been tried on every model yet: the one-line installer is the tried and tested way.
 
-## 3. Install RaptHooker
+## 3. Install BrewHooker
 
 1. On your computer, open a terminal:
    - **Windows:** right-click the Start button and choose **Terminal** (or **Windows PowerShell**).
@@ -70,7 +70,7 @@ and hasn't been tried on every model yet: the one-line installer is the tried an
 2. Connect to the Pi by typing this and pressing Enter (use the username you chose instead of `pi`):
 
    ```bash
-   ssh pi@rapthooker.local
+   ssh pi@brewhooker.local
    ```
 
    The first time, it asks whether you trust the Pi: type `yes` and press Enter. Then type your password and press
@@ -80,7 +80,7 @@ and hasn't been tried on every model yet: the one-line installer is the tried an
    Enter:
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/roguecode/RaptHooker/main/deploy/install.sh | sudo bash
+   curl -fsSL https://raw.githubusercontent.com/roguecode/BrewHooker/main/deploy/install.sh | sudo bash
    ```
 
    It may ask for your password again. Installing takes 5 to 15 minutes. When it's finished, it prints the address to
@@ -89,7 +89,7 @@ and hasn't been tried on every model yet: the one-line installer is the tried an
 Something not working? See [Troubleshooting](#troubleshooting).
 
 Options go after `-s --`, for example
-`curl -fsSL https://raw.githubusercontent.com/roguecode/RaptHooker/main/deploy/install.sh | sudo bash -s -- --hostname rapthooker --tailscale`:
+`curl -fsSL https://raw.githubusercontent.com/roguecode/BrewHooker/main/deploy/install.sh | sudo bash -s -- --tailscale`:
 
 - `--hostname NAME` renames the Pi (so it's `NAME.local`); without it the Pi keeps the name you gave it. That's only
   its name on the network: the name the app shows (in the top bar and browser tab, on screens and in Home Assistant) is
@@ -99,7 +99,7 @@ Options go after `-s --`, for example
 - `--no-bluetooth` for a machine [without Bluetooth](#without-bluetooth), like a container (a new install in a
   container has it off already); `--bluetooth` switches it back on
 
-The installer checks the Pi is supported, downloads the latest [release](https://github.com/roguecode/RaptHooker/releases),
+The installer checks the Pi is supported, downloads the latest [release](https://github.com/roguecode/BrewHooker/releases),
 checks it against its published checksums, puts it in `/opt/rapthooker` and runs [setup.sh](../deploy/pi/setup.sh),
 which:
 
@@ -115,7 +115,7 @@ which:
 - installs the `rapthooker` systemd service, which starts at boot and restarts itself if it ever stops, and lets the
   app update itself ([docs/updating.md](updating.md))
 
-Then it starts RaptHooker, waits until it answers and prints the addresses to open. Running the same command again
+Then it starts BrewHooker, waits until it answers and prints the addresses to open. Running the same command again
 reinstalls or upgrades: your data and settings stay, and any brew carries on.
 
 ### Or build and deploy from your PC
@@ -136,14 +136,16 @@ npm install
 ```
 
 This builds the app on your PC, copies it to `/opt/rapthooker` and runs the same setup.sh, which also renames the Pi to
-`rapthooker`. To keep your hostname, add `-SetupArgs '--keep-hostname'` (PowerShell) or
+`brewhooker`. To keep your hostname, add `-SetupArgs '--keep-hostname'` (PowerShell) or
 `--setup-args "--keep-hostname"` (bash); to pick another, `--hostname NAME`. Use the same command without
-`-Setup`/`--setup` (and with `-PiHost rapthooker.local`, the default) to update. A hub deployed this way doesn't
+`-Setup`/`--setup`, with `-PiHost brewhooker.local`, to update (without `-PiHost` it goes to `rapthooker.local`, for
+hubs set up before the rename). A hub deployed this way doesn't
 update itself from the app.
 
 ## 4. First visit
 
-On any phone or computer on the same network, open `http://rapthooker.local:8080`. The dashboard shows a short guide
+On any phone or computer on the same network, open `http://brewhooker.local:8080` (`http://rapthooker.local:8080` for a
+hub set up before the rename). The dashboard shows a short guide
 that ticks itself off as you go:
 
 1. **Create an owner PIN** (right there in the guide, or in Settings). Anyone on your network can look; adding pills,
@@ -164,15 +166,15 @@ formula, and switch its Bluetooth off on a machine [without it](#without-bluetoo
 
 ### A screen for the brewery
 
-**TV mode** (the button on the dashboard, or `http://rapthooker.local:8080/#/kiosk`) shows every pill in big, full-screen
+**TV mode** (the button on the dashboard, or `http://brewhooker.local:8080/#/kiosk`) shows every pill in big, full-screen
 tiles: gravity, temperature, ABV, velocity, battery, when it was last heard and the brew's day. When the pills don't
 all fit, it rotates through them (every 10 to 60 seconds; move the mouse or tap for the controls). Browsers only keep
 the screen awake for pages served over HTTPS (such as through Tailscale, below) or opened on the Pi itself as
 `http://localhost:8080/#/kiosk`; otherwise turn off screen blanking on the device showing it.
 
-For something smaller, RaptHooker can take over a **Smart weather clock** or **GeekMagic Ultra** desk screen,
+For something smaller, BrewHooker can take over a **Smart weather clock** or **GeekMagic Ultra** desk screen,
 or an **ESP32-2432S028** 2.8" board plugged into the Pi's USB, and show a pill (or all of them)
-on it, looking after it from the **Screens** page: see [RaptHooker screens](rapthooker-screens.md).
+on it, looking after it from the **Screens** page: see [BrewHooker screens](rapthooker-screens.md).
 
 ## 5. HTTPS and access away from home (Tailscale)
 
@@ -206,7 +208,7 @@ transmissions, and the options below help.
 ### Passive scanning (kinder to Wi-Fi)
 
 A Raspberry Pi's Wi-Fi and Bluetooth share one radio chip and take turns on it. Ordinary (active) Bluetooth scanning
-keeps the radio busy: on a Pi 3 B+, pings over Wi-Fi went from about 22 ms to 100–250 ms while scanning. So RaptHooker
+keeps the radio busy: on a Pi 3 B+, pings over Wi-Fi went from about 22 ms to 100–250 ms while scanning. So BrewHooker
 listens **passively** when it can: it asks BlueZ for an advertisement monitor that reports only adverts carrying RAPT
 data, and the Pi never transmits scan requests. Pills are heard just the same, as they put their readings in the advert
 itself.
@@ -222,8 +224,8 @@ Advertisement monitors are one of BlueZ's experimental features (they need BlueZ
 later; Raspberry Pi OS Bookworm and Trixie qualify). Setup switches them on
 ([20-bluetooth-experimental.sh](../deploy/pi/setup.d/20-bluetooth-experimental.sh)): `Experimental = true` in the
 `[General]` section of `/etc/bluetooth/main.conf`, or `bluetoothd --experimental` on BlueZ older than 5.60, restarting
-Bluetooth only if something changed. It stops RaptHooker and switches the radio off (rfkill) while Bluetooth restarts,
-then starts RaptHooker again: restarting Bluetooth in the middle of a scan can leave the controller stuck. The hub's log
+Bluetooth only if something changed. It stops BrewHooker and switches the radio off (rfkill) while Bluetooth restarts,
+then starts BrewHooker again: restarting Bluetooth in the middle of a scan can leave the controller stuck. The hub's log
 says which mode it uses, and why if it isn't passive:
 
 ```bash
@@ -251,7 +253,7 @@ USB extension lead, out of the case and closer to the fermenters, often hears pi
 its own instead of sharing Wi-Fi's. Most USB Bluetooth 4.0/5.0 dongles work with Linux; ones with a Realtek chip may
 need `sudo apt install firmware-realtek`. `bluetoothctl list` shows the adapters BlueZ has.
 
-RaptHooker listens with every adapter it finds (the Pi's own is `hci0`, a dongle usually `hci1`). A reading heard by
+BrewHooker listens with every adapter it finds (the Pi's own is `hci0`, a dongle usually `hci1`). A reading heard by
 several is stored once. To use only some, list them: `"bluetooth": { "adapters": ["hci1"] }` (the older
 `"adapter": "hci0"` setting still works for one). A dongle plugged in while the hub runs is picked up by itself.
 
@@ -273,7 +275,7 @@ and the hub stops trying, without the _Bluetooth isn't working_ warning. [Relays
 - **In the app:** Settings → Hub → _Listen over Bluetooth_. It takes effect straight away, and switches back on the same
   way.
 - **When installing:** add `--no-bluetooth`, e.g.
-  `curl -fsSL https://raw.githubusercontent.com/roguecode/RaptHooker/main/deploy/install.sh | sudo bash -s -- --no-bluetooth`.
+  `curl -fsSL https://raw.githubusercontent.com/roguecode/BrewHooker/main/deploy/install.sh | sudo bash -s -- --no-bluetooth`.
   It sets `"bluetooth": { "enabled": false }` in `/etc/rapthooker/rapthooker.config.json`, and setup leaves Bluetooth
   alone (BlueZ's experimental features, its restart and reset helpers). Updates keep it that way. The app's switch is
   then locked off; to switch Bluetooth back on, run the installer again with `--bluetooth`.
@@ -288,10 +290,10 @@ working_ until it's switched off or fixed.
 
 ### Common problems
 
-- **`rapthooker.local` can't be found:** some networks (and some Windows computers) don't handle `.local` names
+- **`brewhooker.local` can't be found:** some networks (and some Windows computers) don't handle `.local` names
   well. Try again, or use the Pi's IP address instead (shown in your router's list of connected devices as
-  "rapthooker", or by `hostname -I` on the Pi), e.g. `ssh pi@192.168.1.23` and `http://192.168.1.23:8080`. When
-  deploying from a PC, that's `-PiHost 192.168.1.23`.
+  "brewhooker", or by `hostname -I` on the Pi), e.g. `ssh pi@192.168.1.23` and `http://192.168.1.23:8080`. When
+  deploying from a PC, that's `-PiHost 192.168.1.23`. A hub set up before the rename is `rapthooker.local`.
 - **`ssh` says the connection was refused or timed out:** give the Pi another minute. If it still doesn't work, SSH
   probably wasn't switched on: write the card again ([step 2](#2-flash-the-sd-card)) and check the SSH setting.
 - **No pill appears:** check the pill is in [Bluetooth mode](../README.md#switch-a-rapt-pill-to-bluetooth) and close
@@ -300,9 +302,9 @@ working_ until it's switched off or fixed.
 - **Gaps in the chart** are times nothing was recorded: the Pi was off, restarting, or the pill was out of range.
 - **`Job for bluetooth.service failed` while installing or updating:** Bluetooth couldn't start, as in a container
   (an LXC on Proxmox, say). Setup carries on without it and prints a warning. Up to 0.9.1 it stopped there instead, and
-  an update went back to the version before ("Setting up RaptHooker x.y.z didn't finish"). Either way, on a machine
+  an update went back to the version before ("Setting up BrewHooker x.y.z didn't finish"). Either way, on a machine
   without Bluetooth, run the installer once with `--no-bluetooth` (see [Without Bluetooth](#without-bluetooth)):
-  `curl -fsSL https://raw.githubusercontent.com/roguecode/RaptHooker/main/deploy/install.sh | sudo bash -s -- --no-bluetooth`.
+  `curl -fsSL https://raw.githubusercontent.com/roguecode/BrewHooker/main/deploy/install.sh | sudo bash -s -- --no-bluetooth`.
   Updates from the app keep it off from then on.
 - **Wi-Fi slow while the hub runs:** check Settings → Bluetooth says **Passive**. If it says active because BlueZ's
   experimental features are off, run setup again (`sudo bash /opt/rapthooker/deploy/pi/setup.sh --keep-hostname`), or
@@ -322,6 +324,8 @@ again` when that happens. It leaves the Wi-Fi alone while it's setting up a scre
   Bluetooth shows the last reset, and `journalctl -u rapthooker-bt-reset` what the helper did. On a
   hub set up before the helper existed, the log suggests doing it by hand (running setup again adds the helper):
   `sudo rfkill block bluetooth && sleep 2 && sudo rfkill unblock bluetooth && sudo systemctl restart rapthooker`
+- **The page says the hub is repairing its database:** a power cut or the SD card damaged it. Give it a few minutes;
+  see [A damaged database](backups.md#a-damaged-database).
 - **Something seems stuck:** **Restart** under **Settings → Restart and diagnostics** stops the hub and systemd starts
   it again a few seconds later (or `sudo systemctl restart rapthooker`).
 
@@ -330,21 +334,21 @@ again` when that happens. It leaves the Wi-Fi alone while it's setting up a scre
 - **Logs:** **Settings → Logs** (as the owner) shows the hub's recent log lines, filtered by level, with a Copy button
   and auto-refresh. Everything since boot is in the journal: `journalctl -u rapthooker -f`.
 - **Warnings:** **Settings → Hub status** lists anything that needs attention, each with what to do: storage running
-  low, a big database, the clock not set from the network, Bluetooth not working, a failed backup, or the hub
-  responding slowly. It also shows storage use, MQTT and how each backup went.
+  low, a big database, the clock not set from the network, Bluetooth not working, a failed backup, the power supply
+  dipping too low, or the hub responding slowly. It also shows storage use, MQTT and how each backup went.
 - **Is the pill heard?** `node /opt/rapthooker/server/rapthooker-probe.cjs 300` prints every RAPT advert the Pi hears
   for 5 minutes, decoded, with the adapter that heard it. Nothing at all usually means the pill is in Wi-Fi mode, out of
   range, or between broadcasts (they're only every few minutes). `RAPTHOOKER_SCAN_MODE=active` (or `passive`) in front
   of the command tries one way of listening; `RAPTHOOKER_ADAPTER=hci1` one adapter.
 - **Bluetooth state:** Settings → Bluetooth shows whether the hub is listening, passively or actively and why, and the
-  dashboard shows a warning if Bluetooth stops. `sudo systemctl restart bluetooth` (RaptHooker reconnects by itself;
+  dashboard shows a warning if Bluetooth stops. `sudo systemctl restart bluetooth` (BrewHooker reconnects by itself;
   if nothing is heard afterwards, see _Bluetooth stuck_ above) and `rfkill list`. If bluetoothd itself stops, setup
   has told systemd to start it again (`/etc/systemd/system/bluetooth.service.d/rapthooker-restart.conf`), and
-  RaptHooker keeps trying until it's back.
+  BrewHooker keeps trying until it's back.
 - **Asking for help:** **Settings → Restart and diagnostics → Download diagnostics** saves a file with the hub's status,
   settings, Bluetooth details, its last 500 log lines and the last 200 Bluetooth broadcasts it heard. Bluetooth and IP
   addresses, names, web addresses, tokens and passwords are taken out, so it's safe to attach to a
-  [GitHub issue](https://github.com/roguecode/RaptHooker/issues), but look it over first.
+  [GitHub issue](https://github.com/roguecode/BrewHooker/issues), but look it over first.
 
 ## How the hub looks after itself
 
@@ -355,3 +359,6 @@ again` when that happens. It leaves the Wi-Fi alone while it's setting up a scre
 - **Storage:** once a week, in the quiet hours after the nightly backup, the hub compacts its database if over a fifth
   of it is unused space (and the disk has room for the copy). If the disk gets nearly full (under 100 MB), it deletes
   webhook delivery logs and alert history older than a week to keep recording. Readings are never deleted that way.
+- **Power:** on a Pi, the hub checks the firmware's under-voltage alarm every second (`rpi_volt` in
+  `/sys/class/hwmon`) and keeps the last week's dips in `power.json` in the data folder. Hub status warns for a day after
+  one, and the diagnostics download has the counts.

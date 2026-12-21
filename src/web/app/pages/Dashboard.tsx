@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { plausibleGravity, type Pill } from '@rapthooker/shared';
+import { isTemperatureOnly, plausibleGravity, type DeviceKind, type Pill } from '@rapthooker/shared';
 import { api, errorText } from '../api';
 import { useLive } from '../live';
 import { useUnits } from '../units';
@@ -8,7 +8,7 @@ import { href } from '../router';
 import { fixed, signalQuality, timeAgo, timeUntil, useNow } from '../format';
 import { t, tp } from '../i18n';
 import { Trans } from '../i18n/Trans';
-import { applyOrder, fullOrder, sameOrder, sortByOrder } from '../order';
+import { applyOrder, fullOrder, placeSubset, sameOrder, sortByOrder } from '../order';
 import { parseFlag, serializeFlag, useStored } from '../storage';
 import { Icon } from '../components/Icon';
 import { ImageLinkButton } from '../components/ImageLink';
@@ -20,13 +20,14 @@ import { BatteryBar, SignalBars } from '../components/ui';
 import { PinNotice } from './settings/OwnerSection';
 import { FirstRunGuide, useGuide } from './dashboard/FirstRunGuide';
 import { ArrangeList } from './dashboard/ArrangeList';
+import { useDragOrder } from './dashboard/useDragOrder';
 import { PillRow, pillStatus } from './dashboard/PillRow';
 import { ThermometerCard } from './dashboard/ThermometerCard';
 import { LaserCard } from './dashboard/LaserCard';
 import { ScaleCard } from './dashboard/ScaleCard';
 import { caughtPercent } from './pill/Tiles';
 import { NearbyCard } from './dashboard/NearbyCard';
-import { AddDeviceButton } from './devices/AddDevice';
+import { AddDeviceButton, AddDeviceDialog } from './devices/AddDevice';
 import './dashboard/dashboard.css';
 
 type View = 'cards' | 'compact';
@@ -96,10 +97,11 @@ function useOrderSaver(pills: Pill[], onFailed: () => void) {
 }
 
 export function Dashboard() {
-  const { pills, nearby, ble, loaded, session, isOwner } = useLive();
+  const { pills, nearby, ble, loaded, session, isOwner, cachedAt } = useLive();
   const [view, setView] = useStored('rapthooker.dashboard.view', parseView);
   const [brewingOnly, setBrewingOnly] = useStored('rapthooker.dashboard.brewing', parseFlag, serializeFlag);
   const [arranging, setArranging] = useState(false);
+  const [setupKind, setSetupKind] = useState<DeviceKind | null>(null);
   const [localOrder, setLocalOrder] = useState<string[] | null>(null);
   const guide = useGuide();
   const saver = useOrderSaver(pills, () => setLocalOrder(null));
@@ -107,7 +109,7 @@ export function Dashboard() {
   const active = useMemo(() => pills.filter((p) => !p.archived), [pills]);
   const ordered = useMemo(() => applyOrder(active, localOrder), [active, localOrder]);
   const brewing = active.filter((p) => p.brew).length;
-  const thermometers = active.filter((p) => p.kind === 'thermometer').length;
+  const thermometers = active.filter((p) => isTemperatureOnly(p.kind)).length;
   const lasers = active.filter((p) => p.kind === 'laser-level').length;
   const scales = active.filter((p) => p.kind === 'scale').length;
   const hydrometers = active.length - thermometers - lasers - scales;
@@ -144,6 +146,19 @@ export function Dashboard() {
   };
   const canArrange = isOwner && active.length > 1;
   if (arranging && !canArrange) setArranging(false);
+  // The owner can drag the cards (or rows) themselves too; while filtered, the hidden ones keep their places.
+  const drag = useDragOrder(
+    shown.map((p) => p.id),
+    canArrange && !arranging && cachedAt === null,
+    (ids, final) =>
+      changeOrder(
+        placeSubset(
+          ordered.map((p) => p.id),
+          ids,
+        ),
+        final,
+      ),
+  );
 
   return (
     <div className="page">
@@ -173,10 +188,11 @@ export function Dashboard() {
       {nearby.length > 0 && (
         <section className="stack" aria-label={t('Devices nearby')}>
           {nearby.map((n) => (
-            <NearbyCard key={n.address} pill={n} />
+            <NearbyCard key={n.address} pill={n} onSetupEncrypted={() => setSetupKind('temp-controller')} />
           ))}
         </section>
       )}
+      {setupKind && <AddDeviceDialog initial={setupKind} onClose={() => setSetupKind(null)} />}
 
       {!loaded ? (
         <div className="grid cards" aria-busy="true" aria-label={t('Loading devices')}>
@@ -254,15 +270,15 @@ export function Dashboard() {
               </button>
             </div>
           ) : view === 'compact' ? (
-            <ul className="pill-rows" aria-label={t('Devices')}>
+            <ul ref={drag.ref} className={`pill-rows${drag.className}`} aria-label={t('Devices')} {...drag.handlers}>
               {shown.map((p) => (
                 <PillRow key={p.id} pill={p} />
               ))}
             </ul>
           ) : (
-            <div className="grid cards">
+            <div ref={drag.ref} className={`grid cards${drag.className}`} {...drag.handlers}>
               {shown.map((p) =>
-                p.kind === 'thermometer' ? (
+                isTemperatureOnly(p.kind) ? (
                   <ThermometerCard key={p.id} pill={p} />
                 ) : p.kind === 'laser-level' ? (
                   <LaserCard key={p.id} pill={p} />

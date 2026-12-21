@@ -13,7 +13,10 @@ import { AlertService } from './alerts.js';
 import { PushService, loadVapidKeys } from './push.js';
 import { Maintenance } from './maintenance.js';
 import { applyPendingRestore } from './restore.js';
+import { clearRepairMark, LAST_REPAIR_KEY, markForRepair, repairAtStart } from './repair.js';
 import { keepPreUpdateCopy } from './backup/files.js';
+import { isDamageError } from './backup/check.js';
+import { USB_DIR } from './backup/usb.js';
 import { buildServer } from './server.js';
 import { Settings } from './settings.js';
 import { MqttService } from './mqtt.js';
@@ -23,9 +26,11 @@ import { SystemService } from './system.js';
 import { TokenService } from './tokens.js';
 import { LogBuffer } from './logbuffer.js';
 import { BluezScanner } from './ble/bluez.js';
-import { MockScanner } from './ble/mock.js';
+import { MockListener, MockScanner } from './ble/mock.js';
 import { OffScanner, UnavailableScanner, type Scanner } from './ble/scanner.js';
 import { CompositeScanner } from './ble/composite.js';
+import { BluezListener } from './ble/listener.js';
+import { BluetoothRecorder } from './ble/recording.js';
 import { RelayHub } from './ble/relays.js';
 import { createScreens } from './screens/index.js';
 import { FakeScreen } from './screens/simulator.js';
@@ -33,11 +38,15 @@ import { IspindelService } from './ispindel/service.js';
 import { FakeIspindel } from './ispindel/simulator.js';
 import { createScales } from './scales/index.js';
 import { FakeScale } from './scales/simulator.js';
+import { detectPlatform } from './system/platform.js';
 
 declare const __RAPTHOOKER_VERSION__: string | undefined;
 declare const __RAPTHOOKER_BUILD__: { commit: string | null; changes: boolean; builtAt: number } | undefined;
 const VERSION = typeof __RAPTHOOKER_VERSION__ === 'string' ? __RAPTHOOKER_VERSION__ : '0.3.0-dev';
 const BUILD = typeof __RAPTHOOKER_BUILD__ === 'object' ? __RAPTHOOKER_BUILD__ : undefined;
+
+/** The data folder, once known: starting on a damaged database leaves a note there to repair it. */
+let dataDir: string | null = null;
 
 // node:sqlite still prints an experimental warning on some Node versions; it's expected.
 const emitWarning = process.emitWarning.bind(process);
@@ -67,8 +76,19 @@ async function main(): Promise<void> {
   const { config, path: configPath } = loadConfig(resolve(here, '..', 'web', 'dist'));
   if (!configPath) log.warn('No rapthooker.config.json: development mode with simulated pills');
   mkdirSync(config.dataDir, { recursive: true });
+  dataDir = config.dataDir;
 
-  applyPendingRestore(config.dataDir, log.child({ svc: 'restore' }));
+  // A backup the owner chose replaces a damaged database just as well.
+  if (applyPendingRestore(config.dataDir, log.child({ svc: 'restore' }))) clearRepairMark(config.dataDir);
+  const repair = await repairAtStart({
+    dataDir: config.dataDir,
+    backupDir: config.backup.dir || join(config.dataDir, 'backups'),
+    usbDir: USB_DIR,
+    host: config.host,
+    port: config.port,
+    version: VERSION,
+    log: log.child({ svc: 'repair' }),
+  });
   // An update that changes how the data is stored keeps a copy of it from before (listed with the backups).
   const store = new Store(join(config.dataDir, 'rapthooker.db'), {
     beforeUpgrade: (copyTo, from, to) => {
@@ -77,12 +97,18 @@ async function main(): Promise<void> {
       return copy;
     },
   });
+  if (repair.repaired) store.setMeta(LAST_REPAIR_KEY, JSON.stringify(repair.repaired));
   const clock = ClockGuard.forPlatform(config.clock.maxSyncWaitMin * 60_000);
   if (!clock.trusted) log.warn("the clock hasn't been synced yet: readings are held until it is");
   const settings = new Settings(store);
+  if (store.created) settings.nameNewHub();
+  // A hub set up on its own screen or from a phone (an ESP32 board): the name and units chosen there.
+  const machine = detectPlatform();
+  machine.onSetupChoices?.((choices) => settings.setHub({ ...settings.hub(), ...choices }));
   const pills = new PillService(store, clock, log.child({ svc: 'pills' }), Date.now, { holdMs: 2500 });
   const brews = new BrewService(store, pills, log.child({ svc: 'brews' }));
   brews.abvFormula = () => settings.hub().abvFormula;
+  brews.analyseInSlices = machine.slow;
   pills.brewOf = (id) => brews.activeFor(id);
   const kegs = new KegService(store, pills, log.child({ svc: 'kegs' }));
   pills.load();
@@ -121,6 +147,7 @@ async function main(): Promise<void> {
     build: BUILD,
     // Without the build's stamp, this is the dev server running the source.
     fromSource: BUILD === undefined,
+    asset: machine.updateAsset ?? undefined,
   });
   const tokens = new TokenService(store);
 
@@ -150,6 +177,24 @@ async function main(): Promise<void> {
   };
   // Relays (an ESP32 posting what it hears to /api/relay) feed the same stream as the hub's own Bluetooth.
   const scanner = new CompositeScanner(makeRadio(), new RelayHub(log.child({ svc: 'relays' })));
+  // Recordings of everything nearby (Settings > Bluetooth), for adding devices the hub doesn't know yet.
+  const recorder = new BluetoothRecorder({
+    listen: () => {
+      const radio = scanner.radio.status;
+      if (radio.state === 'off') {
+        return radio.offBy === 'config'
+          ? "The hub's Bluetooth is switched off in its config file (bluetooth.enabled)"
+          : "The hub's Bluetooth is switched off in Settings";
+      }
+      if (radio.state === 'mock') return new MockListener(scanner);
+      if (radio.state === 'unavailable') return radio.error ?? 'Bluetooth is unavailable';
+      const configured = bt.adapters?.length ? bt.adapters : bt.adapter ? [bt.adapter] : [];
+      return new BluezListener(log.child({ svc: 'ble-recording' }), { adapters: radio.adapters.length ? radio.adapters : configured });
+    },
+    scanner,
+    log: log.child({ svc: 'ble-recording' }),
+    version: VERSION,
+  });
   // shutdown is defined below; restart is only ever called once the hub is running.
   const system = new SystemService(config, store, log.child({ svc: 'system' }), {
     scanner,
@@ -275,6 +320,7 @@ async function main(): Promise<void> {
       ispindel,
       kegs,
       scales,
+      recorder,
       logs,
       version: VERSION,
       startedAt: Date.now(),
@@ -310,9 +356,13 @@ async function main(): Promise<void> {
       pills: pills.list().length,
       ble: scanner.status.state,
     },
-    'RaptHooker started',
+    'BrewHooker started',
   );
+  // An ESP32 board says why it started, so a crash or a power dip shows in Settings → Logs.
+  const started = machine.startedAfter;
+  if (started) log[started.unexpected ? 'warn' : 'info'](started.crash ? { crash: started.crash } : {}, `started after ${started.reason}`);
   system.ready();
+  repair.done();
 
   let stopping = false;
   const shutdown = async (signal: string) => {
@@ -332,6 +382,7 @@ async function main(): Promise<void> {
     for (const fake of fakeScales) await fake.stop();
     await webhooks.stop();
     await mqtt.stop().catch(() => undefined);
+    await recorder.stop().catch(() => undefined);
     await scanner.stop().catch(() => undefined);
     await app.close().catch(() => undefined);
     await maintenance.stop();
@@ -344,5 +395,13 @@ async function main(): Promise<void> {
 
 main().catch((err: unknown) => {
   console.error(err);
+  if (dataDir && isDamageError(err)) {
+    try {
+      markForRepair(dataDir, { by: 'start', error: err instanceof Error ? err.message : String(err) });
+      console.error('The database is damaged: BrewHooker repairs it when it next starts (as a service, in a few seconds).');
+    } catch (e) {
+      console.error(`Couldn't note that the database needs repairing: ${(e as Error).message}`);
+    }
+  }
   process.exit(1);
 });

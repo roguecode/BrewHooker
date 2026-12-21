@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { channelInputSchema } from '@rapthooker/shared';
+import { channelInputSchema, shownHubName } from '@rapthooker/shared';
 import type { RouteContext } from './context.js';
 
 const channelTestSchema = z.object({ channel: channelInputSchema, id: z.string().max(64).nullable().default(null) });
@@ -27,7 +27,7 @@ export function channelRoutes({ app, s, isOwner, owner }: RouteContext): void {
 
   app.post('/api/channels/test', owner, async (req) => {
     const { channel, id } = channelTestSchema.parse(req.body);
-    await channels.test(channel, id, s.settings.hub().name);
+    await channels.test(channel, id, shownHubName(s.settings.hub().name));
     return { ok: true };
   });
 }

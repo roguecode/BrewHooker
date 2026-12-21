@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time (and safe to re-run) Raspberry Pi setup for RaptHooker. Run on the Pi after the files are in place:
+# One-time (and safe to re-run) Raspberry Pi setup for BrewHooker. Run on the Pi after the files are in place:
 #   sudo bash /opt/rapthooker/deploy/pi/setup.sh [--hostname NAME | --keep-hostname] [--tailscale] [--no-bluetooth | --bluetooth]
 #
 # Supported: Raspberry Pi 3/4/5 and Zero 2 W running Raspberry Pi OS (64-bit recommended). The original Pi Zero W
@@ -14,7 +14,9 @@ if [[ $EUID -ne 0 ]]; then echo "Run with sudo" >&2; exit 1; fi
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG=/etc/rapthooker/rapthooker.config.json
 NODE_MAJOR=24
-PI_HOSTNAME="rapthooker"
+PI_HOSTNAME="brewhooker"
+# A Pi set up before the default name changed keeps the old default when this runs again without --hostname.
+if id rapthooker &>/dev/null; then PI_HOSTNAME="rapthooker"; fi
 SET_HOSTNAME=1
 WITH_TAILSCALE=0
 BLUETOOTH_ARG=""
@@ -34,7 +36,7 @@ step() { echo -e "\n==> $*"; }
 
 arch="$(uname -m)"
 if [[ "$arch" == "armv6l" ]]; then
-  echo "This looks like an original Pi Zero / Pi 1 (ARMv6). RaptHooker needs a Pi 3, 4, 5 or Zero 2 W." >&2
+  echo "This looks like an original Pi Zero / Pi 1 (ARMv6). BrewHooker needs a Pi 3, 4, 5 or Zero 2 W." >&2
   exit 1
 fi
 
@@ -62,8 +64,9 @@ fi
 
 step "Installing packages"
 apt-get update
-# BlueZ even with Bluetooth off: it provides the bluetooth group the service runs in.
-apt-get install -y ca-certificates curl gnupg bluez avahi-daemon rfkill systemd-timesyncd
+# BlueZ even with Bluetooth off: it provides the bluetooth group the service runs in. sqlite3: the hub rebuilds a
+# damaged database with it.
+apt-get install -y ca-certificates curl gnupg bluez avahi-daemon rfkill systemd-timesyncd sqlite3
 
 step "Node.js"
 current="$(node -p 'process.versions.node' 2>/dev/null || echo 0.0.0)"

@@ -1,7 +1,7 @@
 {
   "name": "@rapthooker/shared",
   "private": true,
-  "version": "0.11.1-sdc2.5",
+  "version": "0.12.2-controller.2",
   "license": "GPL-3.0-only",
   "type": "module",
   "main": "index.ts",

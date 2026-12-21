@@ -9,7 +9,7 @@
       "pages/webhooks/strings.ts"
     ]
   },
-  "\"pill\", \"thermometer\", \"ispindel\", \"tilt\", \"laser-level\" or \"scale\" (a thermometer only sends the temperature, a Laser Level how full its keg is, a scale what its platform weighs: the rest is null)": {
+  "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"ispindel\", \"tilt\", \"laser-level\" or \"scale\" (thermometers and controllers only send the temperature, a Laser Level how full its keg is, a scale what its platform weighs: the rest is null)": {
     "files": [
       "pages/webhooks/strings.ts"
     ]
@@ -124,6 +124,12 @@
     ],
     "plural": true
   },
+  "{count} change|{count} changes": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ],
+    "plural": true
+  },
   "{count} day {h} h|{count} days {h} h": {
     "files": [
       "format.ts"
@@ -140,6 +146,12 @@
   "{count} day into the brew|{count} days into the brew": {
     "files": [
       "pages/alerts/describe.ts"
+    ],
+    "plural": true
+  },
+  "{count} device heard. Yours is likely to have the strongest signal, at the top.|{count} devices heard. Yours is likely to have the strongest signal, at the top.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ],
     "plural": true
   },
@@ -470,6 +482,11 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
+  "{name} (probe)": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
+    ]
+  },
   "{name} (the hub's)": {
     "files": [
       "pages/devices/IspindelTab.tsx",
@@ -479,6 +496,7 @@
   "{name} added": {
     "files": [
       "pages/dashboard/NearbyCard.tsx",
+      "pages/devices/RaptControllerTab.tsx",
       "pages/screens/FoundScreens.tsx"
     ]
   },
@@ -507,6 +525,11 @@
     "files": [
       "pages/devices/IspindelTab.tsx",
       "pages/devices/ScaleTab.tsx"
+    ]
+  },
+  "{name} is already on this hub.": {
+    "files": [
+      "pages/screens/FoundScreens.tsx"
     ]
   },
   "{name} is going back to its original firmware": {
@@ -603,6 +626,11 @@
       "App.tsx"
     ]
   },
+  "{name}.local from the next restart (now {current}).": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "{offline} ({ago}), saved in this browser.": {
     "files": [
       "App.tsx"
@@ -673,6 +701,16 @@
   "{signIn} to make changes.": {
     "files": [
       "components/ui.tsx"
+    ]
+  },
+  "{ssid} uses it from now on.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "{ssid}, the hub's own Wi-Fi, still has the password anyone can look up ({password}): anyone nearby can join it when it comes on. Give it your own.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "{start} to follow its gravity, ABV and when it's finished.": {
@@ -903,7 +941,7 @@
       "pages/alerts/strings.ts"
     ]
   },
-  "A network RaptHooker doesn't recognise": {
+  "A network BrewHooker doesn't recognise": {
     "files": [
       "pages/screens/AddScreen.tsx"
     ]
@@ -961,6 +999,11 @@
   "A profile keeps this brew's own alerts and its events, timed from its start, for a brew you start with it.": {
     "files": [
       "pages/brews/profiles.tsx"
+    ]
+  },
+  "A RAPT device? Find its thingName": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "A removed pill": {
@@ -1075,6 +1118,11 @@
       "pages/webhooks/strings.ts"
     ]
   },
+  "Access away from home (Tailscale)": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Access key ID": {
     "files": [
       "pages/settings/BackupSection.tsx"
@@ -1146,6 +1194,11 @@
       "pages/kiosk/Kiosk.tsx"
     ]
   },
+  "Add a Pill, Tilt or iSpindel first to show its readings on this chart.": {
+    "files": [
+      "pages/pill/ControllerSettings.tsx"
+    ]
+  },
   "Add a screen": {
     "files": [
       "pages/screens/AddScreen.tsx",
@@ -1183,7 +1236,7 @@
       "pages/devices/ScaleTab.tsx"
     ]
   },
-  "Add at least one more point, at a different gravity, so RaptHooker can draw a line.": {
+  "Add at least one more point, at a different gravity, so BrewHooker can draw a line.": {
     "files": [
       "pages/pill/calibration.ts"
     ]
@@ -1198,6 +1251,12 @@
     "files": [
       "pages/brews/events.tsx",
       "pages/brews/profiles.tsx"
+    ]
+  },
+  "Add Fermentation Chamber": {
+    "files": [
+      "pages/dashboard/NearbyCard.tsx",
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
   "Add header": {
@@ -1220,6 +1279,11 @@
       "pages/dashboard/NearbyCard.tsx"
     ]
   },
+  "Add note": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Add one to get notified.": {
     "files": [
       "pages/alerts/AlertsPage.tsx"
@@ -1239,6 +1303,12 @@
   "Add point": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
+    ]
+  },
+  "Add Temperature Controller": {
+    "files": [
+      "pages/dashboard/NearbyCard.tsx",
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
   "Add the dry hops": {
@@ -1287,7 +1357,7 @@
       "pages/pill/PillSettings.tsx"
     ]
   },
-  "Added to every reading, including history and webhooks. 1 point = 0.001 SG, so −2 turns 1.012 into 1.010. Use the iSpindel's own formula, or RaptHooker's calibration wizard, first; this is for fine-tuning.": {
+  "Added to every reading, including history and webhooks. 1 point = 0.001 SG, so −2 turns 1.012 into 1.010. Use the iSpindel's own formula, or BrewHooker's calibration wizard, first; this is for fine-tuning.": {
     "files": [
       "pages/pill/PillSettings.tsx"
     ]
@@ -1328,7 +1398,7 @@
       "pages/alerts/RuleModal.tsx"
     ]
   },
-  "After 12 hours of readings and a start to the drop, RaptHooker predicts the FG and finish.": {
+  "After 12 hours of readings and a start to the drop, BrewHooker predicts the FG and finish.": {
     "files": [
       "pages/brews/Prediction.tsx"
     ]
@@ -1353,7 +1423,7 @@
       "pages/webhooks/strings.ts"
     ]
   },
-  "Aim for 3–6 points spread from water to the highest OG you brew. RaptHooker draws a straight line through 2 points and a curve through 3 or more, then works the gravity out from how the pill tilts.": {
+  "Aim for 3–6 points spread from water to the highest OG you brew. BrewHooker draws a straight line through 2 points and a curve through 3 or more, then works the gravity out from how the pill tilts.": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
     ]
@@ -1541,6 +1611,11 @@
       "pages/screens/AddScreen.tsx"
     ]
   },
+  "Already supported: {device}": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Also reset the screen, so it opens its own Wi-Fi for setting up again": {
     "files": [
       "pages/screens/ScreenEditor.tsx"
@@ -1572,7 +1647,7 @@
       "theme.ts"
     ]
   },
-  "An ESP32 with a 2.8\" touch screen and one micro USB socket, sold as ESP32-2432S028 or \"Cheap Yellow Display\". The display chip differs between batches: RaptHooker knows the ones it has seen, and can turn, mirror or recolour the picture.": {
+  "An ESP32 with a 2.8\" touch screen and one micro USB socket, sold as ESP32-2432S028 or \"Cheap Yellow Display\". The display chip differs between batches: BrewHooker knows the ones it has seen, and can turn, mirror or recolour the picture.": {
     "files": [
       "pages/screens/SupportedScreens.tsx"
     ]
@@ -1749,7 +1824,7 @@
       "pages/pill/ScalePanel.tsx"
     ]
   },
-  "Asks GitHub once a day whether there's a newer RaptHooker. Nothing about your brews is sent.": {
+  "Asks GitHub once a day whether there's a newer BrewHooker. Nothing about your brews is sent.": {
     "files": [
       "pages/settings/HubSection.tsx"
     ]
@@ -1774,6 +1849,7 @@
   "auto": {
     "files": [
       "pages/brews/BrewPage.tsx",
+      "pages/brews/Prediction.tsx",
       "pages/pill/BrewPanel.tsx"
     ]
   },
@@ -1881,6 +1957,16 @@
     "files": [
       "pages/settings/BackupSection.tsx",
       "pages/settings/StatusSection.tsx"
+    ]
+  },
+  "Backups to a USB stick": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "Backups to S3 storage": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Base topic": {
@@ -2010,7 +2096,8 @@
   },
   "Bluetooth is switched off on this hub.": {
     "files": [
-      "pages/devices/AddDevice.tsx"
+      "pages/devices/AddDevice.tsx",
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
   "Bluetooth is unavailable": {
@@ -2026,7 +2113,8 @@
   "Bluetooth isn't working.": {
     "files": [
       "pages/Dashboard.tsx",
-      "pages/devices/AddDevice.tsx"
+      "pages/devices/AddDevice.tsx",
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
   "Bluetooth mode": {
@@ -2050,9 +2138,19 @@
       "pages/pill/ScalePanel.tsx"
     ]
   },
+  "Bluetooth relays": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Bluetooth signal strength: the closer to 0 dBm, the stronger. Anything better than −85 dBm is fine.": {
     "files": [
       "pages/pill/Tiles.tsx"
+    ]
+  },
+  "Bluetooth: pills, thermometers and Tilts": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Board": {
@@ -2158,6 +2256,91 @@
       "pages/webhooks/strings.ts"
     ]
   },
+  "BrewHooker {version} is available.": {
+    "files": [
+      "components/UpdateBanner.tsx"
+    ]
+  },
+  "BrewHooker can turn a small Wi-Fi screen into a display for your pills. Plug one in and add it here: the hub does the rest, including its updates.": {
+    "files": [
+      "pages/screens/ScreensPage.tsx"
+    ]
+  },
+  "BrewHooker has been updated to {version}.": {
+    "files": [
+      "components/UpdateBanner.tsx"
+    ]
+  },
+  "BrewHooker has stopped": {
+    "files": [
+      "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "BrewHooker is back": {
+    "files": [
+      "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "BrewHooker is free software under the GPL-3.0. Not affiliated with KegLand or RAPT.": {
+    "files": [
+      "pages/settings/SettingsPage.tsx"
+    ]
+  },
+  "BrewHooker is on the screen now, and it joined your network by itself with a set-up from before. Add it from Found on your network.": {
+    "files": [
+      "pages/screens/strings.ts"
+    ]
+  },
+  "BrewHooker needs a few hours of readings": {
+    "files": [
+      "pages/pill/Tiles.tsx"
+    ]
+  },
+  "BrewHooker puts its own firmware on the screen in place of the one it came with. Keep the screen plugged in until it's done. You can put the original back later from the screen's details.": {
+    "files": [
+      "pages/screens/AddScreen.tsx"
+    ]
+  },
+  "BrewHooker replaces whatever is on the board with its own firmware, then checks the screen looks right. Keep it plugged in until it says it is done.": {
+    "files": [
+      "pages/screens/AddScreen.tsx"
+    ]
+  },
+  "BrewHooker screen from another hub": {
+    "files": [
+      "pages/screens/AddScreen.tsx"
+    ]
+  },
+  "BrewHooker screen, waiting to be set up": {
+    "files": [
+      "pages/screens/AddScreen.tsx"
+    ]
+  },
+  "BrewHooker turns the pill's tilt into gravity using your tilt calibration points.": {
+    "files": [
+      "pages/pill/DataSources.tsx"
+    ]
+  },
+  "BrewHooker version": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
+  "BrewHooker's data {size}": {
+    "files": [
+      "pages/settings/StatusSection.tsx"
+    ]
+  },
+  "BrewHooker's id for the pill": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
+  "BrewHooker's velocity: over {from} → {to} hours": {
+    "files": [
+      "pages/pill/calibration.ts"
+    ]
+  },
   "Brewing": {
     "files": [
       "pages/Dashboard.tsx"
@@ -2184,6 +2367,12 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
+  "Bring to the front": {
+    "files": [
+      "components/CompareChart.tsx",
+      "pages/pill/ChamberHistory.tsx"
+    ]
+  },
   "Broker address": {
     "files": [
       "pages/settings/MqttSection.tsx"
@@ -2196,7 +2385,8 @@
   },
   "Browser notifications": {
     "files": [
-      "pages/alerts/RuleModal.tsx"
+      "pages/alerts/RuleModal.tsx",
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Browser notifications and every service under \"Where alerts go\" that is switched on.": {
@@ -2224,12 +2414,23 @@
       "pages/webhooks/strings.ts"
     ]
   },
+  "Built-in probe": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
+    ]
+  },
+  "Built-in probe only (paired with a Pill)": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/pill/ControllerSettings.tsx"
+    ]
+  },
   "But send at least every": {
     "files": [
       "pages/webhooks/ScheduleFields.tsx"
     ]
   },
-  "By default every number is the pill's own. You can let RaptHooker work some of them out instead, and switch back any time.": {
+  "By default every number is the pill's own. You can let BrewHooker work some of them out instead, and switch back any time.": {
     "files": [
       "pages/pill/DataSources.tsx"
     ]
@@ -2320,6 +2521,7 @@
       "pages/pill/StartBrewModal.tsx",
       "pages/screens/ScreenEditor.tsx",
       "pages/settings/BackupSection.tsx",
+      "pages/settings/DangerZoneSection.tsx",
       "pages/settings/OwnerSection.tsx",
       "pages/webhooks/WebhookEditor.tsx"
     ]
@@ -2366,6 +2568,11 @@
       "components/Chart.tsx"
     ]
   },
+  "Chart view": {
+    "files": [
+      "pages/pill/HistoryPanel.tsx"
+    ]
+  },
   "Charts in a ThingSpeak channel": {
     "files": [
       "pages/webhooks/strings.ts"
@@ -2387,7 +2594,7 @@
       "validation.tsx"
     ]
   },
-  "Check {service} for a message from RaptHooker.": {
+  "Check {service} for a message from BrewHooker.": {
     "files": [
       "pages/alerts/ChannelEditor.tsx",
       "pages/alerts/ChannelsPanel.tsx"
@@ -2428,12 +2635,17 @@
       "pages/screens/BrowserSetup.tsx"
     ]
   },
+  "Checked in this browser — only the extracted thingName is saved on your hub.": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
+    ]
+  },
   "Checking it is a RogueBrew Scale": {
     "files": [
       "pages/devices/scalesApi.ts"
     ]
   },
-  "Checking it's a good RaptHooker backup": {
+  "Checking it's a good BrewHooker backup": {
     "files": [
       "pages/settings/BackupSection.tsx"
     ]
@@ -2497,7 +2709,8 @@
   "Clear": {
     "files": [
       "pages/brews/BrewsPage.tsx",
-      "pages/brews/Compare.tsx"
+      "pages/brews/Compare.tsx",
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Clear the offset": {
@@ -2514,7 +2727,8 @@
     "files": [
       "components/Chart.tsx",
       "components/ui.tsx",
-      "pages/settings/BackupSection.tsx"
+      "pages/settings/BackupSection.tsx",
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "Cloud": {
@@ -2599,6 +2813,11 @@
       "pages/brews/BrewsPage.tsx"
     ]
   },
+  "Compare hardware": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Comparing {count} brew|Comparing {count} brews": {
     "files": [
       "pages/brews/Compare.tsx"
@@ -2663,9 +2882,21 @@
       "components/Chart.tsx"
     ]
   },
+  "Control temperature": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
+    ]
+  },
+  "Controller only": {
+    "files": [
+      "pages/pill/HistoryPanel.tsx"
+    ]
+  },
   "Copied": {
     "files": [
       "pages/devices/IspindelTab.tsx",
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/settings/RecorderPanel.tsx",
       "pages/settings/TokensSection.tsx"
     ]
   },
@@ -2673,6 +2904,8 @@
     "files": [
       "components/ImageLink.tsx",
       "pages/devices/IspindelTab.tsx",
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/settings/RecorderPanel.tsx",
       "pages/settings/SystemSection.tsx"
     ]
   },
@@ -2746,6 +2979,12 @@
       "components/AlertsMenu.tsx"
     ]
   },
+  "Couldn't add the Fermentation Chamber": {
+    "files": [
+      "pages/dashboard/NearbyCard.tsx",
+      "pages/devices/RaptControllerTab.tsx"
+    ]
+  },
   "Couldn't add the iSpindel": {
     "files": [
       "pages/dashboard/NearbyCard.tsx"
@@ -2774,6 +3013,12 @@
   "Couldn't add the screen to the hub": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
+    ]
+  },
+  "Couldn't add the Temperature Controller": {
+    "files": [
+      "pages/dashboard/NearbyCard.tsx",
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
   "Couldn't add the thermometer": {
@@ -2815,6 +3060,8 @@
     "files": [
       "components/ImageLink.tsx",
       "pages/devices/IspindelTab.tsx",
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/settings/RecorderPanel.tsx",
       "pages/settings/SystemSection.tsx",
       "pages/settings/TokensSection.tsx"
     ]
@@ -2942,6 +3189,7 @@
   },
   "Couldn't load the history: {error}": {
     "files": [
+      "pages/pill/ChamberHistory.tsx",
       "pages/pill/HistoryPanel.tsx"
     ]
   },
@@ -2982,6 +3230,7 @@
   },
   "Couldn't look for screens": {
     "files": [
+      "pages/screens/FoundScreens.tsx",
       "pages/screens/ScreensPage.tsx"
     ]
   },
@@ -2995,7 +3244,7 @@
       "pages/webhooks/PauseButton.tsx"
     ]
   },
-  "Couldn't put RaptHooker on the screen": {
+  "Couldn't put BrewHooker on the screen": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
     ]
@@ -3034,6 +3283,7 @@
       "pages/brews/EditBrewModal.tsx",
       "pages/brews/events.tsx",
       "pages/brews/profiles.tsx",
+      "pages/pill/ControllerSettings.tsx",
       "pages/pill/DataSources.tsx",
       "pages/pill/PillSettings.tsx",
       "pages/pill/ScalePanel.tsx",
@@ -3063,6 +3313,11 @@
       "pages/pill/KegPanel.tsx"
     ]
   },
+  "Couldn't save the name": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Couldn't save the order": {
     "files": [
       "pages/Dashboard.tsx"
@@ -3073,9 +3328,19 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
+  "Couldn't save the password": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Couldn't save the screen": {
     "files": [
       "pages/screens/ScreenEditor.tsx"
+    ]
+  },
+  "Couldn't save the time zone": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Couldn't send a test": {
@@ -3181,7 +3446,7 @@
       "pages/alerts/strings.ts"
     ]
   },
-  "Create an application (call it RaptHooker) and copy its API token.": {
+  "Create an application (call it BrewHooker) and copy its API token.": {
     "files": [
       "pages/alerts/strings.ts"
     ]
@@ -3258,10 +3523,25 @@
       "pages/webhooks/strings.ts"
     ]
   },
+  "Daily backups go by it.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "Danger zone": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
   "Dark": {
     "files": [
       "components/PictureDesigner.tsx",
       "theme.ts"
+    ]
+  },
+  "dashed: wort temp": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
     ]
   },
   "Data": {
@@ -3388,14 +3668,39 @@
       "pages/settings/PillsSection.tsx"
     ]
   },
+  "Delete everything and reset": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
   "Delete the point at {tilt}°": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
     ]
   },
+  "Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up on its screen, as when it was new.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
+  "Deletes everything on the microSD card and puts every setting back as it came. The hub then starts its set-up, as when it was new.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
   "Deleting a brew keeps the pill's readings; only the brew record (and its events) goes.": {
     "files": [
       "pages/brews/BrewPage.tsx"
+    ]
+  },
+  "Demo mode": {
+    "files": [
+      "App.tsx"
+    ]
+  },
+  "Demo mode is on — leave demo mode to change your hub.": {
+    "files": [
+      "demo.ts"
     ]
   },
   "Details": {
@@ -3448,6 +3753,11 @@
       "pages/Dashboard.tsx"
     ]
   },
+  "Devices in here": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
+    ]
+  },
   "Devices nearby": {
     "files": [
       "pages/Dashboard.tsx"
@@ -3461,6 +3771,11 @@
   "Didn't go off": {
     "files": [
       "pages/brews/BrewAlerts.tsx"
+    ]
+  },
+  "Discard": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Discovery prefix": {
@@ -3501,6 +3816,11 @@
   "Does the screen look right?": {
     "files": [
       "pages/screens/PanelFix.tsx"
+    ]
+  },
+  "Don't post your thingName in a public GitHub issue — the RAPT app uses it to connect to the device too. Send it privately on {discord} instead.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Don't publish a reading when the pill doesn't look like it's floating (lying on its side, or a gravity no beer could have). Home Assistant still hears that it has fallen over.": {
@@ -3582,14 +3902,27 @@
       "pages/webhooks/WebhooksPage.tsx"
     ]
   },
+  "Download {count} device|Download {count} devices": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ],
+    "plural": true
+  },
   "Download a copy now": {
     "files": [
-      "pages/settings/BackupSection.tsx"
+      "pages/settings/BackupSection.tsx",
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "Download diagnostics": {
     "files": [
       "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "Drag {bookmarklet} to your bookmarks bar, then click it on the device's page at brew.rapt.io.": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Drag across the chart or pinch to zoom; double-tap to see it all. Gaps are times nothing was recorded.": {
@@ -3600,6 +3933,12 @@
   "Drag the devices, or use the arrows, to set their order. It's saved for everyone.": {
     "files": [
       "pages/Dashboard.tsx"
+    ]
+  },
+  "Drag this button to your bookmarks bar, then click it on brew.rapt.io": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Drag to move": {
@@ -3764,6 +4103,11 @@
       "pages/alerts/strings.ts"
     ]
   },
+  "Email notifications": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Empty": {
     "files": [
       "pages/devices/scale.tsx",
@@ -3795,6 +4139,16 @@
       "pages/alerts/AlertsPage.tsx",
       "pages/brews/BrewAlerts.tsx",
       "pages/webhooks/WebhookEditor.tsx"
+    ]
+  },
+  "Encrypted": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
+  "Encrypted RAPT device heard nearby": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
   "End \"{name}\"?": {
@@ -3916,7 +4270,7 @@
       "pages/settings/SystemSection.tsx"
     ]
   },
-  "ESP32-2432S028 boards with two USB sockets (USB-C and micro USB) are untested. They usually have another display chip, which RaptHooker tries: check it with \"Does the screen look right?\" after setting one up.": {
+  "ESP32-2432S028 boards with two USB sockets (USB-C and micro USB) are untested. They usually have another display chip, which BrewHooker tries: check it with \"Does the screen look right?\" after setting one up.": {
     "files": [
       "pages/screens/SupportedScreens.tsx"
     ]
@@ -3960,6 +4314,11 @@
   "Every board plugged in is one of your screens already. Plug a new one in and look again.": {
     "files": [
       "pages/screens/AddScreen.tsx"
+    ]
+  },
+  "Every device, brew and reading, webhooks, alerts, settings and the owner PIN, and the backups and logs on the card. There is no undo.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "Every hour (battery lasts months)": {
@@ -4150,9 +4509,29 @@
       "pages/alerts/RuleModal.tsx"
     ]
   },
+  "Features": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "Ferm Chamber": {
+    "files": [
+      "pages/dashboard/ThermometerCard.tsx"
+    ]
+  },
   "Fermentation": {
     "files": [
       "pages/brews/BrewPage.tsx"
+    ]
+  },
+  "Fermentation Chamber": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
+    ]
+  },
+  "Fermentation Chamber settings": {
+    "files": [
+      "pages/pill/PillSettings.tsx"
     ]
   },
   "Fermentation progress": {
@@ -4263,8 +4642,13 @@
   },
   "Final gravity": {
     "files": [
-      "pages/brews/BrewPage.tsx",
+      "pages/brews/EditBrewModal.tsx",
       "pages/brews/Prediction.tsx"
+    ]
+  },
+  "Final gravity ({unit})": {
+    "files": [
+      "pages/brews/EditBrewModal.tsx"
     ]
   },
   "Find it": {
@@ -4381,6 +4765,11 @@
       "units.tsx"
     ]
   },
+  "For {ssid}, the hub's own Wi-Fi, which comes on when it's off its network so a phone can set it up. 8 to 63 characters. It's also on the microSD card, in hotspot-password.txt.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "For 1 day": {
     "files": [
       "pages/webhooks/PauseButton.tsx"
@@ -4409,6 +4798,11 @@
   "For when something seems stuck, or you'd like help with a problem.": {
     "files": [
       "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "For when the hub goes to someone else.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "For: {names}": {
@@ -4447,6 +4841,11 @@
     ],
     "plural": true
   },
+  "Found a RAPT Fermentation Chamber nearby": {
+    "files": [
+      "pages/dashboard/NearbyCard.tsx"
+    ]
+  },
   "Found a RAPT Laser Level nearby": {
     "files": [
       "pages/dashboard/NearbyCard.tsx"
@@ -4459,6 +4858,11 @@
     ]
   },
   "Found a RAPT Thermometer nearby": {
+    "files": [
+      "pages/dashboard/NearbyCard.tsx"
+    ]
+  },
+  "Found an encrypted RAPT controller nearby": {
     "files": [
       "pages/dashboard/NearbyCard.tsx"
     ]
@@ -4528,6 +4932,16 @@
   "From the pill (default)": {
     "files": [
       "pages/pill/DataSources.tsx"
+    ]
+  },
+  "From the pill: its last reading": {
+    "files": [
+      "pages/brews/Prediction.tsx"
+    ]
+  },
+  "From the pill: its reading just before the cold crash": {
+    "files": [
+      "pages/brews/Prediction.tsx"
     ]
   },
   "From the pill: the middle reading from its first to third hour in the wort": {
@@ -4615,6 +5029,12 @@
       "pages/alerts/ChannelsPanel.tsx"
     ]
   },
+  "Get RAPT thingName": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Get the ntfy app": {
     "files": [
       "pages/alerts/strings.ts"
@@ -4665,14 +5085,14 @@
       "pages/alerts/strings.ts"
     ]
   },
+  "Go back to BrewHooker {version}?": {
+    "files": [
+      "components/UpdateBanner.tsx"
+    ]
+  },
   "Go back to it": {
     "files": [
       "pages/screens/ScreenEditor.tsx"
-    ]
-  },
-  "Go back to RaptHooker {version}?": {
-    "files": [
-      "components/UpdateBanner.tsx"
     ]
   },
   "Go back to release {version}": {
@@ -4695,7 +5115,12 @@
       "pages/brews/BrewAlerts.tsx"
     ]
   },
-  "Got a screen RaptHooker supports ({names})? It can set it up to show this by itself.": {
+  "Got a Bluetooth brewing device BrewHooker can't read yet? Record what the hub hears from it and share the file in a GitHub issue, so support can be added.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
+  "Got a screen BrewHooker supports ({names})? It can set it up to show this by itself.": {
     "files": [
       "components/ImageLink.tsx"
     ]
@@ -4729,7 +5154,9 @@
       "pages/brews/BrewPage.tsx",
       "pages/dashboard/PillRow.tsx",
       "pages/pill/CalibrationWizard.tsx",
+      "pages/pill/ChamberHistory.tsx",
       "pages/pill/DataSources.tsx",
+      "pages/pill/HistoryPanel.tsx",
       "pages/pill/PillPage.tsx",
       "pages/pill/Tiles.tsx"
     ]
@@ -4833,7 +5260,7 @@
       "pages/pill/CalibrationWizard.tsx"
     ]
   },
-  "Gravity is worked out by RaptHooker from the tilt.": {
+  "Gravity is worked out by BrewHooker from the tilt.": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
     ]
@@ -4902,6 +5329,11 @@
       "pages/pill/calibration.ts"
     ]
   },
+  "Hardware": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "has a hub: {hub}": {
     "files": [
       "pages/devices/ScaleTab.tsx"
@@ -4953,6 +5385,12 @@
   "Hide {event} from the chart": {
     "files": [
       "pages/brews/events.tsx"
+    ]
+  },
+  "Hide {name}": {
+    "files": [
+      "components/CompareChart.tsx",
+      "pages/pill/ChamberHistory.tsx"
     ]
   },
   "Hide for a week": {
@@ -5020,7 +5458,12 @@
       "theme.ts"
     ]
   },
-  "Hours of readings RaptHooker uses": {
+  "Hotspot password": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "Hours of readings BrewHooker uses": {
     "files": [
       "pages/pill/DataSources.tsx"
     ]
@@ -5106,6 +5549,11 @@
   "How to set one up": {
     "files": [
       "pages/settings/BluetoothSection.tsx"
+    ]
+  },
+  "How to set up an SDC2": {
+    "files": [
+      "pages/screens/SetupPanel.tsx"
     ]
   },
   "How to update": {
@@ -5239,12 +5687,12 @@
       "pages/screens/BrowserSetup.tsx"
     ]
   },
-  "If your board isn't listed above, it may be one of these. RaptHooker checks the board before writing anything.": {
+  "If your board isn't listed above, it may be one of these. BrewHooker checks the board before writing anything.": {
     "files": [
       "pages/screens/AddScreen.tsx"
     ]
   },
-  "If your screen's network has another name, pick it here. RaptHooker checks it's a screen it knows before changing anything.": {
+  "If your screen's network has another name, pick it here. BrewHooker checks it's a screen it knows before changing anything.": {
     "files": [
       "pages/screens/AddScreen.tsx"
     ]
@@ -5405,6 +5853,11 @@
       "pages/dashboard/FirstRunGuide.tsx"
     ]
   },
+  "In this chamber": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
+    ]
+  },
   "Include betas": {
     "files": [
       "pages/pill/ScalePanel.tsx"
@@ -5430,7 +5883,7 @@
       "pages/settings/SystemSection.tsx"
     ]
   },
-  "Install RaptHooker": {
+  "Install BrewHooker": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
     ]
@@ -5445,12 +5898,12 @@
       "pages/alerts/strings.ts"
     ]
   },
-  "Installing RaptHooker firmware": {
+  "Installing BrewHooker firmware": {
     "files": [
       "pages/screens/strings.ts"
     ]
   },
-  "Installing RaptHooker firmware. Keep the screen plugged in and this page open…": {
+  "Installing BrewHooker firmware. Keep the screen plugged in and this page open…": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
     ]
@@ -5537,7 +5990,7 @@
       "pages/alerts/RuleExample.tsx"
     ]
   },
-  "It goes by the velocity on each pill's page (the pill's own, or RaptHooker's over the hours set there): a trend, so it follows changes a little late.": {
+  "It goes by the velocity on each pill's page (the pill's own, or BrewHooker's over the hours set there): a trend, so it follows changes a little late.": {
     "files": [
       "pages/alerts/RuleExample.tsx"
     ]
@@ -5601,7 +6054,8 @@
   },
   "It only hears these through a relay while it's off (see Settings → Hub).": {
     "files": [
-      "pages/devices/AddDevice.tsx"
+      "pages/devices/AddDevice.tsx",
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
   "It only watches a running brew, and goes off once in it: there's no \"back to normal\".": {
@@ -5766,7 +6220,7 @@
       "pages/pill/ScalePanel.tsx"
     ]
   },
-  "Its own firmware shows its address on the screen, like 192.168.1.50, or your router lists it. RaptHooker checks which screen it is before changing anything.": {
+  "Its own firmware shows its address on the screen, like 192.168.1.50, or your router lists it. BrewHooker checks which screen it is before changing anything.": {
     "files": [
       "pages/screens/AddScreen.tsx"
     ]
@@ -5774,6 +6228,11 @@
   "Its own page": {
     "files": [
       "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "Its own screen": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Its Wi-Fi": {
@@ -5815,6 +6274,11 @@
   "Keep it plugged in while it restarts. It opens its own Wi-Fi again once done.": {
     "files": [
       "pages/screens/ScreenEditor.tsx"
+    ]
+  },
+  "Keep it powered on within range of this hub (or a relay) on firmware 2.0 or newer.": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
   "Keep it somewhere private.": {
@@ -5907,6 +6371,11 @@
       "pages/devices/AddDevice.tsx"
     ]
   },
+  "KegLand's fermentation fridge. On recent firmware it broadcasts its temperature over Bluetooth, encrypted with its thingName from brew.rapt.io.": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
+    ]
+  },
   "KegLand's figures for a 19 L keg are 560 mm and 26 mm, and 290 mm for a 9.5 L one.": {
     "files": [
       "pages/pill/VesselSettings.tsx"
@@ -5917,9 +6386,19 @@
       "pages/devices/AddDevice.tsx"
     ]
   },
+  "KegLand's temperature controller. On recent firmware it broadcasts its temperature over Bluetooth, encrypted with its thingName from brew.rapt.io.": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
+    ]
+  },
   "Kept in {folder} on the Pi.": {
     "files": [
       "pages/settings/BackupSection.tsx"
+    ]
+  },
+  "Key extracted": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
   "Keys for your own scripts and for Bluetooth relays.": {
@@ -6207,6 +6686,12 @@
       "pages/pill/Tiles.tsx"
     ]
   },
+  "Leave demo mode": {
+    "files": [
+      "App.tsx",
+      "components/DisplayMenu.tsx"
+    ]
+  },
   "Leave empty if the server needs no login.": {
     "files": [
       "pages/alerts/strings.ts"
@@ -6230,6 +6715,11 @@
   "Leave it empty for Amazon S3 (the region picks the address).": {
     "files": [
       "pages/settings/BackupSection.tsx"
+    ]
+  },
+  "Leave the final gravity empty to take it from the pill: its reading just before the cold crash, or its last one.": {
+    "files": [
+      "pages/brews/EditBrewModal.tsx"
     ]
   },
   "Leave the OG empty to take it from the pill: the middle reading from its first to third hour in the wort, once it has settled.": {
@@ -6324,6 +6814,11 @@
   "Link for the screen": {
     "files": [
       "components/ImageLink.tsx"
+    ]
+  },
+  "Linked devices": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
     ]
   },
   "Listen over Bluetooth": {
@@ -6423,6 +6918,11 @@
       "pages/Dashboard.tsx"
     ]
   },
+  "Loading…": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
+    ]
+  },
   "Log": {
     "files": [
       "pages/screens/ScreenEditor.tsx"
@@ -6460,6 +6960,11 @@
       "pages/settings/UpdateSection.tsx"
     ]
   },
+  "Look there": {
+    "files": [
+      "pages/screens/FoundScreens.tsx"
+    ]
+  },
   "Look up your mail provider's SMTP settings: server, port and security.": {
     "files": [
       "pages/alerts/strings.ts"
@@ -6486,6 +6991,7 @@
       "pages/devices/IspindelTab.tsx",
       "pages/devices/ScaleTab.tsx",
       "pages/screens/AddScreen.tsx",
+      "pages/screens/FoundScreens.tsx",
       "pages/screens/ScreensPage.tsx"
     ]
   },
@@ -6511,6 +7017,11 @@
   "low confidence": {
     "files": [
       "pages/brews/brewText.ts"
+    ]
+  },
+  "Lower-case letters, digits and hyphens. If another device already has the name, the hub adds -esp to it.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "MAC address": {
@@ -6540,6 +7051,18 @@
       "pages/pill/CalibrationWizard.tsx"
     ]
   },
+  "Matches {address}": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
+  "Matches {address} ({temp})": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "MeadTools identifies the device by its name, so renaming the pill creates a new device there.": {
     "files": [
       "pages/webhooks/strings.ts"
@@ -6548,6 +7071,11 @@
   "medium confidence": {
     "files": [
       "pages/brews/brewText.ts"
+    ]
+  },
+  "Memory": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Messages from your own Telegram bot": {
@@ -6675,6 +7203,7 @@
   },
   "MQTT and Home Assistant": {
     "files": [
+      "pages/settings/HardwareSection.tsx",
       "pages/settings/MqttSection.tsx"
     ]
   },
@@ -6726,6 +7255,7 @@
       "pages/alerts/RuleModal.tsx",
       "pages/brews/EditBrewModal.tsx",
       "pages/brews/profiles.tsx",
+      "pages/devices/RaptControllerTab.tsx",
       "pages/pill/KegPanel.tsx",
       "pages/pill/PillSettings.tsx",
       "pages/pill/StartBrewModal.tsx",
@@ -6741,6 +7271,16 @@
     "files": [
       "pages/devices/IspindelTab.tsx",
       "pages/devices/ScaleTab.tsx"
+    ]
+  },
+  "Name for the chamber {id} (optional)": {
+    "files": [
+      "pages/dashboard/NearbyCard.tsx"
+    ]
+  },
+  "Name for the controller {id} (optional)": {
+    "files": [
+      "pages/dashboard/NearbyCard.tsx"
     ]
   },
   "Name for the iSpindel {id} (optional)": {
@@ -6781,7 +7321,13 @@
   "Name on the network": {
     "files": [
       "pages/screens/ScreenEditor.tsx",
-      "pages/screens/SetupPanel.tsx"
+      "pages/screens/SetupPanel.tsx",
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "Name saved": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Name, gravity and temperature": {
@@ -6797,6 +7343,11 @@
   "Needs a tilt calibration first: at least 2 points.": {
     "files": [
       "pages/pill/DataSources.tsx"
+    ]
+  },
+  "Needs setting up": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Network name": {
@@ -6847,6 +7398,11 @@
       "pages/settings/OwnerSection.tsx"
     ]
   },
+  "New page source or thingName": {
+    "files": [
+      "pages/pill/ControllerSettings.tsx"
+    ]
+  },
   "New picture every": {
     "files": [
       "pages/screens/ScreenEditor.tsx"
@@ -6872,7 +7428,7 @@
       "pages/screens/ScreensPage.tsx"
     ]
   },
-  "New versions of RaptHooker, and what changed.": {
+  "New versions of BrewHooker, and what changed.": {
     "files": [
       "pages/settings/UpdateSection.tsx"
     ]
@@ -6886,6 +7442,11 @@
   "Newer": {
     "files": [
       "pages/settings/UpdateSection.tsx"
+    ]
+  },
+  "Newer RAPT devices encrypt what they send, and their thingName is the key. To get it without developer tools:": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Next": {
@@ -6948,7 +7509,8 @@
   "No brew": {
     "files": [
       "../../server/screen/render.ts",
-      "pages/dashboard/PillRow.tsx"
+      "pages/dashboard/PillRow.tsx",
+      "pages/pill/ChamberHistory.tsx"
     ]
   },
   "No brew running": {
@@ -6993,9 +7555,9 @@
       "pages/brews/BrewPage.tsx"
     ]
   },
-  "No other RaptHooker screens on your network": {
+  "No other BrewHooker screens on your network": {
     "files": [
-      "pages/screens/ScreensPage.tsx"
+      "pages/screens/FoundScreens.tsx"
     ]
   },
   "No picture fetched since the hub started": {
@@ -7027,6 +7589,11 @@
   "No readings in this range yet": {
     "files": [
       "components/Chart.tsx"
+    ]
+  },
+  "No readings in this range yet.": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
     ]
   },
   "No readings yet.": {
@@ -7067,6 +7634,13 @@
   "No style given": {
     "files": [
       "pages/brews/SummaryPage.tsx"
+    ]
+  },
+  "No thingName found in that text. Open the device's own page on brew.rapt.io and copy its page source.": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/pill/ControllerSettings.tsx",
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "No tokens yet.": {
@@ -7188,6 +7762,11 @@
       "pages/pill/DataSources.tsx"
     ]
   },
+  "Not listed? Type the IP address the screen shows.": {
+    "files": [
+      "pages/screens/FoundScreens.tsx"
+    ]
+  },
   "Not listening: {error}": {
     "files": [
       "pages/settings/BluetoothSection.tsx"
@@ -7201,6 +7780,11 @@
   "Not on the chart": {
     "files": [
       "pages/brews/events.tsx"
+    ]
+  },
+  "Not on this hardware": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Not plugged in": {
@@ -7233,6 +7817,11 @@
       "pages/settings/BackupSection.tsx"
     ]
   },
+  "Not yet on this hardware": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Not yours? Hide it": {
     "files": [
       "pages/dashboard/NearbyCard.tsx"
@@ -7244,7 +7833,8 @@
       "pages/brews/SummaryPage.tsx",
       "pages/brews/brewText.ts",
       "pages/brews/events.tsx",
-      "pages/brews/profiles.tsx"
+      "pages/brews/profiles.tsx",
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Note it on the brew's timeline": {
@@ -7271,6 +7861,11 @@
       "pages/alerts/ChannelsPanel.tsx"
     ]
   },
+  "Nothing answered at {address}.": {
+    "files": [
+      "pages/screens/FoundScreens.tsx"
+    ]
+  },
   "Nothing heard for {minutes} min": {
     "files": [
       "pages/alerts/describe.ts"
@@ -7279,6 +7874,11 @@
   "Nothing heard from the pill for a while": {
     "files": [
       "pages/alerts/strings.ts"
+    ]
+  },
+  "Nothing heard yet.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Nothing in it yet.": {
@@ -7489,6 +8089,12 @@
       "pages/pill/StartBrewModal.tsx"
     ]
   },
+  "On a computer, sign in to {site} and open the device's own page.": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "On average the points are {rms} points from the curve: re-measure any that are far out, or delete them.": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
@@ -7533,7 +8139,7 @@
       "pages/settings/StatusSection.tsx"
     ]
   },
-  "On this device, join the screen's Wi-Fi network: \"Smart weather clock\", \"GIFTV\" on a GeekMagic Ultra, or \"RaptHooker-Screen-…\" for a screen that already has RaptHooker. Then come back to this page.": {
+  "On this device, join the screen's Wi-Fi network: \"Smart weather clock\", \"GIFTV\" on a GeekMagic Ultra, or \"RaptHooker-Screen-…\" for a screen that already has BrewHooker. Then come back to this page.": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
     ]
@@ -7679,6 +8285,11 @@
       "pages/webhooks/ScheduleFields.tsx"
     ]
   },
+  "Only what relays pass on is being recorded: {reason}": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Only while a brew is running": {
     "files": [
       "pages/alerts/RuleModal.tsx",
@@ -7698,6 +8309,11 @@
   "Open a chat with your new bot and send it any message (or add the bot to a group).": {
     "files": [
       "pages/alerts/strings.ts"
+    ]
+  },
+  "Open a GitHub issue": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Open it, choose View instructions and note the Server URL, e.g. /iot/abc123/ispindel.": {
@@ -7728,6 +8344,12 @@
   "Optional: brews, webhooks and alerts": {
     "files": [
       "pages/dashboard/FirstRunGuide.tsx"
+    ]
+  },
+  "Or press F12 on that page, open the Console tab and run:": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "or the temperature": {
@@ -7773,7 +8395,7 @@
       "pages/screens/SupportedScreens.tsx"
     ]
   },
-  "Other GeekMagic models (the Pro is an ESP32), and weather clocks on other firmware. RaptHooker checks a screen before changing anything, so trying one does no harm.": {
+  "Other GeekMagic models (the Pro is an ESP32), and weather clocks on other firmware. BrewHooker checks a screen before changing anything, so trying one does no harm.": {
     "files": [
       "pages/screens/SupportedScreens.tsx"
     ]
@@ -7787,6 +8409,12 @@
   "Other services": {
     "files": [
       "pages/alerts/ChannelEditor.tsx"
+    ]
+  },
+  "Other ways: bookmarklet or browser console": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Out of liquid a pill reports a gravity worked out from however it's lying": {
@@ -7814,6 +8442,16 @@
       "pages/settings/OwnerSection.tsx"
     ]
   },
+  "Page source": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
+  "Page source (or thingName) from brew.rapt.io": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
+    ]
+  },
   "Page width": {
     "files": [
       "components/PageWidthSwitch.tsx",
@@ -7838,6 +8476,17 @@
   "page width::Wide": {
     "files": [
       "components/PageWidthSwitch.tsx"
+    ]
+  },
+  "Paired Pill on this hub": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/pill/ControllerSettings.tsx"
+    ]
+  },
+  "Paired Pill sensor": {
+    "files": [
+      "pages/pill/ControllerSettings.tsx"
     ]
   },
   "Part of the range shown on the chart": {
@@ -7886,9 +8535,24 @@
       "pages/settings/MqttSection.tsx"
     ]
   },
+  "Password saved": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Paste both here and send a test.": {
     "files": [
       "pages/alerts/strings.ts"
+    ]
+  },
+  "Paste from brew.rapt.io if you re-registered this device…": {
+    "files": [
+      "pages/pill/ControllerSettings.tsx"
+    ]
+  },
+  "Paste it below — nothing leaves this browser:": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Paste it here and send a test.": {
@@ -7899,6 +8563,12 @@
   "Paste it wherever you like.": {
     "files": [
       "pages/brews/SummaryPage.tsx"
+    ]
+  },
+  "Paste the page source (or thingName) here…": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Paste the token and chat ID here and send a test.": {
@@ -8030,6 +8700,11 @@
       "pages/settings/BackupSection.tsx"
     ]
   },
+  "Pictures for screens": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Pill": {
     "files": [
       "pages/dashboard/ArrangeList.tsx",
@@ -8086,7 +8761,7 @@
       "pages/pill/Tiles.tsx"
     ]
   },
-  "Pill says {pill} · RaptHooker {ours}": {
+  "Pill says {pill} · BrewHooker {ours}": {
     "files": [
       "pages/pill/Tiles.tsx"
     ]
@@ -8126,6 +8801,12 @@
   "Pills found": {
     "files": [
       "pages/devices/AddDevice.tsx"
+    ]
+  },
+  "Pills in this fridge / chamber": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/pill/ControllerSettings.tsx"
     ]
   },
   "Pills only send every few minutes, so it can take a little while to appear.": {
@@ -8214,12 +8895,12 @@
       "pages/pill/ScalePanel.tsx"
     ]
   },
-  "Plug the board into one of the hub's USB ports, with a cable that carries data (some only charge). The hub puts RaptHooker on it and connects it to your Wi-Fi, without leaving its own network. It takes about a minute.": {
+  "Plug the board into one of the hub's USB ports, with a cable that carries data (some only charge). The hub puts BrewHooker on it and connects it to your Wi-Fi, without leaving its own network. It takes about a minute.": {
     "files": [
       "pages/screens/AddScreen.tsx"
     ]
   },
-  "Plug the screen in near the hub. A new one opens its own Wi-Fi network, called \"Smart weather clock\" (\"GIFTV\" on a GeekMagic Ultra): the hub joins it for a minute to put RaptHooker on the screen and connect it to your Wi-Fi.": {
+  "Plug the screen in near the hub. A new one opens its own Wi-Fi network, called \"Smart weather clock\" (\"GIFTV\" on a GeekMagic Ultra): the hub joins it for a minute to put BrewHooker on the screen and connect it to your Wi-Fi.": {
     "files": [
       "pages/screens/AddScreen.tsx"
     ]
@@ -8368,6 +9049,11 @@
       "pages/settings/UpdateSection.tsx"
     ]
   },
+  "Processor": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Profile": {
     "files": [
       "pages/brews/profiles.tsx",
@@ -8384,6 +9070,7 @@
       "../../server/screen/render.ts",
       "pages/dashboard/PillRow.tsx",
       "pages/kiosk/Kiosk.tsx",
+      "pages/pill/ChamberHistory.tsx",
       "pages/pill/Tiles.tsx"
     ]
   },
@@ -8502,89 +9189,14 @@
       "components/ExclusionControls.tsx"
     ]
   },
-  "RaptHooker {version} is available.": {
+  "RAPT Fermentation Chamber": {
     "files": [
-      "components/UpdateBanner.tsx"
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
-  "RaptHooker can turn a small Wi-Fi screen into a display for your pills. Plug one in and add it here: the hub does the rest, including its updates.": {
+  "RAPT Temperature Controller": {
     "files": [
-      "pages/screens/ScreensPage.tsx"
-    ]
-  },
-  "RaptHooker has been updated to {version}.": {
-    "files": [
-      "components/UpdateBanner.tsx"
-    ]
-  },
-  "RaptHooker has stopped": {
-    "files": [
-      "pages/settings/SystemSection.tsx"
-    ]
-  },
-  "RaptHooker is back": {
-    "files": [
-      "pages/settings/SystemSection.tsx"
-    ]
-  },
-  "RaptHooker is free software under the GPL-3.0. Not affiliated with KegLand or RAPT.": {
-    "files": [
-      "pages/settings/SettingsPage.tsx"
-    ]
-  },
-  "RaptHooker is on the screen now, and it joined your network by itself with a set-up from before. Add it from Found on your network.": {
-    "files": [
-      "pages/screens/strings.ts"
-    ]
-  },
-  "RaptHooker needs a few hours of readings": {
-    "files": [
-      "pages/pill/Tiles.tsx"
-    ]
-  },
-  "RaptHooker puts its own firmware on the screen in place of the one it came with. Keep the screen plugged in until it's done. You can put the original back later from the screen's details.": {
-    "files": [
-      "pages/screens/AddScreen.tsx"
-    ]
-  },
-  "RaptHooker replaces whatever is on the board with its own firmware, then checks the screen looks right. Keep it plugged in until it says it is done.": {
-    "files": [
-      "pages/screens/AddScreen.tsx"
-    ]
-  },
-  "RaptHooker screen from another hub": {
-    "files": [
-      "pages/screens/AddScreen.tsx"
-    ]
-  },
-  "RaptHooker screen, waiting to be set up": {
-    "files": [
-      "pages/screens/AddScreen.tsx"
-    ]
-  },
-  "RaptHooker turns the pill's tilt into gravity using your tilt calibration points.": {
-    "files": [
-      "pages/pill/DataSources.tsx"
-    ]
-  },
-  "RaptHooker version": {
-    "files": [
-      "pages/webhooks/strings.ts"
-    ]
-  },
-  "RaptHooker's data {size}": {
-    "files": [
-      "pages/settings/StatusSection.tsx"
-    ]
-  },
-  "RaptHooker's id for the pill": {
-    "files": [
-      "pages/webhooks/strings.ts"
-    ]
-  },
-  "RaptHooker's velocity: over {from} → {to} hours": {
-    "files": [
-      "pages/pill/calibration.ts"
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
   "Reaches": {
@@ -8684,9 +9296,20 @@
       "pages/webhooks/DeliveryLog.tsx"
     ]
   },
+  "Record a new device": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Record again": {
     "files": [
-      "pages/settings/PillsSection.tsx"
+      "pages/settings/PillsSection.tsx",
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
+  "Recorded {time}": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "recorded by {name}": {
@@ -8694,14 +9317,19 @@
       "pages/brews/SummaryPage.tsx"
     ]
   },
-  "Recorded with RaptHooker": {
+  "Recorded with BrewHooker": {
     "files": [
       "pages/brews/brewText.ts"
     ]
   },
-  "Recorded with RaptHooker.": {
+  "Recorded with BrewHooker.": {
     "files": [
       "pages/brews/SummaryPage.tsx"
+    ]
+  },
+  "Recording": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Recording again": {
@@ -8716,10 +9344,11 @@
   },
   "Recording has started.": {
     "files": [
-      "pages/dashboard/NearbyCard.tsx"
+      "pages/dashboard/NearbyCard.tsx",
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
-  "Recording pauses for a few seconds while RaptHooker starts again (a reading sent just then may be missed). Your data and running brews are kept.": {
+  "Recording pauses for a few seconds while BrewHooker starts again (a reading sent just then may be missed). Your data and running brews are kept.": {
     "files": [
       "pages/settings/SystemSection.tsx"
     ]
@@ -8820,6 +9449,11 @@
       "components/Chart.tsx"
     ]
   },
+  "Remove Fermentation Chamber": {
+    "files": [
+      "pages/pill/PillSettings.tsx"
+    ]
+  },
   "Remove header": {
     "files": [
       "pages/webhooks/RequestFields.tsx"
@@ -8843,6 +9477,11 @@
   "Remove scale": {
     "files": [
       "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "Remove Temperature Controller": {
+    "files": [
+      "pages/pill/PillSettings.tsx"
     ]
   },
   "Remove the end": {
@@ -8942,9 +9581,29 @@
       "pages/screens/BrowserSetup.tsx"
     ]
   },
+  "Reset to factory settings": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
+  "Reset to factory settings?": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
   "Reset zoom": {
     "files": [
       "pages/brews/BrewPage.tsx"
+    ]
+  },
+  "Reset…": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
+  "Resetting the hub": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "Response": {
@@ -8964,7 +9623,7 @@
       "pages/settings/SystemSection.tsx"
     ]
   },
-  "Restart RaptHooker to finish.": {
+  "Restart BrewHooker to finish.": {
     "files": [
       "pages/settings/BackupSection.tsx"
     ]
@@ -9055,9 +9714,19 @@
       "pages/pill/DataSources.tsx"
     ]
   },
-  "Right now: pill {pill} · RaptHooker {ours}": {
+  "Right now: pill {pill} · BrewHooker {ours}": {
     "files": [
       "pages/pill/DataSources.tsx"
+    ]
+  },
+  "Right-click the page, choose View page source (Ctrl+U, or ⌥⌘U on a Mac), select all and copy.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
+  "Right-click the page, choose View page source (Ctrl+U, or ⌥⌘U on a Mac), select all, copy and paste it below:": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
   "Rising": {
@@ -9107,6 +9776,11 @@
       "pages/pill/ScalePanel.tsx"
     ]
   },
+  "Runs on": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Runtime": {
     "files": [
       "pages/settings/StatusSection.tsx"
@@ -9123,12 +9797,14 @@
       "pages/brews/EditBrewModal.tsx",
       "pages/brews/events.tsx",
       "pages/brews/profiles.tsx",
+      "pages/pill/ControllerSettings.tsx",
       "pages/pill/DataSources.tsx",
       "pages/pill/KegPanel.tsx",
       "pages/pill/PillSettings.tsx",
       "pages/pill/ScalePanel.tsx",
       "pages/screens/ScreenEditor.tsx",
       "pages/settings/BackupSection.tsx",
+      "pages/settings/HardwareSection.tsx",
       "pages/settings/HubSection.tsx",
       "pages/settings/MqttSection.tsx"
     ]
@@ -9187,6 +9863,7 @@
   "Saved": {
     "files": [
       "pages/alerts/ChannelEditor.tsx",
+      "pages/pill/ControllerSettings.tsx",
       "pages/pill/DataSources.tsx",
       "pages/pill/KegPanel.tsx"
     ]
@@ -9524,6 +10201,21 @@
       "pages/devices/ScaleTab.tsx"
     ]
   },
+  "Set up…": {
+    "files": [
+      "pages/dashboard/NearbyCard.tsx"
+    ]
+  },
+  "Setting iSpindels up": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "Setting screens up": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Setting up {name}": {
     "files": [
       "pages/devices/IspindelTab.tsx",
@@ -9625,9 +10317,20 @@
       "pages/brews/events.tsx"
     ]
   },
+  "Show {name}": {
+    "files": [
+      "components/CompareChart.tsx",
+      "pages/pill/ChamberHistory.tsx"
+    ]
+  },
   "Show all devices": {
     "files": [
       "pages/Dashboard.tsx"
+    ]
+  },
+  "Show demo data": {
+    "files": [
+      "components/DisplayMenu.tsx"
     ]
   },
   "Show it all": {
@@ -9682,6 +10385,11 @@
       "components/ImageLink.tsx"
     ]
   },
+  "Showing sample devices in this tab only. Your real devices carry on recording untouched.": {
+    "files": [
+      "App.tsx"
+    ]
+  },
   "Shown in the top bar and the browser tab.": {
     "files": [
       "pages/settings/HubSection.tsx"
@@ -9710,7 +10418,8 @@
   },
   "Sign in to add it": {
     "files": [
-      "pages/dashboard/NearbyCard.tsx"
+      "pages/dashboard/NearbyCard.tsx",
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
   "Sign in to set it up": {
@@ -9946,6 +10655,11 @@
       "pages/alerts/strings.ts"
     ]
   },
+  "Solid: gravity · dashed: wort temp": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
+    ]
+  },
   "Some readings may be missed: its Wi-Fi is weak where it is.": {
     "files": [
       "pages/pill/Tiles.tsx"
@@ -10060,9 +10774,19 @@
       "pages/webhooks/strings.ts"
     ]
   },
+  "Start recording": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Start recording again": {
     "files": [
       "pages/pill/PillSettings.tsx"
+    ]
+  },
+  "Start recording, then change what it measures or its settings a few times, adding a note each time (say, \"in iced water\" or \"set to 18 °C\").": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Start with a preset": {
@@ -10110,7 +10834,7 @@
       "pages/settings/BluetoothSection.tsx"
     ]
   },
-  "Starts RaptHooker again. Recording pauses for a few seconds; your data and brews carry on.": {
+  "Starts BrewHooker again. Recording pauses for a few seconds; your data and brews carry on.": {
     "files": [
       "pages/settings/SystemSection.tsx"
     ]
@@ -10156,6 +10880,11 @@
       "pages/pill/Tiles.tsx"
     ]
   },
+  "Stop": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Stop comparing": {
     "files": [
       "pages/brews/BrewsPage.tsx"
@@ -10166,9 +10895,19 @@
       "pages/settings/PillsSection.tsx"
     ]
   },
+  "Stop, tick your device and download the file.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Stopped. Start it again, then reload this page.": {
     "files": [
       "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "Stops by itself at {time}": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "Storage": {
@@ -10218,6 +10957,11 @@
       "components/ImageLink.tsx"
     ]
   },
+  "Switch it on within range of this hub (or a Bluetooth relay), with Bluetooth enabled and registered in the RAPT app.": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
+    ]
+  },
   "Switch off": {
     "files": [
       "pages/webhooks/WebhooksPage.tsx"
@@ -10228,19 +10972,24 @@
       "pages/webhooks/WebhooksPage.tsx"
     ]
   },
+  "Switch the device on and put it next to the hub.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Switch the thermometer on. It sends its temperature over Bluetooth all the time.": {
     "files": [
       "pages/devices/AddDevice.tsx"
     ]
   },
+  "Switch to BrewHooker {version}?": {
+    "files": [
+      "components/UpdateBanner.tsx"
+    ]
+  },
   "Switch to gravity worked out from the tilt?": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
-    ]
-  },
-  "Switch to RaptHooker {version}?": {
-    "files": [
-      "components/UpdateBanner.tsx"
     ]
   },
   "Switch to release {version}": {
@@ -10256,7 +11005,8 @@
   "Switched off": {
     "files": [
       "pages/alerts/ChannelsPanel.tsx",
-      "pages/brews/BrewAlerts.tsx"
+      "pages/brews/BrewAlerts.tsx",
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Switched off in the hub's config file (bluetooth.enabled), for a machine without Bluetooth.": {
@@ -10273,6 +11023,11 @@
   "Synced": {
     "files": [
       "pages/settings/StatusSection.tsx"
+    ]
+  },
+  "System": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "Tailscale (HTTPS)": {
@@ -10381,6 +11136,11 @@
       "components/annotations.ts"
     ]
   },
+  "Temp Controller": {
+    "files": [
+      "pages/dashboard/ThermometerCard.tsx"
+    ]
+  },
   "Temp range": {
     "files": [
       "pages/pill/BrewPanel.tsx"
@@ -10396,6 +11156,7 @@
       "pages/brews/Compare.tsx",
       "pages/brews/SummaryPage.tsx",
       "pages/dashboard/ThermometerCard.tsx",
+      "pages/pill/HistoryPanel.tsx",
       "pages/pill/PillPage.tsx",
       "pages/pill/Tiles.tsx",
       "pages/settings/HubSection.tsx"
@@ -10425,6 +11186,16 @@
     "files": [
       "pages/brews/brewText.ts",
       "pages/webhooks/WebhookEditor.tsx"
+    ]
+  },
+  "Temperature Controller": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
+    ]
+  },
+  "Temperature Controller settings": {
+    "files": [
+      "pages/pill/PillSettings.tsx"
     ]
   },
   "Temperature decimals": {
@@ -10510,7 +11281,7 @@
       "pages/settings/MqttSection.tsx"
     ]
   },
-  "That board isn't one RaptHooker has firmware for.": {
+  "That board isn't one BrewHooker has firmware for.": {
     "files": [
       "pages/screens/strings.ts"
     ]
@@ -10522,15 +11293,16 @@
   },
   "That didn't work.": {
     "files": [
-      "pages/settings/BackupSection.tsx"
+      "pages/settings/BackupSection.tsx",
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
-  "That file is bigger than 500 MB, which is more than a RaptHooker backup should ever be": {
+  "That file is bigger than 500 MB, which is more than a BrewHooker backup should ever be": {
     "files": [
       "pages/settings/BackupSection.tsx"
     ]
   },
-  "That file isn't a RaptHooker webhooks export (it isn't JSON).": {
+  "That file isn't a BrewHooker webhooks export (it isn't JSON).": {
     "files": [
       "pages/webhooks/WebhooksPage.tsx"
     ]
@@ -10558,6 +11330,11 @@
   "That's more than an offset can fix (50 points). Is the pill floating in plain water?": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
+    ]
+  },
+  "That's not a BrewHooker screen.": {
+    "files": [
+      "pages/screens/FoundScreens.tsx"
     ]
   },
   "That's outside {min} to {max}.": {
@@ -10675,6 +11452,11 @@
       "pages/webhooks/WebhooksPage.tsx"
     ]
   },
+  "The file has what the devices you tick sent, with their Bluetooth addresses, and your notes. Nothing about any other device.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "The firmware didn't install, so the screen still has its own. Unplug it, plug it back in and try again.": {
     "files": [
       "pages/screens/strings.ts"
@@ -10710,7 +11492,7 @@
       "pages/brews/brewText.ts"
     ]
   },
-  "The gravity the pill itself sent (SG), even when RaptHooker works it out from the tilt": {
+  "The gravity the pill itself sent (SG), even when BrewHooker works it out from the tilt": {
     "files": [
       "pages/webhooks/strings.ts"
     ]
@@ -10867,6 +11649,16 @@
       "pages/screens/SetupPanel.tsx"
     ]
   },
+  "The hub is emptying its microSD card and restarting as new. It forgets your Wi-Fi: on a network cable it's back at brewhooker.local, otherwise it opens its set-up hotspot.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
+  "The hub is emptying its microSD card and restarting as new. It leaves your Wi-Fi, so this page won't reach it again: its screen shows the set-up.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
   "The hub is listening now.": {
     "files": [
       "pages/dashboard/FirstRunGuide.tsx"
@@ -10947,6 +11739,11 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
+  "The hub uses it once it restarts.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "The hub's only connection is Wi-Fi, so it's off your network for a minute or two while it talks to the screen. This page reconnects by itself.": {
     "files": [
       "pages/screens/AddScreen.tsx"
@@ -10961,6 +11758,16 @@
     "files": [
       "pages/devices/ispindelApi.ts",
       "pages/devices/scalesApi.ts"
+    ]
+  },
+  "The hub's Wi-Fi, name and time zone go too: it leaves your network and starts its set-up on its screen, as when it was new. The firmware stays.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
+  "The hub's Wi-Fi, name and time zone go too: it starts its set-up, as when it was new. The firmware stays.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "The iSpindel didn't take the settings. Put it in setup mode again and try again.": {
@@ -11003,7 +11810,7 @@
       "pages/pill/PillPage.tsx"
     ]
   },
-  "The links only show where users bought a screen that then worked. They aren't endorsements: RaptHooker has nothing to do with the sellers, and a listing can change what it sends, so check the model in its pictures before you buy.": {
+  "The links only show where users bought a screen that then worked. They aren't endorsements: BrewHooker has nothing to do with the sellers, and a listing can change what it sends, so check the model in its pictures before you buy.": {
     "files": [
       "pages/screens/SupportedScreens.tsx"
     ]
@@ -11031,6 +11838,11 @@
   "The name you gave the pill": {
     "files": [
       "pages/webhooks/strings.ts"
+    ]
+  },
+  "The old default name: it's shown as BrewHooker, and webhooks still send RaptHooker until you change it.": {
+    "files": [
+      "pages/settings/HubSection.tsx"
     ]
   },
   "The one it uses now": {
@@ -11076,6 +11888,11 @@
   "The readings from {from} to {to} are back on the chart.": {
     "files": [
       "components/ExclusionControls.tsx"
+    ]
+  },
+  "The recording is full, so it isn't keeping everything it hears.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "The same clock on an ESP32-C2, whose update page asks for files named SDC2…: connect it to your Wi-Fi from its own page, then set it up from its address. Until its first update it keeps the firmware it came with, and can go back to it.": {
@@ -11181,12 +11998,12 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
-  "The screen didn't come back after installing. Give it a minute: if it shows the RaptHooker logo, scan again; if it stays blank, unplug it and plug it back in.": {
+  "The screen didn't come back after installing. Give it a minute: if it shows the BrewHooker logo, scan again; if it stays blank, unplug it and plug it back in.": {
     "files": [
       "pages/screens/strings.ts"
     ]
   },
-  "The screen doesn't let this page check which GeekMagic it is. Only go on if it's a GeekMagic Ultra (a new one shows GIFTV and http://192.168.4.1): other models can't take RaptHooker.": {
+  "The screen doesn't let this page check which GeekMagic it is. Only go on if it's a GeekMagic Ultra (a new one shows GIFTV and http://192.168.4.1): other models can't take BrewHooker.": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
     ]
@@ -11201,7 +12018,7 @@
       "pages/screens/strings.ts"
     ]
   },
-  "The screen is restarting with RaptHooker. When the network \"{name}\" appears, join it on this device.": {
+  "The screen is restarting with BrewHooker. When the network \"{name}\" appears, join it on this device.": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
     ]
@@ -11272,7 +12089,7 @@
       "components/UpdateBanner.tsx"
     ]
   },
-  "The update to RaptHooker {version} didn't work.": {
+  "The update to BrewHooker {version} didn't work.": {
     "files": [
       "components/UpdateBanner.tsx"
     ]
@@ -11295,6 +12112,12 @@
   "The yeast is getting going: the gravity hasn't started dropping yet.": {
     "files": [
       "pages/brews/brewText.ts"
+    ]
+  },
+  "Their gravity and wort temperature appear together on this controller’s chart.": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/pill/ControllerSettings.tsx"
     ]
   },
   "Theme": {
@@ -11326,9 +12149,7 @@
   },
   "Thermometer": {
     "files": [
-      "pages/dashboard/PillRow.tsx",
       "pages/dashboard/ThermometerCard.tsx",
-      "pages/kiosk/Kiosk.tsx",
       "pages/pill/CalibrationWizard.tsx"
     ]
   },
@@ -11342,14 +12163,14 @@
       "pages/devices/AddDevice.tsx"
     ]
   },
-  "These have been confirmed working. RaptHooker puts its own firmware on them and looks after them from here.": {
-    "files": [
-      "pages/screens/SupportedScreens.tsx"
-    ]
-  },
-  "These RaptHooker screens aren't this hub's yet.": {
+  "These BrewHooker screens aren't this hub's yet.": {
     "files": [
       "pages/screens/FoundScreens.tsx"
+    ]
+  },
+  "These have been confirmed working. BrewHooker puts its own firmware on them and looks after them from here.": {
+    "files": [
+      "pages/screens/SupportedScreens.tsx"
     ]
   },
   "They all go in one request.": {
@@ -11372,7 +12193,12 @@
       "pages/screens/ScreensPage.tsx"
     ]
   },
-  "This board can't keep its settings: RaptHooker's firmware went on it without the flash layout it needs (as an update over ESPHome, say). Install it again over USB, plugged into the hub or a computer.": {
+  "thingName updated": {
+    "files": [
+      "pages/pill/ControllerSettings.tsx"
+    ]
+  },
+  "This board can't keep its settings: BrewHooker's firmware went on it without the flash layout it needs (as an update over ESPHome, say). Install it again over USB, plugged into the hub or a computer.": {
     "files": [
       "pages/screens/strings.ts"
     ]
@@ -11397,6 +12223,11 @@
       "pages/kiosk/Kiosk.tsx"
     ]
   },
+  "This clock is an SDC2, and it turned down the firmware for an ordinary Smart weather clock, so nothing on it has changed. Set it up from its address instead: connect it to your Wi-Fi from its own page first.": {
+    "files": [
+      "pages/screens/strings.ts"
+    ]
+  },
   "This deletes {what} and turns the platform off on the scale. This can't be undone. (To keep them, archive it instead.)": {
     "files": [
       "pages/pill/PillSettings.tsx"
@@ -11417,7 +12248,12 @@
       "pages/pill/PillSettings.tsx"
     ]
   },
-  "This device can't see a screen RaptHooker knows.": {
+  "This deletes everything on the hub's microSD card, for good.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
+  "This device can't see a screen BrewHooker knows.": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
     ]
@@ -11488,12 +12324,12 @@
       "pages/devices/IspindelTab.tsx"
     ]
   },
-  "This is a GeekMagic {model}, which RaptHooker can't set up: only the Ultra has the hardware its firmware is for.": {
+  "This is a GeekMagic {model}, which BrewHooker can't set up: only the Ultra has the hardware its firmware is for.": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
     ]
   },
-  "This isn't a screen RaptHooker can set up.": {
+  "This isn't a screen BrewHooker can set up.": {
     "files": [
       "pages/screens/strings.ts"
     ]
@@ -11599,6 +12435,11 @@
       "pages/alerts/strings.ts"
     ]
   },
+  "Tick a device to download": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Tilt": {
     "files": [
       "components/Chart.tsx",
@@ -11669,6 +12510,16 @@
       "components/RangePicker.tsx"
     ]
   },
+  "Time zone": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "Time zone saved": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
   "Timeline": {
     "files": [
       "pages/brews/SummaryPage.tsx",
@@ -11703,6 +12554,11 @@
   "To go back to releases, run the one-line installer on the hub.": {
     "files": [
       "pages/settings/UpdateSection.tsx"
+    ]
+  },
+  "To keep any of it, download a backup first. It can be restored on this hub or another.": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "To should be email addresses separated by commas": {
@@ -11756,9 +12612,14 @@
       "pages/screens/SetupPanel.tsx"
     ]
   },
-  "Try RaptHooker {version}?": {
+  "Try BrewHooker {version}?": {
     "files": [
       "components/UpdateBanner.tsx"
+    ]
+  },
+  "Try sample devices without touching your data": {
+    "files": [
+      "components/DisplayMenu.tsx"
     ]
   },
   "Try this beta": {
@@ -11814,9 +12675,14 @@
       "pages/kiosk/Kiosk.tsx"
     ]
   },
-  "Two points give a straight line. Add a third (or more) so RaptHooker can follow the curve.": {
+  "Two points give a straight line. Add a third (or more) so BrewHooker can follow the curve.": {
     "files": [
       "pages/pill/calibration.ts"
+    ]
+  },
+  "Type {word} to confirm": {
+    "files": [
+      "pages/settings/DangerZoneSection.tsx"
     ]
   },
   "Type the gravity you measured and press Add point.": {
@@ -11829,7 +12695,7 @@
       "pages/pill/CalibrationWizard.tsx"
     ]
   },
-  "Type the hub's IP address, not a name like rapthooker.local: iSpindels can't look those up. Give the hub a fixed address in your router (a DHCP reservation) so it doesn't change.": {
+  "Type the hub's IP address, not a name like brewhooker.local: iSpindels can't look those up. Give the hub a fixed address in your router (a DHCP reservation) so it doesn't change.": {
     "files": [
       "pages/devices/IspindelTab.tsx"
     ]
@@ -11952,9 +12818,19 @@
       "pages/settings/UpdateSection.tsx"
     ]
   },
+  "Update key": {
+    "files": [
+      "pages/pill/ControllerSettings.tsx"
+    ]
+  },
   "Update now": {
     "files": [
       "components/UpdateBanner.tsx"
+    ]
+  },
+  "Update thingName": {
+    "files": [
+      "pages/pill/ControllerSettings.tsx"
     ]
   },
   "Update to {version}": {
@@ -11963,7 +12839,7 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
-  "Update to RaptHooker {version}?": {
+  "Update to BrewHooker {version}?": {
     "files": [
       "components/UpdateBanner.tsx"
     ]
@@ -11984,12 +12860,17 @@
       "pages/settings/UpdateSection.tsx"
     ]
   },
-  "Updating RaptHooker to the latest version…": {
+  "Updating BrewHooker to the latest version…": {
     "files": [
       "components/UpdateBanner.tsx"
     ]
   },
-  "Updating to RaptHooker {version}…": {
+  "Updating itself": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "Updating to BrewHooker {version}…": {
     "files": [
       "components/UpdateBanner.tsx"
     ]
@@ -12102,6 +12983,11 @@
       "pages/webhooks/strings.ts"
     ]
   },
+  "Use sample brew.rapt.io page": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
+    ]
+  },
   "Use the hub's ({units})": {
     "files": [
       "units.tsx"
@@ -12143,6 +13029,11 @@
       "pages/webhooks/Preview.tsx"
     ]
   },
+  "Using {address} heard {ago}.": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
+    ]
+  },
   "Using the pill's gravity": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
@@ -12165,11 +13056,13 @@
       "pages/brews/BrewPage.tsx",
       "pages/dashboard/PillRow.tsx",
       "pages/kiosk/Kiosk.tsx",
+      "pages/pill/ChamberHistory.tsx",
       "pages/pill/DataSources.tsx",
+      "pages/pill/HistoryPanel.tsx",
       "pages/pill/Tiles.tsx"
     ]
   },
-  "Velocity (RaptHooker)": {
+  "Velocity (BrewHooker)": {
     "files": [
       "components/Chart.tsx"
     ]
@@ -12297,6 +13190,11 @@
       "pages/screens/strings.ts"
     ]
   },
+  "Waiting to hear its Bluetooth broadcast…": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
+    ]
+  },
   "Warnings": {
     "files": [
       "pages/settings/SystemSection.tsx"
@@ -12355,6 +13253,7 @@
   "Webhooks": {
     "files": [
       "App.tsx",
+      "pages/settings/HardwareSection.tsx",
       "pages/webhooks/WebhookEditor.tsx",
       "pages/webhooks/WebhooksPage.tsx"
     ]
@@ -12401,7 +13300,7 @@
       "units.tsx"
     ]
   },
-  "Welcome to RaptHooker!": {
+  "Welcome to BrewHooker!": {
     "files": [
       "pages/settings/OwnerSection.tsx"
     ]
@@ -12430,6 +13329,11 @@
   "What changes": {
     "files": [
       "pages/pill/DataSources.tsx"
+    ]
+  },
+  "What did you just do? (say, \"set to 18 °C\")": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
     ]
   },
   "What doesn't fit at a readable size is left out, so check the preview.": {
@@ -12461,6 +13365,11 @@
   "What the hub has been doing lately, newest first. Click a line with more detail to open it.": {
     "files": [
       "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "What the hub runs on, and what it can do there.": {
+    "files": [
+      "pages/settings/HardwareSection.tsx"
     ]
   },
   "What the iSpindel sends, using the gravity formula set on it.": {
@@ -12518,7 +13427,7 @@
       "pages/settings/UpdateSection.tsx"
     ]
   },
-  "What's new in RaptHooker {version}": {
+  "What's new in BrewHooker {version}": {
     "files": [
       "components/UpdateBanner.tsx",
       "components/WhatsNew.tsx"
@@ -12548,6 +13457,12 @@
   "When a pill doesn't look like it's floating (lying on its side, or a gravity no beer could have), its reading is held back. It isn't counted as a failure.": {
     "files": [
       "pages/webhooks/ScheduleFields.tsx"
+    ]
+  },
+  "When a Pill is set as its sensor in RAPT, it broadcasts the Pill's temperature except briefly during each Pill transmission. Tick this to record only those built-in probe readings.": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/pill/ControllerSettings.tsx"
     ]
   },
   "When alerts went off and cleared is marked on the chart.": {
@@ -12630,6 +13545,11 @@
       "pages/webhooks/WebhooksPage.tsx"
     ]
   },
+  "While it records, for up to an hour, the hub listens to everything nearby. That keeps the Bluetooth radio busier, which can slow a Pi 3's Wi-Fi.": {
+    "files": [
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Why: {reason}": {
     "files": [
       "pages/settings/BluetoothSection.tsx"
@@ -12694,7 +13614,12 @@
       "components/ImageLink.tsx"
     ]
   },
-  "With no OG, RaptHooker takes it from the pill once it has settled: the middle reading from its first to third hour in the wort.": {
+  "With linked pills": {
+    "files": [
+      "pages/pill/HistoryPanel.tsx"
+    ]
+  },
+  "With no OG, BrewHooker takes it from the pill once it has settled: the middle reading from its first to third hour in the wort.": {
     "files": [
       "pages/pill/StartBrewModal.tsx"
     ]
@@ -12714,28 +13639,28 @@
       "pages/screens/SupportedScreens.tsx"
     ]
   },
-  "worked out by RaptHooker": {
+  "worked out by BrewHooker": {
     "files": [
       "pages/pill/calibration.ts"
     ]
   },
-  "Worked out by RaptHooker": {
+  "Worked out by BrewHooker": {
     "files": [
       "pages/pill/DataSources.tsx"
     ]
   },
-  "worked out by RaptHooker from the tilt": {
+  "worked out by BrewHooker from the tilt": {
     "files": [
       "pages/pill/calibration.ts"
     ]
   },
-  "Worked out by RaptHooker from the tilt": {
+  "Worked out by BrewHooker from the tilt": {
     "files": [
       "pages/pill/DataSources.tsx",
       "pages/pill/Tiles.tsx"
     ]
   },
-  "Worked out by RaptHooker over the last {count} hour|Worked out by RaptHooker over the last {count} hours": {
+  "Worked out by BrewHooker over the last {count} hour|Worked out by BrewHooker over the last {count} hours": {
     "files": [
       "pages/pill/Tiles.tsx"
     ],
@@ -12754,6 +13679,11 @@
   "Works on any device on the same network. It can change unless your router always gives the hub the same address.": {
     "files": [
       "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "Wort temp": {
+    "files": [
+      "pages/pill/ChamberHistory.tsx"
     ]
   },
   "Write {text} for text and {number} for numbers.": {

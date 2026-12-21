@@ -97,7 +97,7 @@ export function StatusSection() {
       )}
       <dl className="kv">
         <dt>{t('Version')}</dt>
-        <dd>RaptHooker {status.version}</dd>
+        <dd>BrewHooker {status.version}</dd>
         <dt>{t('Running for')}</dt>
         <dd>{duration(status.now - status.startedAt)}</dd>
         <dt>{t('Bluetooth')}</dt>
@@ -167,7 +167,7 @@ function Disk({ disk }: { disk: DiskStatus }) {
       </div>
       <span>
         {t('{free} free of {total}', { free: bytes(disk.freeBytes), total: bytes(disk.totalBytes) })} ·{' '}
-        {t("RaptHooker's data {size}", { size: bytes(disk.dataBytes) })}
+        {t("BrewHooker's data {size}", { size: bytes(disk.dataBytes) })}
       </span>
     </div>
   );

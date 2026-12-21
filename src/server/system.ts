@@ -21,6 +21,8 @@ import {
   type CleanupResult,
 } from './system/compaction.js';
 import { listAddresses, tailscaleDnsName, tailscaleServeUrl, type Interfaces } from './system/addresses.js';
+import { PowerMonitor, type PowerStatus } from './system/power.js';
+import { LAST_REPAIR_KEY, type Repaired } from './repair.js';
 
 const MB = 1024 ** 2;
 const GB = 1024 ** 3;
@@ -40,6 +42,8 @@ const ADVERTS_KEPT = 200;
 const COMPACT_WATCHDOG_USEC = 15 * 60 * 1_000_000;
 /** After an update upgraded the database, compacting waits this long (the installer is checking the hub answers). */
 const COMPACT_AFTER_UPGRADE_MS = 5 * 60_000;
+/** How long Hub status says the database was repaired. */
+const REPAIRED_WARNING_MS = 14 * 86_400_000;
 
 /** An advert as heard, for the diagnostics bundle. Only RAPT and KegLand data is kept; other makers' is just measured. */
 export interface AdvertSample {
@@ -64,6 +68,8 @@ interface ClockLike {
 interface MaintenanceLike {
   /** A backup is being made right now. */
   readonly running: boolean;
+  /** A backup found the database damaged. */
+  readonly damage?: { at: number } | null;
   status(): BackupTargetStatus[];
 }
 
@@ -85,6 +91,8 @@ export interface SystemDeps {
   hostname?: () => string;
   statfs?: (path: string) => StatFs;
   exists?: (path: string) => boolean;
+  /** Watches the Pi's power supply (one reading HWMON_DIR by default). */
+  power?: PowerMonitor;
   now?: () => number;
 }
 
@@ -139,6 +147,7 @@ function folderBytes(dir: string, depth = 0): number {
  */
 export class SystemService {
   private readonly notifier: SystemdNotifier;
+  private readonly powerMonitor: PowerMonitor;
   private readonly inDocker: boolean;
   private readonly now: () => number;
   private readonly exec: ExecFn;
@@ -170,6 +179,7 @@ export class SystemService {
     this.now = deps.now ?? Date.now;
     this.exec = deps.exec ?? execFileAsync;
     this.notifier = new SystemdNotifier(log, this.exec, deps.env ?? process.env);
+    this.powerMonitor = deps.power ?? new PowerMonitor({ dataDir: config.dataDir, log, now: this.now });
     this.inDocker = (deps.exists ?? existsSync)('/.dockerenv');
     deps.clock?.on('trusted', ({ synced }) => {
       this.clockGaveUp = !synced;
@@ -202,11 +212,13 @@ export class SystemService {
     this.firstHousekeeping.unref();
     this.housekeepingTimer = setInterval(() => void this.housekeeping(), HOUSEKEEPING_MS);
     this.housekeepingTimer.unref();
+    this.guard('watching the power supply', () => this.powerMonitor.start());
   }
 
   stop(): void {
     this.started = false;
     this.deps.scanner?.off('advert', this.onAdvert);
+    this.powerMonitor.stop();
     clearInterval(this.loopTimer);
     clearInterval(this.watchdogTimer);
     clearInterval(this.housekeepingTimer);
@@ -285,6 +297,11 @@ export class SystemService {
     }
   }
 
+  /** Whether the Pi's power supply has been dipping too low (a Pi only). */
+  power(): PowerStatus {
+    return this.powerMonitor.status();
+  }
+
   // ---------- Warnings ----------
 
   /** Things the owner should know about, with what to do. Ids are stable so the app can remember dismissed ones. */
@@ -318,6 +335,16 @@ export class SystemService {
             : 'Setting rawRetentionDays in the config file keeps it smaller: readings older than that are kept as 15-minute averages.'),
       });
     }
+    if (this.power().lastDay > 0) {
+      // The same words whatever the count, so dismissing it holds while the dips go on.
+      out.push({
+        id: 'power-low',
+        level: 'warn',
+        message:
+          "The Pi's power supply dipped too low (under-voltage) in the last day. That can make it restart and damage the SD " +
+          "card, and the data on it. Use the official Raspberry Pi power supply for this model, and unplug USB devices it doesn't need.",
+      });
+    }
     const clock = this.deps.clock;
     if (clock && !clock.trusted) {
       out.push({
@@ -344,7 +371,7 @@ export class SystemService {
         id: 'ble-error',
         level: 'error',
         message:
-          `Bluetooth isn't working${ble.error ? ` (${ble.error})` : ''}. RaptHooker keeps trying; if it doesn't recover, ` +
+          `Bluetooth isn't working${ble.error ? ` (${ble.error})` : ''}. BrewHooker keeps trying; if it doesn't recover, ` +
           'restart Bluetooth (`sudo systemctl restart bluetooth`) or the Pi.',
       });
     } else if (ble?.state === 'unavailable') {
@@ -357,11 +384,39 @@ export class SystemService {
     for (const b of this.deps.maintenance?.status() ?? []) {
       // "Backups are off" isn't a failure.
       if (b.ok !== false || !b.error || /^Backups are off\b/i.test(b.error)) continue;
+      // Said below, with what to do.
+      if (b.target === 'local' && this.deps.maintenance?.damage) continue;
       const where = b.target === 'usb' ? 'USB stick' : b.target === 's3' ? 'cloud (S3)' : 'nightly';
       out.push({
         id: `backup-failed-${b.target}`,
         level: 'warn',
         message: `The last ${where} backup failed: ${b.error.replace(/^Backup failed:\s*/i, '')}. Check the backup settings.`,
+      });
+    }
+    if (this.deps.maintenance?.damage) {
+      out.push({
+        id: 'db-damaged',
+        level: 'error',
+        message:
+          "The database is damaged, so the last backup wasn't kept (the earlier ones are untouched). Restart the hub under " +
+          'Settings → Restart and diagnostics and it repairs the database as it starts, keeping a copy of the damaged one.',
+      });
+    }
+    const repaired = this.lastRepair();
+    if (repaired && this.now() - repaired.at < REPAIRED_WARNING_MS) {
+      const kept = repaired.kept ? ` The damaged database is kept as ${repaired.kept} under Settings → Backups.` : '';
+      out.push({
+        id: `db-repaired-${repaired.at}`,
+        level: 'warn',
+        message:
+          repaired.how === 'backup'
+            ? `The database was damaged and couldn't be rebuilt, so the hub went back to the backup ${repaired.backup ?? ''}. ` +
+              `Readings from after that backup aren't in it.${kept}`
+            : 'The database was damaged, so the hub rebuilt it from everything it could still read and carried on.' +
+              (repaired.unplaced > 0
+                ? ` ${repaired.unplaced} rows couldn't be put back where they belong: they're kept in its lost_and_found table.`
+                : '') +
+              kept,
       });
     }
     if (this.loopStats().slow) {
@@ -374,6 +429,17 @@ export class SystemService {
       });
     }
     return out;
+  }
+
+  /** How the database was last repaired, if it was. */
+  private lastRepair(): Repaired | null {
+    try {
+      const raw = this.store.getMeta(LAST_REPAIR_KEY);
+      const r = raw ? (JSON.parse(raw) as Partial<Repaired>) : null;
+      return r && typeof r.at === 'number' ? { backup: null, kept: null, unplaced: 0, how: 'rescued', error: '', ...r, at: r.at } : null;
+    } catch {
+      return null;
+    }
   }
 
   // ---------- Housekeeping: emergency cleanup, and compaction after an upgrade and weekly ----------

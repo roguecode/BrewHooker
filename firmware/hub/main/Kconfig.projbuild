@@ -1,0 +1,34 @@
+menu "RaptHooker board"
+
+    choice RH_BOARD
+        prompt "Board"
+        default RH_BOARD_JC4880P443C
+        help
+            The board the image is built for: what it has (a screen, a USB port for a stick) and what it's called.
+            Each board has its own image.
+
+        config RH_BOARD_JC4880P443C
+            bool "Guition JC4880P443C: ESP32-P4, ESP32-C6, microSD, 4.3\" touch screen"
+
+        config RH_BOARD_ESP32_P4_NANO
+            bool "Waveshare ESP32-P4-NANO: ESP32-P4, ESP32-C6 or ESP32-C5, microSD, Ethernet, USB-A"
+    endchoice
+
+    # What the board has, from the choice above.
+    config RH_HAS_SCREEN
+        bool
+        default y if RH_BOARD_JC4880P443C
+
+    config RH_HAS_PICTURES
+        bool
+        default y
+
+    config RH_HAS_USB_DRIVE
+        bool
+        default y
+
+    config RH_HAS_ETHERNET
+        bool
+        default y if RH_BOARD_ESP32_P4_NANO
+
+endmenu

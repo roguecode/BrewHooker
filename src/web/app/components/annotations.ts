@@ -1,4 +1,4 @@
-import type { AlertEvent, Brew, BrewEventKind } from '@rapthooker/shared';
+import { alertOfNote, type AlertEvent, type Brew, type BrewEventKind } from '@rapthooker/shared';
 import { t, tk } from '../i18n';
 
 /** A moment marked on a chart: a dashed vertical line with a small label at the top. */
@@ -33,14 +33,18 @@ const MAX_LABEL = 28;
 
 const short = (s: string) => (s.length > MAX_LABEL ? `${s.slice(0, MAX_LABEL - 1).trimEnd()}…` : s);
 
-/** A brew's start and its events (but not those hidden from the charts), for `<Chart annotations>`. */
+/**
+ * A brew's start and its events (but not those hidden from the charts), for `<Chart annotations>`. An alert's note is
+ * left out while its alert is in `alerts` (the device's): the alert stands for it, marked by `alertAnnotations`.
+ */
 export function brewAnnotations(
   brew: (Pick<Brew, 'startedAt' | 'endedAt'> & { events?: Brew['events'] }) | null | undefined,
+  alerts: readonly AlertEvent[] = [],
 ): ChartAnnotation[] {
   if (!brew) return [];
   const out: ChartAnnotation[] = [{ ts: brew.startedAt, label: t('Brew started'), color: 'var(--violet-2)' }];
   for (const e of brew.events ?? []) {
-    if (e.hidden) continue;
+    if (e.hidden || alertOfNote(e, alerts)) continue;
     const text = e.text.trim();
     const kind = t(EVENT_LABELS[e.kind] ?? 'Note');
     out.push({
@@ -54,9 +58,13 @@ export function brewAnnotations(
   return out.sort((a, b) => a.ts - b.ts);
 }
 
-/** When alerts went off and cleared, for `<Chart annotations>` (in the colours of the Alerts page's Recent list). */
+/**
+ * When alerts went off and cleared (but not those taken off the charts), for `<Chart annotations>` (in the colours of
+ * the Alerts page's Recent list).
+ */
 export function alertAnnotations(events: readonly AlertEvent[]): ChartAnnotation[] {
   return events
+    .filter((e) => !e.hidden)
     .map((e) => {
       const fired = e.kind === 'fired';
       // i18n: on a chart, where an alert went off ("Alert: Too warm") and where it went back to normal ("OK: Too warm")

@@ -1,6 +1,6 @@
 # Backups
 
-RaptHooker keeps everything it records in one SQLite database on the Pi. Every night it saves a copy of it, and it can
+BrewHooker keeps everything it records in one SQLite database on the Pi. Every night it saves a copy of it, and it can
 copy those backups off the Pi too: to a USB stick plugged into the Pi, and to S3-compatible cloud storage. You can also
 download a copy at any time, and restore one from the web app.
 
@@ -30,7 +30,8 @@ The file is a standard SQLite database, so you can also open it with tools like
 
 Every night at 03:15 (the hub's local time) a backup goes to `backups/` in the data folder
 (`/var/lib/rapthooker/backups` on a Pi installed with `setup.sh`, `./docker-data/backups` with Docker). The newest 7 are
-kept. A backup made again on the same day (with **Back up now**) replaces that day's file.
+kept. A backup made again on the same day (with **Back up now**) replaces that day's file. Each one is checked before
+it's kept: see [A damaged database](#a-damaged-database).
 
 The time, the folder and how many are kept can be changed in the config file:
 
@@ -63,7 +64,7 @@ it was and the copy is deleted again.
 With **Weekly CSV export** on, every Sunday the hub also saves each brew from the last 60 days and every pill's readings
 from the last 7 days as CSV files (one file each, the same columns as the CSV download on a brew or pill page) in
 `backups/csv/YYYY-MM-DD/`. They're copied to the USB stick and S3 too when those are on. The last 8 weeks are kept
-everywhere. CSV files open in any spreadsheet, so they're handy even without RaptHooker.
+everywhere. CSV files open in any spreadsheet, so they're handy even without BrewHooker.
 
 ## Restore
 
@@ -71,7 +72,7 @@ everywhere. CSV files open in any spreadsheet, so they're handy even without Rap
 
 1. Upload a backup file (from **Download a copy now**, the USB stick or your bucket; up to 500 MB), or pick one of the
    backups on the hub.
-2. The hub checks it's a RaptHooker database it can use: an SQLite file with RaptHooker's tables that passes SQLite's
+2. The hub checks it's a BrewHooker database it can use: an SQLite file with BrewHooker's tables that passes SQLite's
    integrity check. A backup from a newer version (say one taken on a beta, before going back to the release) restores
    too, as every version keeps working on data a newer one has added to. Anything else is turned away and nothing
    changes.
@@ -89,6 +90,10 @@ If anything goes wrong at start-up, the hub carries on with the current database
 In development (no config file, not running as a service) the hub can't restart itself: restart it and the backup is
 swapped in then.
 
+Restoring onto a new SD card or another Pi? Give it the old hub's hostname (`rapthooker` for hubs set up before the
+rename to BrewHooker). Bookmarks, relays and Home Assistant's hub device go by that name. Backups restore between a Pi
+and an [ESP32-P4 board](esp32-setup.md#moving-from-a-pi) either way.
+
 ### Restoring by hand
 
 On the Pi, put the backup in the data folder as `restore-pending.db` and restart; the hub swaps it in as above:
@@ -98,6 +103,23 @@ sudo install -o rapthooker -g rapthooker -m 640 rapthooker-2026-10-24.db /var/li
 sudo systemctl restart rapthooker
 journalctl -u rapthooker -n 20   # "backup restored"
 ```
+
+## A damaged database
+
+A power cut or a failing SD card can damage the database. The hub deals with it itself:
+
+- **Every night** the new backup is checked before it's kept. If it's damaged it isn't kept or copied to the USB stick
+  or S3, and the earlier backups are left alone. If the database itself is damaged, Hub status says so: restart the hub
+  and it repairs it.
+- **When it starts** and finds the database damaged, it repairs it. It rebuilds it from everything SQLite can still
+  read (with `sqlite3`'s `.recover`). If that doesn't work, it goes back to the newest backup that passes the check: on
+  the hub, from before an update, or on the USB stick. Its web page says it's repairing meanwhile.
+
+The damaged database is kept, listed under **From before a restore**, and Hub status says what happened. Rows the
+rebuild couldn't put back in their table are kept in a `lost_and_found` table in the database.
+
+If the hub can't repair it (no `sqlite3` and no good backup), it changes nothing and its page says why. Install
+`sqlite3` (`sudo apt install sqlite3`) and restart it, or restore a backup by hand (above).
 
 ## USB stick
 
@@ -111,7 +133,7 @@ When no stick is plugged in, the hub simply says so and carries on. Wait a minut
 stick out (it's unmounted after a minute of not being used), or check that the backups list shows the copy.
 
 How it works: `setup.sh` (through `deploy/pi/setup.d/30-usb-backups.sh`) adds this line to `/etc/fstab`, so systemd
-mounts a stick labelled RAPTHOOKER at `/mnt/rapthooker` when RaptHooker uses it, and lets the service write there:
+mounts a stick labelled RAPTHOOKER at `/mnt/rapthooker` when BrewHooker uses it, and lets the service write there:
 
 ```
 LABEL=RAPTHOOKER /mnt/rapthooker auto nofail,noauto,x-systemd.automount,x-systemd.device-timeout=5s,x-systemd.idle-timeout=60,uid=rapthooker,gid=rapthooker,umask=0027 0 0
@@ -182,5 +204,6 @@ network).
 | Weekly CSV files         | `/var/lib/rapthooker/backups/csv/YYYY-MM-DD/` (last 8 weeks)      |
 | Data from before restore | `/var/lib/rapthooker/pre-restore-YYYY-MM-DDTHH-MM-SS.db` (last 3) |
 | Data from before update  | `/var/lib/rapthooker/pre-update-YYYY-MM-DDTHH-MM-SS.db` (last 3)  |
+| Damaged, to be repaired  | `/var/lib/rapthooker/repair-needed.json` (the next start repairs) |
 | USB stick                | `/mnt/rapthooker/rapthooker-YYYY-MM-DD.db` (last 30) and `csv/`   |
 | S3                       | `<folder>/rapthooker-YYYY-MM-DD.db` (last 30) and `<folder>/csv/` |

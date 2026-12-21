@@ -216,13 +216,13 @@ export function BrowserSetup({ reason, onDone }: { reason: string | null; onDone
     if (gm?.model === GEEKMAGIC_ULTRA) return void install('geekmagic');
     if (gm)
       return fail(
-        t("This is a GeekMagic {model}, which RaptHooker can't set up: only the Ultra has the hardware its firmware is for.", {
+        t("This is a GeekMagic {model}, which BrewHooker can't set up: only the Ultra has the hardware its firmware is for.", {
           model: gm.model,
         }),
         'join',
       );
     fail(
-      t("This device can't see a screen RaptHooker knows."),
+      t("This device can't see a screen BrewHooker knows."),
       'join',
       t('Check this device is on the screen\'s Wi-Fi ("Smart weather clock", or "GIFTV" on a GeekMagic Ultra), then try again.'),
     );
@@ -278,14 +278,14 @@ export function BrowserSetup({ reason, onDone }: { reason: string | null; onDone
       if (!alive.current) return;
       await restarted(r.firmware);
     } catch (err) {
-      fail(t("Couldn't put RaptHooker on the screen"), 'join', errorText(err));
+      fail(t("Couldn't put BrewHooker on the screen"), 'join', errorText(err));
     }
   };
 
   /**
    * It restarts, copies the firmware into place and opens RaptHooker's network: this device has to join it. A Smart
-   * weather clock still showing its own page a minute on didn't take it: an SDC2 (an ESP32-C2) won't start the SD Pro's
-   * firmware, and is set up from its address instead.
+   * weather clock still showing its own page a minute on didn't take it: an SDC2 (an ESP32-C2) turns the SD Pro's
+   * firmware down, and is set up from its address instead.
    */
   const restarted = async (fw: ScreenFirmware, stockStays = false) => {
     setPhase('restarting');
@@ -519,7 +519,7 @@ export function BrowserSetup({ reason, onDone }: { reason: string | null; onDone
         <div className="stack">
           <p>
             {t(
-              'On this device, join the screen\'s Wi-Fi network: "Smart weather clock", "GIFTV" on a GeekMagic Ultra, or "RaptHooker-Screen-…" for a screen that already has RaptHooker. Then come back to this page.',
+              'On this device, join the screen\'s Wi-Fi network: "Smart weather clock", "GIFTV" on a GeekMagic Ultra, or "RaptHooker-Screen-…" for a screen that already has BrewHooker. Then come back to this page.',
             )}
           </p>
           <p className="hint">{t("If the device says the network has no internet, choose to stay connected. Don't reload this page.")}</p>
@@ -529,7 +529,7 @@ export function BrowserSetup({ reason, onDone }: { reason: string | null; onDone
               <Icon name="check" size={16} /> {t("I've joined it")}
             </button>
           </div>
-          <ByAddress action={t('Install RaptHooker')} onPick={(address) => void installFromHub(address)} />
+          <ByAddress action={t('Install BrewHooker')} onPick={(address) => void installFromHub(address)} />
         </div>
       )}
 
@@ -540,7 +540,7 @@ export function BrowserSetup({ reason, onDone }: { reason: string | null; onDone
             <Icon name="alert" />
             <p>
               {t(
-                "The screen doesn't let this page check which GeekMagic it is. Only go on if it's a GeekMagic Ultra (a new one shows GIFTV and http://192.168.4.1): other models can't take RaptHooker.",
+                "The screen doesn't let this page check which GeekMagic it is. Only go on if it's a GeekMagic Ultra (a new one shows GIFTV and http://192.168.4.1): other models can't take BrewHooker.",
               )}
             </p>
           </div>
@@ -554,10 +554,10 @@ export function BrowserSetup({ reason, onDone }: { reason: string | null; onDone
           </div>
         </div>
       )}
-      {phase === 'installing' && <Waiting text={t('Installing RaptHooker firmware. Keep the screen plugged in and this page open…')} />}
+      {phase === 'installing' && <Waiting text={t('Installing BrewHooker firmware. Keep the screen plugged in and this page open…')} />}
       {phase === 'restarting' && (
         <Waiting
-          text={t('The screen is restarting with RaptHooker. When the network "{name}" appears, join it on this device.', { name: ours })}
+          text={t('The screen is restarting with BrewHooker. When the network "{name}" appears, join it on this device.', { name: ours })}
         />
       )}
       {phase === 'wifi' && <Waiting text={t('Connecting the screen to {name}…', { name: home })} />}

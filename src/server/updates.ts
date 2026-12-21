@@ -6,7 +6,7 @@ import type { Store } from './db.js';
 import type { Logger } from './log.js';
 import type { Settings } from './settings.js';
 
-export const REPO = 'roguecode/RaptHooker';
+export const REPO = 'roguecode/BrewHooker';
 export const RELEASES_URL = `https://github.com/${REPO}/releases`;
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${REPO}/releases/latest`;
 /** Every release, newest first: where the betas (pre-releases) are, as /releases/latest skips them. */
@@ -64,6 +64,11 @@ export interface UpdateOptions {
   firstCheckDelayMs?: number;
   /** How often to look for the updater's result while updating. */
   pollMs?: number;
+  /**
+   * A file a release has to have before it's offered (an ESP32 board's firmware). Without it any release is, and a beta
+   * needs the installer's archive.
+   */
+  asset?: (version: string) => string;
 }
 
 interface SavedCheck {
@@ -162,11 +167,19 @@ function sameLine(a: string, b: string): boolean {
   return Boolean(x && y && x.core.join('.') === y.core.join('.') && x.pre[0] === y.pre[0]);
 }
 
+/** The release has a file of that name attached. */
+const hasAsset = (r: Release, name: string): boolean => Array.isArray(r.assets) && r.assets.some((a) => a?.name === name);
+
 /**
  * The betas in GitHub's list of releases that a hub can install: published (not drafts), with the archive the installer
- * downloads, and not older than the newest release (which has what they were trying out). Newest first.
+ * downloads (or the hub's `asset`), and not older than the newest release (which has what they were trying out).
+ * Newest first.
  */
-export function betasFrom(releases: Release[], latest: string | null): BetaRelease[] {
+export function betasFrom(
+  releases: Release[],
+  latest: string | null,
+  asset: (version: string) => string = (v) => `rapthooker-${v}.tar.gz`,
+): BetaRelease[] {
   let newest = latest;
   for (const r of releases) {
     const tag = typeof r.tag_name === 'string' ? r.tag_name : '';
@@ -180,7 +193,7 @@ export function betasFrom(releases: Release[], latest: string | null): BetaRelea
     const version = r.tag_name.replace(/^v/, '');
     if (!INSTALLABLE.test(version) || !isBetaVersion(version) || seen.has(version)) continue;
     if (newest && !isNewer(version, newest)) continue;
-    if (!Array.isArray(r.assets) || !r.assets.some((a) => a?.name === `rapthooker-${version}.tar.gz`)) continue;
+    if (!hasAsset(r, asset(version))) continue;
     seen.add(version);
     const published = r.published_at ? Date.parse(r.published_at) : NaN;
     betas.push({
@@ -219,6 +232,7 @@ export class UpdateService extends EventEmitter {
   private readonly fromSource: boolean;
   private readonly firstDelay: number;
   private readonly pollMs: number;
+  private readonly asset: ((version: string) => string) | null;
 
   private saved: SavedCheck | null = null;
   private savedBetas: SavedBetas | null = null;
@@ -255,6 +269,7 @@ export class UpdateService extends EventEmitter {
     this.fromSource = opts.fromSource ?? false;
     this.firstDelay = opts.firstCheckDelayMs ?? MINUTE;
     this.pollMs = opts.pollMs ?? 3000;
+    this.asset = opts.asset ?? null;
     try {
       this.load();
     } catch (err) {
@@ -389,14 +404,14 @@ export class UpdateService extends EventEmitter {
     if (!this.dataDir || !ready) {
       throw new UpdateError("This hub can't install a release by itself. Run the installer on it instead (see the update instructions).");
     }
-    if (!dev && wanted === this.version) throw new UpdateError(`This hub already runs RaptHooker ${wanted}.`);
+    if (!dev && wanted === this.version) throw new UpdateError(`This hub already runs BrewHooker ${wanted}.`);
     if (!this.offers(wanted)) {
       // The list may be out of date: look again before saying no.
       if (isBetaVersion(wanted)) await this.checkBetas();
       else await this.check();
       if (!this.offers(wanted)) {
         throw new UpdateError(
-          `RaptHooker ${wanted} isn't a version this hub can install from here: only the latest release and the betas listed under Settings → Updates.`,
+          `BrewHooker ${wanted} isn't a version this hub can install from here: only the latest release and the betas listed under Settings → Updates.`,
           404,
         );
       }
@@ -520,16 +535,20 @@ export class UpdateService extends EventEmitter {
         const version = parseVersion(tag);
         // /releases/latest skips drafts and pre-releases already; this is in case that ever changes.
         const stable = version && !version.pre.length && !release.draft && !release.prerelease;
-        next = stable
-          ? {
-              latest: tag.replace(/^v/, ''),
-              notes: release.body ? release.body.slice(0, MAX_NOTES) : null,
-              url: typeof release.html_url === 'string' ? release.html_url : `${RELEASES_URL}/tag/${tag}`,
-              checkedAt: now,
-              error: null,
-              nextAt: now + DAY,
-            }
-          : { latest: null, notes: null, url: null, checkedAt: now, error: null, nextAt: now + DAY };
+        // A release without this hub's file (an ESP32 board's firmware, attached a few minutes after it's published)
+        // isn't one it can install yet: asked again in an hour.
+        const missing = stable && this.asset !== null && !hasAsset(release, this.asset(tag.replace(/^v/, '')));
+        next =
+          stable && !missing
+            ? {
+                latest: tag.replace(/^v/, ''),
+                notes: release.body ? release.body.slice(0, MAX_NOTES) : null,
+                url: typeof release.html_url === 'string' ? release.html_url : `${RELEASES_URL}/tag/${tag}`,
+                checkedAt: now,
+                error: null,
+                nextAt: now + DAY,
+              }
+            : { latest: null, notes: null, url: null, checkedAt: now, error: null, nextAt: now + (missing ? HOUR : DAY) };
       }
     } catch (err) {
       this.log.debug({ err: (err as Error).message }, 'update check failed');
@@ -559,7 +578,11 @@ export class UpdateService extends EventEmitter {
       } else if (!res.ok) next = { betas: previous, checkedAt: now, error: `GitHub answered ${res.status}. Try again later.` };
       else {
         const list = (await res.json()) as unknown;
-        next = { betas: Array.isArray(list) ? betasFrom(list as Release[], this.saved?.latest ?? null) : [], checkedAt: now, error: null };
+        next = {
+          betas: Array.isArray(list) ? betasFrom(list as Release[], this.saved?.latest ?? null, this.asset ?? undefined) : [],
+          checkedAt: now,
+          error: null,
+        };
       }
     } catch (err) {
       this.log.debug({ err: (err as Error).message }, 'checking for betas failed');

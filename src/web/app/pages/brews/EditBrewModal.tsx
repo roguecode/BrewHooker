@@ -14,6 +14,7 @@ const EDIT_LABELS = {
   notes: tk('Notes'),
   og: tk('Original gravity'),
   targetFg: tk('Target FG'),
+  fg: tk('Final gravity'),
   startedAt: tk('Started'),
   endedAt: tk('Ended'),
 };
@@ -27,7 +28,8 @@ export function EditBrewModal({ brew, onClose, onSaved }: { brew: Brew; onClose:
     const show = (sg: number | null) => (sg === null ? '' : u.gravity === 'plato' ? u.gravityValue(sg).toFixed(1) : sg.toFixed(4));
     return {
       og: show(brew.og),
-      fg: show(brew.targetFg),
+      target: show(brew.targetFg),
+      fg: show(brew.fg),
       start: toLocalInput(brew.startedAt),
       end: brew.endedAt ? toLocalInput(brew.endedAt) : '',
     };
@@ -35,6 +37,7 @@ export function EditBrewModal({ brew, onClose, onSaved }: { brew: Brew; onClose:
   const [name, setName] = useState(brew.name);
   const [style, setStyle] = useState(brew.style);
   const [og, setOg] = useState(initial.og);
+  const [target, setTarget] = useState(initial.target);
   const [fg, setFg] = useState(initial.fg);
   const [notes, setNotes] = useState(brew.notes);
   const [start, setStart] = useState(initial.start);
@@ -47,7 +50,8 @@ export function EditBrewModal({ brew, onClose, onSaved }: { brew: Brew; onClose:
     style: style.trim(),
     notes,
     ...(og !== initial.og ? { og: parseG(og) } : {}),
-    ...(fg !== initial.fg ? { targetFg: parseG(fg) } : {}),
+    ...(target !== initial.target ? { targetFg: parseG(target) } : {}),
+    ...(fg !== initial.fg ? { fg: parseG(fg) } : {}),
     ...(start !== initial.start ? { startedAt: fromLocalInput(start) } : {}),
     ...(brew.endedAt !== null && end && end !== initial.end ? { endedAt: fromLocalInput(end) } : {}),
   };
@@ -98,14 +102,27 @@ export function EditBrewModal({ brew, onClose, onSaved }: { brew: Brew; onClose:
           </label>
           <label className="field">
             <span>{t('Target FG ({unit})', { unit: u.gravityLabel })}</span>
-            <input className="input num" type="number" step={step} value={fg} onChange={(e) => setFg(e.target.value)} />
-            <FieldError error={gravityError(errors.targetFg, parseG(fg), u.gravityText)} />
+            <input className="input num" type="number" step={step} value={target} onChange={(e) => setTarget(e.target.value)} />
+            <FieldError error={gravityError(errors.targetFg, parseG(target), u.gravityText)} />
+          </label>
+          <label className="field">
+            <span>{t('Final gravity ({unit})', { unit: u.gravityLabel })}</span>
+            <input
+              className="input num"
+              type="number"
+              step={step}
+              value={fg}
+              onChange={(e) => setFg(e.target.value)}
+              placeholder={t('Auto')}
+            />
+            <FieldError error={gravityError(errors.fg, parseG(fg), u.gravityText)} />
           </label>
         </div>
         <p className="hint" style={{ margin: 0 }}>
           {t(
             'Leave the OG empty to take it from the pill: the middle reading from its first to third hour in the wort, once it has settled.',
-          )}
+          )}{' '}
+          {t('Leave the final gravity empty to take it from the pill: its reading just before the cold crash, or its last one.')}
         </p>
         <div className="form-grid">
           <label className="field">

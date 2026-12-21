@@ -1,6 +1,6 @@
 # Features
 
-Everything RaptHooker does, in more detail than the [README](../README.md).
+Everything BrewHooker does, in more detail than the [README](../README.md).
 
 ## Devices
 
@@ -9,7 +9,7 @@ Everything RaptHooker does, in more detail than the [README](../README.md).
 - **RAPT Bluetooth Thermometers too.** A RAPT Bluetooth Thermometer (KL24334) is found and added like a pill, and
   recorded once a minute: its temperature and signal on the dashboard, its own page, charts, TV mode, CSV export,
   webhooks, MQTT and Home Assistant, and temperature and "gone quiet" alerts. It has no gravity, battery or brews. Its
-  Bluetooth format isn't published by KegLand; RaptHooker's decoding was worked out against the RAPT app's readings.
+  Bluetooth format isn't published by KegLand; BrewHooker's decoding was worked out against the RAPT app's readings.
 - **iSpindels.** An [iSpindel](./ispindel.md), the DIY Wi-Fi hydrometer, sends its readings straight to
   the hub over your Wi-Fi: gravity (from its own formula), temperature, tilt, battery voltage and Wi-Fi signal, with
   brews, charts, calibration, webhooks, MQTT and alerts like a pill. **Add device → iSpindel** can set one up for you:
@@ -19,7 +19,7 @@ Everything RaptHooker does, in more detail than the [README](../README.md).
   and recorded once a minute: gravity and temperature, with brews, charts, calibration, webhooks, MQTT and alerts. Not
   tried with a real Tilt yet.
 - **RAPT Laser Levels (experimental).** A [RAPT Laser Level](./laser-level.md) on a keg says how far down the beer is;
-  RaptHooker turns that into litres left and how full the keg is, from the keg's size (set on its page). Its card has a
+  BrewHooker turns that into litres left and how full the keg is, from the keg's size (set on its page). Its card has a
   bar, its page a chart of the volume, and webhooks, MQTT and Home Assistant get the volume, fill and distance. Not
   tried with a real one yet: its format comes from community projects.
 - **RogueBrew Scales (new).** A [RogueBrew Scale](./roguebrew-scale.md) weighs your CO2 cylinders and kegs (up to four
@@ -66,14 +66,14 @@ Everything RaptHooker does, in more detail than the [README](../README.md).
 - **Every value the pill sends:** gravity, temperature, gravity velocity (points/day), battery, signal strength (in
   words, from Excellent to Very weak, with the dBm alongside), tilt, raw accelerometer, firmware and device type, plus
   the interval the hub has learned for each pill.
-- **The pill's numbers, or RaptHooker's: your choice per pill.** By default everything is the pill's own. You can
-  switch on gravity worked out by RaptHooker from the tilt (with your own calibration points), RaptHooker's own
+- **The pill's numbers, or BrewHooker's: your choice per pill.** By default everything is the pill's own. You can
+  switch on gravity worked out by BrewHooker from the tilt (with your own calibration points), BrewHooker's own
   velocity (a straight line through the last 6–72 hours) and light or strong smoothing, and compare both side by side
   before you switch. Readings where the pill doesn't look like it's floating are flagged, greyed out on the charts and
   left out of brew stats and gravity alerts. See [docs/calibration.md](./calibration.md).
 - **Charts you can explore:** point at a line (or tap it) to see the readings there in a box beside the pointer, drag
   across them or pinch to zoom, pan with the overview strip, double-tap to see it all; ranges from 6 hours to
-  everything (or pick dates), brew events marked, the pill's own values as a dotted line when RaptHooker's are in use,
+  everything (or pick dates), brew events marked, the pill's own values as a dotted line when BrewHooker's are in use,
   smoothing for the eye (**Smoothing − / +**, which changes only the drawing) and PNG export. Knocked the pill while
   adding hops? Zoom in on the spike and **Exclude this range**: the charts draw a dashed curve through it from the
   readings either side (point at it to see the range, or put it back), while the readings themselves are kept. The
@@ -109,7 +109,7 @@ Everything RaptHooker does, in more detail than the [README](../README.md).
   progress, a graph, battery and signal), dark or light in any of the colours, and PNG, JPEG or BMP, with a live
   preview. The hub draws a fresh picture, in the app's look, each time the screen loads it. See
   [docs/screens.md](./screens.md).
-- **RaptHooker screens.** Plug in a Smart weather clock or a GeekMagic Ultra (a little 240 × 240 Wi-Fi desk screen),
+- **BrewHooker screens.** Plug in a Smart weather clock or a GeekMagic Ultra (a little 240 × 240 Wi-Fi desk screen),
   or plug an
   ESP32-2432S028 2.8" board (320 × 240) into the hub's USB, press **Add a screen** under **Screens**, and the hub puts its
   own firmware on it, connects it to your Wi-Fi and shows a pill (or all of
@@ -124,17 +124,17 @@ Everything RaptHooker does, in more detail than the [README](../README.md).
   Dark or Light theme in your choice of colours: Violet, Ocean, Hops, Amber, Rosé or Graphite, and on a big or
   ultrawide screen, Wide or Full width pages with bigger charts (Settings → Hub → This browser, or the top bar menu).
   Opens offline with the last readings this browser saw, clearly marked as saved.
-- **Your dashboard, your way.** Arrange the pills in your own order (drag them, or use the arrow buttons), switch to a
-  compact list, or show only the pills with a brew on the go. A step-by-step guide gets a new hub going, ticking itself
-  off as you create the PIN and add your first pill. Each card's small chart covers its brew (or the beer on tap) from
-  the start, or else the last 24 hours, and TV mode's do the same.
+- **Your dashboard, your way.** Drag the cards into your own order (press and hold one first on a phone), or use
+  Arrange's arrow buttons, switch to a compact list, or show only the pills with a brew on the go. A step-by-step guide
+  gets a new hub going, ticking itself off as you create the PIN and add your first pill. Each card's small chart covers
+  its brew (or the beer on tap) from the start, or else the last 24 hours, and TV mode's do the same.
 - **Open it on your phone** by scanning a QR code of the hub's address (Settings → Open on another device).
 - **Name your hub** and pick its default units, how many decimals readings are shown with (SG to 3 or 4 decimals, °P
   and temperatures to 1 or 2) and the ABV formula (the standard one or one for strong beers). Problems
   the hub notices (a full SD card, Bluetooth trouble) show as a banner at the top.
 - **In your language:** English, Deutsch, Español, Français, Italiano, Nederlands, Polski and Português (Brasil),
   following the browser or picked per browser. See [docs/translations.md](./translations.md) to improve one.
-- **Help** is a click away: the **?** in the top bar links to the RaptHooker Discord server and GitHub.
+- **Help** is a click away: the **?** in the top bar links to the BrewHooker Discord server and GitHub.
 - **Accessible:** works with the keyboard and screen readers, with large touch targets on phones and less motion for
   people who ask their device for it.
 - **Owner PIN** for changes; anyone on your network can look. Works with Tailscale for HTTPS and access away from home.

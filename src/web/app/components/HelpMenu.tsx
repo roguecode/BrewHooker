@@ -3,7 +3,7 @@ import { TopbarMenu } from './TopbarMenu';
 import { t } from '../i18n';
 
 export const DISCORD_URL = 'https://discord.gg/qyaY6QXjdh';
-export const GITHUB_URL = 'https://github.com/roguecode/RaptHooker';
+export const GITHUB_URL = 'https://github.com/roguecode/BrewHooker';
 
 /** The GitHub and Discord logos, from Simple Icons (https://simpleicons.org, CC0). */
 const LOGOS = {

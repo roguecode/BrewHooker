@@ -1,3 +1,4 @@
+import { encodeRaptB1 } from '@rapthooker/shared';
 import { expect, test } from './helpers';
 
 // Each hub runs with pretend Wi-Fi (screens.wifi: mock) and a pretend iSpindel in setup mode: its open "iSpindel"
@@ -73,8 +74,8 @@ test('a RAPT Laser Level and a Tilt heard nearby are added from their tabs, mark
   await kegUp.getByRole('button', { name: 'Keg up' }).click();
   await expect(page.getByRole('button', { name: 'E2E pale', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Since it was kegged' })).toHaveAttribute('aria-pressed', 'true');
-  // On a phone the units are in the display menu rather than the top bar.
-  if (test.info().project.name === 'phone') await page.getByRole('button', { name: 'Display options' }).click();
+  // Up to 1360 px wide (a phone, or the desktop project's 1280) the units are in the display menu rather than the top bar.
+  if (page.viewportSize()!.width <= 1360) await page.getByRole('button', { name: 'Display options' }).click();
   await page.getByRole('combobox', { name: 'Volume unit' }).filter({ visible: true }).selectOption('pint-uk');
   await expect(page.locator('.hero').getByText('of 33 pints')).toBeVisible();
   await page.goto('/#/');
@@ -89,4 +90,46 @@ test('a RAPT Laser Level and a Tilt heard nearby are added from their tabs, mark
   await dialog.getByRole('button', { name: 'Add Tilt' }).click();
   await expect(page).toHaveURL(/#\/pill\/f00d5eed0020$/);
   await expect(page.getByRole('heading', { name: 'Tilt Red', level: 1 })).toBeVisible();
+});
+
+test('a RAPT Fermentation Chamber heard over Bluetooth is unlocked from its brew.rapt.io page source and added', async ({
+  page,
+  request,
+}) => {
+  const tokRes = await request.post('/api/tokens', { data: { name: 'Chamber e2e relay', scope: 'relay' } });
+  expect(tokRes.ok()).toBe(true);
+  const { id: tokenId, token } = (await tokRes.json()) as { id: string; token: string };
+
+  const thing = 'FermentationChamber-11111111-2222-4333-8444-555555555555';
+  const b1Hex = encodeRaptB1('e0e2e696b610', 'ef1f5c43', '0c8000', thing);
+  const relayRes = await request.post('/api/relay', {
+    headers: { Authorization: `Bearer ${token}` },
+    data: {
+      relay: 'e2e-shed',
+      adverts: [{ address: 'E0:E2:E6:96:B6:12', rssi: -68, manufacturerData: { '16722': b1Hex } }],
+    },
+  });
+  expect(relayRes.ok()).toBe(true);
+
+  try {
+    await page.goto('/#/');
+    await page.getByRole('button', { name: 'Add device' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Add a device' });
+    await dialog.getByRole('tab', { name: /RAPT Fermentation Chamber/ }).click();
+
+    const pageSource =
+      '<script>self.__next_f.push([1,"{\\"detail\\":{\\"macAddress\\":\\"e0-e2-e6-96-b6-10_HASH02FC89B2\\",\\"name\\":\\"Cellar Chamber\\",\\"thingName\\":\\"' +
+      thing +
+      '\\",\\"deviceType\\":\\"FermentationChamber\\"}}"])</script>';
+    await dialog.getByLabel('Page source (or thingName) from brew.rapt.io').fill(pageSource);
+    await expect(dialog.getByText(/Matches E0:E2:E6:96:B6:10/)).toBeVisible();
+    await dialog.getByRole('button', { name: 'Add Fermentation Chamber' }).click();
+
+    await expect(page).toHaveURL(/#\/pill\/e0e2e696b612$/);
+    await expect(page.getByRole('heading', { name: 'Cellar Chamber', level: 1 })).toBeVisible();
+    await expect(page.locator('.hero').getByText('20.0')).toBeVisible();
+  } finally {
+    await request.delete('/api/pills/e0e2e696b612');
+    await request.delete(`/api/tokens/${tokenId}`);
+  }
 });

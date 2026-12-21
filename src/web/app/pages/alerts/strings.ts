@@ -56,7 +56,7 @@ export const SHARED_ALERT_STRINGS = [
   // Pushover
   tk('Reliable alerts on iPhone, Android and desktop (one-off app purchase)'),
   tk('Sign up at pushover.net and install the Pushover app. Your user key is on the Pushover dashboard.'),
-  tk('Create an application (call it RaptHooker) and copy its API token.'),
+  tk('Create an application (call it BrewHooker) and copy its API token.'),
   tk('Paste both here and send a test.'),
   tk('Create a Pushover application'),
   tk('Pushover API docs'),

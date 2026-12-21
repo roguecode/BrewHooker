@@ -1,9 +1,10 @@
 import { useId, useState } from 'react';
-import { brewEventInputSchema, type Brew, type BrewEvent, type BrewEventKind } from '@rapthooker/shared';
+import { alertOfNote, brewEventInputSchema, type AlertEvent, type Brew, type BrewEvent, type BrewEventKind } from '@rapthooker/shared';
 import { errorText } from '../../api';
 import { useLive } from '../../live';
 import { fromLocalInput, toLocalInput } from '../../format';
 import { Icon } from '../../components/Icon';
+import { setAlertHidden } from '../../components/ChartAlerts';
 import { Modal } from '../../components/ui';
 import { FieldError, useFormCheck } from '../../validation';
 import { currentLocale, t, tk, tp } from '../../i18n';
@@ -12,6 +13,12 @@ import { brewDay, EVENT_KINDS, eventKind, eventTime } from './brewText';
 import './brews.css';
 
 export { brewDay, EVENT_KINDS, eventKind } from './brewText';
+
+/** Whether an event is off the charts: an alert's note is as its alert is, while the alert is kept. */
+function offChart(e: BrewEvent, alerts: readonly AlertEvent[]): boolean {
+  const alert = alertOfNote(e, alerts);
+  return alert ? alert.hidden === true : e.hidden;
+}
 
 export function EventIcon({ kind, size = 15 }: { kind: BrewEventKind; size?: number }) {
   const k = eventKind(kind);
@@ -26,6 +33,7 @@ export function EventIcon({ kind, size = 15 }: { kind: BrewEventKind; size?: num
 export function EventList({
   brew,
   events = brew.events,
+  alerts = [],
   onEdit,
   onToggleChart,
   toggling,
@@ -33,6 +41,8 @@ export function EventList({
 }: {
   brew: Pick<Brew, 'startedAt' | 'events'>;
   events?: BrewEvent[];
+  /** The device's alert events: an alert's note is on the charts as its alert. */
+  alerts?: readonly AlertEvent[];
   onEdit?: (e: BrewEvent) => void;
   /** Shows or hides an event on the charts. */
   onToggleChart?: (e: BrewEvent) => void;
@@ -47,10 +57,11 @@ export function EventList({
       {events.map((e) => {
         const k = eventKind(e.kind);
         const name = t(k.label).toLocaleLowerCase(currentLocale());
-        const toggle = e.hidden ? t('Show {event} on the chart', { event: name }) : t('Hide {event} from the chart', { event: name });
+        const off = offChart(e, alerts);
+        const toggle = off ? t('Show {event} on the chart', { event: name }) : t('Hide {event} from the chart', { event: name });
         const planned = e.at > now;
         return (
-          <li key={e.id} className={[e.hidden ? 'off-chart' : '', planned ? 'planned' : ''].filter(Boolean).join(' ') || undefined}>
+          <li key={e.id} className={[off ? 'off-chart' : '', planned ? 'planned' : ''].filter(Boolean).join(' ') || undefined}>
             <EventIcon kind={e.kind} />
             <div className="grow">
               <div className="ev-title">
@@ -67,7 +78,7 @@ export function EventList({
                     · <Icon name="bell" size={12} /> {t('Reminder')}
                   </span>
                 )}
-                {e.hidden && <> · {t('Not on the chart')}</>}
+                {off && <> · {t('Not on the chart')}</>}
               </div>
             </div>
             {onToggleChart && (
@@ -79,7 +90,7 @@ export function EventList({
                 aria-label={toggle}
                 title={toggle}
               >
-                <Icon name={e.hidden ? 'eyeOff' : 'eye'} size={15} />
+                <Icon name={off ? 'eyeOff' : 'eye'} size={15} />
               </button>
             )}
             {onEdit && (
@@ -97,10 +108,13 @@ export function EventList({
 /** The timeline with an "Add" button and its editor, for the brew and pill pages. */
 export function EventsSection({
   brew,
+  alerts = [],
   limit,
   onChanged,
 }: {
   brew: Brew;
+  /** The device's alert events (useAlertEvents): an alert's note shows and hides its alert on the charts. */
+  alerts?: readonly AlertEvent[];
   /** Show only the latest few, with a link to the rest. */
   limit?: number;
   onChanged?: () => void;
@@ -115,11 +129,19 @@ export function EventsSection({
   const toggleChart = async (e: BrewEvent) => {
     if (toggling) return;
     setToggling(e.id);
+    const alert = alertOfNote(e, alerts);
+    const off = offChart(e, alerts);
     try {
-      await brewApi.updateEvent(brew.id, e.id, { at: e.at, kind: e.kind, text: e.text, hidden: !e.hidden });
+      if (alert) {
+        await setAlertHidden(alert.id, !off);
+        // A note put on the charts by itself before is its alert's mark now (and off the summary with it).
+        if (!e.hidden) await brewApi.updateEvent(brew.id, e.id, { at: e.at, kind: e.kind, text: e.text, hidden: true });
+      } else {
+        await brewApi.updateEvent(brew.id, e.id, { at: e.at, kind: e.kind, text: e.text, hidden: !e.hidden });
+      }
       onChanged?.();
     } catch (err) {
-      toast({ tone: 'error', title: e.hidden ? t("Couldn't show the event") : t("Couldn't hide the event"), body: errorText(err) });
+      toast({ tone: 'error', title: off ? t("Couldn't show the event") : t("Couldn't hide the event"), body: errorText(err) });
     } finally {
       setToggling(null);
     }
@@ -155,6 +177,7 @@ export function EventsSection({
           <EventList
             brew={brew}
             events={shown}
+            alerts={alerts}
             compact={limit !== undefined}
             onEdit={isOwner ? setEditing : undefined}
             onToggleChart={isOwner ? (e) => void toggleChart(e) : undefined}

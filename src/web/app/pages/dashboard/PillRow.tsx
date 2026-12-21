@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { plausibleGravity, type Pill } from '@rapthooker/shared';
+import { isTemperatureOnly, plausibleGravity, type Pill } from '@rapthooker/shared';
 import { useLive } from '../../live';
 import { useUnits } from '../../units';
 import { href } from '../../router';
@@ -9,6 +9,7 @@ import { fixed } from '../../format';
 import { t } from '../../i18n';
 import { kegName, LOW_FILL } from '../devices/keg';
 import { capacityLitres, CONTAINER_LABELS, platformOf, rateText } from '../devices/scale';
+import { temperatureKindLabel } from './ThermometerCard';
 
 /** "Online"/"Offline", or "Last reading" while the page shows saved data (the hub's view isn't known then). */
 export function pillStatus(pill: Pill, cachedAt: number | null): { label: string; on: boolean } {
@@ -25,7 +26,7 @@ export function PillRow({ pill }: { pill: Pill }) {
   const v = r?.velocity ?? null;
   const abv = pill.brew?.stats.abv ?? null;
   const status = pillStatus(pill, cachedAt);
-  const thermometer = pill.kind === 'thermometer';
+  const thermometer = isTemperatureOnly(pill.kind);
   const laser = pill.kind === 'laser-level';
   const scale = pill.kind === 'scale';
   const platform = scale ? platformOf(pill) : null;
@@ -41,7 +42,7 @@ export function PillRow({ pill }: { pill: Pill }) {
           <span className={`status-dot${status.on ? ' on' : ''}`} aria-hidden="true" />
           <span className="sr-only">{status.label}, </span>
           {thermometer
-            ? t('Thermometer')
+            ? temperatureKindLabel(pill.kind)
             : laser || scale
               ? pill.keg
                 ? kegName(pill.keg)

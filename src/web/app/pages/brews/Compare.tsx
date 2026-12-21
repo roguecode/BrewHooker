@@ -6,11 +6,14 @@ import { useUnits } from '../../units';
 import { fixed } from '../../format';
 import { Icon } from '../../components/Icon';
 import { COMPARE_COLORS, CompareChart, type CompareLine } from '../../components/CompareChart';
+import { EVENT_LABELS } from '../../components/annotations';
 import { t, tp } from '../../i18n';
-import { abvOf } from './brewText';
+import { abvOf, finalGravityOf } from './brewText';
 import { brewApi } from './api';
 
 export const MAX_COMPARE = 8;
+const DAY = 86_400_000;
+const short = (s: string) => (s.length > 24 ? `${s.slice(0, 23).trimEnd()}…` : s);
 
 /** The selected brews' curves overlaid on one chart. */
 export function ComparePanel({ ids, brews, onClear }: { ids: string[]; brews: Brew[]; onClear: () => void }) {
@@ -47,7 +50,7 @@ export function ComparePanel({ ids, brews, onClear }: { ids: string[]; brews: Br
           const abv = b ? abvOf(b) : null;
           const abvText = abv?.value == null ? '–' : `${fixed(abv.value, 1)}%`;
           const detail = b
-            ? `${u.gravityText(b.stats.og)} → ${u.gravityText(b.stats.gravity)} · ${
+            ? `${u.gravityText(b.stats.og)} → ${u.gravityText(finalGravityOf(b) ?? b.stats.gravity)} · ${
                 b.endedAt === null ? t('{abv} ABV so far', { abv: abvText }) : t('{abv} ABV', { abv: abvText })
               }`
             : undefined;
@@ -59,6 +62,13 @@ export function ComparePanel({ ids, brews, onClear }: { ids: string[]; brews: Br
             hours: c.hours,
             gravity: c.gravity,
             temperature: c.temperature,
+            events: (b?.events ?? [])
+              .filter((e) => !e.hidden)
+              .map((e) => ({
+                day: (e.at - c.startedAt) / DAY,
+                ...(e.endAt != null && e.endAt > e.at ? { endDay: (e.endAt - c.startedAt) / DAY } : {}),
+                label: e.kind === 'note' && e.text.trim() ? short(e.text.trim()) : t(EVENT_LABELS[e.kind] ?? 'Note'),
+              })),
           };
         }),
     [curves, brews, key, u], // eslint-disable-line react-hooks/exhaustive-deps

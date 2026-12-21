@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { measuresGravity, PILL_COLORS, temperatureDeltaIn, type Pill } from '@rapthooker/shared';
+import { isRaptController, measuresGravity, PILL_COLORS, temperatureDeltaIn, type Pill } from '@rapthooker/shared';
 import { api, errorText } from '../../api';
 import { useLive } from '../../live';
 import { useUnits } from '../../units';
@@ -10,6 +10,7 @@ import { Confirm } from '../../components/ui';
 import { t } from '../../i18n';
 import { Trans } from '../../i18n/Trans';
 import { CalibrationWizard, type CalibrationStep } from './CalibrationWizard';
+import { ControllerSettings } from './ControllerSettings';
 import { DataSources } from './DataSources';
 import { ServingUnitSettings, VesselSettings } from './VesselSettings';
 import './pill.css';
@@ -20,6 +21,7 @@ export function PillSettings({ pill }: { pill: Pill }) {
   const tempUnit = u.temperature;
   // A thermometer or a Laser Level: no gravity to calibrate.
   const thermometer = !measuresGravity(pill.kind);
+  const controller = isRaptController(pill.kind);
   const laser = pill.kind === 'laser-level';
   const tilt = pill.kind === 'tilt';
   const scale = pill.kind === 'scale';
@@ -60,9 +62,13 @@ export function PillSettings({ pill }: { pill: Pill }) {
                 ? t('Laser Level settings')
                 : tilt
                   ? t('Tilt settings')
-                  : thermometer
-                    ? t('Thermometer settings')
-                    : t('Pill settings')}
+                  : pill.kind === 'temp-controller'
+                    ? t('Temperature Controller settings')
+                    : pill.kind === 'ferm-chamber'
+                      ? t('Fermentation Chamber settings')
+                      : thermometer
+                        ? t('Thermometer settings')
+                        : t('Pill settings')}
           </>
         }
       >
@@ -145,7 +151,7 @@ export function PillSettings({ pill }: { pill: Pill }) {
                   ? t('Added to every reading, including history and webhooks.')
                   : pill.kind === 'ispindel'
                     ? t(
-                        "Added to every reading, including history and webhooks. 1 point = 0.001 SG, so −2 turns 1.012 into 1.010. Use the iSpindel's own formula, or RaptHooker's calibration wizard, first; this is for fine-tuning.",
+                        "Added to every reading, including history and webhooks. 1 point = 0.001 SG, so −2 turns 1.012 into 1.010. Use the iSpindel's own formula, or BrewHooker's calibration wizard, first; this is for fine-tuning.",
                       )
                     : tilt
                       ? t(
@@ -172,6 +178,12 @@ export function PillSettings({ pill }: { pill: Pill }) {
           <>
             <hr className="divider" />
             <ServingUnitSettings pill={pill} />
+          </>
+        )}
+        {controller && (
+          <>
+            <hr className="divider" />
+            <ControllerSettings pill={pill} />
           </>
         )}
         {laser && (
@@ -205,9 +217,13 @@ export function PillSettings({ pill }: { pill: Pill }) {
                 ? t('Remove Laser Level')
                 : tilt
                   ? t('Remove Tilt')
-                  : thermometer
-                    ? t('Remove thermometer')
-                    : t('Remove pill')}
+                  : pill.kind === 'temp-controller'
+                    ? t('Remove Temperature Controller')
+                    : pill.kind === 'ferm-chamber'
+                      ? t('Remove Fermentation Chamber')
+                      : thermometer
+                        ? t('Remove thermometer')
+                        : t('Remove pill')}
           </button>
         </div>
       </CollapsiblePanel>
@@ -239,7 +255,7 @@ export function PillSettings({ pill }: { pill: Pill }) {
                       ? t(
                           "This deletes {what} and turns the platform off on the scale. This can't be undone. (To keep them, archive it instead.)",
                         )
-                      : laser
+                      : laser || controller
                         ? t("This deletes {what}. This can't be undone. (To keep them, archive it instead.)")
                         : t("This deletes {what}. This can't be undone. (To keep them, archive the thermometer instead.)")
                   }

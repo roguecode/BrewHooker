@@ -216,6 +216,29 @@ describe('stable gravity and predictions', () => {
     t.send(1.05, MIN);
     expect(t.brews.activeFor(t.id)!.stats.prediction!.fittedAt).toBe(fitted.fittedAt);
   });
+
+  it('fits in slices on a slow board, to the same stats, and saves a finished brew with its prediction', async () => {
+    const t = setup();
+    const start = t.now();
+    const step = 15 * MIN;
+    for (let ts = start + step; ts <= start + 30 * HOUR; ts += step) add(t.store, t.id, ts, ale((ts - start) / HOUR));
+    t.advance(30 * HOUR);
+    const brew = t.brews.start(t.id, { name: 'Ale', targetFg: 1.012 }, start);
+
+    const slow = new BrewService(t.store, t.pills, silent, t.now);
+    slow.analyseInSlices = true;
+    const sent: Brew[] = [];
+    slow.on('brew', (b: Brew) => sent.push(b));
+    slow.load();
+    expect(slow.activeFor(t.id)!.stats.prediction).toBeNull();
+    await slow.whenAnalysed();
+    expect(sent.at(-1)!.stats).toEqual(brew.stats);
+    expect(slow.activeFor(t.id)!.stats).toEqual(brew.stats);
+
+    const ended = slow.end(brew.id);
+    expect(ended.stats.prediction).toEqual(brew.stats.prediction);
+    expect(slow.get(brew.id)!.stats.prediction).toEqual(brew.stats.prediction);
+  });
 });
 
 describe('brew events', () => {
@@ -349,6 +372,126 @@ describe("the pill's starting gravity", () => {
     expect(live.stats).toMatchObject({ og: 1.055, ogAuto: false, startGravity: 1.051 });
     t.brews.end(brew.id);
     expect(t.brews.get(brew.id)!.stats).toMatchObject({ og: 1.055, startGravity: 1.051 });
+  });
+});
+
+describe('the final gravity', () => {
+  /** An ale fermented out by hour 120, then chilled from there: the pill reads 3 points high in the cold. */
+  function crashed(t: ReturnType<typeof setup>) {
+    const start = t.now();
+    const crashAt = start + 120 * HOUR;
+    for (let ts = start + 15 * MIN; ts <= start + 150 * HOUR; ts += 15 * MIN) {
+      const cold = ts > crashAt;
+      add(t.store, t.id, ts, ale((ts - start) / HOUR) + (cold ? 0.003 : 0), { temp: cold ? 2 : 20 });
+    }
+    t.advance(150 * HOUR);
+    return { brew: t.brews.start(t.id, { name: 'Ale' }, start), crashAt };
+  }
+
+  it('comes from just before the cold crash, which the curve fit stops at too', () => {
+    const t = setup();
+    const { brew, crashAt } = crashed(t);
+    // Not noted: the cold readings count, and the gravity hasn't settled.
+    expect(brew.stats).toMatchObject({ fg: null, fgFrom: null, coldCrash: null, stable: false });
+    expect(brew.stats.gravity).toBeCloseTo(1.013, 4);
+
+    t.brews.addEvent(brew.id, { at: crashAt, kind: 'cold_crash', text: 'Down to 2 °C' });
+    const live = t.brews.activeFor(t.id)!.stats;
+    expect(live).toMatchObject({ fgFrom: 'cold_crash', coldCrash: { at: crashAt }, stable: true, prediction: { stage: 'done' } });
+    expect(live.fg).toBeCloseTo(1.01, 4);
+    expect(live.gravity).toBeCloseTo(1.013, 4);
+    expect(live.abv).toBeCloseTo((live.og! - 1.01) * 131.25, 1);
+    expect(live.finalAbv).toBe(live.abv);
+    t.send(1.0131, 10 * MIN, 2);
+    expect(t.brews.activeFor(t.id)!.stats.fg).toBeCloseTo(1.01, 4);
+
+    const ended = t.brews.end(brew.id);
+    expect(ended.stats).toMatchObject({ fgFrom: 'cold_crash', coldCrash: { at: crashAt } });
+    expect(ended.stats.finalAbv).toBeCloseTo(live.abv!, 2);
+    // Moved or deleted on the finished brew, its final gravity follows.
+    const ev = ended.events[0]!;
+    t.brews.updateEvent(brew.id, ev.id, { ...ev, at: crashAt + 12 * HOUR });
+    expect(t.brews.get(brew.id)!.stats.fg).toBeCloseTo(1.013, 4);
+    t.brews.deleteEvent(brew.id, ev.id);
+    const after = t.brews.get(brew.id)!.stats;
+    expect(after).toMatchObject({ fgFrom: 'last_reading', coldCrash: null });
+    expect(after.fg).toBe(after.gravity);
+  });
+
+  it('stops the fit at the cold crash when fitting in slices too', async () => {
+    const t = setup();
+    const { brew, crashAt } = crashed(t);
+    const slow = new BrewService(t.store, t.pills, silent, t.now);
+    slow.analyseInSlices = true;
+    slow.load();
+    await slow.whenAnalysed();
+    expect(slow.activeFor(t.id)!.stats).toMatchObject({ stable: false, coldCrash: null });
+
+    slow.addEvent(brew.id, { at: crashAt, kind: 'cold_crash', text: '' });
+    await slow.whenAnalysed();
+    const s = slow.activeFor(t.id)!.stats;
+    expect(s).toMatchObject({ fgFrom: 'cold_crash', stable: true, prediction: { stage: 'done' } });
+    t.brews.refresh(t.id);
+    expect(s).toEqual(t.brews.activeFor(t.id)!.stats);
+  });
+
+  it('waits for a planned cold crash to start', () => {
+    const t = setup();
+    const brew = t.brews.start(t.id, { name: 'Lager', og: 1.048 });
+    t.send(1.012);
+    t.brews.addEvent(brew.id, { at: t.now() + HOUR, kind: 'cold_crash', text: '' });
+    t.send(1.011, 30 * MIN);
+    expect(t.brews.activeFor(t.id)!.stats).toMatchObject({ coldCrash: null, fg: null, finalAbv: null });
+    t.send(1.014, 40 * MIN, 2);
+    const s = t.brews.activeFor(t.id)!.stats;
+    expect(s.fgFrom).toBe('cold_crash');
+    expect(s.gravity).toBeCloseTo(1.014, 4);
+    expect(s.fg).toBeCloseTo(1.011, 4);
+  });
+
+  it('is the one typed in, kept beside the JSON, until it is cleared', () => {
+    const t = setup();
+    const brew = t.brews.start(t.id, { name: 'Pale', og: 1.05 });
+    t.send(1.02);
+    const typed = t.brews.update(brew.id, { fg: 1.012 });
+    expect(typed).toMatchObject({ fg: 1.012, stats: { fg: 1.012, fgFrom: 'typed' } });
+    expect(typed.stats.abv).toBeCloseTo(4.99, 2);
+    expect(typed.stats.finalAbv).toBe(typed.stats.abv);
+    t.send(1.019);
+    expect(t.brews.activeFor(t.id)!.stats.fg).toBe(1.012);
+
+    expect(t.brews.end(brew.id).stats).toMatchObject({ fg: 1.012, fgFrom: 'typed' });
+    expect(t.store.getBrewRow(brew.id)!.fg).toBe(1.012);
+    expect(JSON.parse(t.store.getBrewRow(brew.id)!.json)).not.toHaveProperty('fg');
+    // A change that leaves it out keeps it.
+    expect(t.brews.update(brew.id, { name: 'Pale #2' }).stats.fg).toBe(1.012);
+    const cleared = t.brews.update(brew.id, { fg: null });
+    expect(cleared).toMatchObject({ fg: null, stats: { fgFrom: 'last_reading' } });
+    expect(cleared.stats.fg).toBeCloseTo(1.019, 4);
+    expect(cleared.stats.abv).toBeCloseTo(4.07, 2);
+  });
+
+  it("leaves a brew that finished before it as it was, until that brew's changed", () => {
+    const t = setup();
+    const { brew, crashAt } = crashed(t);
+    t.brews.addEvent(brew.id, { at: crashAt, kind: 'cold_crash', text: '' });
+    t.brews.end(brew.id);
+    // As a version from before saved it: no cold crash in its stats.
+    const row = t.store.getBrewRow(brew.id)!;
+    const json = JSON.parse(row.json) as { stats: Record<string, unknown> };
+    const { coldCrash: _c, fg: _f, fgFrom: _s, ...stats } = json.stats;
+    const saved = JSON.stringify({ ...json, stats });
+    t.store.saveBrew({ ...row, json: saved });
+
+    const before = t.brews.get(brew.id)!.stats;
+    expect(before).toMatchObject({ fgFrom: 'last_reading', coldCrash: null });
+    expect(before.fg).toBeCloseTo(1.013, 4);
+    expect(t.brews.list()[0]!.stats.fg).toBe(before.fg);
+    expect(t.store.getBrewRow(brew.id)!.json).toBe(saved);
+
+    const renamed = t.brews.update(brew.id, { name: 'Ale #2' });
+    expect(renamed.stats).toMatchObject({ fgFrom: 'cold_crash', coldCrash: { at: crashAt } });
+    expect(renamed.stats.fg).toBeCloseTo(1.01, 4);
   });
 });
 

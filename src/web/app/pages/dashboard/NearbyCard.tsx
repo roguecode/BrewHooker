@@ -27,6 +27,20 @@ const KINDS: Record<
     add: () => t('Add thermometer'),
     failed: () => t("Couldn't add the thermometer"),
   },
+  'temp-controller': {
+    icon: 'controller',
+    heading: () => t('Found an encrypted RAPT controller nearby'),
+    label: (id) => t('Name for the controller {id} (optional)', { id }),
+    add: () => t('Add Temperature Controller'),
+    failed: () => t("Couldn't add the Temperature Controller"),
+  },
+  'ferm-chamber': {
+    icon: 'chamber',
+    heading: () => t('Found a RAPT Fermentation Chamber nearby'),
+    label: (id) => t('Name for the chamber {id} (optional)', { id }),
+    add: () => t('Add Fermentation Chamber'),
+    failed: () => t("Couldn't add the Fermentation Chamber"),
+  },
   ispindel: {
     icon: 'wifi',
     heading: (p) => t('{name} is sending to this hub', { name: p.name ?? 'iSpindel' }),
@@ -59,7 +73,7 @@ const KINDS: Record<
 };
 
 /** A device heard nearby, or an iSpindel sending to the hub, that can be added. */
-export function NearbyCard({ pill, onAdded }: { pill: NearbyPill; onAdded?: () => void }) {
+export function NearbyCard({ pill, onAdded, onSetupEncrypted }: { pill: NearbyPill; onAdded?: () => void; onSetupEncrypted?: () => void }) {
   const { isOwner, toast, upsertPill } = useLive();
   const u = useUnits();
   const now = useNow(10_000);
@@ -68,6 +82,7 @@ export function NearbyCard({ pill, onAdded }: { pill: NearbyPill; onAdded?: () =
   const nearbySignal = signalQuality(pill.rssi);
   const kind = KINDS[pill.kind] ?? KINDS.pill;
   const ispindel = pill.kind === 'ispindel';
+  const needsKey = Boolean(pill.b1Hex) && !pill.latest;
   const id = ispindel ? (pill.name ?? pill.raptId) : pill.raptId;
   // What it measures: a Laser Level how full its keg is (a 19 L one, until it's set up), the rest a temperature.
   const latest = pill.latest;
@@ -109,36 +124,56 @@ export function NearbyCard({ pill, onAdded }: { pill: NearbyPill; onAdded?: () =
         </div>
       </div>
       {isOwner ? (
-        <form
-          className="row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void add();
-          }}
-        >
-          <input
-            className="input"
-            style={{ width: '12rem' }}
-            aria-label={kind.label(id)}
-            placeholder={ownName ?? t('Name it (optional)')}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            maxLength={60}
-          />
-          <button type="submit" className="btn primary" disabled={busy}>
-            <Icon name="plus" /> {kind.add()}
-          </button>
-          <button
-            type="button"
-            className="btn ghost"
-            title={t('Not yours? Hide it')}
-            onClick={() =>
-              api.ignoreNearby(pill.address, true).catch((e) => toast({ tone: 'error', title: t('Failed'), body: errorText(e) }))
-            }
+        needsKey ? (
+          <div className="row">
+            {onSetupEncrypted && (
+              <button type="button" className="btn primary" onClick={onSetupEncrypted}>
+                <Icon name="key" /> {t('Set up…')}
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn ghost"
+              title={t('Not yours? Hide it')}
+              onClick={() =>
+                api.ignoreNearby(pill.address, true).catch((e) => toast({ tone: 'error', title: t('Failed'), body: errorText(e) }))
+              }
+            >
+              {t('Ignore')}
+            </button>
+          </div>
+        ) : (
+          <form
+            className="row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void add();
+            }}
           >
-            {t('Ignore')}
-          </button>
-        </form>
+            <input
+              className="input"
+              style={{ width: '12rem' }}
+              aria-label={kind.label(id)}
+              placeholder={ownName ?? t('Name it (optional)')}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={60}
+            />
+            <button type="submit" className="btn primary" disabled={busy}>
+              <Icon name="plus" /> {kind.add()}
+            </button>
+            <button
+              type="button"
+              className="btn ghost"
+              title={t('Not yours? Hide it')}
+              onClick={() =>
+                api.ignoreNearby(pill.address, true).catch((e) => toast({ tone: 'error', title: t('Failed'), body: errorText(e) }))
+              }
+            >
+              {t('Ignore')}
+            </button>
+          </form>
+        )
       ) : (
         <a className="btn" href="#/settings">
           <Icon name="lock" /> {t('Sign in to add it')}

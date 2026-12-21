@@ -1,4 +1,4 @@
-import { measuresGravity, parseScaleAddress, type Pill } from '@rapthooker/shared';
+import { isRaptController, measuresGravity, parseScaleAddress, type Pill } from '@rapthooker/shared';
 import { useLive } from '../../live';
 import { useUnits, volumeNumber } from '../../units';
 import { num, timeAgo, timeUntil, useNow } from '../../format';
@@ -8,10 +8,11 @@ import { PillFigure } from '../../components/PillFigure';
 import { OwnerOnly } from '../../components/ui';
 import { t } from '../../i18n';
 import { ScreenChips } from '../screens';
-import { ThermometerBadge } from '../dashboard/ThermometerCard';
+import { badgeIconFor, ThermometerBadge } from '../dashboard/ThermometerCard';
 import { KegBar, vesselOf } from '../devices/keg';
 import { capacityLitres, platformOf, weightParts } from '../devices/scale';
 import { BrewPanel } from './BrewPanel';
+import { ChamberPillsPanel } from './ChamberHistory';
 import { KegPanel } from './KegPanel';
 import { ScalePlatformPanel } from './ScalePanel';
 import { DataPanel } from './Tiles';
@@ -69,7 +70,7 @@ function PillView({ pill }: { pill: Pill }) {
               color={pill.color}
               size={92}
               offline={!pill.live.online}
-              icon={laser || (scale && platform?.container === 'keg') ? 'beer' : scale ? 'scale' : 'thermometer'}
+              icon={scale && platform?.container === 'keg' ? 'beer' : badgeIconFor(pill.kind)}
             />
           ) : (
             <PillFigure color={pill.color} tilt={r?.tilt} size={92} offline={!pill.live.online} />
@@ -92,7 +93,7 @@ function PillView({ pill }: { pill: Pill }) {
               {/* i18n: when the next reading is due, e.g. "Next in 5 min" */}
               {pill.live.online && next && <span>{t('Next {time}', { time: timeUntil(next, now) })}</span>}
               <span className="num">
-                {pill.kind === 'pill'
+                {pill.kind === 'pill' || isRaptController(pill.kind)
                   ? `RAPT ID ${pill.raptId}`
                   : scale
                     ? (parseScaleAddress(pill.address)?.board ?? pill.address)
@@ -188,6 +189,7 @@ function PillView({ pill }: { pill: Pill }) {
       {!thermometer && <BrewPanel pill={pill} />}
       {(laser || platform?.container === 'keg') && <KegPanel pill={pill} />}
       {scale && <ScalePlatformPanel pill={pill} />}
+      {isRaptController(pill.kind) && <ChamberPillsPanel pill={pill} />}
       <HistoryPanel pill={pill} />
       <DataPanel pill={pill} now={now} />
       {isOwner ? <PillSettings pill={pill} /> : <OwnerOnly isOwner={false}>{null}</OwnerOnly>}

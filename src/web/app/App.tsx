@@ -1,6 +1,8 @@
 import { Component, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { shownHubName } from '@rapthooker/shared';
 import { LiveProvider, useLive, type Connection } from './live';
+import { setDemoMode, useDemoMode } from './demo';
 import { UnitsProvider, UnitToggles } from './units';
 import { useRoute, type Route } from './router';
 import { dateTime, timeAgo, useNow } from './format';
@@ -92,6 +94,22 @@ function OfflineNotice({ cachedAt }: { cachedAt: number | null }) {
   );
 }
 
+function DemoBanner() {
+  const demo = useDemoMode();
+  if (!demo) return null;
+  return (
+    <div className="notice info" role="status">
+      <Icon name="flask" />
+      <p className="grow">
+        <strong>{t('Demo mode')}</strong> · {t('Showing sample devices in this tab only. Your real devices carry on recording untouched.')}
+      </p>
+      <button type="button" className="btn small" onClick={() => setDemoMode(false)}>
+        {t('Leave demo mode')}
+      </button>
+    </div>
+  );
+}
+
 function Shell() {
   const route = useRoute();
   const { connection, toasts, dismiss, session, hub, pills, cachedAt, screens, isOwner } = useLive();
@@ -102,9 +120,10 @@ function Shell() {
   const pillName = route.name === 'pill' ? pills.find((p) => p.id === route.id)?.name : undefined;
   const title = TITLES[route.name];
   const page = pillName ?? (title && t(title));
+  const hubName = shownHubName(hub.name);
   useEffect(() => {
-    document.title = page ? `${page} · ${hub.name}` : hub.name;
-  }, [page, hub.name]);
+    document.title = page ? `${page} · ${hubName}` : hubName;
+  }, [page, hubName]);
 
   // After moving to another page, start keyboard and screen reader users at its content.
   const firstRoute = useRef(true);
@@ -157,9 +176,9 @@ function Shell() {
       </a>
       <div className="ambient" aria-hidden="true" />
       <header className="topbar">
-        <a className="brand" href="#/" aria-label={t('{name}: home', { name: hub.name })}>
+        <a className="brand" href="#/" aria-label={t('{name}: home', { name: hubName })}>
           <img src="/icons/icon.svg" alt="" />
-          <span className="brand-name">{hub.name}</span>
+          <span className="brand-name">{hubName}</span>
         </a>
         {/* i18n: "Main" names the main navigation for screen readers */}
         <nav className="nav" aria-label={t('Main')}>
@@ -207,6 +226,7 @@ function Shell() {
       <HubWarnings />
 
       <main id="main" ref={main} tabIndex={-1}>
+        <DemoBanner />
         <UpdateBanner />
         <WhatsNew />
         {offline && <OfflineNotice cachedAt={cachedAt} />}

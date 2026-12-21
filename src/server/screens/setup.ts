@@ -4,6 +4,7 @@ import {
   GEEKMAGIC_ULTRA,
   hotspotKind,
   screenHotspot,
+  screenStock,
   screenTrialError,
   type ScreenSetupError,
   type ScreenSetupInput,
@@ -15,7 +16,7 @@ import {
 import type { Logger } from '../log.js';
 import { ScreenClient, type ScreenInfo } from './client.js';
 import { compareVersions, type FirmwareImage } from './firmware.js';
-import { flashGeekmagic, flashStock, identifyGeekmagic, identifyStock } from './stock.js';
+import { flashGeekmagic, flashStock, identifyGeekmagic, identifyStock, sdc2Version, WrongFirmware } from './stock.js';
 import type { HotspotLink, WifiController } from './wifi/types.js';
 
 /** What the set-up needs from the rest of the hub. */
@@ -184,7 +185,7 @@ export class ScreenSetup extends EventEmitter {
         } catch (err) {
           detail = (err as Error).message;
         }
-      } else if (fresh.length > 1) detail = `More than one new RaptHooker screen is near: ${fresh.join(', ')}`;
+      } else if (fresh.length > 1) detail = `More than one new BrewHooker screen is near: ${fresh.join(', ')}`;
       await this.wait(3000);
     }
     await this.leave();
@@ -253,7 +254,7 @@ export class ScreenSetup extends EventEmitter {
       } else if (kind === 'geekmagic') {
         const gm = await identifyGeekmagic(host, local);
         if (gm && gm.model !== GEEKMAGIC_ULTRA)
-          throw new SetupError('not-supported', `This is a GeekMagic ${gm.model}: RaptHooker only knows the ${GEEKMAGIC_ULTRA}`);
+          throw new SetupError('not-supported', `This is a GeekMagic ${gm.model}: BrewHooker only knows the ${GEEKMAGIC_ULTRA}`);
         const bssid = lan
           ? null
           : (around.filter((n) => n.ssid === input.hotspot && n.bssid).sort((a, b) => b.signal - a.signal)[0]?.bssid ?? null);
@@ -269,20 +270,32 @@ export class ScreenSetup extends EventEmitter {
         info = await this.client()
           .info()
           .catch(() => null);
-        if (!info || info.firmware !== 'rapthooker-screen') throw new SetupError('not-supported', 'This isn’t a screen RaptHooker knows');
+        if (!info || info.firmware !== 'rapthooker-screen') throw new SetupError('not-supported', 'This isn’t a screen BrewHooker knows');
       }
       let ours = stock ? (stock.mac ? screenHotspot(stock.mac) : null) : screenHotspot(info!.mac);
       if (stock) {
-        const fw = this.deps.firmware.get(stock.model);
+        let fw = this.deps.firmware.get(stock.model);
         if (!fw) throw new SetupError('not-supported', `No firmware for ${stock.model}`);
         this.step('install');
         let confirmed: boolean;
         try {
           confirmed = await (stock.kind === 'geekmagic' ? flashGeekmagic : flashStock)(host, fw, local);
         } catch (err) {
-          throw new SetupError('install-failed', (err as Error).message);
+          if (!(stock.kind === 'sdpro' && err instanceof WrongFirmware)) throw new SetupError('install-failed', (err as Error).message);
+          // It turned the SD Pro's firmware down as an SDC2 does. It only gets the SDC2's if it also says it's one.
+          const version = await sdc2Version(host, local);
+          const c2 = version ? this.deps.firmware.get(screenStock('sdc2').model) : undefined;
+          if (!c2) throw new SetupError('sdc2', err.message);
+          log.info({ mac: stock.mac, version }, 'an SDC2 taken for an SD Pro');
+          stock = { ...stock, kind: 'sdc2', model: c2.model };
+          fw = c2;
+          try {
+            confirmed = await flashStock(host, fw, local);
+          } catch (again) {
+            throw new SetupError('install-failed', (again as Error).message);
+          }
         }
-        log.info({ kind: stock.kind, mac: stock.mac, version: fw.version, confirmed }, 'RaptHooker firmware sent to a stock screen');
+        log.info({ kind: stock.kind, mac: stock.mac, version: fw.version, confirmed }, 'BrewHooker firmware sent to a stock screen');
         this.step('restart');
         // It restarts, copies the firmware into place (it mustn't lose power now) and opens its own hotspot.
         await this.wait(8000);

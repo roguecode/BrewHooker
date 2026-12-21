@@ -9,6 +9,7 @@ import {
   type HubAddress,
   type ScreenDevice,
   type ScreenFirmware,
+  type ScreenFindResult,
   type ScreenInstallResult,
   type ScreenLook,
   type ScreenManualStart,
@@ -175,6 +176,8 @@ export class ScreenManager extends EventEmitter {
   private installing = false;
   private lastSetup: ScreenSetupProgress | null = null;
   private foundList: FoundScreen[] = [];
+  /** Screens found at an address typed in, by id: kept in the found list when mDNS doesn't hear them. */
+  private readonly typedIn = new Map<string, FoundScreen>();
   private timers: NodeJS.Timeout[] = [];
   private lastState = new Map<string, ScreenState>();
   /** Talking to one screen happens one thing at a time, so a slow check can't send settings a patch has replaced. */
@@ -641,7 +644,7 @@ export class ScreenManager extends EventEmitter {
       throw new ScreenError("This screen can't be sent firmware from a file: it can go back to its own while it still has it");
     const problems = firmwareProblems(data, model.chip);
     if (problems.length) throw new ScreenError(`That file isn't firmware the screen can take: ${problems.join(', ')}`);
-    if (imageMarker(data)) throw new ScreenError("That's RaptHooker's own firmware, not the screen's original");
+    if (imageMarker(data)) throw new ScreenError("That's BrewHooker's own firmware, not the screen's original");
     if (model.chip === 'esp8266' && data.length > STOCK_OTA_LIMIT) throw new ScreenError('That file is too big for this screen');
     try {
       await (await this.trusted(id)).client.ota(data, md5(data), 1);
@@ -733,6 +736,11 @@ export class ScreenManager extends EventEmitter {
    * Boards plugged into the hub's USB, and whether the hub can set them up. Each likely board is asked which screen it
    * is (without restarting it), so ones already set up can be told from new ones; not the one a set-up is using.
    */
+  /** Boards plugged into the hub's USB can be set up here (without asking them what they are). */
+  async usbAvailable(): Promise<boolean> {
+    return (await this.deps.usb.status()).canSetUp;
+  }
+
   async usbStatus(): Promise<UsbStatus> {
     const status = await this.deps.usb.status();
     const busy = this.job instanceof UsbSetup ? this.job.port : null;
@@ -800,14 +808,51 @@ export class ScreenManager extends EventEmitter {
   }
 
   async discover(): Promise<FoundScreen[]> {
-    this.foundList = await this.deps.browse();
+    const heard = await this.deps.browse();
+    // Screens found at a typed-in address stay listed: on networks where they can't be heard, they never will be.
+    this.foundList = [...heard, ...[...this.typedIn.values()].filter((t) => !heard.some((h) => h.id === t.id))];
     // A known screen at a new address: the hub follows it.
-    for (const f of this.foundList) {
+    for (const f of heard) {
       const entry = this.screens.get(f.id);
       if (entry && entry.saved.ip !== f.ip) this.write(f.id, { ...entry.saved, ip: f.ip }, entry.raw);
     }
     this.emit('found', this.found());
     return this.found();
+  }
+
+  /**
+   * The RaptHooker screen at an address someone typed in (the screen shows it), for networks where the hub can't hear
+   * screens over mDNS: a router that keeps it from other devices, or a hub in Docker without host networking. One this
+   * hub doesn't have joins the found list, to add with the code it shows; one it has is looked for there from now on
+   * (only a screen that proves it has the key ever gets it, so a wrong address can't get the key sent anywhere).
+   */
+  async findAt(address: string): Promise<ScreenFindResult> {
+    const info = await new ScreenClient(address).info(5000).catch((err: Error) => {
+      const answered = (err as ScreenRequestError).status != null;
+      throw new ScreenError(answered ? 'not-a-screen' : 'nothing-there', answered ? 404 : 502);
+    });
+    if (info?.firmware !== 'rapthooker-screen' || !/^[0-9a-f]{12}$/.test(String(info.id))) throw new ScreenError('not-a-screen', 404);
+    // An IP address as typed (with its port, in tests); for a name, the address the screen says it has.
+    const ip = /^\d{1,3}(\.\d{1,3}){3}(:\d+)?$/.test(address) ? address : info.wifi?.ip || address;
+    const entry = this.screens.get(info.id);
+    if (entry) {
+      if (entry.saved.ip !== ip) this.write(info.id, { ...entry.saved, ip }, entry.raw);
+      void this.check([info.id]);
+      return { found: null, known: info.id };
+    }
+    const f: FoundScreen = {
+      id: info.id,
+      model: info.model,
+      firmware: info.version,
+      api: info.api ?? 1,
+      ip,
+      hostname: info.hostname,
+      claimed: !!info.claimed,
+    };
+    this.typedIn.set(f.id, f);
+    this.foundList = [...this.foundList.filter((x) => x.id !== f.id), f];
+    this.emit('found', this.found());
+    return { found: f, known: null };
   }
 
   /**
@@ -846,6 +891,7 @@ export class ScreenManager extends EventEmitter {
     }
     this.add(info, token, f.ip, { name: name ?? (info.name || 'Screen'), pillId: null, look });
     this.foundList = this.foundList.filter((x) => x.id !== id);
+    this.typedIn.delete(id);
     this.emit('found', this.found());
     return { screen: this.device(id), needsCode: false };
   }
@@ -887,7 +933,7 @@ export class ScreenManager extends EventEmitter {
       const found = await identifyGeekmagic(address);
       if (found) {
         if (found.model !== GEEKMAGIC_ULTRA)
-          throw new ScreenError(`This is a GeekMagic ${found.model}: RaptHooker only knows the ${GEEKMAGIC_ULTRA}`);
+          throw new ScreenError(`This is a GeekMagic ${found.model}: BrewHooker only knows the ${GEEKMAGIC_ULTRA}`);
       } else {
         return await this.installStock(address);
       }
@@ -899,7 +945,7 @@ export class ScreenManager extends EventEmitter {
       } catch (err) {
         throw new ScreenError(`The firmware didn't install: ${(err as Error).message}`, 502);
       }
-      this.deps.log.info({ address, found, version: fw.version, confirmed }, 'RaptHooker firmware sent to a GeekMagic on the network');
+      this.deps.log.info({ address, found, version: fw.version, confirmed }, 'BrewHooker firmware sent to a GeekMagic on the network');
       return { found, firmware: this.firmwareFor(fw.model)!, confirmed };
     } finally {
       this.installing = false;
@@ -926,7 +972,7 @@ export class ScreenManager extends EventEmitter {
     }
     this.deps.log.info(
       { address, kind: stock.kind, mac: stock.mac, version: fw.version, confirmed },
-      'RaptHooker firmware sent to a Smart weather clock on the network',
+      'BrewHooker firmware sent to a Smart weather clock on the network',
     );
     return { found: { model: stock.title, version: '' }, firmware: this.firmwareFor(fw.model)!, confirmed };
   }

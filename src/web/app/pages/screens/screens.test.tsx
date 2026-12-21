@@ -117,7 +117,7 @@ describe('screens page', () => {
     // Progress, live.
     expect(screen.getByRole('heading', { name: 'Setting up a screen' })).toBeTruthy();
     await view.push({ type: 'screen-setup', setup: progress({ step: 'install', steps: reached('install') }) });
-    expect(step('Installing RaptHooker firmware').getAttribute('aria-current')).toBe('step');
+    expect(step('Installing BrewHooker firmware').getAttribute('aria-current')).toBe('step');
     expect(step('Checking the screen').className).toBe('done');
     expect((screen.getAllByRole('button', { name: 'Add a screen' })[0] as HTMLButtonElement).disabled).toBe(true);
 
@@ -161,7 +161,7 @@ describe('screens page', () => {
     ).toBeTruthy();
     fireEvent.click(within(row).getByRole('button', { name: 'Set up' }));
     expect(within(dialog).queryByText(/Untested/)).toBeNull();
-    expect(within(dialog).getByText(/RaptHooker puts its own firmware on the screen/)).toBeTruthy();
+    expect(within(dialog).getByText(/BrewHooker puts its own firmware on the screen/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Set it up' }));
     await settle();
     expect(view.calls('POST /api/screens/setup')[0]!.body).toMatchObject({ hotspot: 'GIFTV', ssid: 'Brewery' });
@@ -206,7 +206,7 @@ describe('screens page', () => {
     });
     expect(step('Connecting the screen to your Wi-Fi').getAttribute('aria-current')).toBe('step');
     // A screen that already had RaptHooker skips installing it.
-    expect(step('Installing RaptHooker firmware').className).toBe('skipped');
+    expect(step('Installing BrewHooker firmware').className).toBe('skipped');
 
     // The hub was away (on the screen's Wi-Fi): back, it says how it went.
     now = progress({ state: 'failed', step: 'wifi', error: 'wrong-password', detail: 'wrong password', steps: now.steps });
@@ -216,6 +216,28 @@ describe('screens page', () => {
     expect(step('Connecting the screen to your Wi-Fi').className).toBe('failed');
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('dialog', { name: 'Add a screen' })).toBeTruthy();
+  });
+
+  it('says an SDC2 that turned the firmware down is set up from its address', async () => {
+    const failed = progress({
+      state: 'failed',
+      step: 'install',
+      error: 'sdc2',
+      detail: 'the screen said 400 Wrong firmware!',
+      steps: reached('install'),
+    });
+    await renderWithHub(<ScreensPage />, {
+      routes: { ...BASE, 'GET /api/screens/setup': failed, 'GET /api/screens/wifi': WIFI, 'POST /api/screens/wifi/scan': NETS },
+    });
+    expect(screen.getByText(/This clock is an SDC2, and it turned down the firmware/)).toBeTruthy();
+    expect(screen.queryByText(/Unplug it, plug it back in and try again/)).toBeNull();
+    expect(screen.getByText('the screen said 400 Wrong firmware!')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'How to set up an SDC2' }).getAttribute('href')).toMatch(
+      /rapthooker-screens\.md#an-sdc2-clock$/,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a screen' });
+    expect(await within(dialog).findByText('A GeekMagic Ultra or SDC2 clock already on your Wi-Fi?')).toBeTruthy();
   });
 
   it("sets a screen up from the browser when the hub can't switch Wi-Fi", async () => {
@@ -339,9 +361,9 @@ describe('screens page', () => {
     expect(await within(dialog).findByText(/"GIFTV" on a GeekMagic Ultra/)).toBeTruthy();
     fireEvent.click(within(dialog).getByText('A GeekMagic Ultra or SDC2 clock already on your Wi-Fi?'));
     fireEvent.change(within(dialog).getByRole('textbox', { name: "The screen's address" }), { target: { value: '192.168.1.77' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Install RaptHooker' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Install BrewHooker' }));
     expect(
-      await within(dialog).findByText(/The screen is restarting with RaptHooker. When the network "RaptHooker-Screen-…" appears/),
+      await within(dialog).findByText(/The screen is restarting with BrewHooker. When the network "RaptHooker-Screen-…" appears/),
     ).toBeTruthy();
     expect(view.calls('POST /api/screens/install')[0]!.body).toEqual({ address: '192.168.1.77' });
   });
@@ -362,7 +384,7 @@ describe('screens page', () => {
         },
         'GET /api/screens/firmware/*': () => new Response(firmware),
         'POST /api/screens/install': () =>
-          new Response(JSON.stringify({ error: 'This is a GeekMagic SmallTV-Pro: RaptHooker only knows the SmallTV-Ultra' }), {
+          new Response(JSON.stringify({ error: 'This is a GeekMagic SmallTV-Pro: BrewHooker only knows the SmallTV-Ultra' }), {
             status: 400,
             headers: { 'Content-Type': 'application/json' },
           }),
@@ -374,8 +396,8 @@ describe('screens page', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }));
     fireEvent.click(await within(dialog).findByText('A GeekMagic Ultra or SDC2 clock already on your Wi-Fi?'));
     fireEvent.change(within(dialog).getByRole('textbox', { name: "The screen's address" }), { target: { value: '192.168.1.78' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Install RaptHooker' }));
-    expect(await within(dialog).findByText("Couldn't put RaptHooker on the screen")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Install BrewHooker' }));
+    expect(await within(dialog).findByText("Couldn't put BrewHooker on the screen")).toBeTruthy();
     expect(within(dialog).getByText(/SmallTV-Pro/)).toBeTruthy();
     // Back to joining the screen's Wi-Fi, or trying another address.
     fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
@@ -538,7 +560,7 @@ describe('screens page', () => {
       setup: usbProgress({ step: 'install', percent: 42, steps: SCREEN_USB_STEPS.slice(0, 2).map((s) => ({ step: s, at: 1 })) }),
     });
     expect(screen.getByText('USB: COM7', { exact: false })).toBeTruthy();
-    expect(step('Installing RaptHooker firmware').textContent).toContain('42%');
+    expect(step('Installing BrewHooker firmware').textContent).toContain('42%');
     expect(screen.queryByText("Joining the screen's Wi-Fi")).toBeNull();
 
     await view.push({ type: 'screen', screen: board });

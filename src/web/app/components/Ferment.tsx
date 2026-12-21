@@ -5,7 +5,9 @@ import { t } from '../i18n';
 
 /** Where a brew is between its original and target final gravity. */
 export function fermentProgress(brew: Brew): { pct: number; target: number } | null {
-  const { og, gravity } = brew.stats;
+  const { og } = brew.stats;
+  // Once there's a final gravity, a cold crash throwing the readings doesn't move it.
+  const gravity = brew.stats.fg ?? brew.stats.gravity;
   if (og === null || gravity === null || og <= 1) return null;
   // Without a target, assume a typical 75% attenuation.
   const target = brew.targetFg ?? og - (og - 1) * 0.75;

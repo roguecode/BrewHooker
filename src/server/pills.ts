@@ -7,15 +7,18 @@ import {
   PILL_COLORS,
   SMOOTHING_MS,
   TILT_COLOR_HEX,
+  decryptRaptB1,
   fitTilt,
   isIspindelAddress,
   isScaleAddress,
+  isRaptController,
   measuresGravity,
   normalizeAddress,
   parseScaleAddress,
   pillIdFromAddress,
   platformValues,
   plausibleGravity,
+  raptControllerKindFrom,
   raptIdFromAddress,
   slopePerDay,
   tiltGravity,
@@ -60,6 +63,14 @@ interface PillConfig {
   servingUnit?: ServingUnit | null;
   /** What's on a scale's platform and how it's weighed: the hub's copy of the scale's settings (scales only). */
   scale?: ScalePlatform;
+  /** Key for decrypting a RAPT Temperature Controller or Fermentation Chamber's adverts (never exposed in views). */
+  thingName?: string;
+  /** Record only the controller's built-in probe readings heard during its paired Pill's transmissions. */
+  probeOnly?: boolean;
+  /** The Pill on this hub paired as the controller's sensor. */
+  linkedPillId?: string | null;
+  /** Hydrometers sitting inside this controller/chamber, overlaid on its chart. */
+  chamberPillIds?: string[];
 }
 
 /** Values RaptHooker works out from the stored readings, refreshed with each new reading. */
@@ -80,6 +91,10 @@ export interface PillPatch {
   order?: number;
   vessel?: Vessel;
   servingUnit?: ServingUnit | null;
+  thingName?: string;
+  probeOnly?: boolean;
+  linkedPillId?: string | null;
+  chamberPillIds?: string[];
 }
 
 interface PillState {
@@ -113,6 +128,17 @@ interface PillState {
   beaconMono: number | null;
   /** A scale's platform as the scale last said it was (not kept: it comes again with its next report). */
   scaleLive: ScaleLive | null;
+  /** Recent decrypted RAPT controller temperatures, for 15 s median smoothing and Pill-linked probe extraction. */
+  b1Samples: B1Sample[];
+  /** Monotonic time of the paired Pill transmission last used to record a built-in probe reading. */
+  lastProbePillMono: number | null;
+}
+
+interface B1Sample {
+  at: number;
+  mono: number;
+  temp: number;
+  rssi: number | null;
 }
 
 /** What a Tilt or Laser Level last sent: a reading without its time and signal. */
@@ -136,6 +162,9 @@ interface NearbyState {
   name: string | null;
   /** How long it stays listed after it was last heard (iSpindels only post every so often). */
   expiryMs: number;
+  /** Latest encrypted `PT B1` payload and embedded MAC when heard before being added. */
+  b1Hex: string | null;
+  b1Mac: string | null;
 }
 
 interface Pending {
@@ -162,6 +191,11 @@ const MAX_PENDING = 2000;
 const MAX_EXCLUSIONS = 200;
 /** A thermometer broadcasts about once a second; one reading a minute is recorded. */
 export const THERMOMETER_SAMPLE_MS = 60_000;
+/** Window for smoothing out the 2–6 s probe blips a RAPT controller sends while receiving from a Pill. */
+const CONTROLLER_MEDIAN_MS = 15_000;
+/** Window around a paired Pill's transmission in which a RAPT controller exposes its built-in probe reading. */
+const PROBE_WINDOW_MS = 15_000;
+const B1_HISTORY_MS = 30_000;
 
 const median = (xs: number[]): number | null => {
   if (xs.length === 0) return null;
@@ -213,18 +247,33 @@ function takeThermo(t: { thermo: number | null; thermoMono: number | null }, tem
   t.thermoMono = a.mono;
 }
 
-/** What the RAPT app calls a pill (the Bluetooth address with 2 off the last octet); thermometers go by their address. */
-const raptIdOf = (kind: DeviceKind, address: string): string => (kind === 'pill' ? raptIdFromAddress(address) : address);
+/** What the RAPT app calls a pill or ESP32 controller (Bluetooth address with 2 off the last octet); others use their address. */
+const raptIdOf = (kind: DeviceKind, address: string): string =>
+  kind === 'pill' || isRaptController(kind) ? raptIdFromAddress(address) : address;
 
 /** The kind of device an advert comes from. */
 const kindOfAdvert = (d: DeviceAdvert): DeviceKind =>
-  d.kind === 'thermometer' ? 'thermometer' : d.kind === 'tilt' ? 'tilt' : d.kind === 'laser' ? 'laser-level' : 'pill';
+  d.kind === 'thermometer'
+    ? 'thermometer'
+    : d.kind === 'tilt'
+      ? 'tilt'
+      : d.kind === 'laser'
+        ? 'laser-level'
+        : d.kind === 'b1'
+          ? 'temp-controller'
+          : 'pill';
 
 /** Kinds that broadcast all the time and are taken as a reading once a minute (see sampleDue()). */
 const BEACON_KINDS: ReadonlySet<DeviceKind> = new Set<DeviceKind>(['tilt', 'laser-level']);
 
 /** What the log calls a device found nearby. */
-const FOUND: Partial<Record<DeviceKind, string>> = { thermometer: 'RAPT Thermometer', tilt: 'Tilt', 'laser-level': 'RAPT Laser Level' };
+const FOUND: Partial<Record<DeviceKind, string>> = {
+  thermometer: 'RAPT Thermometer',
+  'temp-controller': 'RAPT controller (encrypted)',
+  'ferm-chamber': 'RAPT Fermentation Chamber',
+  tilt: 'Tilt',
+  'laser-level': 'RAPT Laser Level',
+};
 
 /** A Tilt's or Laser Level's reading in an advert, if it has one (a Laser Level needs its distance and temperature). */
 function beaconOf(d: DeviceAdvert): Beacon | null {
@@ -269,7 +318,16 @@ function infoFrom(d: DeviceAdvert, info: PillInfo): PillInfo {
  * The kinds of device this version understands. One added by a newer version (and kept after going back to this one)
  * is listed, but nothing is recorded for it and its kind isn't changed.
  */
-const KNOWN_KINDS: ReadonlySet<string> = new Set<DeviceKind>(['pill', 'thermometer', 'ispindel', 'tilt', 'laser-level', 'scale']);
+const KNOWN_KINDS: ReadonlySet<string> = new Set<DeviceKind>([
+  'pill',
+  'thermometer',
+  'temp-controller',
+  'ferm-chamber',
+  'ispindel',
+  'tilt',
+  'laser-level',
+  'scale',
+]);
 
 const shortAddress = (address: string) => address.slice(-5).replace(':', '');
 
@@ -284,7 +342,11 @@ const defaultName = (kind: DeviceKind, address: string): string =>
           ? `RAPT Laser Level ${shortAddress(address)}`
           : kind === 'scale'
             ? `Scale ${(parseScaleAddress(address)?.index ?? 0) + 1}`
-            : `RAPT Thermometer ${shortAddress(address)}`;
+            : kind === 'temp-controller'
+              ? `RAPT Temp Controller ${shortAddress(raptIdFromAddress(address))}`
+              : kind === 'ferm-chamber'
+                ? `RAPT Ferm Chamber ${shortAddress(raptIdFromAddress(address))}`
+                : `RAPT Thermometer ${shortAddress(address)}`;
 
 /** A Bluetooth address, an iSpindel's (ISPINDEL: and its chip id in hex) or a scale platform's (SCALE:, its id and number). */
 const validAddress = (addr: string): boolean =>
@@ -409,6 +471,11 @@ function upgradeConfig(
     exclusions: Array.isArray(c.exclusions) ? c.exclusions : [],
     ...(c.kind === 'laser-level' ? { vessel: { ...DEFAULT_VESSEL, ...c.vessel } } : {}),
     ...(c.kind === 'scale' ? { scale: upgradePlatform(c.scale, address) } : {}),
+    ...(isRaptController(c.kind)
+      ? {
+          chamberPillIds: Array.isArray(c.chamberPillIds) ? c.chamberPillIds : c.linkedPillId ? [c.linkedPillId] : [],
+        }
+      : {}),
   };
 }
 
@@ -475,6 +542,8 @@ export class PillService extends EventEmitter {
         beacon: null,
         beaconMono: null,
         scaleLive: null,
+        b1Samples: [],
+        lastProbePillMono: null,
       };
       state.online = this.isOnline(state);
       this.refreshDerived(state);
@@ -574,13 +643,14 @@ export class PillService extends EventEmitter {
       .map((n) => ({
         address: n.address,
         kind: n.kind,
-        raptId: raptIdOf(n.kind, n.address),
+        raptId: n.b1Mac ?? raptIdOf(n.kind, n.address),
         name: n.name,
         firstHeardAt: n.firstHeardAt,
         lastHeardAt: n.lastHeardAt,
         rssi: n.rssi,
         latest: n.latest ? calibrate(n.latest, { gravity: 0, temperature: 0 }) : null,
         info: n.info,
+        ...(n.b1Hex ? { b1Hex: n.b1Hex } : {}),
       }));
   }
 
@@ -606,6 +676,14 @@ export class PillService extends EventEmitter {
       ...(s.config.vessel ? { vessel: s.config.vessel } : {}),
       ...(s.config.kind === 'laser-level' || s.config.kind === 'scale' ? { servingUnit: s.config.servingUnit ?? null } : {}),
       ...(s.config.scale ? { scale: s.config.scale, scaleLive: s.scaleLive } : {}),
+      ...(isRaptController(s.config.kind)
+        ? {
+            hasThingName: Boolean(s.config.thingName),
+            probeOnly: Boolean(s.config.probeOnly),
+            linkedPillId: s.config.linkedPillId && this.pills.has(s.config.linkedPillId) ? s.config.linkedPillId : null,
+            chamberPillIds: [...new Set(s.config.chamberPillIds ?? [])].filter((id) => this.pills.has(id)),
+          }
+        : {}),
       live: {
         lastHeardAt: s.lastHeardAt,
         lastReadingAt: s.lastReadingAt,
@@ -684,7 +762,20 @@ export class PillService extends EventEmitter {
    * Adds a device by its address. A scale's platform is only added by the scales' set-up (ScaleService), which knows
    * what's on it (`scale`).
    */
-  adopt(address: string, input: { name?: string; color?: string; scale?: Partial<ScalePlatform>; firmware?: string | null }): Pill {
+  adopt(
+    address: string,
+    input: {
+      name?: string;
+      color?: string;
+      kind?: 'temp-controller' | 'ferm-chamber';
+      thingName?: string;
+      probeOnly?: boolean;
+      linkedPillId?: string | null;
+      chamberPillIds?: string[];
+      scale?: Partial<ScalePlatform>;
+      firmware?: string | null;
+    },
+  ): Pill {
     const addr = normalizeAddress(address);
     if (!validAddress(addr)) throw new PillError('That is not a Bluetooth address');
     if (isScaleAddress(addr) && !input.scale) throw new PillError('A scale is added from Add device → RogueBrew Scale');
@@ -692,15 +783,51 @@ export class PillService extends EventEmitter {
     if (existingId) {
       const s = this.pills.get(existingId)!;
       if (!s.config.archived) throw new PillError('That pill has already been added', 409);
-      return this.update(existingId, { archived: false, ...(input.name ? { name: input.name } : {}) });
+      return this.update(existingId, {
+        archived: false,
+        ...(input.name ? { name: input.name } : {}),
+        ...(input.thingName ? { thingName: input.thingName } : {}),
+        ...(input.probeOnly !== undefined ? { probeOnly: input.probeOnly } : {}),
+        ...(input.linkedPillId !== undefined ? { linkedPillId: input.linkedPillId } : {}),
+        ...(input.chamberPillIds !== undefined ? { chamberPillIds: input.chamberPillIds } : {}),
+      });
     }
     const id = pillIdFromAddress(addr);
     const near = this.nearbyPills.get(addr);
     const used = new Set([...this.pills.values()].map((p) => p.config.color));
+    const thingName = input.thingName?.trim();
+    const detectedController = thingName ? raptControllerKindFrom(thingName) : null;
     // Added by address before it was heard, it's taken to be a pill until it turns out otherwise (see settleKind()).
-    const kind: DeviceKind = isIspindelAddress(addr) ? 'ispindel' : isScaleAddress(addr) ? 'scale' : (near?.kind ?? 'pill');
+    const kind: DeviceKind = isIspindelAddress(addr)
+      ? 'ispindel'
+      : isScaleAddress(addr)
+        ? 'scale'
+        : input.kind
+          ? input.kind
+          : detectedController
+            ? detectedController
+            : (near?.kind ?? 'pill');
+    if (isRaptController(kind) && !thingName) {
+      throw new PillError('A RAPT Temperature Controller or Fermentation Chamber needs its thingName from brew.rapt.io');
+    }
+    if (input.linkedPillId && !this.pills.has(input.linkedPillId)) {
+      throw new PillError('Unknown paired pill');
+    }
+    if (input.chamberPillIds?.some((pid) => !this.pills.has(pid))) {
+      throw new PillError('Unknown pill in chamberPillIds');
+    }
+    const chamberPillIds = isRaptController(kind)
+      ? [...new Set(input.chamberPillIds ?? (input.linkedPillId ? [input.linkedPillId] : []))]
+      : undefined;
     // A Tilt is known by its colour ("Tilt Red"), which it's given in the app too.
     const tiltColor = kind === 'tilt' ? near?.info.deviceType?.split(' ').pop() : undefined;
+    const controllerInfo: PillInfo | null = isRaptController(kind)
+      ? {
+          firmware: near?.info.firmware ?? null,
+          deviceType: kind === 'ferm-chamber' ? 'RAPT Fermentation Chamber' : 'RAPT Temperature Controller',
+          payloadVersion: null,
+        }
+      : null;
     const config: PillConfig = {
       kind,
       name: input.name?.trim() || near?.name || (kind === 'tilt' ? near?.info.deviceType : null) || defaultName(kind, addr),
@@ -715,6 +842,7 @@ export class PillService extends EventEmitter {
       model: kind === 'ispindel' || kind === 'tilt' ? { ...DEFAULT_PILL_MODEL, velocitySource: 'computed' } : { ...DEFAULT_PILL_MODEL },
       order: Math.max(-1, ...[...this.pills.values()].map((p) => p.config.order)) + 1,
       info:
+        controllerInfo ??
         near?.info ??
         (kind === 'ispindel'
           ? ISPINDEL_INFO
@@ -724,11 +852,19 @@ export class PillService extends EventEmitter {
       exclusions: [],
       ...(kind === 'laser-level' ? { vessel: { ...DEFAULT_VESSEL } } : {}),
       ...(kind === 'scale' ? { scale: upgradePlatform(input.scale, addr) } : {}),
+      ...(isRaptController(kind)
+        ? {
+            thingName,
+            probeOnly: Boolean(input.probeOnly),
+            linkedPillId: input.linkedPillId ?? null,
+            chamberPillIds: chamberPillIds ?? [],
+          }
+        : {}),
     };
     const state: PillState = {
       id,
       address: addr,
-      raptId: raptIdOf(kind, addr),
+      raptId: near?.b1Mac ?? raptIdOf(kind, addr),
       createdAt: this.now(),
       config,
       lastHeardAt: near?.lastHeardAt ?? null,
@@ -748,6 +884,8 @@ export class PillService extends EventEmitter {
       beacon: near?.beacon ?? null,
       beaconMono: near?.beaconMono ?? null,
       scaleLive: null,
+      b1Samples: [],
+      lastProbePillMono: null,
     };
     // A pill removed earlier may have left nothing behind; make sure its id is free.
     this.store.deletePill(id);
@@ -756,12 +894,22 @@ export class PillService extends EventEmitter {
     this.save(state);
     // Start recording with what it last sent, so the dashboard isn't empty until its next transmission. Its fingerprint
     // stays in `recent` so the pill re-sending it isn't stored again. Before the clock is trusted it's only shown.
-    if (near?.latest && this.now() - near.lastHeardAt < Math.max(30 * 60_000, near.expiryMs)) {
+    const initialControllerReading =
+      isRaptController(kind) && thingName && near?.b1Hex && !config.probeOnly
+        ? (() => {
+            const dec = decryptRaptB1(near.b1Hex, thingName);
+            return dec?.validControllerFormat && dec.temperatureC !== null
+              ? thermometerReading(near.lastHeardAt, dec.temperatureC, near.rssi)
+              : null;
+          })()
+        : null;
+    const firstReading = initialControllerReading ?? near?.latest ?? null;
+    if (near && firstReading && this.now() - near.lastHeardAt < Math.max(30 * 60_000, near.expiryMs)) {
       if (this.clock.trusted) {
-        this.commit(state, near.latest);
+        this.commit(state, firstReading);
       } else {
-        state.latest = near.latest;
-        state.recent = state.recent.filter((f) => f !== fingerprintOf(near.latest!));
+        state.latest = firstReading;
+        state.recent = state.recent.filter((f) => f !== fingerprintOf(firstReading));
       }
     }
     this.nearbyPills.delete(addr);
@@ -788,6 +936,21 @@ export class PillService extends EventEmitter {
     if (patch.vessel !== undefined && s.config.kind !== 'laser-level') throw new PillError('Only a RAPT Laser Level has a keg to set up');
     if (patch.servingUnit !== undefined && s.config.kind !== 'laser-level' && s.config.kind !== 'scale')
       throw new PillError('Only a RAPT Laser Level or a scale has a unit of its own');
+    if (
+      (patch.thingName !== undefined ||
+        patch.probeOnly !== undefined ||
+        patch.linkedPillId !== undefined ||
+        patch.chamberPillIds !== undefined) &&
+      !isRaptController(s.config.kind)
+    ) {
+      throw new PillError('Only a RAPT Temperature Controller or Fermentation Chamber has controller settings');
+    }
+    if (patch.linkedPillId && !this.pills.has(patch.linkedPillId)) {
+      throw new PillError('Unknown paired pill');
+    }
+    if (patch.chamberPillIds?.some((pid) => !this.pills.has(pid))) {
+      throw new PillError('Unknown pill in chamberPillIds');
+    }
     if (patch.name !== undefined) s.config.name = patch.name.trim() || s.config.name;
     if (patch.color !== undefined) s.config.color = patch.color;
     if (patch.offsets !== undefined) s.config.offsets = patch.offsets;
@@ -796,6 +959,23 @@ export class PillService extends EventEmitter {
     if (model) s.config.model = model;
     if (patch.vessel !== undefined) s.config.vessel = { ...patch.vessel };
     if (patch.servingUnit !== undefined) s.config.servingUnit = patch.servingUnit ? { ...patch.servingUnit } : null;
+    if (patch.thingName !== undefined) {
+      s.config.thingName = patch.thingName.trim();
+      const detected = raptControllerKindFrom(s.config.thingName);
+      if (detected && detected !== s.config.kind) {
+        s.config.kind = detected;
+        s.config.info = {
+          ...s.config.info,
+          deviceType: detected === 'ferm-chamber' ? 'RAPT Fermentation Chamber' : 'RAPT Temperature Controller',
+        };
+      }
+    }
+    if (patch.probeOnly !== undefined) {
+      if (patch.probeOnly && !s.config.probeOnly) s.lastSampleMono = null;
+      s.config.probeOnly = patch.probeOnly;
+    }
+    if (patch.linkedPillId !== undefined) s.config.linkedPillId = patch.linkedPillId;
+    if (patch.chamberPillIds !== undefined) s.config.chamberPillIds = [...new Set(patch.chamberPillIds)];
     this.save(s);
     const recalculated = patch.offsets !== undefined || patch.model !== undefined;
     if (recalculated) this.refreshDerived(s);
@@ -914,6 +1094,20 @@ export class PillService extends EventEmitter {
       if (beacon) takeBeacon(s, beacon, a);
       if (decoded.kind === 'thermometer') {
         takeThermo(s, decoded.temp, a);
+      } else if (decoded.kind === 'b1' && isRaptController(s.config.kind) && s.config.thingName) {
+        const dec = decryptRaptB1(decoded.rawHex, s.config.thingName);
+        if (dec?.validControllerFormat) {
+          if (s.raptId !== dec.embeddedMac) s.raptId = dec.embeddedMac;
+          if (dec.temperatureC !== null && !a.cached) {
+            const cutoff = a.mono - B1_HISTORY_MS;
+            s.b1Samples = [
+              ...s.b1Samples.filter((x) => x.mono >= cutoff),
+              { at: a.at, mono: a.mono, temp: dec.temperatureC, rssi: a.rssi ?? s.rssi },
+            ].slice(-40);
+          } else if (dec.temperatureC !== null && a.cached && s.b1Samples.length === 0) {
+            s.thermo = dec.temperatureC;
+          }
+        }
       } else if (decoded.kind === 'firmware' && decoded.firmware !== s.config.info.firmware) {
         s.config.info = { ...s.config.info, firmware: decoded.firmware };
         this.save(s);
@@ -931,6 +1125,7 @@ export class PillService extends EventEmitter {
         const raw: RawReading = { ts: a.at, sg, temp, velocity, battery, rssi: a.rssi ?? s.rssi, x, y, z, flags: flagsOf(sg) };
         if (a.cached) s.lastHeardAt = Math.max(s.lastHeardAt ?? 0, a.at);
         this.record(s, raw, a.mono, true);
+        if (!a.cached) this.sampleLinkedControllers(s, temp, a.mono);
         changed = true;
       }
     }
@@ -939,6 +1134,11 @@ export class PillService extends EventEmitter {
     if (s.config.kind === 'thermometer' && s.thermo !== null && !a.cached && sampleDue(s.lastSampleMono, a.mono)) {
       s.lastSampleMono = a.mono;
       this.record(s, thermometerReading(a.at, s.thermo, a.rssi ?? s.rssi), a.mono, false);
+      changed = true;
+    }
+    // A RAPT Temperature Controller or Fermentation Chamber: 15 s median once a minute, or the built-in probe reading
+    // caught around its paired Pill's transmissions.
+    if (isRaptController(s.config.kind) && !a.cached && this.sampleController(s, a)) {
       changed = true;
     }
     // A Tilt or Laser Level likewise: what it last sent, once a minute.
@@ -952,12 +1152,57 @@ export class PillService extends EventEmitter {
     if (changed || wasOnline !== s.online) this.emitPill(s);
   }
 
+  private sampleController(s: PillState, a: Advert): boolean {
+    const linked = s.config.probeOnly && s.config.linkedPillId ? this.pills.get(s.config.linkedPillId) : undefined;
+    const pillActive =
+      linked &&
+      !linked.config.archived &&
+      this.isOnline(linked) &&
+      linked.lastHeardMono !== null &&
+      linked.latest !== null &&
+      linked.latest.temp !== null;
+    if (pillActive) {
+      return this.tryProbeFromWindow(s, linked.latest!.temp!, linked.lastHeardMono!);
+    }
+    if (!sampleDue(s.lastSampleMono, a.mono)) return false;
+    const recent = s.b1Samples.filter((x) => x.mono >= a.mono - CONTROLLER_MEDIAN_MS).map((x) => x.temp);
+    const m = median(recent);
+    if (m === null) return false;
+    s.lastSampleMono = a.mono;
+    this.record(s, thermometerReading(a.at, Math.round(m * 10) / 10, a.rssi ?? s.rssi), a.mono, false);
+    return true;
+  }
+
+  /** When a paired Pill transmits, check any `probeOnly` controllers for the brief probe reading sent right before/after. */
+  private sampleLinkedControllers(pill: PillState, pillTemp: number, pillMono: number): void {
+    for (const ctl of this.pills.values()) {
+      if (ctl.config.archived || !isRaptController(ctl.config.kind) || !ctl.config.probeOnly || ctl.config.linkedPillId !== pill.id) {
+        continue;
+      }
+      if (this.tryProbeFromWindow(ctl, pillTemp, pillMono)) {
+        ctl.online = this.isOnline(ctl);
+        this.emitPill(ctl);
+      }
+    }
+  }
+
+  private tryProbeFromWindow(ctl: PillState, pillTemp: number, pillMono: number): boolean {
+    if (ctl.lastProbePillMono === pillMono) return false;
+    const roundedPill = Math.round(pillTemp * 10) / 10;
+    const hit = ctl.b1Samples.find((x) => Math.abs(x.mono - pillMono) <= PROBE_WINDOW_MS && Math.abs(x.temp - roundedPill) >= 0.2);
+    if (!hit || !sampleDue(ctl.lastSampleMono, hit.mono)) return false;
+    ctl.lastSampleMono = hit.mono;
+    ctl.lastProbePillMono = pillMono;
+    this.record(ctl, thermometerReading(hit.at, hit.temp, hit.rssi ?? ctl.rssi), hit.mono, false);
+    return true;
+  }
+
   /**
    * Whether an advert of this kind is for this device. One added by address before it was ever heard becomes
    * whatever it turns out to be; otherwise adverts of the other kind are ignored.
    */
   private settleKind(s: PillState, kind: DeviceKind): boolean {
-    if (s.config.kind === kind) return true;
+    if (s.config.kind === kind || (isRaptController(s.config.kind) && isRaptController(kind))) return true;
     if (s.latest !== null || s.firstReadingAt !== null) return false;
     if (s.config.name === defaultName(s.config.kind, s.address)) s.config.name = defaultName(kind, s.address);
     s.config.kind = kind;
@@ -1115,6 +1360,8 @@ export class PillService extends EventEmitter {
       beaconMono: null,
       name: null,
       expiryMs: NEARBY_EXPIRY_MS,
+      b1Hex: null,
+      b1Mac: null,
     };
     n.name = post.name ?? n.name;
     n.latest = raw;
@@ -1148,6 +1395,8 @@ export class PillService extends EventEmitter {
         beaconMono: null,
         name: null,
         expiryMs: NEARBY_EXPIRY_MS,
+        b1Hex: null,
+        b1Mac: null,
       };
     }
     let isRapt = false;
@@ -1158,14 +1407,28 @@ export class PillService extends EventEmitter {
       n.info = infoFrom(decoded, n.info);
       if (decoded.kind === 'thermometer') {
         n.kind = 'thermometer';
+        n.b1Hex = null;
+        n.b1Mac = null;
         takeThermo(n, decoded.temp, a);
       } else if (decoded.kind === 'tilt' || decoded.kind === 'laser') {
         n.kind = kindOfAdvert(decoded);
+        n.b1Hex = null;
+        n.b1Mac = null;
         const beacon = beaconOf(decoded);
         if (beacon) takeBeacon(n, beacon, a);
+      } else if (decoded.kind === 'b1') {
+        // Keep a plaintext device's own kind if it ever sends a B1 packet alongside.
+        if (n.latest === null && n.thermo === null && n.beacon === null) {
+          n.kind = 'temp-controller';
+          n.b1Hex = decoded.rawHex;
+          n.b1Mac = decoded.mac;
+        }
       } else if (decoded.kind === 'firmware') n.info = { ...n.info, firmware: decoded.firmware };
       else if (decoded.kind === 'deviceType') n.info = { ...n.info, deviceType: decoded.deviceType };
       else if (decoded.kind === 'metrics') {
+        n.kind = 'pill';
+        n.b1Hex = null;
+        n.b1Mac = null;
         const recent = this.nearbyRecent.get(address) ?? [];
         if (!recent.includes(decoded.fingerprint)) {
           this.nearbyRecent.set(address, [decoded.fingerprint, ...recent].slice(0, RECENT));
@@ -1180,6 +1443,10 @@ export class PillService extends EventEmitter {
     if (n.kind === 'thermometer' && n.thermo !== null && !a.cached && sampleDue(n.lastSampleMono, a.mono)) {
       n.lastSampleMono = a.mono;
       n.latest = thermometerReading(a.at, n.thermo, a.rssi ?? n.rssi);
+      sampled = true;
+    }
+    if (n.kind === 'temp-controller' && n.b1Hex !== null && !a.cached && sampleDue(n.lastSampleMono, a.mono)) {
+      n.lastSampleMono = a.mono;
       sampled = true;
     }
     if (BEACON_KINDS.has(n.kind) && n.beacon !== null && !a.cached && sampleDue(n.lastSampleMono, a.mono)) {

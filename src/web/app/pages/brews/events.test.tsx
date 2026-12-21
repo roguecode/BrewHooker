@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { BrewEvent } from '@rapthooker/shared';
+import type { AlertEvent, BrewEvent } from '@rapthooker/shared';
 import { fromLocalInput, toLocalInput } from '../../format';
 import { makeBrew, renderWithHub, settle, toastTexts, type FakeRequest } from '../../test/render';
 import { EventModal, EventsSection } from './events';
@@ -67,6 +67,55 @@ describe('EventsSection', () => {
     await settle();
     expect(screen.getByText(/ · Not on the chart$/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /on the chart/ })).toBeNull();
+  });
+
+  it("shows and hides an alert's note as its alert, which stands for it on the chart", async () => {
+    const ALERT = 'PUT /api/alerts/events/*';
+    const note: BrewEvent = {
+      id: 'ev-2',
+      brewId: 'brew-1',
+      at: hop.at + 2,
+      endAt: null,
+      kind: 'note',
+      text: 'Dry hop: add the hops',
+      hidden: true,
+      remind: false,
+      alertId: 'r1',
+    };
+    const alert: AlertEvent = {
+      id: 7,
+      ruleId: 'r1',
+      ruleName: 'Dry hop',
+      pillId: 'pill-1',
+      at: hop.at,
+      kind: 'fired',
+      message: 'add the hops',
+      value: null,
+      ackedAt: null,
+      brewId: 'brew-1',
+      hidden: false,
+    };
+    const routes = { [ALERT]: (req: FakeRequest) => ({ ...alert, ...(req.body as object) }), [PUT]: echo };
+    const view = await renderWithHub(<EventsSection brew={makeBrew({ ...brew, events: [note] })} alerts={[alert]} />, { routes });
+    await settle();
+    // The note is left off the chart, but its alert is on it.
+    expect(screen.queryByText(/Not on the chart/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide note from the chart' }));
+    await waitFor(() => expect(view.calls(ALERT)).toHaveLength(1));
+    expect(view.calls(ALERT)[0]!.path).toBe('/api/alerts/events/7');
+    expect(view.calls(ALERT)[0]!.body).toEqual({ hidden: true });
+    expect(view.calls(PUT)).toEqual([]);
+    view.unmount();
+
+    // One put on the chart by itself before goes with its alert, so there's only ever the alert's mark.
+    const shown = makeBrew({ ...brew, events: [{ ...note, hidden: false }] });
+    const again = await renderWithHub(<EventsSection brew={shown} alerts={[{ ...alert, hidden: true }]} />, { routes });
+    await settle();
+    expect(screen.getByText(/ · Not on the chart$/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show note on the chart' }));
+    await waitFor(() => expect(again.calls(PUT)).toHaveLength(1));
+    expect(again.calls(ALERT)[0]!.body).toEqual({ hidden: false });
+    expect(again.calls(PUT)[0]!.body).toMatchObject({ hidden: true });
   });
 });
 

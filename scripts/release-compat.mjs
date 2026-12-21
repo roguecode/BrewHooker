@@ -23,7 +23,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 
 const ROOT = resolve(import.meta.dirname, '..');
-const REPO = 'roguecode/RaptHooker';
+const REPO = 'roguecode/BrewHooker';
 const CURRENT = {
   name: 'this version',
   server: join(ROOT, 'src', 'server', 'dist', 'rapthooker.cjs'),
@@ -434,6 +434,12 @@ async function scenario(app) {
       await api(h, 'PUT', '/api/settings/hub', await api(h, 'GET', '/api/settings/hub'));
       await waitNearby(h, [THERMOMETER]);
       await api(h, 'POST', '/api/pills', { address: THERMOMETER, name: 'Compat thermometer' });
+      await api(h, 'POST', '/api/pills', {
+        address: 'E0:E2:E6:AA:BB:12',
+        name: 'Compat chamber',
+        kind: 'ferm-chamber',
+        thingName: 'FermentationChamber-11111111-2222-4333-8444-555555555555',
+      });
       await addScale(h);
       await waitForReadings(h, file, [...ids, ...SCALE_PLATFORMS], before);
     });

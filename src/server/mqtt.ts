@@ -2,7 +2,16 @@ import { EventEmitter } from 'node:events';
 import { hostname } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { connect, type IClientOptions, type MqttClient } from 'mqtt';
-import { measuresGravity, sgToPlato, type Brew, type MqttSettings, type MqttStatus, type Pill, type Reading } from '@rapthooker/shared';
+import {
+  measuresGravity,
+  sgToPlato,
+  shownHubName,
+  type Brew,
+  type MqttSettings,
+  type MqttStatus,
+  type Pill,
+  type Reading,
+} from '@rapthooker/shared';
 import type { Logger } from './log.js';
 import type { PillService } from './pills.js';
 import type { BrewService } from './brews.js';
@@ -27,7 +36,7 @@ export interface MqttOptions {
   clientId?: string;
 }
 
-const SUPPORT_URL = 'https://github.com/roguecode/RaptHooker';
+const SUPPORT_URL = 'https://github.com/roguecode/BrewHooker';
 
 /** One Home Assistant entity per pill, read from the pill's state topic (or its plausible topic). */
 interface EntityDef {
@@ -776,7 +785,7 @@ export class MqttService extends EventEmitter {
   // Home Assistant discovery
 
   private origin() {
-    return { name: 'RaptHooker', sw_version: this.deps.version, support_url: SUPPORT_URL };
+    return { name: 'BrewHooker', sw_version: this.deps.version, support_url: SUPPORT_URL };
   }
 
   private hubTopic(s: MqttSettings): string {
@@ -799,9 +808,9 @@ export class MqttService extends EventEmitter {
       entity_category: 'diagnostic',
       device: {
         identifiers: [this.hubIdentifier],
-        name: this.deps.settings.hub().name,
-        manufacturer: 'RaptHooker',
-        model: 'RaptHooker hub',
+        name: shownHubName(this.deps.settings.hub().name),
+        manufacturer: 'BrewHooker',
+        model: 'BrewHooker hub',
         sw_version: this.deps.version,
       },
       origin: this.origin(),
@@ -831,17 +840,21 @@ export class MqttService extends EventEmitter {
         model:
           pill.kind === 'thermometer'
             ? 'RAPT Bluetooth Thermometer'
-            : pill.kind === 'ispindel'
-              ? 'iSpindel'
-              : pill.kind === 'tilt'
-                ? (pill.info.deviceType ?? 'Tilt')
-                : pill.kind === 'laser-level'
-                  ? 'RAPT Laser Level'
-                  : pill.kind === 'scale'
-                    ? 'RogueBrew Scale'
-                    : pill.info.deviceType
-                      ? `RAPT Pill (${pill.info.deviceType})`
-                      : 'RAPT Pill',
+            : pill.kind === 'temp-controller'
+              ? 'RAPT Temperature Controller'
+              : pill.kind === 'ferm-chamber'
+                ? 'RAPT Fermentation Chamber'
+                : pill.kind === 'ispindel'
+                  ? 'iSpindel'
+                  : pill.kind === 'tilt'
+                    ? (pill.info.deviceType ?? 'Tilt')
+                    : pill.kind === 'laser-level'
+                      ? 'RAPT Laser Level'
+                      : pill.kind === 'scale'
+                        ? 'RogueBrew Scale'
+                        : pill.info.deviceType
+                          ? `RAPT Pill (${pill.info.deviceType})`
+                          : 'RAPT Pill',
         ...(pill.info.firmware ? { sw_version: pill.info.firmware } : {}),
         via_device: this.hubIdentifier,
       },

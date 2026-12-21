@@ -319,6 +319,21 @@ const PATHS = {
       <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
     </>
   ),
+  // Standalone temperature controller: display box with readout, buttons and probe lead.
+  controller: (
+    <>
+      <rect x="4" y="3" width="16" height="14" rx="2" />
+      <rect x="7" y="6" width="10" height="5" rx="1" />
+      <path d="M8 14h.01M12 14h.01M16 14h.01M12 17v4M10 21h4" />
+    </>
+  ),
+  // Upright fermentation chamber / fridge with door split and handle.
+  chamber: (
+    <>
+      <rect x="5" y="2" width="14" height="20" rx="2" />
+      <path d="M5 8h14M9 5h2M9 12v4" />
+    </>
+  ),
   cloud: <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />,
   hardDrive: (
     <>

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { DatabaseSync, backup as sqliteBackup, type SQLInputValue, type StatementSync } from 'node:sqlite';
-import { DEFAULT_PILL_MODEL, rollingSlope, SMOOTHING_MS, smooth, tiltGravity } from '@rapthooker/shared';
+import { ALERT_NOTE_MS, DEFAULT_PILL_MODEL, rollingSlope, SMOOTHING_MS, smooth, tiltGravity } from '@rapthooker/shared';
 import type { History, Offsets, PillModel, WebhookDelivery } from '@rapthooker/shared';
 
 /**
@@ -208,7 +208,19 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE alert_events ADD COLUMN brew_id TEXT;
   UPDATE alert_events SET acked_at = at WHERE kind = 'fired';
   `,
-  // v12: RogueBrew Scales. A scale's platform is weighed: the weight on it in g, a new column, NULL for every other
+  // v12: an alert event can be left off the charts (hidden: 1, by the eye next to its note on a brew's timeline or by
+  // deleting the note); 0 for every event before. Older versions don't know the column: an alert they record is on the
+  // charts, and they show every alert, as they did.
+  `
+  ALTER TABLE alert_events ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+  `,
+  // v13: a brew's final gravity typed in (SG), NULL to take it from the pill, as for every brew before. A column rather
+  // than in the brew's JSON, which older versions save without the fields they don't know. They name the columns they
+  // write: a brew they start has none, and one they change keeps it.
+  `
+  ALTER TABLE brews ADD COLUMN fg REAL;
+  `,
+  // v14: RogueBrew Scales. A scale's platform is weighed: the weight on it in g, a new column, NULL for every other
   // reading, summed in the rollups with a count of the readings that had it (as distance in v7). Its readings have no
   // temperature (temp is NULL, which v4 allowed for). The scales the hub has set up (their settings and the keys it gave
   // them, as JSON, by the scale's id) and what they noticed (pours, refills, leaks...) get tables of their own. Older
@@ -267,6 +279,8 @@ export interface BrewRow {
   ended_at: number | null;
   json: string;
   created_at: number;
+  /** The final gravity typed in, or null to take it from the pill (v13). */
+  fg: number | null;
 }
 
 /** A beer kegged up under a Laser Level (see KegService). */
@@ -386,8 +400,8 @@ export function checkCompatible(db: DatabaseSync): void {
   const meta = (key: string) => (db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as { value: string } | undefined)?.value;
   if (schema > MIGRATIONS.length && Number(meta(MIN_SCHEMA_KEY) ?? 0) > MIGRATIONS.length) {
     throw new IncompatibleDatabaseError(
-      `The database was upgraded by a newer version of RaptHooker (schema ${schema}) that this one (schema ${MIGRATIONS.length}) ` +
-        "can't use safely. Update RaptHooker again, or restore the copy saved before that update.",
+      `The database was upgraded by a newer version of BrewHooker (schema ${schema}) that this one (schema ${MIGRATIONS.length}) ` +
+        "can't use safely. Update BrewHooker again, or restore the copy saved before that update.",
     );
   }
   let recorded: unknown;
@@ -401,7 +415,7 @@ export function checkCompatible(db: DatabaseSync): void {
     const hash: unknown = recorded[i];
     if (typeof hash === 'string' && hash !== migrationHash(MIGRATIONS[i]!)) {
       throw new IncompatibleDatabaseError(
-        `The database was upgraded by a build of RaptHooker whose database change ${i + 1} isn't the same as this version's ` +
+        `The database was upgraded by a build of BrewHooker whose database change ${i + 1} isn't the same as this version's ` +
           "(a development build, most likely), so this version can't use it safely. Go back to that build, or restore the copy saved before it upgraded the database.",
         'diverged',
       );
@@ -432,6 +446,8 @@ export class Store {
   private readonly insertReadingStmt: StatementSync;
   private readonly upsertRollupStmt: StatementSync;
   private depth = 0;
+  /** Whether the database was created just now, rather than opened. */
+  created = false;
 
   constructor(
     readonly path: string,
@@ -496,6 +512,7 @@ export class Store {
       if (copy) rmSync(copy, { force: true });
       throw err;
     }
+    this.created = from === 0;
     // The write-ahead log grew with the upgrade: give the space back.
     this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   }
@@ -966,10 +983,10 @@ export class Store {
   saveBrew(row: BrewRow): void {
     this.db
       .prepare(
-        `INSERT INTO brews (id, pill_id, started_at, ended_at, json, created_at) VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET started_at = excluded.started_at, ended_at = excluded.ended_at, json = excluded.json`,
+        `INSERT INTO brews (id, pill_id, started_at, ended_at, json, created_at, fg) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET started_at = excluded.started_at, ended_at = excluded.ended_at, json = excluded.json, fg = excluded.fg`,
       )
-      .run(row.id, row.pill_id, row.started_at, row.ended_at, row.json, row.created_at);
+      .run(row.id, row.pill_id, row.started_at, row.ended_at, row.json, row.created_at, row.fg);
   }
 
   // Kegs
@@ -1386,6 +1403,26 @@ export class Store {
       .prepare(`UPDATE alert_events SET acked_at = ? WHERE ${UNACKED}${which} RETURNING id`)
       .all(at, ...(ids === 'all' ? [] : ids)) as { id: number }[];
     return rows.map((r) => Number(r.id)).sort((a, b) => a - b);
+  }
+
+  getAlertEvent(id: number): Row | null {
+    return (this.db.prepare('SELECT * FROM alert_events WHERE id = ?').get(id) as Row | undefined) ?? null;
+  }
+
+  /** Takes an alert event off the charts or puts it back; false if there's no such event. */
+  setAlertEventHidden(id: number, hidden: boolean): boolean {
+    return Number(this.db.prepare('UPDATE alert_events SET hidden = ? WHERE id = ?').run(hidden ? 1 : 0, id).changes) > 0;
+  }
+
+  /** The alert that went off and noted itself on a brew's timeline at `at` (see alertOfNote), if it's still kept. */
+  alertEventOfNote(ruleId: string, pillId: string, at: number): number | null {
+    const row = this.db
+      .prepare(
+        `SELECT id FROM alert_events WHERE rule_id = ? AND pill_id = ? AND kind = 'fired' AND at BETWEEN ? AND ?
+         ORDER BY ABS(at - ?), id LIMIT 1`,
+      )
+      .get(ruleId, pillId, at - ALERT_NOTE_MS, at + ALERT_NOTE_MS, at) as { id: number } | undefined;
+    return row ? Number(row.id) : null;
   }
 
   /**

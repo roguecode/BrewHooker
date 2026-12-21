@@ -95,7 +95,7 @@ export function RuleExample({ rule, threshold, plato }: { rule: AlertRuleInput; 
   if (velocity)
     also.push(
       t(
-        "It goes by the velocity on each pill's page (the pill's own, or RaptHooker's over the hours set there): a trend, so it follows changes a little late.",
+        "It goes by the velocity on each pill's page (the pill's own, or BrewHooker's over the hours set there): a trend, so it follows changes a little late.",
       ),
     );
   if (kind !== 'brew_day') also.push(t("Readings that look wrong (a pill that isn't floating) are skipped."));

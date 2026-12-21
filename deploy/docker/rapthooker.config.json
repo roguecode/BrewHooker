@@ -1,0 +1,8 @@
+{
+  "port": 8080,
+  "dataDir": "/data",
+  "webDir": "/app/web/dist",
+  "bluetooth": { "adapter": "" },
+  "backup": { "dir": "/data/backups", "time": "03:15", "keep": 14 },
+  "screens": { "wifi": "off", "hubUrl": "", "usb": "off" }
+}

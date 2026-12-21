@@ -1,24 +1,57 @@
 # Changelog
 
-All notable changes to RaptHooker are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+All notable changes to BrewHooker (formerly RaptHooker) are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
 ### Added
 
-- Support for genuine GeekMagic Ultra screens. Set one up from its GIFTV hotspot, or by its IP address if it's already
-  on your Wi-Fi
-- Wider pages for big and ultrawide screens. Pick **Wide** or **Full** page width under **Settings → Hub → This
-  browser** or in the top bar menu, and charts grow taller to match ([#38](https://github.com/roguecode/RaptHooker/issues/38))
-- Support for the SDC2 Smart weather clock: the same clock on an ESP32-C2 chip, whose update page asks for files
-  named `SDC2?` (some come from the same listing as the ordinary one). It gets firmware of its own, and is set up from
-  its address once it's on your Wi-Fi, under **A GeekMagic Ultra or SDC2 clock already on your Wi-Fi?**. Until its
-  first update it keeps the firmware it came with: **Put the original firmware back** can go back to it, or save a
-  copy, without a file. RaptHooker's firmware goes back to it by itself if nothing has reached the screen over the
-  network within 10 minutes, or it has started four times without that. The API has `GET` and
-  `POST /api/screens/:id/original` for this, and
-  [docs/rapthooker-screens.md](docs/rapthooker-screens.md#an-sdc2-clock) has the details
+- Support for the **RAPT Temperature Controller** and **RAPT Fermentation Chamber** over Bluetooth ([#52](https://github.com/roguecode/BrewHooker/issues/52)):
+  paste the device's `brew.rapt.io` page source in **Add device** to pull out its `thingName`, check it against what's
+  heard nearby, and tell the two models apart. Link one or more Pills in that fridge to plot their gravity, wort
+  temperature and brew events alongside the controller on one chart, with an optional setting to record only its
+  built-in probe when a Pill is paired as its sensor. Older releases list these devices and keep their settings and
+  readings without recording new ones.
+- **Show demo data** in the `⋮` Display options menu (like on the ESP32 screen): opens sample devices — including a
+  linked RAPT Fermentation Chamber and a nearby encrypted Temperature Controller — in the current browser tab without
+  touching real recordings or hub settings.
+- Record what a Bluetooth device BrewHooker doesn't support yet sends (Settings → Bluetooth → Record a new device), to
+  share in a GitHub issue so it can be added. For encrypted RAPT devices, paste the page source from `brew.rapt.io` to
+  pull out the `thingName` and check it against what the hub heard (or use the bookmarklet or console line).
+- Recordings keep everything relays post, not just RAPT adverts
+- API: `/api/bluetooth/recording`, and `serviceData`, `serviceUuids`, `name` and `recording` for relays
+  ([relay.md](docs/relay.md#recording-a-new-device))
+- The hub repairs a damaged database (from a power cut or a failing SD card) when it starts, instead of failing to
+  start. It rebuilds it from what it can still read, or goes back to the newest good backup, and keeps the damaged one.
+  See [docs/backups.md](docs/backups.md#a-damaged-database).
+- API: while the hub repairs its database, `GET /api/status` answers with `version`, `repairing`, `failed` and
+  `message` only
+- On a Pi, Hub status warns when the power supply dips too low (under-voltage), which can damage the SD card
+- Settings > Hardware: what the hub runs on, its time zone and which features it has there.
+  [docs/hardware.md](docs/hardware.md) compares a Raspberry Pi, Linux, Docker and the ESP32-P4 board.
+- API: `GET /api/system/hardware`
+- Firmware for running the hub on an ESP32-P4 board with a touch screen (Guition JC4880P443C), or with Ethernet and no
+  screen (Waveshare ESP32-P4-NANO, with an ESP32-C6 or the newer ESP32-C5), attached to each release, and an
+  [installer](https://roguecode.github.io/BrewHooker/) that puts it on a board from Chrome or Edge. Backups move
+  between it and a Pi either way. See [docs/esp32-setup.md](docs/esp32-setup.md).
+- API: `POST /api/system/factory-reset` and `factoryResettable` in `GET /api/system/hardware`, for the ESP32 board's
+  factory reset (Settings > Danger zone). A computer's hub answers 409 and never empties itself.
+- API: `PUT /api/system/hardware/hotspot-password` and `hotspot` in `GET /api/system/hardware` (the owner's only), for
+  the hotspot password of an ESP32 board without a screen. A computer's hub answers 409; `hotspot` is null. While it's
+  the default, the owner's `GET /api/status` has a `hotspot-password` warning.
+- API: `PUT /api/system/hardware/name` and `PUT /api/system/hardware/time-zone`, for an ESP32 board's name on the
+  network and time zone. A computer's hub answers 409.
+- Comparing brews shows each brew's events (dry hop, cold crash...) above the chart. Tap a brew in the legend to bring
+  it to the front, or hide it.
+- Drag the cards (or compact rows) on the dashboard to put them in order, without opening Arrange. It's saved straight
+  away. On a phone, press and hold a card first.
+- Type in a brew's final gravity (Edit), or add a cold crash event and the FG comes from the reading just before it,
+  so chilling no longer throws the FG and ABV. The prediction stops at the cold crash too. A brew that finished before
+  this keeps its FG until you edit it or its events. See [docs/brewing.md](docs/brewing.md#final-gravity-fg).
+- API: `fg` on brews (the one typed in, set with `PATCH /api/brews/:id`), and `fg`, `fgFrom` and `coldCrash` in their
+  stats. The typed FG is a new column in the database: an older version ignores it, and shows the last reading's FG
+  again if you go back.
 - RogueBrew Scales, to keep track of what's left in your CO2 cylinders and kegs. Each one can weigh up to four things.
   Set one up from **Add device → RogueBrew Scale**: plug it into the hub's USB and the hub downloads the firmware for
   its board from the [firmware's releases](https://github.com/roguecode/RogueBrewScaleFirmware/releases) and puts it on
@@ -40,35 +73,71 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- RaptHooker is now called BrewHooker, in the app, notifications, Home Assistant's device info and the screens'
+  firmware (offered under Screens → Update). A hub still called RaptHooker, the old default, shows as BrewHooker;
+  webhooks keep sending RaptHooker until you rename it. A hub keeps its address (`rapthooker.local`), MQTT topics and
+  everything else. New installs are at `brewhooker.local`.
+- Updates come from [roguecode/BrewHooker](https://github.com/roguecode/BrewHooker), the project's new home on GitHub
+- Up to 1360 px wide, the units are in the ⋮ menu instead of the top bar, so the hub's name fits at 1280 px
+- Nightly backups are checked before they're kept, so a damaged one never replaces good ones. Hub status says if the
+  database itself is damaged.
+- Setup installs `sqlite3`, which the repair uses (so does the Docker image)
 - A reading's `temperature` can now be `null`, because a scale doesn't measure one. You'll see that in the API, in
   webhooks' `temperature` variables and in MQTT's state, just as a thermometer's gravity is already `null`. Readings
   from every other device are the same as before
-- The database gets a `weight` column on readings and two new tables for scales (migration 12). Every earlier version
+- The database gets a `weight` column on readings and two new tables for scales (migration 14). Every earlier version
   still runs on it: it lists a scale's platforms but doesn't record anything for them. The scale firmware the hub
   downloads is kept in `scale-firmware` in its data folder, which earlier versions ignore
-- The confirmed Wi-Fi screen is now listed as "Smart weather clock" rather than "Geekmagic Ultra/Smart weather clock"
-- "Fermentation slows" and "Fermentation speeds up" now say when they're waiting for a brew's gravity to drop 2 points
-  before they can go off: the brew's page and the Alerts page show the gravity they're waiting for instead of
-  "Watching". When one goes off as that wait ends, its notification says so, which explains why it went off at a
-  speed well past its threshold. The API's alert rules and brew alerts have a new `waitingForGravity` field
 
 ### Fixed
 
-- Setting up an ESP32 screen whose RaptHooker firmware went on some other way than over USB (as an update over
-  ESPHome, say) now stops straight away and says it can't keep its settings, instead of timing out as if it couldn't
-  join the Wi-Fi. [docs/rapthooker-screens.md](docs/rapthooker-screens.md#an-esp32-board-from-a-computer) has how to
-  put RaptHooker on a board from a computer, for hubs that can't use USB (in Docker, say)
-- Setting up a Smart weather clock from a browser now says within a minute when the clock didn't take RaptHooker's
-  firmware (an SDC2 won't), instead of waiting five minutes for it to restart
+- Signing in just after the hub starts, before its clock is set, no longer signs you out once it is
+- The weekly CSV backup no longer loses a file to another whose name differs only in capitals (IPA and ipa) on a USB
+  stick
 - MQTT and Home Assistant were working out a RAPT Laser Level's volume and fill as if it were on a 19 L keg, whatever
   keg you'd set up. They now use the keg on its page, as its card and webhooks already did
+
+## [0.12.1] - 2026-12-11
+
+### Added
+
+- API: alerts can be left off the charts (`hidden` on alert events, `PUT /api/alerts/events/:id`)
+
+### Fixed
+
+- Hiding or deleting an alert's note on the timeline now takes the alert off the chart
+  ([#46](https://github.com/roguecode/BrewHooker/issues/46))
+- The Docker image now builds from a fresh copy of the repo
+- Accents no longer show as "?" in some translations
+
+## [0.12.0] - 2026-11-23
+
+### Added
+
+- Added support for the Genuine GeekMagic Ultra screens
+- Added support for the SDC2 Smart weather clock (the ESP32-C2 one)
+- Add a screen by its IP address when Find on network can't see it
+- Wide and Full page widths for big screens ([#38](https://github.com/roguecode/BrewHooker/issues/38))
+- API: `waitingForGravity` on alerts, `POST /api/screens/find` and `/api/screens/:id/original`
+
+### Changed
+
+- The Wi-Fi clock is now just called "Smart weather clock"
+- Fermentation speed alerts show the gravity they're waiting for before they can go off
+
+### Fixed
+
+- Find on network now finds screens on a Pi or in Docker
+- An SDC2 taken for an ordinary clock during set-up now gets the right firmware
+- ESP32 boards that can't keep their settings now say so straight away
+- Browser set-up says within a minute when a clock didn't take the firmware
 
 ## [0.11.0] - 2026-11-09
 
 ### Added
 
 - Alerts now show in the UI and can be acknowledged to clear
-- Alerts also show on relevant screen UI's ([#36](https://github.com/roguecode/RaptHooker/issues/36))
+- Alerts also show on relevant screen UI's ([#36](https://github.com/roguecode/BrewHooker/issues/36))
 
 ## [0.10.0] - 2026-11-08
 
@@ -232,7 +301,7 @@ Join us on Discord: https://discord.gg/qyaY6QXjdh
   the brew and its progress, a graph of the brew, battery and signal), dark or light in any of the colours, the units,
   and PNG, JPEG or BMP, and watch the preview change as you go. The hub draws a fresh picture in the app's look each
   time the screen loads the link, and everything about it is in the link itself. See
-  [docs/screens.md](https://github.com/roguecode/RaptHooker/blob/main/docs/screens.md).
+  [docs/screens.md](https://github.com/roguecode/BrewHooker/blob/main/docs/screens.md).
 
 ### Changed
 
@@ -345,14 +414,14 @@ The first release.
 - **Translations**: Deutsch, Español, Français, Italiano, Nederlands, Polski and Português (Brasil).
 - **Docker** image for Linux hosts with Bluetooth.
 
-[Unreleased]: https://github.com/roguecode/RaptHooker/compare/v0.10.0...HEAD
-[0.10.0]: https://github.com/roguecode/RaptHooker/compare/v0.9.1...v0.10.0
-[0.9.1]: https://github.com/roguecode/RaptHooker/compare/v0.9.0...v0.9.1
-[0.9.0]: https://github.com/roguecode/RaptHooker/compare/v0.8.0...v0.9.0
-[0.8.0]: https://github.com/roguecode/RaptHooker/compare/v0.7.0...v0.8.0
-[0.7.0]: https://github.com/roguecode/RaptHooker/compare/v0.6.0...v0.7.0
-[0.6.0]: https://github.com/roguecode/RaptHooker/compare/v0.5.0...v0.6.0
-[0.5.0]: https://github.com/roguecode/RaptHooker/compare/v0.4.1...v0.5.0
-[0.4.1]: https://github.com/roguecode/RaptHooker/compare/v0.4.0...v0.4.1
-[0.4.0]: https://github.com/roguecode/RaptHooker/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/roguecode/RaptHooker/releases/tag/v0.3.0
+[Unreleased]: https://github.com/roguecode/BrewHooker/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/roguecode/BrewHooker/compare/v0.9.1...v0.10.0
+[0.9.1]: https://github.com/roguecode/BrewHooker/compare/v0.9.0...v0.9.1
+[0.9.0]: https://github.com/roguecode/BrewHooker/compare/v0.8.0...v0.9.0
+[0.8.0]: https://github.com/roguecode/BrewHooker/compare/v0.7.0...v0.8.0
+[0.7.0]: https://github.com/roguecode/BrewHooker/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/roguecode/BrewHooker/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/roguecode/BrewHooker/compare/v0.4.1...v0.5.0
+[0.4.1]: https://github.com/roguecode/BrewHooker/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/roguecode/BrewHooker/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/roguecode/BrewHooker/releases/tag/v0.3.0

@@ -16,7 +16,7 @@ import {
   STOCK_SAFE_SIZE,
 } from '../screens/firmware.js';
 import { ScreenClient } from '../screens/client.js';
-import { flashGeekmagic, flashStock, identifyGeekmagic, identifyStock } from '../screens/stock.js';
+import { flashGeekmagic, flashStock, identifyGeekmagic, identifyStock, sdc2Version, WrongFirmware } from '../screens/stock.js';
 import { ScreenManager, upgradeScreen } from '../screens/manager.js';
 import { FakeScreen, MockWifi, SDC2_ORIGINAL, type FakeScreenOptions } from '../screens/simulator.js';
 import { NoUsb } from '../screens/usb/types.js';
@@ -70,7 +70,7 @@ describe('screen firmware', () => {
   it('only lets an image that fits go to a stock screen', () => {
     const big = Buffer.concat([fw.data, Buffer.alloc(STOCK_SAFE_SIZE)]);
     expect(stockProblems(big, 'sdpro-240').length).toBeGreaterThan(0);
-    expect(stockProblems(fw.data, 'other-model')).toContain('not RaptHooker firmware for other-model');
+    expect(stockProblems(fw.data, 'other-model')).toContain('not BrewHooker firmware for other-model');
   });
 
   it('compares versions', () => {
@@ -146,6 +146,8 @@ async function world(
     legacy?: boolean;
     on5GHz?: number;
     stockKind?: FakeScreenOptions['stockKind'];
+    hidesSdc2?: boolean;
+    noVersionPage?: boolean;
     geekmagicModel?: string;
     stockOnNetwork?: boolean;
     noStore?: boolean;
@@ -161,6 +163,8 @@ async function world(
     stockOta: opts.stockOta,
     legacy: opts.legacy,
     stockKind: opts.stockKind,
+    hidesSdc2: opts.hidesSdc2,
+    noVersionPage: opts.noVersionPage,
     geekmagicModel: opts.geekmagicModel,
     stockOnNetwork: opts.stockOnNetwork,
     noStore: opts.noStore,
@@ -231,6 +235,8 @@ describe('setting a screen up', () => {
     expect(p).toMatchObject({ state: 'done', error: null, screenId: fake.id, hubBack: true });
     expect(p.steps.map((s) => s.step)).toEqual(['hotspot', 'identify', 'install', 'restart', 'screen', 'wifi', 'back', 'find', 'done']);
     expect(fake.events).toContain(`stock ota ${fw.version}`);
+    // An ordinary clock that takes its firmware is never asked what it is.
+    expect(fake.events).not.toContain('asked /version');
     expect(fake.events).toContain('setup Brewery on channel 6');
     expect(fake.settings).toMatchObject({ ssid: 'Brewery', pass: 'hops-and-barley', hub: screens.hubId(), name: 'Kitchen' });
     expect(fake.settings.imageUrl).toBe(`http://192.168.50.104:8080/api/screens/${fake.id}/image.jpg`);
@@ -593,6 +599,48 @@ describe('the SDC2 (the Smart weather clock on an ESP32-C2)', () => {
     expect(sdpro.fake.events).not.toContain('bricked');
   });
 
+  it("gets its own firmware when it's taken for an SD Pro, turns that down, and says it's an SDC2 at /version", async () => {
+    // As one did on its hotspot: its page didn't say SDC2, and it answered the SD Pro's firmware with "Wrong firmware!".
+    await expect(flashStock((await world(sdc2)).fake.address, fw)).rejects.toBeInstanceOf(WrongFirmware);
+    expect(await sdc2Version((await world(sdc2)).fake.address)).toBe('SDC2 V1.2.0');
+
+    const { fake, wifi, screens } = await world({ ...sdc2, hidesSdc2: true });
+    const done = finished(screens);
+    screens.startSetup(input);
+    expect(await done).toMatchObject({ state: 'done', screenId: fake.id, hubBack: true });
+    expect(fake.events.slice(0, 3)).toEqual(['sdc2 wrong firmware', 'asked /version', `sdc2 ota ${c2.version}`]);
+    expect(fake.sketchMd5).toBe(c2.md5);
+    expect(wifi.joins).toEqual(['Smart weather clock', 'RaptHooker-Screen-000001']);
+    expect(screens.get(fake.id)).toMatchObject({ model: 'sdc2-240' });
+  });
+
+  it("says to set it up from its address when it's taken for an SD Pro and doesn't say it's an SDC2", async () => {
+    const { fake, wifi, screens } = await world({ ...sdc2, hidesSdc2: true, noVersionPage: true });
+    const done = finished(screens);
+    screens.startSetup(input);
+    expect(await done).toMatchObject({
+      state: 'failed',
+      error: 'sdc2',
+      detail: 'the screen said 400 Wrong firmware!',
+      hubBack: true,
+    });
+    expect(fake.events).toEqual(['sdc2 wrong firmware', 'asked /version']);
+    expect(fake.stock).toBe(true);
+    expect(wifi.current).toBe('Brewery');
+    expect(screens.list()).toEqual([]);
+  });
+
+  it("never sends an SD Pro the SDC2's firmware, even one that turned its own down", async () => {
+    // No SD Pro is known to: this one would install the SDC2's firmware, and never start again.
+    expect(await sdc2Version((await world()).fake.address)).toBeNull();
+    const { fake, screens } = await world({ stockOta: 'wrong-firmware' });
+    const done = finished(screens);
+    screens.startSetup(input);
+    expect(await done).toMatchObject({ state: 'failed', error: 'sdc2', hubBack: true });
+    expect(fake.events).toEqual(['stock wrong firmware', 'asked /version']);
+    expect(fake.stock).toBe(true);
+  });
+
   it('is set up from its address, by the hub or for a browser to finish', async () => {
     const hub = await world({ ...sdc2, stockOnNetwork: true });
     const done = finished(hub.screens);
@@ -717,6 +765,41 @@ describe('looking after screens', () => {
     expect(screens.found()).toEqual([]);
   });
 
+  it("takes over a screen at an address typed in, when the hub can't hear it on the network", async () => {
+    const { fake, screens } = await setUp();
+    fake.settings.token = 'someone-elses-key-0123456789';
+    await screens.remove(fake.id, false);
+    // A router that keeps mDNS from the hub.
+    (screens as unknown as { deps: { browse: () => Promise<unknown[]> } }).deps.browse = async () => [];
+    expect(await screens.discover()).toEqual([]);
+
+    const { found, known } = await screens.findAt(fake.address);
+    expect(known).toBeNull();
+    expect(found).toMatchObject({ id: fake.id, ip: fake.address, model: fake.model, claimed: true });
+    // Looking on the network again doesn't lose it.
+    expect(await screens.discover()).toMatchObject([{ id: fake.id }]);
+    expect(await screens.adopt(fake.id, undefined, undefined)).toEqual({ screen: null, needsCode: true });
+    const { screen } = await screens.adopt(fake.id, fake.pairingCode!, 'Garage');
+    expect(screen).toMatchObject({ id: fake.id, name: 'Garage' });
+    expect(fake.settings.token).not.toBe('someone-elses-key-0123456789');
+    expect(await screens.discover()).toEqual([]);
+  });
+
+  it('looks for one of its own screens at an address typed in', async () => {
+    const { fake, screens } = await setUp();
+    expect(await screens.findAt(fake.address)).toEqual({ found: null, known: fake.id });
+    expect(screens.found()).toEqual([]);
+  });
+
+  it("says when nothing answers at an address typed in, or it isn't a RaptHooker screen", async () => {
+    const { fake, screens } = await world();
+    // Still on the firmware it came with.
+    await expect(screens.findAt(fake.address)).rejects.toMatchObject({ message: 'not-a-screen', statusCode: 404 });
+    await fake.stop();
+    await expect(screens.findAt(fake.address)).rejects.toMatchObject({ message: 'nothing-there', statusCode: 502 });
+    expect(screens.found()).toEqual([]);
+  });
+
   it("won't add a board found on the network that can't keep its settings", async () => {
     const { fake, screens } = await setUp();
     await screens.remove(fake.id, false);
@@ -738,7 +821,7 @@ describe('looking after screens', () => {
   it('puts the original firmware back only from a real firmware file', async () => {
     const { fake, screens } = await setUp();
     await expect(screens.restoreStock(fake.id, Buffer.from('hello'))).rejects.toThrow("isn't firmware");
-    await expect(screens.restoreStock(fake.id, fw.data)).rejects.toThrow("RaptHooker's own");
+    await expect(screens.restoreStock(fake.id, fw.data)).rejects.toThrow("BrewHooker's own");
   });
 
   it('keeps a browser set-up waiting until the browser says it worked', async () => {

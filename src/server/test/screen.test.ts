@@ -72,11 +72,14 @@ function brew(over: Partial<Brew> = {}): Brew {
     targetFg: 1.012,
     startedAt: NOW - 8.5 * DAY,
     endedAt: null,
+    fg: null,
     events: [],
     stats: {
       og: 1.0531,
       ogAuto: true,
       gravity: 1.0111,
+      fg: null,
+      fgFrom: null,
       abv: 5.5,
       attenuation: 79,
       tempMin: 18.7,
@@ -184,11 +187,12 @@ function service(
   },
   decimals = DEFAULT_HUB_SETTINGS.decimals,
   alerting?: Set<string>,
+  hubName = 'Garage brewery',
 ) {
   const deps = {
     store,
     pills: { list: () => devices, get: (id: string) => devices.find((p) => p.id === id) ?? null, gapMs: () => 3_600_000 },
-    settings: { units: () => units, hub: () => ({ ...DEFAULT_HUB_SETTINGS, name: 'Garage brewery', units, decimals }) },
+    settings: { units: () => units, hub: () => ({ ...DEFAULT_HUB_SETTINGS, name: hubName, units, decimals }) },
     config: { rawRetentionDays: 0 },
     alerts: alerting ? { pillsWithUnacked: () => alerting } : undefined,
   };
@@ -399,6 +403,13 @@ describe('screen image layout', () => {
     expect(words(svgOf({}, null, []))).toContain('No pills yet');
     expect(words(svgOf({ brewing: '1' }, null, [pill({ id: 'x' })]))).toContain('No brews on the go');
     expect(words(svgOf({}, 'gone'))).toContain('Pill not found');
+  });
+
+  it('shows the old default hub name, RaptHooker, as BrewHooker in the header', () => {
+    const s = service(DEVICES, undefined, undefined, undefined, undefined, 'RaptHooker');
+    const shown = words(s.svg(null, s.options({ w: '800', h: '480', show: 'header,name' }), NOW).svg);
+    expect(shown).toContain('BrewHooker');
+    expect(shown).not.toContain('RaptHooker');
   });
 
   describe('the sign of an alert waiting to be acknowledged', () => {

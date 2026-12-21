@@ -7,6 +7,7 @@ import { href } from '../../router';
 import { dateTime, days, fixed, useNow } from '../../format';
 import { Icon } from '../../components/Icon';
 import { CollapsiblePanel, usePanelOpen } from '../../components/CollapsiblePanel';
+import { useAlertEvents } from '../../components/ChartAlerts';
 import { FermentBar } from '../../components/Ferment';
 import { Confirm } from '../../components/ui';
 import { t } from '../../i18n';
@@ -24,6 +25,7 @@ export function BrewPanel({ pill }: { pill: Pill }) {
   const [open, toggle] = usePanelOpen('pill.brew', true);
   const brew = pill.brew;
   const abv = brew ? abvOf(brew) : null;
+  const alerts = useAlertEvents(brew && open ? pill.id : null);
 
   return (
     <>
@@ -76,7 +78,7 @@ export function BrewPanel({ pill }: { pill: Pill }) {
               />
               <PredictionStats brew={brew} now={now} />
             </div>
-            <EventsSection brew={brew} limit={4} />
+            <EventsSection brew={brew} alerts={alerts} limit={4} />
           </div>
         </CollapsiblePanel>
       ) : (

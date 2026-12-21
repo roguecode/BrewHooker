@@ -15,3 +15,5 @@ export * from './devices.js';
 export * from './scales.js';
 export * from './exclusions.js';
 export * from './profiles.js';
+export * from './raptThing.js';
+export * from './demo.js';

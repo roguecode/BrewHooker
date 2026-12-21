@@ -32,10 +32,13 @@ export async function writeWeeklyCsv(store: Store, pills: Pill[], brews: Brew[],
   const tmp = `${dir}.partial`;
   await rm(tmp, { recursive: true, force: true });
   await mkdir(tmp, { recursive: true });
-  const names = new Set<string>();
+  const names: string[] = [];
+  // Without regard to case, as FAT has it (a microSD card, a USB stick): "IPA" and "ipa" would be one file there.
+  const taken = new Set<string>();
   const unique = (base: string, id: string) => {
-    const name = names.has(`${base}.csv`) ? `${base}-${id.slice(0, 8)}.csv` : `${base}.csv`;
-    names.add(name);
+    const name = taken.has(`${base}.csv`.toLowerCase()) ? `${base}-${id.slice(0, 8)}.csv` : `${base}.csv`;
+    taken.add(name.toLowerCase());
+    names.push(name);
     return name;
   };
   const write = (name: string, pill: Pill, from: number, to: number) =>
@@ -59,5 +62,5 @@ export async function writeWeeklyCsv(store: Store, pills: Pill[], brews: Brew[],
     await rm(tmp, { recursive: true, force: true }).catch(() => undefined);
     throw err;
   }
-  return [...names];
+  return names;
 }

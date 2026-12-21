@@ -16,6 +16,9 @@ export default tseslint.config(
       '**/data/**',
       'src/web/public/**',
       'firmware/screen/.pio/**',
+      'firmware/hub/build/**',
+      'firmware/hub/build-*/**',
+      'firmware/hub/managed_components/**',
     ],
   },
   js.configs.recommended,
@@ -41,6 +44,10 @@ export default tseslint.config(
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
     },
+  },
+  {
+    files: ['site/**/*.js'],
+    languageOptions: { globals: { ...globals.browser } },
   },
   {
     rules: {

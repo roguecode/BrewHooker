@@ -121,7 +121,7 @@ const FRIENDLY: Record<string, string> = {
   AccountProblem: "There's a problem with the storage account",
   EntityTooLarge: 'The file is bigger than the storage service allows',
   QuotaExceeded: 'The storage account is full',
-  NotImplemented: "This storage service doesn't support something RaptHooker needs",
+  NotImplemented: "This storage service doesn't support something BrewHooker needs",
 };
 
 export class S3Error extends Error {
@@ -384,7 +384,7 @@ export async function testS3(s: S3Settings): Promise<{ key: string; warning: str
   const client = new S3Client(s, { timeoutMs: 20_000 });
   const prefix = normalizePrefix(s.prefix);
   const key = `${prefix}rapthooker-connection-test.txt`;
-  await client.putObject(key, `RaptHooker connection test, ${new Date().toISOString()}. Safe to delete.\n`);
+  await client.putObject(key, `BrewHooker connection test, ${new Date().toISOString()}. Safe to delete.\n`);
   const problems: string[] = [];
   try {
     await client.list(prefix, 1);

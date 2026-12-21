@@ -5,7 +5,7 @@ import { performance } from 'node:perf_hooks';
 /** systemd-timesyncd creates this once the clock has been set from the network. */
 export const TIMESYNC_FILE = '/run/systemd/timesync/synchronized';
 /** Any earlier "now" is certainly a stale clock. */
-const PLAUSIBLE_AFTER = Date.UTC(2026, 0, 1);
+export const PLAUSIBLE_AFTER = Date.UTC(2026, 0, 1);
 
 export interface ClockOptions {
   /** File whose existence means the clock is synced, or null when the clock can be trusted as it is. */

@@ -1,6 +1,6 @@
 # Keeping people's data
 
-People record real brews with RaptHooker, some of them for years. An update must never lose, change or orphan any of
+People record real brews with BrewHooker, some of them for years. An update must never lose, change or orphan any of
 it: not the readings, not the brews, not the settings, not the things people have set up around the hub (Home
 Assistant, webhooks, scripts using the API). This page is the checklist for any change to how things are stored,
 identified or sent, and for adding a new kind of device.
@@ -86,15 +86,17 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
 - **Identity.** A device's id is worked out from its address (`pillIdFromAddress`) and is used everywhere: readings,
   brews, webhook and alert state, MQTT topics and Home Assistant's unique ids, links. Never change how an existing
   device's id or address is worked out, or its history is orphaned and Home Assistant gets duplicates.
-- **Kinds.** Each device's settings have a `kind` (`DeviceKind`: `pill`, `thermometer`, `ispindel`, `tilt`,
-  `laser-level`, `scale`). A new kind of
+- **Kinds.** Each device's settings have a `kind` (`DeviceKind`: `pill`, `thermometer`, `temp-controller`,
+  `ferm-chamber`, `ispindel`, `tilt`, `laser-level`, `scale`). A new kind of
   device gets a new value. Existing devices keep theirs; settings saved without one are pills. A version that doesn't know a kind
-  lists the device but records nothing for it and doesn't change its kind.
+  lists the device (keeping its `thingName` and other JSON fields when saving) but records nothing for it and doesn't
+  change its kind.
 - **One set of tables.** A new kind's readings go in `readings` and `rollups` like everything else, with NULL for what
   it doesn't measure, so history, retention, backups and exports work for it without anything new.
 - **Decoding.** Adding a decoder must not change how existing devices' broadcasts are decoded: the captured payloads
   (`CAPTURED` in [helpers.ts](../src/server/test/helpers.ts)) must decode exactly as before. Add captures from the new
-  device (`CAPTURED_ISPINDEL` has real iSpindel posts). A RAPT Laser Level's adverts share the pill's "PT" prefix and
+  device (`CAPTURED_ISPINDEL` has real iSpindel posts; a Bluetooth recording from **Settings → Bluetooth → Record a new
+  device** has a real device's adverts). A RAPT Laser Level's adverts share the pill's "PT" prefix and
   are told apart by their type byte (A1), checked before a pill's.
 - **Bluetooth.** A Tilt's and a Laser Level's id come from their Bluetooth address, like a pill's (the colour in a
   Tilt's beacon isn't unique: two Tilts can be the same colour).
@@ -131,6 +133,14 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
   flag means an event an older version moves reminds again at its new time, and never twice for the same one.
   `brew_events.alert_id` is the alert that noted an event on the timeline (NULL for every event before, and for ones
   people add, whichever version adds them).
+- **Alerts off the charts** (migration 12): `alert_events.hidden` is 1 for an alert taken off the charts, 0 for every
+  alert before and for those an older version records. Older versions ignore it and show every alert. An alert's note
+  on a brew's timeline is matched to its alert by rule, device and time (`alertOfNote`), so notes from older versions
+  work too.
+- **A brew's final gravity typed in** (migration 13) is `brews.fg`, NULL for every brew before and for one an older
+  version starts. It's a column because older versions save a brew's JSON with only the fields they know, but leave
+  the column alone. A finished brew's saved stats keep its `coldCrash`; saved without it (by an older version), the FG
+  is the last reading until the brew or its events are changed.
 
 ## Settings saved as JSON
 
@@ -158,7 +168,8 @@ People's own setups depend on these, and changes break them silently:
 - **The config file** (`rapthooker.config.json`): new keys get defaults. Unknown keys are ignored, so older versions
   cope with newer files.
 - **Backups**: a backup from any version must restore on any other. One from an older version is upgraded like the
-  live database; one from a newer version (taken on a beta, say) is used as it is, as after going back.
+  live database; one from a newer version (taken on a beta, say) is used as it is, as after going back. A database the
+  hub [repaired](./backups.md#a-damaged-database) may have a `lost_and_found` table, which every version ignores.
 - **The web app's saved choices** (`localStorage` keys): renaming one forgets what people picked.
 - **Screens' firmware** ([firmware/screen](../firmware/screen/README.md)): screens in people's homes run whatever
   firmware they last got, and a hub may be put back to an older version. The screens' HTTP API only gains things (a new

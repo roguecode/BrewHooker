@@ -1,4 +1,4 @@
-# Brewing with RaptHooker
+# Brewing with BrewHooker
 
 A **brew** marks out one batch on one pill: from when you pitch (or whenever you start it, back-dated if you like) to
 when you end it. The pill records around the clock either way; a brew just gives that stretch a name, its own chart and
@@ -7,7 +7,7 @@ stats, a timeline of what you did, a prediction of where it's heading and a prin
 ## The gravity a brew uses
 
 Everything below uses the gravity your pill's settings choose: the pill's own gravity or, if you've calibrated the tilt
-(pill page → Settings), RaptHooker's gravity from the tilt, with your calibration offset applied. If you turn on
+(pill page → Settings), BrewHooker's gravity from the tilt, with your calibration offset applied. If you turn on
 smoothing, the current and final gravity are smoothed the same way as on the pill page.
 
 Readings that don't look right are left out of every brew figure: a pill lying on its side or out of the liquid, or a
@@ -17,7 +17,7 @@ gravity no beer could have. They're still recorded, and show faded on the charts
 
 If you type in an OG (when you start the brew, or later with **Edit**), that's the one used.
 
-Otherwise RaptHooker takes it from the pill:
+Otherwise BrewHooker takes it from the pill:
 
 1. It finds the brew's first good reading: the moment the pill went into the wort.
 2. It skips the next hour. A pill that has just been dropped in can read high or low while it settles, and bubbles
@@ -32,6 +32,14 @@ The pill's own starting gravity is kept even when you type in an OG (`startGravi
 and the velocity alerts measure from it, as a hydrometer's OG can be a few points off the pill's (see
 [Alerts](./alerts.md#steps-in-a-brew)).
 
+## Final gravity (FG)
+
+If you type in an FG (with **Edit**), that's the one used.
+
+Otherwise BrewHooker takes it from the pill. Chilling makes the pill read high, so if the brew has a **cold crash**
+event, the FG is the pill's reading just before it starts. You can keep the brew running through the cold crash to
+kegging. Without a cold crash, it's the latest reading once the gravity has stopped moving or the brew has ended.
+
 ## ABV and attenuation
 
 The ABV formula is a hub setting (**Settings → Hub**), used everywhere: the pill and brew pages, the summary, and
@@ -43,19 +51,19 @@ finished brews (their ABV is worked out again if you change the formula).
 | Alternative        | 76.08 × (OG − FG) / (1.775 − OG) × FG / 0.794 | Stays accurate for strong beers, barley wines and meads. |
 
 While a brew ferments you see the **ABV so far** (from the OG and the current gravity). It becomes the **final ABV**
-once the gravity has stopped moving or the brew has ended. "Stopped moving" means:
+once there's an FG (see above). "Stopped moving" means:
 
 - the gravity changed by less than **1 point (0.001)** over the last **48 hours** of readings,
 - there are at least **24 hours** of readings, and
 - the gravity is at least 2 points below the OG (so a brew that hasn't started yet doesn't count as finished).
 
 **Apparent attenuation** is how much of the sugar the yeast has used, as the hydrometer sees it:
-(OG − gravity) / (OG − 1).
+(OG − FG) / (OG − 1), with the current gravity until there's an FG.
 
 ## Predictions and stages
 
 A fermentation's gravity usually follows an S-shaped curve: a slow start while the yeast gets going, a steep drop,
-then a long slow finish. RaptHooker fits that curve (a four-parameter logistic) to the brew's readings so far:
+then a long slow finish. BrewHooker fits that curve (a four-parameter logistic) to the brew's readings so far:
 
     gravity(t) = FG + (OG − FG) / (1 + e^(k·(t − t_mid)))
 
@@ -85,7 +93,8 @@ The prediction is a guide, not a promise. Check the gravity really has stopped b
 
 - Early on (before the steepest part of the drop) the predicted FG can be well off. Watch the confidence.
 - Anything that changes the readings without changing the beer throws it a little: dry hops and fruit nudging the pill,
-  krausen or yeast sitting on it, CO₂ bubbles, a big temperature change, a cold crash.
+  krausen or yeast sitting on it, CO₂ bubbles, a big temperature change. A cold crash would too, so the fit stops at
+  the cold crash event.
 - Ferments that don't follow one S-curve won't fit well: a diacetyl rest that restarts activity, adding sugar or fruit
   part way, staggered nutrient additions in meads, or mixed and wild fermentations.
 
@@ -117,7 +126,8 @@ every device shows the same.
 A brew can have alerts of its own, watching it alone from the moment it starts: when fermentation gets going, a gravity
 or attenuation to dry hop at, a day to take a sample. Add them under **Alerts for this brew** on the brew's page; they
 stop when the brew ends and are deleted with it. Alerts that went off during the brew are marked on its chart (the
-**Alerts** chip under the chart hides them). See [Alerts](./alerts.md#alerts-for-one-brew).
+**Alerts** chip under the chart hides them, and the eye next to an alert's note on the timeline hides just that one).
+See [Alerts](./alerts.md#alerts-for-one-brew).
 
 ## Profiles
 
@@ -146,8 +156,9 @@ crash on day 10), that a brew can start with:
 On the **Brews** page, tap **Compare** and pick two to eight brews, running or finished. Their gravity curves are drawn
 on one chart by **days since each brew started**, each in its own colour, with each brew's OG, FG and ABV in the
 legend. Tap **Temperature** to add their temperatures (dashed). Hover or tap the chart to read every brew's value on the
-same day, in a box beside the pointer and in the legend. The address (`#/brews?compare=…`) keeps your pick, so you can
-bookmark a comparison.
+same day, in a box beside the pointer and in the legend. Each brew's events (dry hop, cold crash...) are marked above
+the chart in its colour. Tap a brew in the legend to bring it to the front, or its eye to hide it. The address
+(`#/brews?compare=…`) keeps your pick, so you can bookmark a comparison.
 
 ## Batch summary
 
@@ -165,8 +176,9 @@ Everything above is in the hub's HTTP API too (reading is open to anyone who can
 
 | Method and path                                                  | What it does                                                                                                                                                                                                                                                                        |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/brews`, `GET /api/brews/:id`                           | Brews with their stats (`og`, `startGravity`, `abv`, `finalAbv`, `stable`, `prediction`…) and events                                                                                                                                                                                |
+| `GET /api/brews`, `GET /api/brews/:id`                           | Brews with their stats (`og`, `startGravity`, `fg`, `fgFrom`, `abv`, `finalAbv`, `stable`, `prediction`…) and events. `fgFrom` is `typed`, `cold_crash` or `last_reading`; the brew's own `fg` is the one typed in, or `null`                                                       |
 | `POST /api/brews`                                                | Start one: `{ "pillId": "…", "name": "Hazy IPA" }`, with `og`, `targetFg`, `style`, `notes`, `startedAt` (unix ms, in the past) and `profileId` (a profile it starts with) if you like                                                                                              |
+| `PATCH /api/brews/:id`                                           | Change one: any of `name`, `style`, `notes`, `og`, `targetFg`, `fg` (`null` to take it from the pill), `startedAt` and `endedAt`                                                                                                                                                    |
 | `GET /api/brews/:id/events`                                      | A brew's events, oldest first                                                                                                                                                                                                                                                       |
 | `POST /api/brews/:id/events`                                     | Add one: `{ "at": <unix ms>, "kind": "dry_hop", "text": "100 g Citra" }`, with `"endAt": <unix ms>` if it lasts a while, `"hidden": true` to leave it off the charts, `"remind": true` to be reminded when it starts and ends (a running brew's start and end can be in the future) |
 | `PUT /api/brews/:id/events/:eventId`                             | Change one (same body; leaving out `endAt`, `hidden` or `remind` keeps what's saved)                                                                                                                                                                                                |

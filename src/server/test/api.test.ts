@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BACKUP_SETTINGS, DEFAULT_HUB_SETTINGS } from '@rapthooker/shared';
 import { parseConfig } from '../config.js';
 import { ClockGuard } from '../clock.js';
@@ -70,7 +70,7 @@ async function setup() {
     void app.close();
     t.cleanup();
   };
-  return { app, pills, store: t.store, screens };
+  return { app, pills, store: t.store, screens, brews, alerts };
 }
 
 const owner = { 'tailscale-user-login': 'me@example.com' };
@@ -155,6 +155,56 @@ describe('API', () => {
     expect(await waiting()).toEqual([]);
   });
 
+  it("lets the owner take an alert off the charts, and an alert's note takes its alert off when it's deleted", async () => {
+    const { app, pills, store, brews, alerts } = await setup();
+    pills.handleAdvert({
+      address: '08:B6:1F:00:00:66',
+      rssi: -40,
+      manufacturer: new Map([[RAPT_COMPANY_ID, Buffer.from(CAPTURED.metricsFalling, 'hex')]]),
+      at: Date.now(),
+      mono: 0,
+      cached: false,
+    });
+    const id = (await app.inject({ method: 'POST', url: '/api/pills', headers: owner, payload: { address: '08:B6:1F:00:00:66' } })).json()
+      .id as string;
+    const brewId = (await app.inject({ method: 'POST', url: '/api/brews', headers: owner, payload: { pillId: id, name: 'Stout' } })).json()
+      .id as string;
+    const at = Date.now();
+    const add = (ruleId: string) =>
+      store.addAlertEvent({ ruleId, ruleName: ruleId, pillId: id, at, kind: 'fired', message: '', value: null, brewId });
+    const noted = add('dry-hop');
+    const other = add('too-warm');
+    const told: [number[], boolean][] = [];
+    alerts.on('hidden', (ids: number[], hidden: boolean) => told.push([ids, hidden]));
+    const put = (eventId: number | string, payload: unknown, headers: Record<string, string> = owner) =>
+      app.inject({ method: 'PUT', url: `/api/alerts/events/${eventId}`, payload: payload as object, headers });
+
+    expect((await put(other, { hidden: true }, {})).statusCode).toBe(403);
+    expect((await put(other, { hidden: 'yes' })).statusCode).toBe(400);
+    expect((await put(999_999, { hidden: true })).statusCode).toBe(404);
+    expect((await put('x', { hidden: true })).statusCode).toBe(404);
+    expect((await put(other, { hidden: true })).json()).toMatchObject({ id: other, ruleId: 'too-warm', hidden: true });
+    expect((await put(other, { hidden: false })).json()).toMatchObject({ id: other, hidden: false });
+    expect(told).toEqual([
+      [[other], true],
+      [[other], false],
+    ]);
+
+    // A note the alert made on the timeline (just after it), and one of the owner's.
+    const note = brews.addEvent(brewId, { at: at + 3, kind: 'note', text: 'Dry hop: add the hops', hidden: true }, 'dry-hop');
+    const mine = brews.addEvent(brewId, { at, kind: 'note', text: 'Smells great' });
+    const del = (eventId: string) => app.inject({ method: 'DELETE', url: `/api/brews/${brewId}/events/${eventId}`, headers: owner });
+    expect((await del(mine.id)).statusCode).toBe(204);
+    expect(told).toHaveLength(2);
+    expect((await del(note.id)).statusCode).toBe(204);
+    expect(told[2]).toEqual([[noted], true]);
+    const listed = (await app.inject({ url: `/api/alerts/events?pillId=${id}` })).json<{ id: number; hidden: boolean }[]>();
+    expect(listed.map((e) => [e.id, e.hidden])).toEqual([
+      [other, false],
+      [noted, true],
+    ]);
+  });
+
   it('lets anyone look but only the owner change things', async () => {
     const { app } = await setup();
     expect((await app.inject({ url: '/api/session' })).json()).toMatchObject({ role: 'viewer', pinSet: false });
@@ -195,6 +245,33 @@ describe('API', () => {
     const cookie = login.cookies.find((c) => c.name === 'rapthooker_pin')!;
     const session = await app.inject({ url: '/api/session', cookies: { rapthooker_pin: cookie.value } });
     expect(session.json()).toMatchObject({ role: 'owner', via: 'pin' });
+  });
+
+  it('keeps a sign-in made before the clock was set, dated once it is', async () => {
+    const { app } = await setup();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      // An ESP32 hub just after it's switched on: 1970 until the network sets its clock.
+      vi.setSystemTime(60_000);
+      await app.inject({ method: 'POST', url: '/api/owner-pin', payload: { pin: '2468' } });
+      const login = await app.inject({ method: 'POST', url: '/api/login', payload: { pin: '2468' } });
+      const early = login.cookies.find((c) => c.name === 'rapthooker_pin')!.value;
+      vi.setSystemTime(Date.UTC(2026, 11, 18));
+      const first = await app.inject({ url: '/api/session', cookies: { rapthooker_pin: early } });
+      expect(first.json()).toMatchObject({ role: 'owner', via: 'pin' });
+      const dated = first.cookies.find((c) => c.name === 'rapthooker_pin')!.value;
+      // The one signed before the clock was set holds a few minutes more, for the app to take the new one.
+      vi.setSystemTime(Date.UTC(2026, 11, 18, 0, 11));
+      expect((await app.inject({ url: '/api/session', cookies: { rapthooker_pin: early } })).json()).toMatchObject({ role: 'viewer' });
+      // Dated now, it lasts as long as any sign-in and no longer.
+      vi.setSystemTime(Date.UTC(2027, 1, 1));
+      expect((await app.inject({ url: '/api/session', cookies: { rapthooker_pin: dated } })).json()).toMatchObject({ role: 'owner' });
+      expect((await app.inject({ url: '/api/session', cookies: { rapthooker_pin: dated } })).cookies).toHaveLength(0);
+      vi.setSystemTime(Date.UTC(2027, 3, 1));
+      expect((await app.inject({ url: '/api/session', cookies: { rapthooker_pin: dated } })).json()).toMatchObject({ role: 'viewer' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('adds a nearby pill, records it, runs a brew and exports CSV', async () => {

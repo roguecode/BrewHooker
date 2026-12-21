@@ -112,9 +112,9 @@ describe('describeChanges', () => {
     expect(
       describeChanges(DEFAULT_CHOICES, { gravitySource: 'tilt', velocitySource: 'computed', velocityHours: 12, smoothing: 'light' }),
     ).toEqual([
-      'Gravity: from the pill → worked out by RaptHooker from the tilt',
-      'Velocity: from the pill → worked out by RaptHooker',
-      "RaptHooker's velocity: over 24 → 12 hours",
+      'Gravity: from the pill → worked out by BrewHooker from the tilt',
+      'Velocity: from the pill → worked out by BrewHooker',
+      "BrewHooker's velocity: over 24 → 12 hours",
       'Smoothing: off → light (1-hour average)',
     ]);
   });

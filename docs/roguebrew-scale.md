@@ -3,7 +3,7 @@
 A RogueBrew Scale sits under a CO2 cylinder or a keg and weighs it all day (up to four of them on one scale), so you can
 see how much is left without lifting anything. It's a Bluetooth relay for the hub too.
 
-The scale is its own project, and RaptHooker is one of the things it works with. Its firmware is
+The scale is its own project, and BrewHooker is one of the things it works with. Its firmware is
 [RogueBrewScaleFirmware](https://github.com/roguecode/RogueBrewScaleFirmware), whose README is the scale's own
 documentation: its lights and buttons, its web page, its API and the webhooks it can send by itself. Its releases have
 the firmware for each board it runs on.

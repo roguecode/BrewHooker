@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { parseScaleAddress, type Pill } from '@rapthooker/shared';
+import { isRaptController, isTemperatureOnly, parseScaleAddress, type Pill } from '@rapthooker/shared';
 import { useUnits, volumeNumber } from '../../units';
 import { dateOnly, dateTime, days, duration, fixed, signalQuality, timeAgo, timeOnly } from '../../format';
 import { Icon, type IconName } from '../../components/Icon';
@@ -119,10 +119,12 @@ export function Tiles({ pill, now }: { pill: Pill; now: number }) {
   const { caught: pct, lowCatch, signal, weakSignal } = reception(pill);
   const sinceRestart = caught !== null && caught.since > now - 23 * 3_600_000;
   const thermometer = pill.kind === 'thermometer';
+  const controller = isRaptController(pill.kind);
+  const tempOnly = isTemperatureOnly(pill.kind);
   const tilt = pill.kind === 'tilt';
   const laser = pill.kind === 'laser-level';
-  // A pill or thermometer is named in the hints; a Tilt or Laser Level isn't.
-  const other = tilt || laser;
+  // A pill or thermometer is named in the hints; a Tilt, Laser Level or controller isn't.
+  const other = tilt || laser || controller;
 
   const caughtTile = (
     <Tile
@@ -206,7 +208,7 @@ export function Tiles({ pill, now }: { pill: Pill; now: number }) {
     <Tile
       icon="thermometer"
       k={t('Temperature')}
-      v={u.tempText(r?.temperature, thermometer ? undefined : Math.max(2, u.tempDecimals))}
+      v={u.tempText(r?.temperature, tempOnly ? undefined : Math.max(2, u.tempDecimals))}
       s={pill.offsets.temperature ? t('Calibrated') : undefined}
     />
   );
@@ -230,7 +232,13 @@ export function Tiles({ pill, now }: { pill: Pill; now: number }) {
     />
   );
 
-  if (thermometer) {
+  if (tempOnly) {
+    const modelName =
+      pill.kind === 'temp-controller'
+        ? 'RAPT Temperature Controller'
+        : pill.kind === 'ferm-chamber'
+          ? 'RAPT Fermentation Chamber'
+          : 'RAPT Thermometer';
     return (
       <section className="tiles pill-tiles" aria-label={t('Latest values')}>
         {temperatureTile}
@@ -238,7 +246,7 @@ export function Tiles({ pill, now }: { pill: Pill; now: number }) {
         {signalTile}
         {intervalTile}
         {lastHeardTile}
-        <Tile icon="bluetooth" k="Bluetooth" v={pill.address} s="RAPT Thermometer" mono />
+        <Tile icon="bluetooth" k="Bluetooth" v={pill.address} s={modelName} mono />
         {sinceTile}
       </section>
     );
@@ -377,7 +385,7 @@ export function Tiles({ pill, now }: { pill: Pill; now: number }) {
       <Tile
         icon="droplet"
         k={t('Gravity')}
-        badge={fromTilt ? 'RaptHooker' : tilt ? 'Tilt' : t('from the pill')}
+        badge={fromTilt ? 'BrewHooker' : tilt ? 'Tilt' : t('from the pill')}
         v={u.gravityText(r?.gravity)}
         s={
           r && r.gravity !== null
@@ -386,7 +394,7 @@ export function Tiles({ pill, now }: { pill: Pill; now: number }) {
               : t('Not used: is the pill floating?')
             : undefined
         }
-        title={fromTilt ? t('Worked out by RaptHooker from the tilt') : t("The pill's own gravity")}
+        title={fromTilt ? t('Worked out by BrewHooker from the tilt') : t("The pill's own gravity")}
       >
         {r && (fromTilt || smoothed) && (
           <span className="tile-note num">{t('Pill says {gravity}', { gravity: u.gravityText(r.pillGravity) })}</span>
@@ -399,13 +407,13 @@ export function Tiles({ pill, now }: { pill: Pill; now: number }) {
       <Tile
         icon={v !== null && v > 0 ? 'up' : 'down'}
         k={t('Velocity')}
-        badge={computed ? 'RaptHooker' : t('from the pill')}
+        badge={computed ? 'BrewHooker' : t('from the pill')}
         v={v === null ? '–' : `${v > 0 ? '+' : ''}${fixed(v, 2)}`}
         unit={v === null ? undefined : t('pts/day')}
         s={
           v === null
             ? computed
-              ? t('RaptHooker needs a few hours of readings')
+              ? t('BrewHooker needs a few hours of readings')
               : t('The pill needs more data first')
             : v < -0.5
               ? t('Fermenting')
@@ -417,14 +425,14 @@ export function Tiles({ pill, now }: { pill: Pill; now: number }) {
           computed
             ? tp(
                 m.velocityHours,
-                'Worked out by RaptHooker over the last {count} hour',
-                'Worked out by RaptHooker over the last {count} hours',
+                'Worked out by BrewHooker over the last {count} hour',
+                'Worked out by BrewHooker over the last {count} hours',
               )
             : t("The pill's own velocity")
         }
       >
         {(pillV !== null || ourV !== null) && (
-          <span className="tile-note num">{t('Pill says {pill} · RaptHooker {ours}', { pill: perDay(pillV), ours: perDay(ourV) })}</span>
+          <span className="tile-note num">{t('Pill says {pill} · BrewHooker {ours}', { pill: perDay(pillV), ours: perDay(ourV) })}</span>
         )}
       </Tile>
       {caughtTile}

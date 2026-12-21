@@ -71,7 +71,15 @@ export function TopbarMenu({
         {badge}
       </button>
       {open && (
-        <div id={id} className={className ? `menu-pop ${className}` : 'menu-pop'} role="group" aria-label={label}>
+        <div
+          id={id}
+          className={className ? `menu-pop ${className}` : 'menu-pop'}
+          role="group"
+          aria-label={label}
+          onClick={(e) => {
+            if ((e.target as HTMLElement).closest('[data-close-menu]')) setOpen(false);
+          }}
+        >
           {children}
         </div>
       )}

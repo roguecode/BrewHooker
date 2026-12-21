@@ -36,10 +36,16 @@ export function listAddresses({ interfaces, hostname, port, tailscaleUrl }: Addr
   const suffix = port === 80 ? '' : `:${port}`;
   const lan = v4.length ? v4 : v6.map((a) => `[${a}]`);
   const out: HubAddress[] = [...new Set(lan)].map((host) => ({ kind: 'lan', url: `http://${host}${suffix}` }));
-  const label = hostname.split('.')[0]?.trim().toLowerCase() ?? '';
-  if (label && label !== 'localhost' && /^[a-z0-9-]+$/.test(label)) out.push({ kind: 'mdns', url: `http://${label}.local${suffix}` });
+  const label = mdnsName(hostname);
+  if (label) out.push({ kind: 'mdns', url: `http://${label}.local${suffix}` });
   if (tailscaleUrl) out.push({ kind: 'tailscale', url: tailscaleUrl });
   return out;
+}
+
+/** The name the machine answers to before `.local` (`nas` for `nas.home.lan` or `nas.local`), or null when it has none. */
+export function mdnsName(hostname: string): string | null {
+  const label = hostname.split('.')[0]?.trim().toLowerCase() ?? '';
+  return label && label !== 'localhost' && /^[a-z0-9-]+$/.test(label) ? label : null;
 }
 
 /** The machine's Tailscale name from `tailscale status --json`, or null when Tailscale isn't up. */

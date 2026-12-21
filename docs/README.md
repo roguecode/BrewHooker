@@ -1,11 +1,13 @@
 # Documentation
 
-The [README](../README.md) says what RaptHooker is and has the short version of the install. Everything else is here.
+The [README](../README.md) says what BrewHooker is and has the short version of the install. Everything else is here.
 
 ## Setting up and running it
 
+- [What to run it on](hardware.md): a Raspberry Pi, Linux, Docker or an ESP32-P4 board, and what each can do
 - [Raspberry Pi setup](pi-setup.md): the install step by step, HTTPS and access away from home, Bluetooth range, and
   what to do when something doesn't work
+- [ESP32-P4 board setup](esp32-setup.md): installing it from a browser, the first start, and moving over from a Pi
 - [Updating](updating.md): from the app or by hand, and going back to the version before
 - [Backups](backups.md): the nightly copies, a USB stick, S3, and restoring
 - [Configuration](configuration.md): the few settings that live in a file on the Pi
@@ -23,7 +25,7 @@ The [README](../README.md) says what RaptHooker is and has the short version of 
 
 ## Brewing
 
-- [Features](features.md): everything RaptHooker does
+- [Features](features.md): everything BrewHooker does
 - [Brewing](brewing.md): brews, OG, ABV, predictions, events and the batch summary
 - [Calibration](calibration.md): where the numbers come from, and the calibration wizard
 - [Alerts](alerts.md): what can trigger one, and getting them on your phone
@@ -37,10 +39,10 @@ The [README](../README.md) says what RaptHooker is and has the short version of 
 ## Screens
 
 - [Small screens](screens.md): a picture of your pills at a web address, for any screen that can load one
-- [RaptHooker screens](rapthooker-screens.md) (experimental): the hub puts its own firmware on a weather clock (Smart
+- [BrewHooker screens](rapthooker-screens.md) (experimental): the hub puts its own firmware on a weather clock (Smart
   weather clock or GeekMagic Ultra) or an ESP32 board and looks after it
 
-## Working on RaptHooker
+## Working on BrewHooker
 
 - [Development](development.md): running it on your computer, the tests, deploying your own build and releasing
 - [Translations](translations.md)

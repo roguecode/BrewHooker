@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import type { Pill } from '@rapthooker/shared';
+import { measuresGravity, type Pill } from '@rapthooker/shared';
 import { dropIndex, moveBy, moveItem } from '../../order';
 import { Icon } from '../../components/Icon';
 import { PillFigure } from '../../components/PillFigure';
-import { ThermometerBadge } from './ThermometerCard';
+import { badgeIconFor, ThermometerBadge } from './ThermometerCard';
 import { t } from '../../i18n';
 
 interface Drag {
@@ -136,13 +136,8 @@ export function ArrangeList({ pills, onChange }: { pills: Pill[]; onChange: (ids
             <span className="drag-handle" aria-hidden="true" title={t('Drag to move')}>
               <Icon name="grip" size={18} />
             </span>
-            {p.kind === 'thermometer' || p.kind === 'laser-level' || p.kind === 'scale' ? (
-              <ThermometerBadge
-                color={p.color}
-                size={30}
-                offline={!p.live.online}
-                icon={p.kind === 'laser-level' ? 'beer' : p.kind === 'scale' ? 'scale' : 'thermometer'}
-              />
+            {!measuresGravity(p.kind) ? (
+              <ThermometerBadge color={p.color} size={30} offline={!p.live.online} icon={badgeIconFor(p.kind)} />
             ) : (
               <PillFigure color={p.color} tilt={p.live.latest?.tilt} size={34} offline={!p.live.online} decorative />
             )}

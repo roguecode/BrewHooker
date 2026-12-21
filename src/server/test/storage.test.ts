@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync, wri
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { ALERT_NOTE_MS, DEFAULT_HUB_SETTINGS } from '@rapthooker/shared';
 import { ClockGuard } from '../clock.js';
 import {
   COMPACT_AFTER_UPGRADE_KEY,
@@ -18,6 +19,7 @@ import {
 import { keepPreUpdateCopy, PRE_UPDATE_KEEP } from '../backup/files.js';
 import { Maintenance } from '../maintenance.js';
 import { PillService } from '../pills.js';
+import { Settings } from '../settings.js';
 import { APPLE_COMPANY_ID, RAPT_COMPANY_ID, encodeRaptLaser, encodeRaptThermometer } from '../ble/rapt.js';
 import { encodeTilt } from '../ble/tilt.js';
 import { CAPTURED, silent } from './helpers.js';
@@ -254,16 +256,80 @@ function schema10Database(file: string): void {
   db.close();
 }
 
-/** What 0.11.0 runs to record an alert going off (with the brew it went off in) and keep the latest 500. */
-function addAlertEvent011(db: DatabaseSync, at: number, brewId: string | null) {
-  db.prepare(
-    'INSERT INTO alert_events (rule_id, rule_name, pill_id, at, kind, message, value, brew_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-  ).run('rule1', 'Battery low', PILL, at, 'fired', 'Battery at 9%', 9, brewId);
+/** What 0.11.0 and 0.12.0 run to record an alert going off or clearing, with the brew it went off in. */
+function addAlertEvent011(
+  db: DatabaseSync,
+  ruleId: string,
+  ruleName: string,
+  at: number,
+  kind: string,
+  message: string,
+  value: number | null,
+  brewId: string | null,
+): number {
+  const res = db
+    .prepare('INSERT INTO alert_events (rule_id, rule_name, pill_id, at, kind, message, value, brew_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(ruleId, ruleName, PILL, at, kind, message, value, brewId);
   db.prepare('DELETE FROM alert_events WHERE id <= (SELECT id FROM alert_events ORDER BY id DESC LIMIT 1 OFFSET 500)').run();
+  return Number(res.lastInsertRowid);
 }
 
-/** What 0.11.0 runs to record a reading: its own column lists, which know nothing of a scale's weight. */
-function addReading011(
+/** What 0.11.0 and 0.12.0 run to acknowledge alerts that went off. */
+const ACK_011 = "UPDATE alert_events SET acked_at = ? WHERE kind = 'fired' AND acked_at IS NULL AND id IN (?) RETURNING id";
+
+/**
+ * A database as RaptHooker 0.11.0 and 0.12.0 (schema 11) left it: schema 10's, upgraded, plus a brew's alert that went
+ * off and noted itself on the brew's timeline (acknowledged), and an alert waiting to be acknowledged. Keep it as it is
+ * when adding a migration.
+ */
+function schema11Database(file: string): void {
+  schema10Database(file);
+  const db = new DatabaseSync(file);
+  for (const sql of MIGRATIONS.slice(10, 11)) db.exec(sql);
+  db.exec('PRAGMA user_version = 11');
+  const text = 'Dry hop: Add the dry hops — Hazy IPA #4 is 60% attenuated';
+  const fired = addAlertEvent011(db, 'ba1', 'Dry hop', T0 + 3 * DAY, 'fired', text.slice('Dry hop: '.length), 60, 'brew1');
+  db.prepare(
+    `INSERT INTO brew_events (id, brew_id, at, end_at, kind, text, hidden, remind, reminded_at, reminded_end, alert_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (id) DO UPDATE SET
+       at = excluded.at, end_at = excluded.end_at, kind = excluded.kind, text = excluded.text, hidden = excluded.hidden,
+       remind = excluded.remind, reminded_at = excluded.reminded_at, reminded_end = excluded.reminded_end`,
+  ).run('ev11', 'brew1', T0 + 3 * DAY + 1, null, 'note', text, 1, 0, T0 + 3 * DAY + 1, null, 'ba1');
+  db.prepare(ACK_011).all(T0 + 3 * DAY, fired);
+  addAlertEvent011(db, 'rule1', 'Battery low', T0 + 4 * DAY, 'fired', 'Battery at 9%', 9, null);
+  db.close();
+}
+
+/** What 0.12.1 runs to start, change, end or resume a brew. */
+const SAVE_BREW_0121 = `INSERT INTO brews (id, pill_id, started_at, ended_at, json, created_at) VALUES (?, ?, ?, ?, ?, ?)
+  ON CONFLICT (id) DO UPDATE SET started_at = excluded.started_at, ended_at = excluded.ended_at, json = excluded.json`;
+
+/**
+ * A database as RaptHooker 0.12.1 (schema 12) left it: schema 11's, upgraded, plus an alert taken off the charts and a
+ * finished brew with its stats. Keep it as it is when adding a migration.
+ */
+function schema12Database(file: string): void {
+  schema11Database(file);
+  const db = new DatabaseSync(file);
+  for (const sql of MIGRATIONS.slice(11, 12)) db.exec(sql);
+  db.exec('PRAGMA user_version = 12');
+  const fired = db.prepare("SELECT id FROM alert_events WHERE rule_id = 'ba1' AND kind = 'fired' ORDER BY id DESC").get() as { id: number };
+  db.prepare('UPDATE alert_events SET hidden = ? WHERE id = ?').run(1, fired.id);
+  const stats = { og: 1.048, ogAuto: false, startGravity: 1.047, gravity: 1.013, abv: 4.59, attenuation: 72.9, readings: 2000 };
+  db.prepare(SAVE_BREW_0121).run(
+    'brew2',
+    PILL,
+    T0 - 30 * DAY,
+    T0 - 10 * DAY,
+    JSON.stringify({ name: 'Pils', style: 'Czech Pils', notes: '', og: 1.048, targetFg: 1.012, stats }),
+    T0 - 30 * DAY,
+  );
+  db.close();
+}
+
+/** What 0.11.0 to 0.12.1 run to record a reading: their own column lists, which know nothing of a scale's weight. */
+function addReading0121(
   db: DatabaseSync,
   pillId: string,
   r: { ts: number; sg: number | null; temp: number | null; battery: number | null; rssi: number | null; distance?: number | null },
@@ -308,20 +374,6 @@ function addReading011(
   );
 }
 
-/**
- * A database as RaptHooker 0.11.0 (schema 11) left it: schema 10's, upgraded, plus an alert that went off in a brew and
- * waits to be acknowledged, and a reading. Keep it as it is when adding a migration.
- */
-function schema11Database(file: string): void {
-  schema10Database(file);
-  const db = new DatabaseSync(file);
-  for (const sql of MIGRATIONS.slice(10, 11)) db.exec(sql);
-  db.exec('PRAGMA user_version = 11');
-  addAlertEvent011(db, T0 + 3 * DAY, 'brew1');
-  addReading011(db, PILL, { ts: T0 + 3 * DAY, sg: 1.012, temp: 18.5, battery: 80, rssi: -60 });
-  db.close();
-}
-
 /** Every row of every table, as these columns (all of them, unless given). */
 function dump(db: DatabaseSync, columns?: Record<string, string[]>): { rows: Rows; columns: Record<string, string[]> } {
   const tables = (
@@ -348,6 +400,34 @@ function addedBookkeeping(row: Record<string, unknown>, before: Record<string, u
 }
 
 describe('upgrading the database', () => {
+  it('names only a hub whose database is created now BrewHooker, saving nothing but the name', () => {
+    const file = join(tempDir(), 'rapthooker.db');
+    const fresh = new Store(file);
+    expect(fresh.created).toBe(true);
+    const settings = new Settings(fresh);
+    settings.nameNewHub();
+    expect(JSON.parse(fresh.getMeta('hub')!)).toEqual({ name: 'BrewHooker' });
+    expect(settings.hub()).toEqual({ ...DEFAULT_HUB_SETTINGS, name: 'BrewHooker' });
+    fresh.close();
+    const reopened = new Store(file);
+    expect(reopened.created).toBe(false);
+    reopened.close();
+
+    const old = join(dir, 'old.db');
+    schema11Database(old);
+    const raw = new DatabaseSync(old);
+    raw.exec("DELETE FROM meta WHERE key = 'hub'");
+    raw.close();
+    const upgraded = new Store(old);
+    try {
+      expect(upgraded.created).toBe(false);
+      expect(new Settings(upgraded).hub().name).toBe('RaptHooker');
+      expect(upgraded.getMeta('hub')).toBeNull();
+    } finally {
+      upgraded.close();
+    }
+  });
+
   it('keeps every row and value a released version stored', () => {
     const file = join(tempDir(), 'rapthooker.db');
     schema3Database(file);
@@ -433,7 +513,7 @@ describe('upgrading the database', () => {
         voltage: null,
         // Added by v7 (Laser Levels): NULL too.
         distance: null,
-        // Added by v12 (scales): NULL too.
+        // Added by v14 (scales): NULL too.
         weight: null,
         flags: 0,
       });
@@ -1014,10 +1094,8 @@ describe('upgrading a database from 0.10.0 (schema 10)', () => {
   });
 });
 
-describe('upgrading a database from 0.11.0 (schema 11)', () => {
-  const SCALE = 'scale-3c84279a1b2c-0';
-
-  it('keeps every row and value, and adds an empty weight column and empty tables for scales', () => {
+describe('upgrading a database from 0.11.0 and 0.12.0 (schema 11)', () => {
+  it('keeps every row and value, with every alert on the charts', () => {
     const file = join(tempDir(), 'rapthooker.db');
     schema11Database(file);
     const raw = new DatabaseSync(file);
@@ -1029,12 +1107,151 @@ describe('upgrading a database from 0.11.0 (schema 11)', () => {
     try {
       expect(store.schemaVersion).toBe(MIGRATIONS.length);
       const after = dump(store.db, before.columns);
+      for (const table of Object.keys(before.rows)) {
+        const rows = table === 'meta' ? after.rows[table]!.filter((r) => !addedBookkeeping(r, before.rows.meta!)) : after.rows[table];
+        expect(rows, table).toEqual(before.rows[table]);
+      }
+      // v12: nothing was taken off the charts.
+      expect(store.db.prepare('SELECT DISTINCT hidden FROM alert_events').all()).toEqual([{ hidden: 0 }]);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("finds the alert that noted itself on a brew's timeline, and keeps it off the charts when 0.12.0 is put back", () => {
+    const file = join(tempDir(), 'rapthooker.db');
+    schema11Database(file);
+    const store = new Store(file);
+    let dryHop: number;
+    try {
+      dryHop = store.alertEventOfNote('ba1', PILL, T0 + 3 * DAY + 1)!;
+      expect(store.getAlertEvent(dryHop)).toMatchObject({ rule_id: 'ba1', at: T0 + 3 * DAY, kind: 'fired', hidden: 0 });
+      // Another rule's, another device's, one that cleared, or one too far off, isn't it.
+      expect(store.alertEventOfNote('rule1', PILL, T0 + DAY)).toBeNull();
+      expect(store.alertEventOfNote('ba1', THERMO, T0 + 3 * DAY)).toBeNull();
+      expect(store.alertEventOfNote('ba1', PILL, T0 + 3 * DAY + ALERT_NOTE_MS + 1)).toBeNull();
+      // Going off again moments later, the closest is it.
+      const again = store.addAlertEvent({
+        ruleId: 'ba1',
+        ruleName: 'Dry hop',
+        pillId: PILL,
+        at: T0 + 3 * DAY + 4000,
+        kind: 'fired',
+        message: '',
+        value: null,
+      });
+      expect(store.alertEventOfNote('ba1', PILL, T0 + 3 * DAY + 3000)).toBe(again);
+      expect(store.alertEventOfNote('ba1', PILL, T0 + 3 * DAY + 1)).toBe(dryHop);
+
+      expect(store.setAlertEventHidden(dryHop, true)).toBe(true);
+      expect(store.setAlertEventHidden(999_999, true)).toBe(false);
+    } finally {
+      store.close();
+    }
+
+    // 0.12.0 put back: it records an alert, acknowledges what went off, and lists them.
+    const old = new DatabaseSync(file);
+    const battery = addAlertEvent011(old, 'rule1', 'Battery low', T0 + 5 * DAY, 'fired', 'Battery at 8%', 8, null);
+    old.prepare(ACK_011).all(T0 + 5 * DAY, dryHop);
+    old.prepare(ACK_011).all(T0 + 5 * DAY, battery);
+    expect(old.prepare('SELECT * FROM alert_events ORDER BY id DESC LIMIT ?').all(1)).toMatchObject([
+      { rule_name: 'Battery low', acked_at: T0 + 5 * DAY, brew_id: null },
+    ]);
+    old.close();
+
+    const reopened = new Store(file);
+    try {
+      // What was taken off stays off; what 0.12.0 recorded is on the charts.
+      expect(reopened.getAlertEvent(dryHop)).toMatchObject({ hidden: 1, acked_at: T0 + 3 * DAY });
+      expect(reopened.getAlertEvent(battery)).toMatchObject({ hidden: 0, acked_at: T0 + 5 * DAY });
+      expect(reopened.setAlertEventHidden(dryHop, false)).toBe(true);
+      expect(reopened.getAlertEvent(dryHop)).toMatchObject({ hidden: 0 });
+    } finally {
+      reopened.close();
+    }
+  });
+});
+
+describe('upgrading a database from 0.12.1 (schema 12)', () => {
+  it('keeps every row and value, without a final gravity typed in for any brew', () => {
+    const file = join(tempDir(), 'rapthooker.db');
+    schema12Database(file);
+    const raw = new DatabaseSync(file);
+    const before = dump(raw);
+    raw.close();
+    expect(Object.values(before.rows).every((rows) => rows.length > 0)).toBe(true);
+
+    const store = new Store(file);
+    try {
+      expect(store.schemaVersion).toBe(MIGRATIONS.length);
+      const after = dump(store.db, before.columns);
+      for (const table of Object.keys(before.rows)) {
+        const rows = table === 'meta' ? after.rows[table]!.filter((r) => !addedBookkeeping(r, before.rows.meta!)) : after.rows[table];
+        expect(rows, table).toEqual(before.rows[table]);
+      }
+      // v13: every brew takes its final gravity from the pill, as before.
+      expect(store.db.prepare('SELECT id, fg FROM brews ORDER BY id').all()).toEqual([
+        { id: 'brew1', fg: null },
+        { id: 'brew2', fg: null },
+      ]);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("keeps a brew's typed final gravity when 0.12.1 is put back and changes or ends the brew, and one it starts has none", () => {
+    const file = join(tempDir(), 'rapthooker.db');
+    schema12Database(file);
+    const store = new Store(file);
+    try {
+      store.saveBrew({ ...store.getBrewRow('brew1')!, fg: 1.011 });
+      store.saveBrew({ ...store.getBrewRow('brew2')!, fg: 1.0105 });
+    } finally {
+      store.close();
+    }
+
+    // 0.12.1 put back: it renames one brew, ends the other, and starts a new one.
+    const old = new DatabaseSync(file);
+    const brew1 = old.prepare('SELECT * FROM brews WHERE id = ?').get('brew1') as { started_at: number; created_at: number };
+    old.prepare(SAVE_BREW_0121).run('brew1', PILL, brew1.started_at, T0 + 5 * DAY, '{"name":"Hazy IPA #4","stats":{}}', brew1.created_at);
+    old.prepare(SAVE_BREW_0121).run('brew2', PILL, T0 - 30 * DAY, T0 - 10 * DAY, '{"name":"Pils (lagered)"}', T0 - 30 * DAY);
+    old.prepare(SAVE_BREW_0121).run('brew3', THERMO, T0 + 6 * DAY, null, '{"name":"Saison"}', T0 + 6 * DAY);
+    old.close();
+
+    const reopened = new Store(file);
+    try {
+      expect(reopened.db.prepare('SELECT id, ended_at, json, fg FROM brews ORDER BY id').all()).toEqual([
+        { id: 'brew1', ended_at: T0 + 5 * DAY, json: '{"name":"Hazy IPA #4","stats":{}}', fg: 1.011 },
+        { id: 'brew2', ended_at: T0 - 10 * DAY, json: '{"name":"Pils (lagered)"}', fg: 1.0105 },
+        { id: 'brew3', ended_at: null, json: '{"name":"Saison"}', fg: null },
+      ]);
+    } finally {
+      reopened.close();
+    }
+  });
+});
+
+describe("RogueBrew Scales' weights and tables (v14), on a database 0.12.1 left", () => {
+  const SCALE = 'scale-3c84279a1b2c-0';
+
+  it('keeps every row and value, and adds an empty weight column and empty tables for scales', () => {
+    const file = join(tempDir(), 'rapthooker.db');
+    schema12Database(file);
+    const raw = new DatabaseSync(file);
+    const before = dump(raw);
+    raw.close();
+
+    const store = new Store(file);
+    try {
+      expect(store.schemaVersion).toBe(MIGRATIONS.length);
+      const after = dump(store.db, before.columns);
       expect(Object.keys(after.rows).sort()).toEqual(Object.keys(before.rows).sort());
       for (const table of Object.keys(before.rows)) {
         const rows = table === 'meta' ? after.rows[table]!.filter((r) => !addedBookkeeping(r, before.rows.meta!)) : after.rows[table];
         expect(rows, table).toEqual(before.rows[table]);
       }
-      // v12: no reading had a weight, and no 15-minute average counts one.
+      // v14: no reading had a weight, and no 15-minute average counts one.
+      expect(store.db.prepare('SELECT COUNT(*) AS n FROM readings').get()).not.toEqual({ n: 0 });
       expect(store.db.prepare('SELECT COUNT(*) AS n FROM readings WHERE weight IS NOT NULL').get()).toEqual({ n: 0 });
       expect(store.db.prepare('SELECT COUNT(*) AS n FROM rollups WHERE weight != 0 OR weight_n != 0').get()).toEqual({ n: 0 });
       expect(store.listScaleBoardRows()).toEqual([]);
@@ -1046,9 +1263,9 @@ describe('upgrading a database from 0.11.0 (schema 11)', () => {
     }
   });
 
-  it('stays right when 0.11.0 is put back and records into it, next to a scale this version recorded', () => {
+  it('stays right when 0.12.1 is put back and records into it, next to a scale this version recorded', () => {
     const file = join(tempDir(), 'rapthooker.db');
-    schema11Database(file);
+    schema12Database(file);
     const store = new Store(file);
     const scaleReading = { sg: null, temp: null, velocity: null, battery: null, rssi: -58, x: null, y: null, z: null, flags: 0 };
     store.addReading(SCALE, { ...scaleReading, ts: T0 + 4 * DAY, weight: 13_150.2 });
@@ -1056,10 +1273,10 @@ describe('upgrading a database from 0.11.0 (schema 11)', () => {
     store.addScaleEvent(SCALE, T0 + 4 * DAY, 'pour', { g: 573 });
     store.close();
 
-    // 0.11.0 put back: it records a pill's reading with its own SQL, into the same 15-minute bucket.
+    // 0.12.1 put back: it records a pill's reading with its own SQL, into the same 15-minute bucket.
     const db = new DatabaseSync(file);
-    addReading011(db, PILL, { ts: T0 + 4 * DAY + 1000, sg: 1.0118, temp: 18.4, battery: 80, rssi: -60 });
-    addReading011(db, PILL, { ts: T0 + 4 * DAY + 2000, sg: 1.0117, temp: 18.3, battery: 80, rssi: -61 });
+    addReading0121(db, PILL, { ts: T0 + 4 * DAY + 1000, sg: 1.0118, temp: 18.4, battery: 80, rssi: -60 });
+    addReading0121(db, PILL, { ts: T0 + 4 * DAY + 2000, sg: 1.0117, temp: 18.3, battery: 80, rssi: -61 });
     expect(db.prepare('SELECT weight FROM readings WHERE pill_id = ? AND ts > ?').all(PILL, T0 + 4 * DAY)).toEqual([
       { weight: null },
       { weight: null },
@@ -1149,7 +1366,7 @@ describe('a database from a newer version', () => {
     store.close();
 
     expect(() => new Store(file)).toThrow(IncompatibleDatabaseError);
-    expect(() => new Store(file)).toThrow(/newer version of RaptHooker/);
+    expect(() => new Store(file)).toThrow(/newer version of BrewHooker/);
     const after = new DatabaseSync(file, { readOnly: true });
     expect(after.prepare('SELECT COUNT(*) AS n FROM readings').get()).toEqual({ n: 3 });
     after.close();

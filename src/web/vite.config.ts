@@ -12,8 +12,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       injectRegister: false,
       manifest: {
-        name: 'RaptHooker',
-        short_name: 'RaptHooker',
+        name: 'BrewHooker',
+        short_name: 'BrewHooker',
         description: 'RAPT Pill hydrometer dashboard, brew recorder and webhooks',
         theme_color: '#08071c',
         background_color: '#08071c',

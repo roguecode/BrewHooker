@@ -16,7 +16,9 @@ import { backupRoutes } from '../routes/backups.js';
 import type { RouteContext } from '../routes/context.js';
 import { S3Client, signV4, testS3 } from '../backup/s3.js';
 import { usbMounted } from '../backup/usb.js';
-import { silent, tempStore } from './helpers.js';
+import { writeWeeklyCsv } from '../backup/csv.js';
+import { readRepairMark } from '../repair.js';
+import { damageTable, fillStore, silent, tempStore } from './helpers.js';
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -108,6 +110,44 @@ async function routes(store: Store, m: Maintenance) {
 }
 
 const OWNER = { 'x-owner': 'yes' };
+
+describe('damaged backups', () => {
+  it("doesn't keep or copy a backup of a damaged database, leaves the earlier ones and notes it for repair", async () => {
+    const t = temp();
+    const usbDir = join(t.dir, 'usb');
+    mkdirSync(usbDir);
+    const opts = { settings: backups({ usb: true }), usbDir, usbCheck: async () => true };
+    await maintenance(t.store, opts).backup('2026-10-01');
+    fillStore(t.store);
+    t.store.close();
+    damageTable(t.store.path, 'alert_rules');
+    const store = new Store(t.store.path);
+    cleanups.push(() => store.close());
+
+    const m = maintenance(store, opts);
+    expect(await m.backupNow()).toEqual([
+      expect.objectContaining({ target: 'local', ok: false, error: expect.stringContaining('The database is damaged') }),
+      expect.objectContaining({ target: 'usb', ok: null, file: null }),
+    ]);
+    expect(readdirSync(m.dir)).toEqual(['rapthooker-2026-10-01.db']);
+    expect(readdirSync(usbDir)).toEqual([]);
+    expect(m.damage).toEqual({ at: SATURDAY.getTime(), detail: expect.any(String) });
+    expect(readRepairMark(t.dir)).toEqual(expect.objectContaining({ by: 'backup' }));
+  });
+
+  it('keeps the earlier backups when only the copy came out damaged', async () => {
+    const t = temp();
+    const m = maintenance(t.store, {
+      checkDatabase: async (file) =>
+        file.endsWith('.partial') ? { ok: false, damaged: true, detail: 'Page 7: never used' } : { ok: true },
+    });
+    expect(await m.backup('2026-10-02')).toBeNull();
+    expect(readdirSync(m.dir)).toEqual([]);
+    expect(m.status()[0]).toEqual(expect.objectContaining({ ok: false, error: expect.stringContaining('SD card') }));
+    expect(m.damage).toBeNull();
+    expect(readRepairMark(t.dir)).toBeNull();
+  });
+});
 
 describe('backup routes', () => {
   it('lists the backups and downloads only listed files', async () => {
@@ -245,7 +285,7 @@ describe('restoring', () => {
     expect(inspectBackup(newer)).toEqual({ schema: MIGRATIONS.length + 1, pills: 0, brews: 0, readings: 0 });
     // Not if that version said older ones can't use it, though no release may.
     const barred = variant('barred.db', `INSERT INTO meta (key, value) VALUES ('${MIN_SCHEMA_KEY}', '${MIGRATIONS.length + 1}')`);
-    expect(() => inspectBackup(barred)).toThrow(/newer version of RaptHooker that this one can't use/);
+    expect(() => inspectBackup(barred)).toThrow(/newer version of BrewHooker that this one can't use/);
     // Nor if a migration this version has went differently there (a development build's).
     const hashes = JSON.stringify(MIGRATIONS.map((_, i) => (i === 1 ? '0123456789abcdef' : null)));
     const diverged = variant('diverged.db', `INSERT INTO meta (key, value) VALUES ('${MIGRATION_HASHES_KEY}', '${hashes}')`);
@@ -266,7 +306,7 @@ describe('restoring', () => {
       payload: Buffer.from('definitely not a database, but long enough to be read as one'),
     });
     expect(junk.statusCode).toBe(400);
-    expect(junk.json().error).toMatch(/isn't a RaptHooker backup/);
+    expect(junk.json().error).toMatch(/isn't a BrewHooker backup/);
     expect(existsSync(pending)).toBe(false);
 
     const upload = await databaseFile(t.dir, 'upload.db', 'uploaded');
@@ -501,6 +541,17 @@ function addReadings(store: Store, pillId: string, now: number) {
 }
 
 describe('weekly CSV', () => {
+  it('names files that differ only in case apart, as FAT (a card, a stick) would make them one', async () => {
+    const t = temp();
+    const now = SUNDAY.getTime();
+    addReadings(t.store, 'p1', now);
+    const dir = join(t.dir, 'csv-case');
+    const brews = [fakeBrew('b1', 'p1', 'IPA', now - 5 * DAY, null), fakeBrew('b2', 'p1', 'ipa', now - 5 * DAY, null)];
+    const names = await writeWeeklyCsv(t.store, [fakePill('p1', 'Big Stout')], brews, dir, now);
+    expect(new Set(names.map((n) => n.toLowerCase())).size).toBe(3);
+    expect(readdirSync(dir).sort()).toEqual([...names].sort());
+  });
+
   it('saves recent brews and each pill on Sundays, keeping 8 weeks', async () => {
     const t = temp();
     const now = SUNDAY.getTime();

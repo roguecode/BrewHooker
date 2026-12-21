@@ -42,7 +42,7 @@
   <circle cx="476" cy="430" r="24" fill="rgba(139,92,246,0.18)" stroke="rgba(167,139,250,0.35)"/>
   <g transform="translate(461.6 415.6) scale(1.2)" fill="none" stroke="#c4b5fd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4" />
       <path d="M3.34 19a10 10 0 1 1 17.32 0" /></g>
-  <text x="516" y="396" class="title">RaptHooker</text>
+  <text x="516" y="396" class="title">BrewHooker</text>
   <text x="516" y="422" class="sub">Records every reading around the clock,</text>
   <text x="516" y="443" class="sub">tracks brews, predicts, forwards</text>
   
