@@ -68,6 +68,16 @@ export function abvOf(brew: Brew): { value: number | null; final: boolean } {
   return s.finalAbv !== null ? { value: s.finalAbv, final: true } : { value: s.abv, final: false };
 }
 
+/**
+ * The final gravity to show: typed in, or from just before the cold crash, or (once the brew has ended) the last
+ * reading. Null for a running brew without one of the first two.
+ */
+export function finalGravityOf(brew: Brew): number | null {
+  const s = brew.stats;
+  if (brew.endedAt !== null) return s.fg ?? s.gravity;
+  return s.fgFrom === 'typed' || s.fgFrom === 'cold_crash' ? s.fg : null;
+}
+
 export function finishText(p: BrewPrediction, now: number): string {
   if (p.stage === 'done') return p.finishAt ? t('Since {date}', { date: dateTime(p.finishAt) }) : t('Finished');
   if (p.finishAt === null) return p.stage === 'lag' ? t('Once it gets going') : t("Can't tell yet");
@@ -104,8 +114,12 @@ export function summaryText(
   );
   const og = u.gravityText(s.og);
   lines.push(s.ogAuto && s.og !== null ? t('OG: {gravity} (from the pill)', { gravity: og }) : t('OG: {gravity}', { gravity: og }));
-  const gravity = u.gravityText(s.gravity);
-  lines.push(running ? t('Gravity now: {gravity}', { gravity }) : t('FG: {gravity}', { gravity }));
+  const fg = finalGravityOf(brew);
+  lines.push(
+    fg === null && running
+      ? t('Gravity now: {gravity}', { gravity: u.gravityText(s.gravity) })
+      : t('FG: {gravity}', { gravity: u.gravityText(fg) }),
+  );
   if (brew.targetFg !== null) lines.push(t('Target FG: {gravity}', { gravity: u.gravityText(brew.targetFg) }));
   if (abv.value !== null) {
     const vars = { abv: fixed(abv.value, 2), formula: formulaWords(formula), math: formula.formula };

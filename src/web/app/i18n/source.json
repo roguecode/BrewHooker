@@ -1770,6 +1770,7 @@
   "auto": {
     "files": [
       "pages/brews/BrewPage.tsx",
+      "pages/brews/Prediction.tsx",
       "pages/pill/BrewPanel.tsx"
     ]
   },
@@ -4466,8 +4467,13 @@
   },
   "Final gravity": {
     "files": [
-      "pages/brews/BrewPage.tsx",
+      "pages/brews/EditBrewModal.tsx",
       "pages/brews/Prediction.tsx"
+    ]
+  },
+  "Final gravity ({unit})": {
+    "files": [
+      "pages/brews/EditBrewModal.tsx"
     ]
   },
   "Find on network": {
@@ -4739,6 +4745,16 @@
   "From the pill (default)": {
     "files": [
       "pages/pill/DataSources.tsx"
+    ]
+  },
+  "From the pill: its last reading": {
+    "files": [
+      "pages/brews/Prediction.tsx"
+    ]
+  },
+  "From the pill: its reading just before the cold crash": {
+    "files": [
+      "pages/brews/Prediction.tsx"
     ]
   },
   "From the pill: the middle reading from its first to third hour in the wort": {
@@ -6399,6 +6415,11 @@
   "Leave it empty for Amazon S3 (the region picks the address).": {
     "files": [
       "pages/settings/BackupSection.tsx"
+    ]
+  },
+  "Leave the final gravity empty to take it from the pill: its reading just before the cold crash, or its last one.": {
+    "files": [
+      "pages/brews/EditBrewModal.tsx"
     ]
   },
   "Leave the OG empty to take it from the pill: the middle reading from its first to third hour in the wort, once it has settled.": {

@@ -10,7 +10,7 @@ import { FermentBar } from '../../components/Ferment';
 import { t, tp } from '../../i18n';
 import { StartBrewModal } from '../pill';
 import { ComparePanel, MAX_COMPARE } from './Compare';
-import { abvOf, StageChip } from './Prediction';
+import { abvOf, finalGravityOf, StageChip } from './Prediction';
 import { ProfilesPanel } from './profiles';
 import './brews.css';
 
@@ -239,7 +239,7 @@ export function BrewsPage() {
                         </p>
                       </div>
                       <div className="num small muted" style={{ textAlign: 'right' }}>
-                        {u.gravityText(b.stats.og)} → {u.gravityText(b.stats.gravity)}
+                        {u.gravityText(b.stats.og)} → {u.gravityText(finalGravityOf(b))}
                         <br />
                         <strong style={{ color: 'var(--text)' }}>
                           {abv.value === null ? '–' : t('{abv} ABV', { abv: `${fixed(abv.value, 1)}%` })}

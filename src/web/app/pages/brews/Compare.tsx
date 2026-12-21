@@ -8,7 +8,7 @@ import { Icon } from '../../components/Icon';
 import { COMPARE_COLORS, CompareChart, type CompareLine } from '../../components/CompareChart';
 import { EVENT_LABELS } from '../../components/annotations';
 import { t, tp } from '../../i18n';
-import { abvOf } from './brewText';
+import { abvOf, finalGravityOf } from './brewText';
 import { brewApi } from './api';
 
 export const MAX_COMPARE = 8;
@@ -50,7 +50,7 @@ export function ComparePanel({ ids, brews, onClear }: { ids: string[]; brews: Br
           const abv = b ? abvOf(b) : null;
           const abvText = abv?.value == null ? '–' : `${fixed(abv.value, 1)}%`;
           const detail = b
-            ? `${u.gravityText(b.stats.og)} → ${u.gravityText(b.stats.gravity)} · ${
+            ? `${u.gravityText(b.stats.og)} → ${u.gravityText(finalGravityOf(b) ?? b.stats.gravity)} · ${
                 b.endedAt === null ? t('{abv} ABV so far', { abv: abvText }) : t('{abv} ABV', { abv: abvText })
               }`
             : undefined;

@@ -2608,5 +2608,9 @@
   "Show demo data": "Demodaten anzeigen",
   "Showing sample devices in this tab only. Your real devices carry on recording untouched.": "Zeigt Beispielgeräte nur in diesem Tab. Deine echten Geräte zeichnen unverändert weiter auf.",
   "Try sample devices without touching your data": "Beispielgeräte testen, ohne deine Daten zu verändern",
-  "Use sample brew.rapt.io page": "Beispielseite von brew.rapt.io verwenden"
+  "Use sample brew.rapt.io page": "Beispielseite von brew.rapt.io verwenden",
+  "Final gravity ({unit})": "Restextrakt ({unit})",
+  "From the pill: its last reading": "Von der Pill: ihr letzter Messwert",
+  "From the pill: its reading just before the cold crash": "Von der Pill: ihr Messwert kurz vor dem Cold Crash",
+  "Leave the final gravity empty to take it from the pill: its reading just before the cold crash, or its last one.": "Lass den Restextrakt leer, um ihn von der Pill zu übernehmen: ihr Messwert kurz vor dem Cold Crash, oder ihr letzter."
 }

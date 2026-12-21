@@ -301,6 +301,33 @@ function schema11Database(file: string): void {
   db.close();
 }
 
+/** What 0.12.1 runs to start, change, end or resume a brew. */
+const SAVE_BREW_0121 = `INSERT INTO brews (id, pill_id, started_at, ended_at, json, created_at) VALUES (?, ?, ?, ?, ?, ?)
+  ON CONFLICT (id) DO UPDATE SET started_at = excluded.started_at, ended_at = excluded.ended_at, json = excluded.json`;
+
+/**
+ * A database as RaptHooker 0.12.1 (schema 12) left it: schema 11's, upgraded, plus an alert taken off the charts and a
+ * finished brew with its stats. Keep it as it is when adding a migration.
+ */
+function schema12Database(file: string): void {
+  schema11Database(file);
+  const db = new DatabaseSync(file);
+  for (const sql of MIGRATIONS.slice(11, 12)) db.exec(sql);
+  db.exec('PRAGMA user_version = 12');
+  const fired = db.prepare("SELECT id FROM alert_events WHERE rule_id = 'ba1' AND kind = 'fired' ORDER BY id DESC").get() as { id: number };
+  db.prepare('UPDATE alert_events SET hidden = ? WHERE id = ?').run(1, fired.id);
+  const stats = { og: 1.048, ogAuto: false, startGravity: 1.047, gravity: 1.013, abv: 4.59, attenuation: 72.9, readings: 2000 };
+  db.prepare(SAVE_BREW_0121).run(
+    'brew2',
+    PILL,
+    T0 - 30 * DAY,
+    T0 - 10 * DAY,
+    JSON.stringify({ name: 'Pils', style: 'Czech Pils', notes: '', og: 1.048, targetFg: 1.012, stats }),
+    T0 - 30 * DAY,
+  );
+  db.close();
+}
+
 /** Every row of every table, as these columns (all of them, unless given). */
 function dump(db: DatabaseSync, columns?: Record<string, string[]>): { rows: Rows; columns: Record<string, string[]> } {
   const tables = (
@@ -1091,6 +1118,65 @@ describe('upgrading a database from 0.11.0 and 0.12.0 (schema 11)', () => {
       expect(reopened.getAlertEvent(battery)).toMatchObject({ hidden: 0, acked_at: T0 + 5 * DAY });
       expect(reopened.setAlertEventHidden(dryHop, false)).toBe(true);
       expect(reopened.getAlertEvent(dryHop)).toMatchObject({ hidden: 0 });
+    } finally {
+      reopened.close();
+    }
+  });
+});
+
+describe('upgrading a database from 0.12.1 (schema 12)', () => {
+  it('keeps every row and value, without a final gravity typed in for any brew', () => {
+    const file = join(tempDir(), 'rapthooker.db');
+    schema12Database(file);
+    const raw = new DatabaseSync(file);
+    const before = dump(raw);
+    raw.close();
+    expect(Object.values(before.rows).every((rows) => rows.length > 0)).toBe(true);
+
+    const store = new Store(file);
+    try {
+      expect(store.schemaVersion).toBe(MIGRATIONS.length);
+      const after = dump(store.db, before.columns);
+      for (const table of Object.keys(before.rows)) {
+        const rows = table === 'meta' ? after.rows[table]!.filter((r) => !addedBookkeeping(r, before.rows.meta!)) : after.rows[table];
+        expect(rows, table).toEqual(before.rows[table]);
+      }
+      // v13: every brew takes its final gravity from the pill, as before.
+      expect(store.db.prepare('SELECT id, fg FROM brews ORDER BY id').all()).toEqual([
+        { id: 'brew1', fg: null },
+        { id: 'brew2', fg: null },
+      ]);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("keeps a brew's typed final gravity when 0.12.1 is put back and changes or ends the brew, and one it starts has none", () => {
+    const file = join(tempDir(), 'rapthooker.db');
+    schema12Database(file);
+    const store = new Store(file);
+    try {
+      store.saveBrew({ ...store.getBrewRow('brew1')!, fg: 1.011 });
+      store.saveBrew({ ...store.getBrewRow('brew2')!, fg: 1.0105 });
+    } finally {
+      store.close();
+    }
+
+    // 0.12.1 put back: it renames one brew, ends the other, and starts a new one.
+    const old = new DatabaseSync(file);
+    const brew1 = old.prepare('SELECT * FROM brews WHERE id = ?').get('brew1') as { started_at: number; created_at: number };
+    old.prepare(SAVE_BREW_0121).run('brew1', PILL, brew1.started_at, T0 + 5 * DAY, '{"name":"Hazy IPA #4","stats":{}}', brew1.created_at);
+    old.prepare(SAVE_BREW_0121).run('brew2', PILL, T0 - 30 * DAY, T0 - 10 * DAY, '{"name":"Pils (lagered)"}', T0 - 30 * DAY);
+    old.prepare(SAVE_BREW_0121).run('brew3', THERMO, T0 + 6 * DAY, null, '{"name":"Saison"}', T0 + 6 * DAY);
+    old.close();
+
+    const reopened = new Store(file);
+    try {
+      expect(reopened.db.prepare('SELECT id, ended_at, json, fg FROM brews ORDER BY id').all()).toEqual([
+        { id: 'brew1', ended_at: T0 + 5 * DAY, json: '{"name":"Hazy IPA #4","stats":{}}', fg: 1.011 },
+        { id: 'brew2', ended_at: T0 - 10 * DAY, json: '{"name":"Pils (lagered)"}', fg: 1.0105 },
+        { id: 'brew3', ended_at: null, json: '{"name":"Saison"}', fg: null },
+      ]);
     } finally {
       reopened.close();
     }

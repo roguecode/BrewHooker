@@ -103,7 +103,8 @@ interface Content {
 
 /** Where a brew is between its original and target final gravity (as the app's fermentation bar). */
 function fermentProgress(brew: Brew): { pct: number; target: number } | null {
-  const { og, gravity } = brew.stats;
+  const { og } = brew.stats;
+  const gravity = brew.stats.fg ?? brew.stats.gravity;
   if (og === null || gravity === null || og <= 1) return null;
   const target = brew.targetFg ?? og - (og - 1) * 0.75;
   if (og - target <= 0) return null;

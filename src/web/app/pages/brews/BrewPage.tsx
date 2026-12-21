@@ -19,7 +19,7 @@ import { t } from '../../i18n';
 import { EditBrewModal } from './EditBrewModal';
 import { EventsSection } from './events';
 import { BrewAlertsSection } from './BrewAlerts';
-import { abvOf, PredictionStats, StageChip, useAbvFormula } from './Prediction';
+import { abvOf, FinalGravityStat, PredictionStats, StageChip, useAbvFormula } from './Prediction';
 import './brews.css';
 
 /** Until the brew has loaded. */
@@ -180,10 +180,14 @@ export function BrewPage({ id }: { id: string }) {
             {s.ogAuto && s.og !== null && <small>{t('auto')}</small>}
           </div>
         </div>
-        <div className="stat">
-          <div className="k">{running ? t('Current gravity') : t('Final gravity')}</div>
-          <div className="v">{u.gravityText(s.gravity)}</div>
-        </div>
+        {running ? (
+          <div className="stat">
+            <div className="k">{t('Current gravity')}</div>
+            <div className="v">{u.gravityText(s.gravity)}</div>
+          </div>
+        ) : (
+          <FinalGravityStat brew={brew} />
+        )}
         <div className="stat">
           <div className="k">{t('Target FG')}</div>
           <div className="v">{u.gravityText(brew.targetFg)}</div>

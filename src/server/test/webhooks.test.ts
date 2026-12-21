@@ -265,6 +265,7 @@ describe('webhook scheduler', () => {
       targetFg: null,
       startedAt: 0,
       endedAt: null,
+      fg: null,
       stats: {} as Brew['stats'],
       events: [],
     });

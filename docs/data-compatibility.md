@@ -123,6 +123,10 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
   alert before and for those an older version records. Older versions ignore it and show every alert. An alert's note
   on a brew's timeline is matched to its alert by rule, device and time (`alertOfNote`), so notes from older versions
   work too.
+- **A brew's final gravity typed in** (migration 13) is `brews.fg`, NULL for every brew before and for one an older
+  version starts. It's a column because older versions save a brew's JSON with only the fields they know, but leave
+  the column alone. A finished brew's saved stats keep its `coldCrash`; saved without it (by an older version), the FG
+  is the last reading until the brew or its events are changed.
 
 ## Settings saved as JSON
 

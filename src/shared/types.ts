@@ -231,8 +231,20 @@ export interface BrewStats {
    * for brews that ended before this was kept).
    */
   startGravity?: number | null;
-  /** Latest gravity (or the final gravity once ended). */
+  /** Latest gravity (or the last one before the end, once ended). */
   gravity: number | null;
+  /**
+   * The final gravity: the one typed in, or the pill's just before the cold crash started, or (once the brew has ended
+   * or the gravity has settled) the latest. Null until then. The ABV and attenuation are worked out from it.
+   */
+  fg: number | null;
+  fgFrom: FinalGravitySource | null;
+  /**
+   * The brew's first cold crash that has started, and the pill's gravity just before it (null without a reading before
+   * it). Null without one, and for brews that ended before this was kept.
+   */
+  coldCrash?: { at: number; gravity: number | null } | null;
+  /** From the final gravity once there is one, otherwise from the latest. */
   abv: number | null;
   /** Apparent attenuation, %. */
   attenuation: number | null;
@@ -244,10 +256,13 @@ export interface BrewStats {
   lastReadingAt: number | null;
   /** Gravity has stopped moving (less than 1 point over 48 hours). */
   stable: boolean;
-  /** ABV once the gravity is stable (or the brew has ended). */
+  /** ABV once there's a final gravity. */
   finalAbv: number | null;
   prediction: BrewPrediction | null;
 }
+
+/** Where a brew's final gravity came from. */
+export type FinalGravitySource = 'typed' | 'cold_crash' | 'last_reading';
 
 export type BrewStage = 'lag' | 'active' | 'finishing' | 'done';
 
@@ -308,6 +323,8 @@ export interface Brew extends BrewInput {
   pillId: string;
   startedAt: number;
   endedAt: number | null;
+  /** Final gravity typed in (SG), or null to take it from the readings. */
+  fg: number | null;
   stats: BrewStats;
   events: BrewEvent[];
 }

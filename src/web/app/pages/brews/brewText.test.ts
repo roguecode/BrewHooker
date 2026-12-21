@@ -10,6 +10,8 @@ const stats = (over: Partial<BrewStats> = {}): BrewStats => ({
   og: 1.052,
   ogAuto: true,
   gravity: 1.012,
+  fg: null,
+  fgFrom: null,
   abv: 5.25,
   attenuation: 76.9,
   tempMin: 18,
@@ -34,6 +36,7 @@ const brew = (over: Partial<Brew> = {}): Brew => ({
   targetFg: 1.012,
   startedAt: START,
   endedAt: null,
+  fg: null,
   stats: stats(),
   events: [
     { id: 'e1', brewId: 'b1', at: START + 2.5 * DAY, endAt: null, kind: 'dry_hop', text: '100 g Citra', hidden: false, remind: false },
@@ -108,5 +111,14 @@ describe('brew text', () => {
     expect(running).toContain('Stage: Fermenting');
     expect(running).toContain('Predicted FG: 1.0110 (medium confidence)');
     expect(running).not.toContain('Pill:');
+  });
+
+  it('gives the final gravity from before the cold crash, rather than the cold reading', () => {
+    const crashed = stats({ gravity: 1.0135, fg: 1.0102, fgFrom: 'cold_crash', finalAbv: 5.5 });
+    const running = summaryText(brew({ stats: crashed }), null, units, ABV_FORMULAS[0]!, START + 3 * DAY);
+    expect(running).toContain('FG: 1.0102');
+    expect(running).not.toContain('Gravity now');
+    const ended = summaryText(brew({ endedAt: START + 7 * DAY, stats: crashed }), null, units, ABV_FORMULAS[0]!);
+    expect(ended).toContain('FG: 1.0102');
   });
 });
