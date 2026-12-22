@@ -49,7 +49,15 @@ export function rangeOf(values: (number | null)[] | undefined): { min: number; m
 
 /** Badge icon for non-hydrometer devices. */
 export const badgeIconFor = (kind: Pill['kind']): IconName =>
-  kind === 'laser-level' ? 'beer' : kind === 'temp-controller' ? 'controller' : kind === 'ferm-chamber' ? 'chamber' : 'thermometer';
+  kind === 'laser-level'
+    ? 'beer'
+    : kind === 'temp-controller'
+      ? 'controller'
+      : kind === 'ferm-chamber'
+        ? 'chamber'
+        : kind === 'pressure-controller'
+          ? 'gauge'
+          : 'thermometer';
 
 /** Chip label for temperature-only devices. */
 export const temperatureKindLabel = (kind: Pill['kind']): string =>

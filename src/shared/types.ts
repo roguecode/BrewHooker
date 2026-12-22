@@ -1,4 +1,4 @@
-/** Types shared by the server and the web app. All values are stored and sent in SI-ish units: SG and °C. */
+/** Types shared by the server and the web app. All values are stored and sent in SI-ish units: SG, °C and kPa. */
 
 import type { FoundScreen, ScreenDevice, ScreenSetupProgress } from './screens.js';
 import type { IspindelHotspot, IspindelSetupProgress } from './ispindel.js';
@@ -6,6 +6,8 @@ import type { ServingUnit, Vessel } from './devices.js';
 
 export type GravityUnit = 'sg' | 'plato';
 export type TemperatureUnit = 'C' | 'F';
+/** Pressure is stored and sent in kPa; these are only for showing it. */
+export type PressureUnit = 'psi' | 'kPa' | 'bar';
 
 /** How many decimals readings are shown with: gravity in SG and in °P, and temperatures. */
 export interface Decimals {
@@ -17,10 +19,13 @@ export interface Decimals {
 export const DEFAULT_DECIMALS: Decimals = { sg: 4, plato: 1, temperature: 1 };
 
 /**
- * A RAPT Pill (hydrometer and thermometer), a RAPT Bluetooth Thermometer (temperature only), an iSpindel (a Wi-Fi
- * hydrometer), a Tilt (a Bluetooth hydrometer, experimental) or a RAPT Laser Level (how full a keg is, experimental).
+ * A RAPT Pill (hydrometer and thermometer), a RAPT Bluetooth Thermometer (temperature only), a RAPT Temperature
+ * Controller or Fermentation Chamber (temperature only), a RAPT Pressure Controller (pressure and temperature), an
+ * iSpindel (a Wi-Fi hydrometer), a Tilt (a Bluetooth hydrometer, experimental) or a RAPT Laser Level (how full a keg
+ * is, experimental).
  */
-export type DeviceKind = 'pill' | 'thermometer' | 'temp-controller' | 'ferm-chamber' | 'ispindel' | 'tilt' | 'laser-level';
+export type DeviceKind =
+  'pill' | 'thermometer' | 'temp-controller' | 'ferm-chamber' | 'pressure-controller' | 'ispindel' | 'tilt' | 'laser-level';
 
 /**
  * One reading from a pill, with the pill's calibration offsets and data choices applied. A thermometer only has a
@@ -49,6 +54,8 @@ export interface Reading {
   fill?: number | null;
   /** Litres in the keg under a Laser Level, from `distance` and its vessel. */
   volume?: number | null;
+  /** kPa above the air around it (gauge), from a RAPT Pressure Controller. Missing from hubs from before them. */
+  pressure?: number | null;
   /** Raw accelerometer values. */
   x: number | null;
   y: number | null;
@@ -170,7 +177,10 @@ export interface Pill {
   vessel?: Vessel;
   /** A Laser Level's own unit for how much is left (shown when "custom" is picked), if it has one. */
   servingUnit?: ServingUnit | null;
-  /** Whether a RAPT Temperature Controller or Fermentation Chamber has a thingName saved (the key itself is never sent). */
+  /**
+   * Whether a RAPT Temperature Controller, Fermentation Chamber or Pressure Controller has a thingName saved (the key
+   * itself is never sent).
+   */
   hasThingName?: boolean;
   /** For a RAPT controller/chamber paired with a Pill: record only its built-in probe readings during Pill transmissions. */
   probeOnly?: boolean;
@@ -357,6 +367,8 @@ export interface History {
   tilt: (number | null)[];
   /** mm down to the beer, for a RAPT Laser Level (missing for other devices). */
   distance?: (number | null)[];
+  /** kPa (gauge), for a RAPT Pressure Controller (missing for other devices). */
+  pressure?: (number | null)[];
   /** True where the pill didn't look like it was floating (for a bucket: every reading in it). */
   implausible: (boolean | null)[];
   /** The pill's own gravity, when the gravity above is RaptHooker's or smoothed. */
@@ -742,8 +754,11 @@ export interface BluetoothRecording {
 export interface HubSettings {
   /** Shown in the header and the browser tab. */
   name: string;
-  /** Default units for browsers that haven't picked their own (and for notifications). */
-  units: { gravity: GravityUnit; temperature: TemperatureUnit };
+  /**
+   * Default units for browsers that haven't picked their own (and for notifications and screens). `pressure` is
+   * missing from what versions from before RAPT Pressure Controllers saved and sent (this hub fills it in: psi).
+   */
+  units: { gravity: GravityUnit; temperature: TemperatureUnit; pressure?: PressureUnit };
   abvFormula: AbvFormula;
   /** Check GitHub for new releases once a day. */
   updateCheck: boolean;
@@ -755,7 +770,7 @@ export interface HubSettings {
 
 export const DEFAULT_HUB_SETTINGS: HubSettings = {
   name: 'RaptHooker',
-  units: { gravity: 'sg', temperature: 'C' },
+  units: { gravity: 'sg', temperature: 'C', pressure: 'psi' },
   abvFormula: 'standard',
   updateCheck: true,
   bluetooth: true,

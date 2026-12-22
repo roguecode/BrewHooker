@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { isTemperatureOnly, plausibleGravity, shownHubName, type Pill } from '@rapthooker/shared';
+import { isTemperatureOnly, measuresPressure, plausibleGravity, shownHubName, type Pill } from '@rapthooker/shared';
 import { useLive } from '../../live';
 import { useUnits, volumeNumber } from '../../units';
 import { useCardHistory, useCardRange } from '../../hooks';
@@ -279,6 +279,7 @@ function KioskTile({ pill, now, stale }: { pill: Pill; now: number; stale: boole
   const nameId = useId();
   const thermometer = isTemperatureOnly(pill.kind);
   const laser = pill.kind === 'laser-level';
+  const pressure = measuresPressure(pill.kind);
   const day = useMemo(() => (thermometer ? rangeOf(history?.temperature) : null), [thermometer, history]);
   const vessel = vesselOf(pill);
   const scale = u.volumeScale(pill.servingUnit);
@@ -310,6 +311,8 @@ function KioskTile({ pill, now, stale }: { pill: Pill; now: number; stale: boole
             )
           ) : thermometer ? (
             temperatureKindLabel(pill.kind)
+          ) : pressure ? (
+            t('Pressure Controller')
           ) : brew ? (
             <>
               {brew.name} · <strong>{t('Day {n}', { n: brewDay(brew.startedAt, now) })}</strong>
@@ -328,6 +331,14 @@ function KioskTile({ pill, now, stale }: { pill: Pill; now: number; stale: boole
               <span className="unit">{scale.symbol}</span>
             </div>
             <div className="kt-temp num">{r?.fill == null ? '–' : `${Math.round(r.fill)}%`}</div>
+          </>
+        ) : pressure ? (
+          <>
+            <div className="kt-gravity num">
+              {r?.pressure == null ? '–' : u.pressureNumber(u.pressureValue(r.pressure))}
+              <span className="unit">{u.pressureLabel}</span>
+            </div>
+            <div className="kt-temp num">{r ? u.tempText(r.temperature) : '–'}</div>
           </>
         ) : thermometer ? (
           <div className="kt-gravity num">
@@ -363,6 +374,17 @@ function KioskTile({ pill, now, stale }: { pill: Pill; now: number; stale: boole
               from={range.from}
               to={Math.max(history.to, Date.now())}
               minSpan={1}
+              secondaryMinSpan={3}
+            />
+          ) : pressure ? (
+            <Sparkline
+              ts={history.ts}
+              values={history.pressure ?? history.ts.map(() => null)}
+              secondary={history.temperature}
+              color={pill.color}
+              from={range.from}
+              to={Math.max(history.to, Date.now())}
+              minSpan={14}
               secondaryMinSpan={3}
             />
           ) : thermometer ? (
@@ -414,6 +436,11 @@ function KioskTile({ pill, now, stale }: { pill: Pill; now: number; stale: boole
               </dd>
             </div>
           </>
+        ) : pressure ? (
+          <div>
+            <dt>{t('Signal')}</dt>
+            <dd>{signal ? signal.label : '–'}</dd>
+          </div>
         ) : thermometer ? (
           <>
             <div>

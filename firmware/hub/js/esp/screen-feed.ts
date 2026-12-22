@@ -13,7 +13,11 @@ import {
   gravityDecimals,
   gravityIn,
   isTemperatureOnly,
+  measuresPressure,
   plausibleGravity,
+  PRESSURE_DECIMALS,
+  pressureIn,
+  pressureUnitFrom,
   shownHubName,
   temperatureIn,
   vesselFill,
@@ -126,6 +130,29 @@ function card(pill: Pill, hub: HubSettings, h: History | null, range: Range, now
   const series = (values: readonly (number | null | undefined)[] | undefined, pad: number, minSpan: number, skip?: (boolean | null)[]) =>
     h && values ? chartSeries(h.ts, values, { from, to, points: POINTS, pad, minSpan, skip }) : [];
   const base = { id: pill.id, name: pill.name, color: pill.color, online: pill.live.online, seen, range: label, warn: '' };
+
+  if (measuresPressure(pill.kind)) {
+    const pUnit = pressureUnitFrom(hub.units.pressure);
+    const pd = PRESSURE_DECIMALS[pUnit];
+    const pressure = (kPa: number | null | undefined) => (kPa === null || kPa === undefined ? '–' : fixedText(pressureIn(kPa, pUnit), pd));
+    const values = (h?.pressure ?? []).filter((p): p is number => p !== null);
+    return {
+      ...base,
+      kind: 'thermometer',
+      head: 'Pressure Controller',
+      day: '',
+      big: pressure(r?.pressure),
+      tail: '',
+      unit: r?.pressure != null ? pUnit : '',
+      second: temp(r?.temperature),
+      stats: [
+        { l: 'Low – high', v: values.length ? `${pressure(Math.min(...values))}–${pressure(Math.max(...values))}` : '–', s: pUnit },
+        { l: 'Signal', v: signal(pill.live.rssi) },
+        lastSeen,
+      ],
+      chart: { main: series(h?.pressure, PAD_MAIN, 14), second: series(h?.temperature, PAD_SECOND, 3) },
+    };
+  }
 
   if (isTemperatureOnly(pill.kind)) {
     const temps = (h?.temperature ?? []).filter((t): t is number => t !== null);

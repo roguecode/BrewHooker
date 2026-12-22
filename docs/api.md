@@ -36,23 +36,25 @@ curl -H "Authorization: Bearer $TOKEN" $HUB/api/pills
 
 ## Endpoints
 
-All times are milliseconds since 1970 (UTC). Gravity is SG and temperature °C, whatever units the app shows.
+All times are milliseconds since 1970 (UTC). Gravity is SG, temperature °C and pressure kPa, whatever units the app shows.
 
 Every device is a "pill" in the API, with a `kind` that says what it is and what its readings have. Whatever a device
 doesn't measure is `null`.
 
-| `kind`            | Device                             | Its readings have                                                                                                                                |
-| ----------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `pill`            | RAPT Pill                          | `gravity`, `temperature`, `velocity`, `battery`, `rssi`, `tilt` and the accelerometer (`x`, `y`, `z`)                                            |
-| `thermometer`     | RAPT Bluetooth Thermometer         | Only `temperature` and `rssi`                                                                                                                    |
-| `temp-controller` | RAPT Temperature Controller        | Only `temperature` and `rssi`                                                                                                                    |
-| `ferm-chamber`    | RAPT Fermentation Chamber          | Only `temperature` and `rssi`                                                                                                                    |
-| `ispindel`        | [iSpindel](ispindel.md)            | What a pill's have, plus `voltage` (its battery, V; `battery` is the charge estimated from it), but no `x`, `y`, `z`. `rssi` is its Wi-Fi signal |
-| `tilt`            | [Tilt](tilt.md)                    | `gravity`, `temperature`, `velocity` and `rssi`. No `battery`, `tilt` or `x`, `y`, `z`                                                           |
-| `laser-level`     | [RAPT Laser Level](laser-level.md) | `distance` (mm down to the beer), `fill` (%) and `volume` (litres), `temperature` (the sensor's own), `battery` and `rssi`. No gravity           |
+| `kind`                | Device                             | Its readings have                                                                                                                                |
+| --------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pill`                | RAPT Pill                          | `gravity`, `temperature`, `velocity`, `battery`, `rssi`, `tilt` and the accelerometer (`x`, `y`, `z`)                                            |
+| `thermometer`         | RAPT Bluetooth Thermometer         | Only `temperature` and `rssi`                                                                                                                    |
+| `temp-controller`     | RAPT Temperature Controller        | Only `temperature` and `rssi`                                                                                                                    |
+| `ferm-chamber`        | RAPT Fermentation Chamber          | Only `temperature` and `rssi`                                                                                                                    |
+| `pressure-controller` | RAPT Pressure Controller           | `pressure` (kPa above the air around it), `temperature` (of the gas, in the controller) and `rssi`                                               |
+| `ispindel`            | [iSpindel](ispindel.md)            | What a pill's have, plus `voltage` (its battery, V; `battery` is the charge estimated from it), but no `x`, `y`, `z`. `rssi` is its Wi-Fi signal |
+| `tilt`                | [Tilt](tilt.md)                    | `gravity`, `temperature`, `velocity` and `rssi`. No `battery`, `tilt` or `x`, `y`, `z`                                                           |
+| `laser-level`         | [RAPT Laser Level](laser-level.md) | `distance` (mm down to the beer), `fill` (%) and `volume` (litres), `temperature` (the sensor's own), `battery` and `rssi`. No gravity           |
 
-`voltage` is only there for iSpindels, and `distance`, `fill` and `volume` only for Laser Levels: on other readings
-they're missing or `null`. The history only has a `distance` column for a Laser Level.
+`voltage` is only there for iSpindels, `distance`, `fill` and `volume` only for Laser Levels, and `pressure` only for
+Pressure Controllers: on other readings they're missing or `null`. The history only has a `distance` column for a Laser
+Level, and a `pressure` column for a Pressure Controller.
 
 A Laser Level's `fill` and `volume` are worked out from `distance` and its `vessel` (`capacity` litres, `emptyMm`,
 `fullMm`), which the owner sets with `PATCH /api/pills/:id` (`{ "vessel": { ... } }`). A Laser Level also has a `keg`:
@@ -60,10 +62,10 @@ the beer kegged up under it (below), or `null`, and a `servingUnit`: its own uni
 (`{ "ml": 330, "name": "cans" }`, set the same way), or `null`. Other kinds don't have either.
 
 A device that hasn't been added yet but is heard nearby (`nearby` in `/api/state`) has a `name` if it says its own
-(iSpindels do), and `b1Hex` when it sends encrypted `PT B1` Bluetooth broadcasts. A RAPT Temperature Controller or
-Fermentation Chamber keeps its `thingName` secret on the hub (`hasThingName`, `probeOnly`, `linkedPillId` and
-`chamberPillIds` are returned instead; `POST /api/pills` and `PATCH /api/pills/:id` accept `thingName`, `probeOnly`,
-`linkedPillId` and `chamberPillIds`).
+(iSpindels do), and `b1Hex` when it sends encrypted `PT B1` Bluetooth broadcasts. A RAPT Temperature Controller,
+Fermentation Chamber or Pressure Controller keeps its `thingName` secret on the hub (`hasThingName` is returned instead,
+and for the first two `probeOnly`, `linkedPillId` and `chamberPillIds`; `POST /api/pills` and `PATCH /api/pills/:id`
+accept `thingName`, and for the first two `probeOnly`, `linkedPillId` and `chamberPillIds`).
 
 | Endpoint                                                 | What                                                                                                                                                                                                                                                                                                                                                                                                         |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -80,7 +82,7 @@ Fermentation Chamber keeps its `thingName` secret on the hub (`hasThingName`, `p
 | `GET /api/brew-profiles`                                 | Brew profiles: alerts and planned events a brew can start with                                                                                                                                                                                                                                                                                                                                               |
 | `GET /api/alerts/rules`, `GET /api/alerts/events?limit=` | Alert rules and what they've fired, newest first (up to 500; with `&pillId=`, only that pill's; with `&unacked=1`, only alerts waiting to be acknowledged). Reminders of planned events are among the events, with a `ruleId` of `reminder:<event id>`. Each event has `ackedAt` (when it was acknowledged, or `null`; always `null` for one that cleared) and `brewId` (the brew it went off in, or `null`) |
 | `GET /api/webhooks`                                      | Webhooks and how they're doing (URLs, headers and bodies hidden)                                                                                                                                                                                                                                                                                                                                             |
-| `GET /api/settings/hub`                                  | The hub's name, default units, the decimals readings are shown with (`decimals`: `sg`, `plato`, `temperature`), ABV formula, whether it checks for updates (`updateCheck`) and whether it listens over Bluetooth (`bluetooth`)                                                                                                                                                                               |
+| `GET /api/settings/hub`                                  | The hub's name, default units (`units`: `gravity`, `temperature` and `pressure`, which hubs from before Pressure Controllers leave out), the decimals readings are shown with (`decimals`: `sg`, `plato`, `temperature`), ABV formula, whether it checks for updates (`updateCheck`) and whether it listens over Bluetooth (`bluetooth`)                                                                     |
 | `GET /api/status`                                        | Version, start time, database size, backups, disk space and warnings. While the hub repairs a damaged database it answers only this, with `version`, `repairing: true`, `failed` and a `message`; everything else answers 503 then                                                                                                                                                                           |
 | `GET /api/session`                                       | Who you are to the hub (`"via": "token"` for a token)                                                                                                                                                                                                                                                                                                                                                        |
 | `GET /api/live` (WebSocket)                              | Live updates: a `hello` with everything, then `reading`, `pill`, `brew`, `webhook`... messages as they happen                                                                                                                                                                                                                                                                                                |

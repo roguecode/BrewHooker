@@ -5,6 +5,7 @@
  * - pills: the simulated pills, with an outage, and brews
  * - thermometer: the simulated thermometer, in a brew fridge
  * - laser: the simulated RAPT Laser Level, with a keg before this one and the beer on tap now
+ * - pressure: a RAPT Pressure Controller spunding the Hazy IPA
  */
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -32,7 +33,7 @@ import {
   simulatedThermometerTemp,
 } from '../ble/mock.js';
 
-const GROUPS = ['pills', 'thermometer', 'chamber', 'laser'] as const;
+const GROUPS = ['pills', 'thermometer', 'chamber', 'laser', 'pressure'] as const;
 const asked = process.argv.slice(2);
 const unknown = asked.filter((a) => !(GROUPS as readonly string[]).includes(a));
 if (unknown.length) {
@@ -173,6 +174,35 @@ if (want('laser')) {
     kegs.start(laser, { name: 'Munich Helles', style: 'Munich Helles', abv: 5.1, keggedAt: filled });
   }
   console.log(`Kegerator: ${readings} readings`);
+}
+
+if (want('pressure')) {
+  // Spunding the Hazy IPA to 15 psi: the pressure builds as it ferments, then the valve vents a little every 20 minutes.
+  const address = 'F0:0D:5E:ED:00:62';
+  const id = pillIdFromAddress(address);
+  if (!pills.has(id)) {
+    pills.adopt(address, {
+      name: 'Hazy IPA spunding',
+      color: PILL_COLORS[5],
+      kind: 'pressure-controller',
+      thingName: 'SpundingValve-00000000-1111-4222-8333-444444444444',
+    });
+  }
+  const ale = MOCK_PROFILES[0]!;
+  let readings = 0;
+  store.transaction(() => {
+    for (let t = now - 3 * DAY; t < now - THERMOMETER_SAMPLE_MS; t += THERMOMETER_SAMPLE_MS) {
+      const s = simulate(ale, t, false);
+      const done = s.sg === null ? 0 : Math.max(0, Math.min(1, (ale.og - s.sg) / (ale.og - ale.fg)));
+      const psi = Math.min(15 - 0.6 * ((t % (20 * 60_000)) / (20 * 60_000)), 45 * done);
+      store.addReading(id, {
+        ...thermometerReading(t, Math.round((s.temp - 0.6) * 10) / 10, -68),
+        pressure: Math.round(Math.max(0, psi) * 10) * 0.6894757293168361,
+      });
+      readings++;
+    }
+  });
+  console.log(`Hazy IPA spunding: ${readings} readings`);
 }
 
 store.close();

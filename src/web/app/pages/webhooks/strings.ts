@@ -86,7 +86,7 @@ export const SHARED_STRINGS: readonly string[] = [
   tk('Firmware version'),
   tk('Device type, e.g. PillG1'),
   tk(
-    '"pill", "thermometer", "temp-controller", "ferm-chamber", "ispindel", "tilt" or "laser-level" (thermometers and controllers only send the temperature, a Laser Level how full its keg is: the rest is null)',
+    '"pill", "thermometer", "temp-controller", "ferm-chamber", "pressure-controller", "ispindel", "tilt" or "laser-level" (thermometers and controllers only send the temperature, a Pressure Controller its pressure and temperature, a Laser Level how full its keg is: the rest is null)',
   ),
   tk("Gravity in the webhook's unit (SG or °P)"),
   tk('"G" for SG or "P" for Plato (Brewfather/Brewer\'s Friend style)'),
@@ -109,6 +109,9 @@ export const SHARED_STRINGS: readonly string[] = [
   tk('Litres in the keg (RAPT Laser Levels; null for other devices)'),
   tk('How full the keg is, % (RAPT Laser Levels)'),
   tk('Distance from the RAPT Laser Level down to the beer, mm'),
+  tk('Pressure above the air around it, kPa (RAPT Pressure Controllers; null for other devices)'),
+  tk('Pressure, psi (RAPT Pressure Controllers)'),
+  tk('Pressure, bar (RAPT Pressure Controllers)'),
   tk('Accelerometer X'),
   tk('Accelerometer Y'),
   tk('Accelerometer Z'),

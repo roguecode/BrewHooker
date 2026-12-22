@@ -18,6 +18,7 @@ export function OverviewStrip({
   view,
   color,
   tempOnly = false,
+  pressure = false,
   onChange,
 }: {
   history: History | null;
@@ -27,6 +28,8 @@ export function OverviewStrip({
   color: string;
   /** A thermometer: the temperature is the line (there's no gravity). */
   tempOnly?: boolean;
+  /** A Pressure Controller: the pressure is the line, with the temperature. */
+  pressure?: boolean;
   onChange: (win: TimeWindow) => void;
 }) {
   const el = useRef<HTMLDivElement | null>(null);
@@ -114,7 +117,18 @@ export function OverviewStrip({
       onPointerCancel={onPointerEnd}
     >
       {history && history.ts.length > 1 ? (
-        tempOnly ? (
+        pressure ? (
+          <Sparkline
+            ts={history.ts}
+            values={history.pressure ?? history.ts.map(() => null)}
+            secondary={history.temperature}
+            color={color}
+            from={bounds.from}
+            to={bounds.to}
+            minSpan={14}
+            secondaryMinSpan={3}
+          />
+        ) : tempOnly ? (
           <Sparkline ts={history.ts} values={history.temperature} color={color} from={bounds.from} to={bounds.to} minSpan={2} />
         ) : (
           <Sparkline

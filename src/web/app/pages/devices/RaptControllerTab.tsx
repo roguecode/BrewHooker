@@ -2,12 +2,14 @@ import { useMemo, useState, type FormEvent } from 'react';
 import {
   decryptRaptB1,
   DEMO_CONTROLLER_PAGE_SOURCE,
+  DEMO_PRESSURE_PAGE_SOURCE,
   extractRaptThings,
   measuresGravity,
   RAPT_THING_BOOKMARKLET,
   RAPT_THING_CONSOLE_SNIPPET,
   raptControllerKindFrom,
   type NearbyPill,
+  type RaptEncryptedKind,
 } from '@rapthooker/shared';
 import { api, errorText } from '../../api';
 import { useDemoMode } from '../../demo';
@@ -15,7 +17,7 @@ import { useLive } from '../../live';
 import { useUnits } from '../../units';
 import { href, navigate } from '../../router';
 import { signalQuality, timeAgo, useNow } from '../../format';
-import { t } from '../../i18n';
+import { t, tk } from '../../i18n';
 import { Trans } from '../../i18n/Trans';
 import { Icon } from '../../components/Icon';
 import { copyText } from '../settings/copy';
@@ -23,18 +25,27 @@ import { DeviceIntro } from './DeviceArt';
 
 const RAPT_PORTAL = 'https://brew.rapt.io';
 
-export type RaptControllerKind = 'temp-controller' | 'ferm-chamber';
+export type RaptControllerKind = RaptEncryptedKind;
 
 interface EvaluatedNearby {
   nearby: NearbyPill;
   matched: boolean;
   temperatureC: number | null;
+  /** kPa, for a Pressure Controller. */
+  pressureKpa: number | null;
 }
 
+/** What the panel calls each kind (KegLand's names, marked with tk: show them with t()). */
+const NAMES: Record<RaptControllerKind, string> = {
+  'temp-controller': tk('RAPT Temperature Controller'),
+  'ferm-chamber': tk('RAPT Fermentation Chamber'),
+  'pressure-controller': tk('RAPT Pressure Controller'),
+};
+
 /**
- * Adding a RAPT Temperature Controller or RAPT Fermentation Chamber: the hub hears its encrypted `PT B1` Bluetooth
- * broadcasts, and the owner pastes the device's `brew.rapt.io` page source (or `thingName`) so the browser can pull
- * out the key, check it against what's heard nearby, and detect whether it's a controller or a chamber.
+ * Adding a RAPT Temperature Controller, RAPT Fermentation Chamber or RAPT Pressure Controller: the hub hears its
+ * encrypted `PT B1` Bluetooth broadcasts, and the owner pastes the device's `brew.rapt.io` page source (or `thingName`)
+ * so the browser can pull out the key, check it against what's heard nearby, and tell which of them it is.
  */
 export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKind; onAdded: () => void }) {
   const { nearby, pills, ble, isOwner, toast, upsertPill } = useLive();
@@ -60,7 +71,7 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
     for (const c of candidates) {
       for (const n of b1Nearby) {
         const dec = n.b1Hex ? decryptRaptB1(n.b1Hex, c.thingName) : null;
-        if (dec?.validControllerFormat || (c.mac && c.mac === n.raptId)) return c;
+        if (dec?.validHexFormat || (c.mac && c.mac === n.raptId)) return c;
       }
     }
     return candidates[0]!;
@@ -70,16 +81,19 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
     () => (active ? (raptControllerKindFrom(active.thingName, active.deviceType) ?? kind) : kind),
     [active, kind],
   );
+  const pressure = detectedKind === 'pressure-controller';
 
   const evaluated: EvaluatedNearby[] = useMemo(
     () =>
       b1Nearby.map((n) => {
-        if (!active || !n.b1Hex) return { nearby: n, matched: false, temperatureC: null };
+        if (!active || !n.b1Hex) return { nearby: n, matched: false, temperatureC: null, pressureKpa: null };
         const dec = decryptRaptB1(n.b1Hex, active.thingName);
-        const matched = Boolean(dec?.validControllerFormat || (active.mac && active.mac === n.raptId));
-        return { nearby: n, matched, temperatureC: dec?.validControllerFormat ? dec.temperatureC : null };
+        const matched = Boolean(dec?.validHexFormat || (active.mac && active.mac === n.raptId));
+        return pressure
+          ? { nearby: n, matched, temperatureC: dec?.gasTemperatureC ?? null, pressureKpa: dec?.pressureKpa ?? null }
+          : { nearby: n, matched, temperatureC: dec?.validControllerFormat ? dec.temperatureC : null, pressureKpa: null };
       }),
-    [b1Nearby, active],
+    [b1Nearby, active, pressure],
   );
 
   const matchedEntry = evaluated.find((e) => e.matched) ?? null;
@@ -118,13 +132,19 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
     try {
       const finalChamberIds =
         probeOnly && linkedPillId && !chamberPillIds.includes(linkedPillId) ? [...chamberPillIds, linkedPillId] : chamberPillIds;
-      const added = await api.adopt(selectedAddress, shownName.trim() || undefined, {
-        kind: detectedKind,
-        thingName: active.thingName,
-        probeOnly: probeOnly && Boolean(linkedPillId),
-        linkedPillId: probeOnly ? linkedPillId : null,
-        chamberPillIds: finalChamberIds,
-      });
+      const added = await api.adopt(
+        selectedAddress,
+        shownName.trim() || undefined,
+        pressure
+          ? { kind: detectedKind, thingName: active.thingName }
+          : {
+              kind: detectedKind,
+              thingName: active.thingName,
+              probeOnly: probeOnly && Boolean(linkedPillId),
+              linkedPillId: probeOnly ? linkedPillId : null,
+              chamberPillIds: finalChamberIds,
+            },
+      );
       upsertPill(added);
       toast({ tone: 'success', title: t('{name} added', { name: added.name }), body: t('Recording has started.') });
       onAdded();
@@ -132,7 +152,12 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
     } catch (err) {
       toast({
         tone: 'error',
-        title: detectedKind === 'ferm-chamber' ? t("Couldn't add the Fermentation Chamber") : t("Couldn't add the Temperature Controller"),
+        title:
+          detectedKind === 'ferm-chamber'
+            ? t("Couldn't add the Fermentation Chamber")
+            : pressure
+              ? t("Couldn't add the Pressure Controller")
+              : t("Couldn't add the Temperature Controller"),
         body: errorText(err),
       });
     } finally {
@@ -140,18 +165,23 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
     }
   };
 
-  const chamber = kind === 'ferm-chamber';
+  const intro =
+    kind === 'ferm-chamber'
+      ? t(
+          "KegLand's fermentation fridge. On recent firmware it broadcasts its temperature over Bluetooth, encrypted with its thingName from brew.rapt.io.",
+        )
+      : kind === 'pressure-controller'
+        ? t(
+            "KegLand's digital spunding valve and regulator. It broadcasts its pressure and temperature over Bluetooth, encrypted with its thingName from brew.rapt.io.",
+          )
+        : t(
+            "KegLand's temperature controller. On recent firmware it broadcasts its temperature over Bluetooth, encrypted with its thingName from brew.rapt.io.",
+          );
 
   return (
     <div className="stack">
-      <DeviceIntro icon={chamber ? 'chamber' : 'controller'} name={chamber ? 'RAPT Fermentation Chamber' : 'RAPT Temperature Controller'}>
-        {chamber
-          ? t(
-              "KegLand's fermentation fridge. On recent firmware it broadcasts its temperature over Bluetooth, encrypted with its thingName from brew.rapt.io.",
-            )
-          : t(
-              "KegLand's temperature controller. On recent firmware it broadcasts its temperature over Bluetooth, encrypted with its thingName from brew.rapt.io.",
-            )}
+      <DeviceIntro icon={kind === 'ferm-chamber' ? 'chamber' : kind === 'pressure-controller' ? 'gauge' : 'controller'} name={NAMES[kind]}>
+        {intro}
       </DeviceIntro>
 
       <ol className="device-steps">
@@ -216,7 +246,11 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
           </label>
           {demo && !paste && (
             <div>
-              <button type="button" className="btn small" onClick={() => setPaste(DEMO_CONTROLLER_PAGE_SOURCE)}>
+              <button
+                type="button"
+                className="btn small"
+                onClick={() => setPaste(kind === 'pressure-controller' ? DEMO_PRESSURE_PAGE_SOURCE : DEMO_CONTROLLER_PAGE_SOURCE)}
+              >
                 <Icon name="flask" size={14} /> {t('Use sample brew.rapt.io page')}
               </button>
             </div>
@@ -233,17 +267,23 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
             <div className="panel" style={{ padding: '0.85rem 1rem' }}>
               <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
                 <div>
-                  <strong>{detectedKind === 'ferm-chamber' ? t('RAPT Fermentation Chamber') : t('RAPT Temperature Controller')}</strong>
+                  <strong>{t(NAMES[detectedKind])}</strong>
                   {active.mac && <span className="muted small num"> · {active.mac}</span>}
                 </div>
                 {matchedEntry ? (
                   <span className="chip success">
-                    {matchedEntry.temperatureC !== null
-                      ? t('Matches {address} ({temp})', {
+                    {matchedEntry.pressureKpa !== null
+                      ? t('Matches {address} ({pressure}, {temp})', {
                           address: matchedEntry.nearby.raptId,
+                          pressure: u.pressureText(matchedEntry.pressureKpa),
                           temp: u.tempText(matchedEntry.temperatureC),
                         })
-                      : t('Matches {address}', { address: matchedEntry.nearby.raptId })}
+                      : matchedEntry.temperatureC !== null
+                        ? t('Matches {address} ({temp})', {
+                            address: matchedEntry.nearby.raptId,
+                            temp: u.tempText(matchedEntry.temperatureC),
+                          })
+                        : t('Matches {address}', { address: matchedEntry.nearby.raptId })}
                   </span>
                 ) : (
                   <span className="chip">{t('Key extracted')}</span>
@@ -294,13 +334,19 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
                     <input
                       className="input"
                       maxLength={60}
-                      placeholder={detectedKind === 'ferm-chamber' ? t('Fermentation Chamber') : t('Temperature Controller')}
+                      placeholder={
+                        detectedKind === 'ferm-chamber'
+                          ? t('Fermentation Chamber')
+                          : pressure
+                            ? t('Pressure Controller')
+                            : t('Temperature Controller')
+                      }
                       value={shownName}
                       onChange={(e) => setCustomName(e.target.value)}
                     />
                   </label>
 
-                  {chamberCandidates.length > 0 && (
+                  {!pressure && chamberCandidates.length > 0 && (
                     <div className="field" style={{ marginTop: '0.75rem' }}>
                       <span>{t('Pills in this fridge / chamber')}</span>
                       <div className="chips">
@@ -324,7 +370,7 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
                     </div>
                   )}
 
-                  {hydrometerPills.length > 0 && (
+                  {!pressure && hydrometerPills.length > 0 && (
                     <div className="stack" style={{ marginTop: '0.75rem', gap: '0.45rem' }}>
                       <label className="row" style={{ gap: '0.5rem', cursor: 'pointer' }}>
                         <input type="checkbox" checked={probeOnly} onChange={(e) => setProbeOnly(e.target.checked)} />
@@ -353,7 +399,11 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
                   <div className="row" style={{ marginTop: '0.85rem' }}>
                     <button type="submit" className="btn primary" disabled={busy || !selectedAddress}>
                       <Icon name="plus" />{' '}
-                      {detectedKind === 'ferm-chamber' ? t('Add Fermentation Chamber') : t('Add Temperature Controller')}
+                      {detectedKind === 'ferm-chamber'
+                        ? t('Add Fermentation Chamber')
+                        : pressure
+                          ? t('Add Pressure Controller')
+                          : t('Add Temperature Controller')}
                     </button>
                   </div>
                 </>

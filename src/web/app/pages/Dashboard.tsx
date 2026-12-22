@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { isTemperatureOnly, plausibleGravity, type DeviceKind, type Pill } from '@rapthooker/shared';
+import { isTemperatureOnly, measuresPressure, plausibleGravity, type DeviceKind, type Pill } from '@rapthooker/shared';
 import { api, errorText } from '../api';
 import { useLive } from '../live';
 import { useUnits } from '../units';
@@ -24,6 +24,7 @@ import { useDragOrder } from './dashboard/useDragOrder';
 import { PillRow, pillStatus } from './dashboard/PillRow';
 import { ThermometerCard } from './dashboard/ThermometerCard';
 import { LaserCard } from './dashboard/LaserCard';
+import { PressureCard } from './dashboard/PressureCard';
 import { caughtPercent } from './pill/Tiles';
 import { NearbyCard } from './dashboard/NearbyCard';
 import { AddDeviceButton, AddDeviceDialog } from './devices/AddDevice';
@@ -110,11 +111,13 @@ export function Dashboard() {
   const brewing = active.filter((p) => p.brew).length;
   const thermometers = active.filter((p) => isTemperatureOnly(p.kind)).length;
   const lasers = active.filter((p) => p.kind === 'laser-level').length;
-  const hydrometers = active.length - thermometers - lasers;
+  const pressures = active.filter((p) => measuresPressure(p.kind)).length;
+  const hydrometers = active.length - thermometers - lasers - pressures;
   const recording = [
     ...(hydrometers ? [tp(hydrometers, '{count} pill recording', '{count} pills recording')] : []),
     ...(thermometers ? [tp(thermometers, '{count} thermometer recording', '{count} thermometers recording')] : []),
     ...(lasers ? [tp(lasers, '{count} keg level recording', '{count} keg levels recording')] : []),
+    ...(pressures ? [tp(pressures, '{count} pressure controller recording', '{count} pressure controllers recording')] : []),
     ...(brewing ? [tp(brewing, '{count} brew on the go', '{count} brews on the go')] : []),
   ].join(' · ');
   const shown = brewingOnly && !arranging ? ordered.filter((p) => p.brew) : ordered;
@@ -279,6 +282,8 @@ export function Dashboard() {
                   <ThermometerCard key={p.id} pill={p} />
                 ) : p.kind === 'laser-level' ? (
                   <LaserCard key={p.id} pill={p} />
+                ) : measuresPressure(p.kind) ? (
+                  <PressureCard key={p.id} pill={p} />
                 ) : (
                   <PillCard key={p.id} pill={p} />
                 ),

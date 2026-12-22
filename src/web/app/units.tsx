@@ -5,6 +5,11 @@ import {
   decimalsFrom,
   gravityDecimals,
   gravityFrom,
+  measuresPressure,
+  PRESSURE_DECIMALS,
+  PRESSURE_UNITS,
+  pressureIn,
+  pressureUnitFrom,
   SG_STEADY_DECIMALS,
   sgToPlato,
   temperatureDeltaIn,
@@ -13,12 +18,13 @@ import {
   volumeScale,
   type Decimals,
   type GravityUnit,
+  type PressureUnit,
   type ServingUnit,
   type TemperatureUnit,
   type VolumeUnit,
 } from '@rapthooker/shared';
 import { useLive } from './live';
-import { useStored } from './storage';
+import { useStored, writeStored } from './storage';
 import { fixed, num } from './format';
 import { t, tk, tp } from './i18n';
 
@@ -63,13 +69,28 @@ interface UnitsContext extends Units {
   /** How to show litres for a device: "custom" uses the device's own unit, or litres when it has none. */
   volumeScale: (own?: ServingUnit | null) => VolumeScale;
   volumeText: (litres: number | null | undefined, own?: ServingUnit | null, trim?: boolean) => string;
+  /** What pressures are shown in: this browser's choice, or the hub's default. They're always kPa at the hub. */
+  pressure: PressureUnit;
+  setPressure: (p: PressureUnit) => void;
+  pressureDecimals: number;
+  /** A pressure in kPa as text with its unit ("32.3 psi"). */
+  pressureText: (kPa: number | null | undefined) => string;
+  /** A pressure already in the unit in use (a chart's value), as text without its unit. */
+  pressureNumber: (v: number) => string;
+  pressureValue: (kPa: number) => number;
+  pressureLabel: string;
 }
 
 export const UNITS_KEY = 'rapthooker.units';
 export const VOLUME_KEY = 'rapthooker.volume';
+export const PRESSURE_KEY = 'rapthooker.pressure';
 const Ctx = createContext<UnitsContext | null>(null);
 
 export const parseVolumeUnit = (raw: string | null): VolumeUnit => (VOLUME_UNITS.includes(raw as VolumeUnit) ? (raw as VolumeUnit) : 'l');
+
+/** This browser's pressure unit, or null to follow the hub's. */
+export const parsePressureUnit = (raw: string | null): PressureUnit | null =>
+  PRESSURE_UNITS.includes(raw as PressureUnit) ? (raw as PressureUnit) : null;
 
 const DECIMALS_EXAMPLE: Decimals = { sg: 1.012345, plato: 3.08123, temperature: 19.63472 };
 
@@ -145,7 +166,6 @@ export function UnitsProvider({ children }: { children: ReactNode }) {
   const { temperature: hubTemperature, gravity: hubGravity } = hub.units;
   const hubUnits = useMemo<Units>(() => ({ temperature: hubTemperature, gravity: hubGravity }), [hubTemperature, hubGravity]);
   const units = useMemo(() => effectiveUnits(choice, hubUnits), [choice, hubUnits]);
-  const custom = choice.gravity !== undefined || choice.temperature !== undefined;
   // The same object until the hub's decimals actually change, like the units.
   const { sg: sgDecimals, plato: platoDecimals, temperature: tempDecimals } = decimalsFrom(hub.decimals);
   const decimals = useMemo<Decimals>(
@@ -154,14 +174,22 @@ export function UnitsProvider({ children }: { children: ReactNode }) {
   );
 
   const setUnits = useCallback((u: Partial<Units>) => setRaw(JSON.stringify({ ...choice, ...u })), [choice, setRaw]);
-  const followHub = useCallback(() => setRaw('{}'), [setRaw]);
   const [volume, setVolume] = useStored<VolumeUnit>(VOLUME_KEY, parseVolumeUnit);
+  const [pressureChoice, setPressureChoice] = useStored<PressureUnit | null>(PRESSURE_KEY, parsePressureUnit);
+  const pressure = pressureChoice ?? pressureUnitFrom(hub.units.pressure);
+  const setPressure = useCallback((p: PressureUnit) => setPressureChoice(p), [setPressureChoice]);
+  const followHub = useCallback(() => {
+    setRaw('{}');
+    writeStored(PRESSURE_KEY, null);
+  }, [setRaw]);
+  const custom = choice.gravity !== undefined || choice.temperature !== undefined || pressureChoice !== null;
 
   const value = useMemo<UnitsContext>(() => {
     const plato = units.gravity === 'plato';
     const f = units.temperature === 'F';
     const gd = gravityDecimals(decimals, units.gravity);
     const td = decimals.temperature;
+    const pd = PRESSURE_DECIMALS[pressure];
     const gravityParts = (sg: number | null | undefined) => {
       if (sg === null || sg === undefined || !Number.isFinite(sg)) return { main: '–', tail: '', unit: plato ? '°P' : 'SG' };
       if (plato) return { main: fixed(sgToPlato(sg), gd), tail: '', unit: '°P' };
@@ -198,8 +226,16 @@ export function UnitsProvider({ children }: { children: ReactNode }) {
       setVolume,
       volumeScale: (own) => scaleOf(volume, own),
       volumeText: (litres, own, trim) => volumeIn(scaleOf(volume, own), litres, trim),
+      pressure,
+      setPressure,
+      pressureDecimals: pd,
+      pressureText: (kPa) =>
+        kPa === null || kPa === undefined || !Number.isFinite(kPa) ? '–' : `${fixed(pressureIn(kPa, pressure), pd)} ${pressure}`,
+      pressureNumber: (v) => fixed(v, pd),
+      pressureValue: (kPa) => pressureIn(kPa, pressure),
+      pressureLabel: pressure,
     };
-  }, [units, setUnits, custom, followHub, hubUnits, decimals, volume, setVolume]);
+  }, [units, setUnits, custom, followHub, hubUnits, decimals, volume, setVolume, pressure, setPressure]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -218,11 +254,12 @@ function Seg({ on, label, onClick, children }: { on: boolean; label?: string; on
   );
 }
 
-/** SG/°P and °C/°F buttons, and how keg volumes are shown once there's a Laser Level: this browser's choice. */
+/** SG/°P and °C/°F buttons, and how keg volumes and pressures are shown once there's a device with them: this browser's choice. */
 export function UnitToggles() {
   const u = useUnits();
   const { pills } = useLive();
   const kegs = pills.some((p) => p.kind === 'laser-level' && !p.archived);
+  const pressures = pills.some((p) => measuresPressure(p.kind) && !p.archived);
   return (
     <div className="row" style={{ gap: '0.4rem' }}>
       <div className="segmented" role="group" aria-label={t('Gravity unit')}>
@@ -257,6 +294,21 @@ export function UnitToggles() {
             ))}
           </select>
         )}
+        {pressures && (
+          <select
+            className="unit-select"
+            aria-label={t('Pressure unit')}
+            title={t('Pressure unit')}
+            value={u.pressure}
+            onChange={(e) => u.setPressure(e.target.value as PressureUnit)}
+          >
+            {PRESSURE_UNITS.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
     </div>
   );
@@ -273,10 +325,18 @@ const VOLUME_LABELS: Record<VolumeUnit, string> = {
 /** Says whether this browser follows the hub's default units, with a way back to them. */
 export function UnitSource() {
   const u = useUnits();
-  const hubText = t('{gravity} and {temperature}', {
-    gravity: u.hubUnits.gravity === 'plato' ? '°P' : 'SG',
-    temperature: `°${u.hubUnits.temperature}`,
-  });
+  const { pills, hub } = useLive();
+  const pressures = pills.some((p) => measuresPressure(p.kind) && !p.archived);
+  const hubText = pressures
+    ? t('{gravity}, {temperature} and {pressure}', {
+        gravity: u.hubUnits.gravity === 'plato' ? '°P' : 'SG',
+        temperature: `°${u.hubUnits.temperature}`,
+        pressure: pressureUnitFrom(hub.units.pressure),
+      })
+    : t('{gravity} and {temperature}', {
+        gravity: u.hubUnits.gravity === 'plato' ? '°P' : 'SG',
+        temperature: `°${u.hubUnits.temperature}`,
+      });
   return u.custom ? (
     <span className="small muted">
       {t('Picked in this browser.')}{' '}

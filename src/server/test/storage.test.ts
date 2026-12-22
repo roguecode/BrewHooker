@@ -328,6 +328,59 @@ function schema12Database(file: string): void {
   db.close();
 }
 
+/** What 0.13.0 runs to store each reading, and to add it to its 15-minute bucket (copied from its tag). */
+const ADD_READING_0130 =
+  'INSERT OR IGNORE INTO readings (pill_id, ts, sg, temp, velocity, battery, rssi, x, y, z, tilt, voltage, distance, flags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+const ADD_ROLLUP_0130 = `
+  INSERT INTO rollups (pill_id, bucket, n, sg, sg_n, sg_all, sg_missing, temp, temp_missing, velocity, velocity_n, battery,
+    battery_missing, rssi, rssi_n, x, y, z, xyz_missing, tilt, tilt_n, voltage, voltage_n, distance, distance_n)
+  VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT (pill_id, bucket) DO UPDATE SET
+    n = n + 1, sg = sg + excluded.sg, sg_n = sg_n + excluded.sg_n, sg_all = sg_all + excluded.sg_all,
+    sg_missing = sg_missing + excluded.sg_missing, temp = temp + excluded.temp, temp_missing = temp_missing + excluded.temp_missing,
+    velocity = velocity + excluded.velocity, velocity_n = velocity_n + excluded.velocity_n,
+    battery = battery + excluded.battery, battery_missing = battery_missing + excluded.battery_missing,
+    rssi = rssi + excluded.rssi, rssi_n = rssi_n + excluded.rssi_n,
+    x = x + excluded.x, y = y + excluded.y, z = z + excluded.z, xyz_missing = xyz_missing + excluded.xyz_missing,
+    tilt = tilt + excluded.tilt, tilt_n = tilt_n + excluded.tilt_n, voltage = voltage + excluded.voltage,
+    voltage_n = voltage_n + excluded.voltage_n, distance = distance + excluded.distance, distance_n = distance_n + excluded.distance_n`;
+/** What 0.13.0 reads readings back with. */
+const READINGS_0130 =
+  'SELECT ts, sg, temp, velocity, battery, rssi, x, y, z, tilt, voltage, distance, flags FROM readings WHERE pill_id = ? ORDER BY ts';
+
+const CHAMBER = 'e0e2e696b612';
+
+/**
+ * A database as RaptHooker 0.13.0 (schema 13) left it: schema 12's, upgraded, plus a final gravity typed in for the
+ * finished brew and a Fermentation Chamber with a reading. Keep it as it is when adding a migration.
+ */
+function schema13Database(file: string): void {
+  schema12Database(file);
+  const db = new DatabaseSync(file);
+  for (const sql of MIGRATIONS.slice(12, 13)) db.exec(sql);
+  db.exec('PRAGMA user_version = 13');
+  db.prepare('UPDATE brews SET fg = ? WHERE id = ?').run(1.0115, 'brew2');
+  db.prepare('INSERT INTO pills (id, address, json, created_at) VALUES (?, ?, ?, ?)').run(
+    CHAMBER,
+    'E0:E2:E6:96:B6:12',
+    JSON.stringify({
+      kind: 'ferm-chamber',
+      name: 'Lager Chamber',
+      color: '#22d3ee',
+      offsets: { gravity: 0, temperature: 0 },
+      info: { firmware: '2.0.4', deviceType: 'RAPT Fermentation Chamber', payloadVersion: null },
+      thingName: 'FermentationChamber-00000000-1111-4222-8333-444444444444',
+      probeOnly: false,
+      linkedPillId: null,
+      chamberPillIds: [PILL],
+    }),
+    T0,
+  );
+  db.prepare(ADD_READING_0130).run(CHAMBER, T0 + 1000, null, 4.2, null, null, -64, null, null, null, null, null, null, 0);
+  db.prepare(ADD_ROLLUP_0130).run(CHAMBER, T0, 0, 0, 0, 1, 4.2, 0, 0, 0, 0, 1, -64, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0);
+  db.close();
+}
+
 /** Every row of every table, as these columns (all of them, unless given). */
 function dump(db: DatabaseSync, columns?: Record<string, string[]>): { rows: Rows; columns: Record<string, string[]> } {
   const tables = (
@@ -467,6 +520,8 @@ describe('upgrading the database', () => {
         voltage: null,
         // Added by v7 (Laser Levels): NULL too.
         distance: null,
+        // Added by v14 (Pressure Controllers): NULL too.
+        pressure: null,
         flags: 0,
       });
       expect(
@@ -1179,6 +1234,82 @@ describe('upgrading a database from 0.12.1 (schema 12)', () => {
       ]);
     } finally {
       reopened.close();
+    }
+  });
+});
+
+describe('upgrading a database from 0.13.0 (schema 13)', () => {
+  it('keeps every row and value, with no pressure in any reading', () => {
+    const file = join(tempDir(), 'rapthooker.db');
+    schema13Database(file);
+    const raw = new DatabaseSync(file);
+    const before = dump(raw);
+    raw.close();
+    expect(Object.values(before.rows).every((rows) => rows.length > 0)).toBe(true);
+
+    const store = new Store(file);
+    try {
+      expect(store.schemaVersion).toBe(MIGRATIONS.length);
+      const after = dump(store.db, before.columns);
+      for (const table of Object.keys(before.rows)) {
+        const rows = table === 'meta' ? after.rows[table]!.filter((r) => !addedBookkeeping(r, before.rows.meta!)) : after.rows[table];
+        expect(rows, table).toEqual(before.rows[table]);
+      }
+      // v14: no reading so far has a pressure, and no 15-minute bucket counts one.
+      expect(store.db.prepare('SELECT COUNT(*) AS n FROM readings WHERE pressure IS NOT NULL').get()).toEqual({ n: 0 });
+      expect(store.db.prepare('SELECT TOTAL(pressure) AS p, TOTAL(pressure_n) AS pn FROM rollups').get()).toEqual({ p: 0, pn: 0 });
+      expect(store.latestReadings(CHAMBER, 1)[0]).toMatchObject({ temp: 4.2, sg: null, pressure: null });
+    } finally {
+      store.close();
+    }
+  });
+
+  it("keeps a Pressure Controller's readings when 0.13.0 is put back and records into it, averaging only those with one", () => {
+    const file = join(tempDir(), 'rapthooker.db');
+    schema13Database(file);
+    const PRESSURE = '68ee8f123486';
+    const store = new Store(file);
+    try {
+      const reading = { sg: null, velocity: null, battery: null, rssi: -76, x: null, y: null, z: null, flags: 0 };
+      store.addReading(PRESSURE, { ...reading, ts: T0 + 1000, temp: 28.1, pressure: 222.701 });
+      store.addReading(PRESSURE, { ...reading, ts: T0 + 61_000, temp: 28.0, pressure: 230.285 });
+    } finally {
+      store.close();
+    }
+
+    // 0.13.0 put back: it doesn't know the device's kind, so it records nothing for it, but goes on recording the
+    // chamber (and reads it back) with its own SQL, which doesn't know the pressure column.
+    const old = new DatabaseSync(file);
+    old.prepare(ADD_READING_0130).run(CHAMBER, T0 + 2000, null, 4.4, null, null, -63, null, null, null, null, null, null, 0);
+    old.prepare(ADD_ROLLUP_0130).run(CHAMBER, T0, 0, 0, 0, 1, 4.4, 0, 0, 0, 0, 1, -63, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0);
+    expect(old.prepare(READINGS_0130).all(CHAMBER)).toHaveLength(2);
+    expect(old.prepare(READINGS_0130).all(PRESSURE)).toEqual([
+      expect.objectContaining({ ts: T0 + 1000, temp: 28.1, sg: null, distance: null }),
+      expect.objectContaining({ ts: T0 + 61_000, temp: 28.0 }),
+    ]);
+    old.close();
+
+    const again = new Store(file);
+    try {
+      expect(again.latestReadings(CHAMBER, 1)[0]).toMatchObject({ ts: T0 + 2000, temp: 4.4, pressure: null });
+      expect(again.latestReadings(PRESSURE, 2).map((r) => r.pressure)).toEqual([230.285, 222.701]);
+      expect(again.db.prepare('SELECT n, pressure, pressure_n FROM rollups WHERE pill_id = ?').get(CHAMBER)).toEqual({
+        n: 2,
+        pressure: 0,
+        pressure_n: 0,
+      });
+      expect(again.db.prepare('SELECT n, pressure, pressure_n FROM rollups WHERE pill_id = ?').get(PRESSURE)).toEqual({
+        n: 2,
+        pressure: expect.closeTo(452.986, 6),
+        pressure_n: 2,
+      });
+      // Once the raw readings are gone, the 15-minute averages carry the pressure, and nothing else gets one.
+      again.pruneRaw(T0 + DAY);
+      const opts = { maxPoints: 10, gapMs: DAY, offsets: { gravity: 0, temperature: 0 }, rawFrom: T0 + DAY };
+      expect(again.history(PRESSURE, T0 - DAY, T0 + DAY, opts).pressure?.filter((v) => v !== null)).toEqual([226.493]);
+      expect(again.history(CHAMBER, T0 - DAY, T0 + DAY, opts).pressure).toBeUndefined();
+    } finally {
+      again.close();
     }
   });
 });

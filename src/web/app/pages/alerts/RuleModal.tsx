@@ -7,6 +7,7 @@ import {
   brewAlertInputSchema,
   isTemperatureOnly,
   measuresGravity,
+  measuresPressure,
   ONCE_PER_BREW,
   type AlertRuleInput,
   type Channel,
@@ -331,7 +332,9 @@ export function RuleModal({
               pills.some(
                 (p) =>
                   !p.archived &&
-                  (rule.kind === 'battery_below' ? isTemperatureOnly(p.kind) || p.kind === 'tilt' : !measuresGravity(p.kind)),
+                  (rule.kind === 'battery_below'
+                    ? isTemperatureOnly(p.kind) || p.kind === 'tilt' || measuresPressure(p.kind)
+                    : !measuresGravity(p.kind)),
               ) && (
                 <span className="hint">{t("Devices that don't have this reading (a thermometer, say) are left out of this alert.")}</span>
               )}

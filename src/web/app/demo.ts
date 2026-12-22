@@ -242,13 +242,14 @@ export function handleDemoRequest(method: string, url: string, body?: unknown): 
     const address = (input.address ?? 'E0:E2:E6:96:B6:12').toUpperCase();
     const id = `demo-${pillIdFromAddress(address)}`;
     const kind = input.kind ?? raptControllerKindFrom(input.thingName) ?? 'temp-controller';
+    const pressure = kind === 'pressure-controller';
     const order = devs.length;
     const newPill: Pill = {
       id,
       kind,
       address,
       raptId: raptIdFromAddress(address),
-      name: input.name?.trim() || (kind === 'ferm-chamber' ? 'Demo Chamber' : 'Cellar Controller'),
+      name: input.name?.trim() || (kind === 'ferm-chamber' ? 'Demo Chamber' : pressure ? 'Keg Regulator' : 'Cellar Controller'),
       color: input.color ?? PILL_COLORS[order % PILL_COLORS.length]!,
       createdAt: now - 3 * 86_400_000,
       archived: false,
@@ -256,15 +257,20 @@ export function handleDemoRequest(method: string, url: string, body?: unknown): 
       model: DEFAULT_PILL_MODEL,
       order,
       info: {
-        firmware: '2.0.4',
-        deviceType: kind === 'ferm-chamber' ? 'RAPT Fermentation Chamber' : 'RAPT Temperature Controller',
+        firmware: pressure ? null : '2.0.4',
+        deviceType:
+          kind === 'ferm-chamber' ? 'RAPT Fermentation Chamber' : pressure ? 'RAPT Pressure Controller' : 'RAPT Temperature Controller',
         payloadVersion: null,
       },
       exclusions: [],
       hasThingName: true,
-      probeOnly: Boolean(input.probeOnly),
-      linkedPillId: input.linkedPillId ?? null,
-      chamberPillIds: input.chamberPillIds ?? (input.linkedPillId ? [input.linkedPillId] : []),
+      ...(pressure
+        ? {}
+        : {
+            probeOnly: Boolean(input.probeOnly),
+            linkedPillId: input.linkedPillId ?? null,
+            chamberPillIds: input.chamberPillIds ?? (input.linkedPillId ? [input.linkedPillId] : []),
+          }),
       live: {
         lastHeardAt: now,
         lastReadingAt: now,
@@ -275,11 +281,12 @@ export function handleDemoRequest(method: string, url: string, body?: unknown): 
         latest: {
           ts: now,
           gravity: null,
-          temperature: 10.6,
+          temperature: pressure ? 4 : 10.6,
           velocity: null,
           battery: null,
           rssi: -66,
           tilt: null,
+          ...(pressure ? { pressure: 83.4 } : {}),
           x: null,
           y: null,
           z: null,

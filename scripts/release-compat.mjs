@@ -34,6 +34,10 @@ const CACHE = join(ROOT, 'node_modules', '.cache', 'rapthooker-releases');
 const PILLS = ['F0:0D:5E:ED:00:03', 'F0:0D:5E:ED:00:04'];
 /** The simulated RAPT Thermometer: a kind of device older releases don't know. */
 const THERMOMETER = 'F0:0D:5E:ED:00:10';
+/** A RAPT Pressure Controller, heard through a relay: 28.1 °C and 32.3 psi, encrypted with PRESSURE_THING. */
+const PRESSURE = '68:EE:8F:AA:BB:86';
+const PRESSURE_THING = 'SpundingValve-11111111-2222-4333-8444-555555555555';
+const PRESSURE_ADVERT = '5054b168ee8faabb84f3d5ffca529b9c90a983';
 const START_TIMEOUT_MS = 90_000;
 const RECORD_TIMEOUT_MS = 75_000;
 
@@ -221,6 +225,17 @@ async function api(hub, method, path, body) {
   return text ? JSON.parse(text) : null;
 }
 
+/** Passes an advert (RAPT manufacturer data, hex) to the hub as a Bluetooth relay does. */
+async function relayAdvert(hub, token, address, hex) {
+  const res = await fetch(`http://127.0.0.1:${hub.port}/api/relay`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify({ relay: 'compat', adverts: [{ address, rssi: -76, manufacturerData: { 16722: hex } }] }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) throw new Error(`${hub.app.name}: the relay's advert was answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
+}
+
 /** Waits until the hub hears these devices (it adds only what it has heard). */
 async function waitNearby(hub, addresses) {
   const deadline = Date.now() + RECORD_TIMEOUT_MS;
@@ -289,8 +304,13 @@ function snapshot(file) {
     const tables = all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").map((r) => r.name);
     const columns = Object.fromEntries(tables.map((t) => [t, all(`PRAGMA table_info("${t}")`).map((c) => c.name)]));
     const counts = Object.fromEntries(tables.map((t) => [t, db.prepare(`SELECT COUNT(*) AS n FROM "${t}"`).get().n]));
+    // A reading's pressure too (from schema 14), where it has one.
+    const pressure = columns.readings.includes('pressure') ? ', pressure' : '';
     const readings = new Map(
-      all('SELECT pill_id, ts, sg, temp, battery FROM readings').map((r) => [`${r.pill_id} at ${r.ts}`, [r.sg, r.temp, r.battery]]),
+      all(`SELECT pill_id, ts, sg, temp, battery${pressure} FROM readings`).map((r) => [
+        `${r.pill_id} at ${r.ts}`,
+        [r.sg, r.temp, r.battery, ...(r.pressure == null ? [] : [r.pressure])],
+      ]),
     );
     const readingsBy = new Map(all('SELECT pill_id AS id, COUNT(*) AS n FROM readings GROUP BY pill_id').map((r) => [r.id, r.n]));
     const pills = new Map(
@@ -411,6 +431,15 @@ async function scenario(app) {
         kind: 'ferm-chamber',
         thingName: 'FermentationChamber-11111111-2222-4333-8444-555555555555',
       });
+      // A Pressure Controller with its first reading, pressure and all: older releases list it and keep both.
+      const relay = await api(h, 'POST', '/api/tokens', { name: 'Compat relay', scope: 'relay' });
+      await relayAdvert(h, relay.token, PRESSURE, PRESSURE_ADVERT);
+      await waitNearby(h, [PRESSURE]);
+      const pressure = await api(h, 'POST', '/api/pills', { address: PRESSURE, name: 'Compat pressure', thingName: PRESSURE_THING });
+      if (pressure.kind !== 'pressure-controller' || pressure.live.latest?.pressure == null) {
+        throw new Error(`the Pressure Controller was added as ${pressure.kind}, with ${JSON.stringify(pressure.live.latest)}`);
+      }
+      await api(h, 'DELETE', `/api/tokens/${relay.id}`);
       await waitForReadings(h, file, ids, before);
     });
     let after = snapshot(file);

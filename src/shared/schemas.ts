@@ -31,7 +31,7 @@ export const adoptPillSchema = z.object({
   address: z.string().min(11).max(17),
   name: z.string().trim().max(60).optional(),
   color: pillColorSchema.optional(),
-  kind: z.enum(['temp-controller', 'ferm-chamber']).optional(),
+  kind: z.enum(['temp-controller', 'ferm-chamber', 'pressure-controller']).optional(),
   thingName: raptThingNameSchema.optional(),
   probeOnly: z.boolean().optional(),
   linkedPillId: z.string().min(1).max(64).nullable().optional(),
@@ -63,7 +63,7 @@ export const pillPatchSchema = z.object({
   vessel: vesselSchema.optional(),
   /** A Laser Level's own unit for how much is left (null: none). */
   servingUnit: servingUnitSchema.nullable().optional(),
-  /** Key for decrypting a RAPT Temperature Controller or Fermentation Chamber's adverts. */
+  /** Key for decrypting a RAPT Temperature Controller, Fermentation Chamber or Pressure Controller's adverts. */
   thingName: raptThingNameSchema.optional(),
   /** Record only the controller's built-in probe readings heard during its paired Pill's transmissions. */
   probeOnly: z.boolean().optional(),
@@ -370,13 +370,18 @@ export const pushUnsubscribeSchema = z.object({ endpoint: z.string().url() });
 
 // Settings
 
-export const settingsBodySchema = z.object({
-  units: z.object({ temperature: z.enum(['C', 'F']), gravity: z.enum(['sg', 'plato']) }),
+/** Default units. `pressure` is optional, so a client from before it existed keeps what's saved. */
+const unitsSchema = z.object({
+  temperature: z.enum(['C', 'F']),
+  gravity: z.enum(['sg', 'plato']),
+  pressure: z.enum(['psi', 'kPa', 'bar']).optional(),
 });
+
+export const settingsBodySchema = z.object({ units: unitsSchema });
 
 export const hubSettingsSchema = z.object({
   name: z.string().trim().min(1).max(40),
-  units: z.object({ temperature: z.enum(['C', 'F']), gravity: z.enum(['sg', 'plato']) }),
+  units: unitsSchema,
   abvFormula: z.enum(['standard', 'alternative']),
   updateCheck: z.boolean(),
   /** Optional, so a client from before it existed keeps what's saved rather than switching Bluetooth back on. */

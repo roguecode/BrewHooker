@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { isRaptController, isTemperatureOnly, type Pill } from '@rapthooker/shared';
+import { isRaptController, isTemperatureOnly, measuresPressure, type Pill } from '@rapthooker/shared';
 import { useUnits, volumeNumber } from '../../units';
 import { dateOnly, dateTime, days, duration, fixed, signalQuality, timeAgo, timeOnly } from '../../format';
 import { Icon, type IconName } from '../../components/Icon';
@@ -122,8 +122,9 @@ export function Tiles({ pill, now }: { pill: Pill; now: number }) {
   const tempOnly = isTemperatureOnly(pill.kind);
   const tilt = pill.kind === 'tilt';
   const laser = pill.kind === 'laser-level';
+  const pressure = measuresPressure(pill.kind);
   // A pill or thermometer is named in the hints; a Tilt, Laser Level or controller isn't.
-  const other = tilt || laser || controller;
+  const other = tilt || laser || controller || pressure;
 
   const caughtTile = (
     <Tile
@@ -228,6 +229,27 @@ export function Tiles({ pill, now }: { pill: Pill; now: number }) {
       s={days(now - (pill.live.firstReadingAt ?? pill.createdAt))}
     />
   );
+
+  if (pressure) {
+    return (
+      <section className="tiles pill-tiles" aria-label={t('Latest values')}>
+        <Tile
+          icon="gauge"
+          k={t('Pressure')}
+          v={r?.pressure == null ? '–' : u.pressureNumber(u.pressureValue(r.pressure))}
+          unit={u.pressureLabel}
+          s={t('Above the air around it')}
+        />
+        <Tile icon="thermometer" k={t('Temperature')} v={u.tempText(r?.temperature)} s={t("The gas's, in the controller")} />
+        {caughtTile}
+        {signalTile}
+        {intervalTile}
+        {lastHeardTile}
+        <Tile icon="bluetooth" k="Bluetooth" v={pill.address} s={`RAPT ID ${pill.raptId}`} mono />
+        {sinceTile}
+      </section>
+    );
+  }
 
   if (tempOnly) {
     const modelName =

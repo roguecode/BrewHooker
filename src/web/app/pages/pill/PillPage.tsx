@@ -1,4 +1,4 @@
-import { isRaptController, measuresGravity, type Pill } from '@rapthooker/shared';
+import { isRaptController, isRaptEncrypted, measuresGravity, measuresPressure, type Pill } from '@rapthooker/shared';
 import { useLive } from '../../live';
 import { useUnits, volumeNumber } from '../../units';
 import { num, timeAgo, timeUntil, useNow } from '../../format';
@@ -43,9 +43,10 @@ function PillView({ pill }: { pill: Pill }) {
   const r = pill.live.latest;
   const g = u.gravityParts(r?.gravity);
   const next = pill.live.lastReadingAt && pill.live.intervalSec ? pill.live.lastReadingAt + pill.live.intervalSec * 1000 : null;
-  // A thermometer or a Laser Level: no gravity, so no brews either.
+  // A thermometer, Pressure Controller or Laser Level: no gravity, so no brews either.
   const thermometer = !measuresGravity(pill.kind);
   const laser = pill.kind === 'laser-level';
+  const pressure = measuresPressure(pill.kind);
 
   return (
     <div className="page pill-page">
@@ -82,7 +83,7 @@ function PillView({ pill }: { pill: Pill }) {
               <span>{t('Last reading {time}', { time: timeAgo(pill.live.lastReadingAt, now) })}</span>
               {/* i18n: when the next reading is due, e.g. "Next in 5 min" */}
               {pill.live.online && next && <span>{t('Next {time}', { time: timeUntil(next, now) })}</span>}
-              <span className="num">{pill.kind === 'pill' || isRaptController(pill.kind) ? `RAPT ID ${pill.raptId}` : pill.address}</span>
+              <span className="num">{pill.kind === 'pill' || isRaptEncrypted(pill.kind) ? `RAPT ID ${pill.raptId}` : pill.address}</span>
             </div>
           </div>
           <div className="hero-figures">
@@ -101,6 +102,20 @@ function PillView({ pill }: { pill: Pill }) {
                 <div>
                   <div className="reading-label">{t('Full')}</div>
                   <div className="temp-value">{r?.fill == null ? '–' : `${num(r.fill, 0)}%`}</div>
+                </div>
+              </>
+            ) : pressure ? (
+              <>
+                <div>
+                  <div className="reading-label">{t('Pressure')}</div>
+                  <div className="gravity-value">
+                    {r?.pressure == null ? '–' : u.pressureNumber(u.pressureValue(r.pressure))}
+                    <span className="unit">{u.pressureLabel}</span>
+                  </div>
+                </div>
+                <div>
+                  <div className="reading-label">{t('Temperature')}</div>
+                  <div className="temp-value">{r ? u.tempText(r.temperature) : '–'}</div>
                 </div>
               </>
             ) : thermometer ? (

@@ -133,3 +133,51 @@ test('a RAPT Fermentation Chamber heard over Bluetooth is unlocked from its brew
     await request.delete(`/api/tokens/${tokenId}`);
   }
 });
+
+test('a RAPT Pressure Controller is unlocked from its thingName, and shows its pressure in the unit picked', async ({ page, request }) => {
+  const tokRes = await request.post('/api/tokens', { data: { name: 'Pressure e2e relay', scope: 'relay' } });
+  expect(tokRes.ok()).toBe(true);
+  const { id: tokenId, token } = (await tokRes.json()) as { id: string; token: string };
+
+  // 28.1 °C and 32.3 psi, as in the recording in issue #61 (with a made-up thingName).
+  const thing = 'SpundingValve-11111111-2222-4333-8444-555555555555';
+  const relayRes = await request.post('/api/relay', {
+    headers: { Authorization: `Bearer ${token}` },
+    data: {
+      relay: 'e2e-shed',
+      adverts: [
+        {
+          address: '68:EE:8F:12:34:86',
+          rssi: -76,
+          manufacturerData: { '16722': encodeRaptB1('68ee8f123484', 'f3d5ffca', '119143', thing) },
+        },
+      ],
+    },
+  });
+  expect(relayRes.ok()).toBe(true);
+
+  try {
+    await page.goto('/#/');
+    await page.getByRole('button', { name: 'Add device' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Add a device' });
+    await dialog.getByRole('tab', { name: /RAPT Pressure Controller/ }).click();
+    await dialog.getByLabel('Page source (or thingName) from brew.rapt.io').fill(thing);
+    await expect(dialog.getByText('Matches 68:EE:8F:12:34:84 (32.3 psi, 28.1 °C)')).toBeVisible();
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Keg regulator');
+    await dialog.getByRole('button', { name: 'Add Pressure Controller' }).click();
+
+    await expect(page).toHaveURL(/#\/pill\/68ee8f123486$/);
+    await expect(page.getByRole('heading', { name: 'Keg regulator', level: 1 })).toBeVisible();
+    const hero = page.locator('.hero');
+    await expect(hero.getByText('32.3')).toBeVisible();
+    await expect(hero.getByText('28.1 °C')).toBeVisible();
+
+    if (page.viewportSize()!.width <= 1360) await page.getByRole('button', { name: 'Display options' }).click();
+    await page.getByRole('combobox', { name: 'Pressure unit' }).filter({ visible: true }).selectOption('kPa');
+    await expect(hero.getByText('223')).toBeVisible();
+    await expect(hero.getByText('kPa')).toBeVisible();
+  } finally {
+    await request.delete('/api/pills/68ee8f123486');
+    await request.delete(`/api/tokens/${tokenId}`);
+  }
+});

@@ -9,7 +9,7 @@
       "pages/webhooks/strings.ts"
     ]
   },
-  "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"ispindel\", \"tilt\" or \"laser-level\" (thermometers and controllers only send the temperature, a Laser Level how full its keg is: the rest is null)": {
+  "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"pressure-controller\", \"ispindel\", \"tilt\" or \"laser-level\" (thermometers and controllers only send the temperature, a Pressure Controller its pressure and temperature, a Laser Level how full its keg is: the rest is null)": {
     "files": [
       "pages/webhooks/strings.ts"
     ]
@@ -256,6 +256,12 @@
     ],
     "plural": true
   },
+  "{count} pressure controller recording|{count} pressure controllers recording": {
+    "files": [
+      "pages/Dashboard.tsx"
+    ],
+    "plural": true
+  },
   "{count} reading of {expected}|{count} readings of {expected}": {
     "files": [
       "pages/settings/BluetoothSection.tsx"
@@ -351,6 +357,11 @@
     ]
   },
   "{gravity} and {temperature}": {
+    "files": [
+      "units.tsx"
+    ]
+  },
+  "{gravity}, {temperature} and {pressure}": {
     "files": [
       "units.tsx"
     ]
@@ -643,6 +654,7 @@
     "files": [
       "pages/Dashboard.tsx",
       "pages/dashboard/LaserCard.tsx",
+      "pages/dashboard/PressureCard.tsx",
       "pages/dashboard/ThermometerCard.tsx",
       "pages/pill/Tiles.tsx"
     ]
@@ -1001,6 +1013,11 @@
       "pages/pill/DataSources.tsx"
     ]
   },
+  "Above the air around it": {
+    "files": [
+      "pages/pill/Tiles.tsx"
+    ]
+  },
   "ABV": {
     "files": [
       "pages/brews/BrewPage.tsx",
@@ -1249,6 +1266,12 @@
   "Add point": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
+    ]
+  },
+  "Add Pressure Controller": {
+    "files": [
+      "pages/dashboard/NearbyCard.tsx",
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
   "Add Temperature Controller": {
@@ -2447,6 +2470,7 @@
   "Caught": {
     "files": [
       "pages/Dashboard.tsx",
+      "pages/dashboard/PressureCard.tsx",
       "pages/dashboard/ThermometerCard.tsx",
       "pages/pill/Tiles.tsx"
     ]
@@ -2855,6 +2879,12 @@
   "Couldn't add the pill": {
     "files": [
       "pages/dashboard/NearbyCard.tsx"
+    ]
+  },
+  "Couldn't add the Pressure Controller": {
+    "files": [
+      "pages/dashboard/NearbyCard.tsx",
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
   "Couldn't add the screen": {
@@ -3443,6 +3473,11 @@
     ]
   },
   "Default gravity unit": {
+    "files": [
+      "pages/settings/HubSection.tsx"
+    ]
+  },
+  "Default pressure unit": {
     "files": [
       "pages/settings/HubSection.tsx"
     ]
@@ -4667,6 +4702,11 @@
   "Found a RAPT Pill nearby": {
     "files": [
       "pages/dashboard/FirstRunGuide.tsx",
+      "pages/dashboard/NearbyCard.tsx"
+    ]
+  },
+  "Found a RAPT Pressure Controller nearby": {
+    "files": [
       "pages/dashboard/NearbyCard.tsx"
     ]
   },
@@ -6103,6 +6143,11 @@
       "pages/devices/AddDevice.tsx"
     ]
   },
+  "KegLand's digital spunding valve and regulator. It broadcasts its pressure and temperature over Bluetooth, encrypted with its thingName from brew.rapt.io.": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
+    ]
+  },
   "KegLand's fermentation fridge. On recent firmware it broadcasts its temperature over Bluetooth, encrypted with its thingName from brew.rapt.io.": {
     "files": [
       "pages/devices/RaptControllerTab.tsx"
@@ -6204,6 +6249,7 @@
     "files": [
       "../../server/screen/render.ts",
       "components/imageLinkOptions.ts",
+      "pages/dashboard/PressureCard.tsx",
       "pages/dashboard/ThermometerCard.tsx",
       "pages/kiosk/Kiosk.tsx"
     ]
@@ -6710,6 +6756,12 @@
       "pages/settings/RecorderPanel.tsx"
     ]
   },
+  "Matches {address} ({pressure}, {temp})": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
   "Matches {address} ({temp})": {
     "files": [
       "pages/devices/RaptControllerTab.tsx",
@@ -6945,6 +6997,11 @@
       "pages/dashboard/NearbyCard.tsx"
     ]
   },
+  "Name for the Pressure Controller {id} (optional)": {
+    "files": [
+      "pages/dashboard/NearbyCard.tsx"
+    ]
+  },
   "Name for the thermometer {id} (optional)": {
     "files": [
       "pages/dashboard/NearbyCard.tsx"
@@ -7094,6 +7151,7 @@
   "Next": {
     "files": [
       "pages/Dashboard.tsx",
+      "pages/dashboard/PressureCard.tsx",
       "pages/dashboard/ThermometerCard.tsx",
       "pages/screens/BrowserSetup.tsx"
     ]
@@ -8557,6 +8615,59 @@
       "components/PictureDesigner.tsx"
     ]
   },
+  "Pressure": {
+    "files": [
+      "../../server/screen/render.ts",
+      "components/Chart.tsx",
+      "pages/dashboard/PillRow.tsx",
+      "pages/dashboard/PressureCard.tsx",
+      "pages/pill/PillPage.tsx",
+      "pages/pill/Tiles.tsx"
+    ]
+  },
+  "Pressure · Bluetooth": {
+    "files": [
+      "pages/devices/AddDevice.tsx"
+    ]
+  },
+  "Pressure ({unit})": {
+    "files": [
+      "components/Chart.tsx"
+    ]
+  },
+  "Pressure above the air around it, kPa (RAPT Pressure Controllers; null for other devices)": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
+  "Pressure Controller": {
+    "files": [
+      "pages/dashboard/PillRow.tsx",
+      "pages/dashboard/PressureCard.tsx",
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/kiosk/Kiosk.tsx"
+    ]
+  },
+  "Pressure Controller settings": {
+    "files": [
+      "pages/pill/PillSettings.tsx"
+    ]
+  },
+  "Pressure unit": {
+    "files": [
+      "units.tsx"
+    ]
+  },
+  "Pressure, bar (RAPT Pressure Controllers)": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
+  "Pressure, psi (RAPT Pressure Controllers)": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
   "Preview": {
     "files": [
       "pages/webhooks/Preview.tsx"
@@ -8699,6 +8810,11 @@
     ]
   },
   "RAPT Fermentation Chamber": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
+    ]
+  },
+  "RAPT Pressure Controller": {
     "files": [
       "pages/devices/RaptControllerTab.tsx"
     ]
@@ -8968,6 +9084,11 @@
     ]
   },
   "Remove pill": {
+    "files": [
+      "pages/pill/PillSettings.tsx"
+    ]
+  },
+  "Remove Pressure Controller": {
     "files": [
       "pages/pill/PillSettings.tsx"
     ]
@@ -9872,6 +9993,7 @@
       "pages/Dashboard.tsx",
       "pages/dashboard/LaserCard.tsx",
       "pages/dashboard/PillRow.tsx",
+      "pages/dashboard/PressureCard.tsx",
       "pages/dashboard/ThermometerCard.tsx",
       "pages/kiosk/Kiosk.tsx",
       "pages/pill/Tiles.tsx"
@@ -10514,6 +10636,7 @@
       "pages/brews/BrewPage.tsx",
       "pages/brews/Compare.tsx",
       "pages/brews/SummaryPage.tsx",
+      "pages/dashboard/PressureCard.tsx",
       "pages/dashboard/ThermometerCard.tsx",
       "pages/pill/HistoryPanel.tsx",
       "pages/pill/PillPage.tsx",
@@ -10814,6 +10937,11 @@
   "The firmware on the screen isn't the one sent.": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
+    ]
+  },
+  "The gas's, in the controller": {
+    "files": [
+      "pages/pill/Tiles.tsx"
     ]
   },
   "The genuine one, on GeekMagic's own firmware: a new one opens a Wi-Fi network called \"GIFTV\". One already on your Wi-Fi can be set up from its address. Other GeekMagic models won't work.": {

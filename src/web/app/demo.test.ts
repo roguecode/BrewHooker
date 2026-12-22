@@ -1,6 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEMO_CONTROLLER_THING_NAME, DEMO_NEARBY_CONTROLLER_ADDRESS } from '@rapthooker/shared';
+import {
+  DEMO_CONTROLLER_THING_NAME,
+  DEMO_NEARBY_CONTROLLER_ADDRESS,
+  DEMO_NEARBY_PRESSURE_ADDRESS,
+  DEMO_PRESSURE_THING_NAME,
+} from '@rapthooker/shared';
 import { api, ApiError, http } from './api';
 import { getDemoSnapshot, isDemoMode, setDemoMode } from './demo';
 
@@ -36,7 +41,13 @@ describe('web demo mode', () => {
         kind: 'temp-controller',
         b1Hex: expect.stringMatching(/^5054b1/),
       }),
+      expect.objectContaining({ address: DEMO_NEARBY_PRESSURE_ADDRESS, b1Hex: expect.stringMatching(/^5054b1/) }),
     ]);
+    // The demo Pressure Controller spunding the Hazy IPA has a pressure history.
+    const spunding = snap.pills.find((p) => p.kind === 'pressure-controller');
+    expect(spunding?.live.latest?.pressure).toEqual(expect.any(Number));
+    const pressureHist = await api.history(spunding!.id, Date.now() - 86_400_000, Date.now(), 120);
+    expect(pressureHist.pressure?.length).toBe(pressureHist.ts.length);
 
     // History for demo devices comes from memory with zero fetch calls.
     const now = Date.now();
@@ -58,6 +69,12 @@ describe('web demo mode', () => {
       chamberPillIds: onlyFirst,
     });
     expect(added).toMatchObject({ id: 'demo-e0e2e696b612', kind: 'temp-controller', name: 'Cellar Controller' });
+    expect(getDemoSnapshot().nearby.map((n) => n.address)).toEqual([DEMO_NEARBY_PRESSURE_ADDRESS]);
+
+    // And the nearby demo Pressure Controller, by its thingName.
+    const regulator = await api.adopt(DEMO_NEARBY_PRESSURE_ADDRESS, undefined, { thingName: DEMO_PRESSURE_THING_NAME });
+    expect(regulator).toMatchObject({ kind: 'pressure-controller', name: 'Keg Regulator' });
+    expect(regulator.chamberPillIds).toBeUndefined();
     expect(getDemoSnapshot().nearby).toEqual([]);
     expect(fetchSpy).not.toHaveBeenCalled();
 
@@ -70,6 +87,6 @@ describe('web demo mode', () => {
     expect(isDemoMode()).toBe(false);
     setDemoMode(true);
     expect(getDemoSnapshot().pills.find((p) => p.id === chamber!.id)?.chamberPillIds).toHaveLength(2);
-    expect(getDemoSnapshot().nearby).toHaveLength(1);
+    expect(getDemoSnapshot().nearby).toHaveLength(2);
   });
 });
