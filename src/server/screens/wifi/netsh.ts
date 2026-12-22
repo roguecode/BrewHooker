@@ -94,7 +94,7 @@ export class NetshWifi implements WifiController {
     return parseNetworks(await netsh('show', 'networks', 'mode=bssid'), status.ssid);
   }
 
-  async join(ssid: string, timeoutMs: number): Promise<HotspotLink> {
+  async join(ssid: string, timeoutMs: number, password?: string): Promise<HotspotLink> {
     const i = await this.iface();
     if (!i) throw new Error('No Wi-Fi adapter');
     if (this.previous === undefined) {
@@ -105,12 +105,16 @@ export class NetshWifi implements WifiController {
     const dir = mkdtempSync(join(tmpdir(), 'rh-wifi-'));
     try {
       const file = join(dir, 'profile.xml');
+      // The profile file holds the password only until it's added (the directory goes in the finally).
+      const security = password
+        ? '<authEncryption><authentication>WPA2PSK</authentication><encryption>AES</encryption><useOneX>false</useOneX></authEncryption>' +
+          `<sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>${xml(password)}</keyMaterial></sharedKey>`
+        : '<authEncryption><authentication>open</authentication><encryption>none</encryption><useOneX>false</useOneX></authEncryption>';
       writeFileSync(
         file,
         `<?xml version="1.0"?><WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1"><name>${xml(profile)}</name>` +
           `<SSIDConfig><SSID><name>${xml(ssid)}</name></SSID></SSIDConfig><connectionType>ESS</connectionType><connectionMode>manual</connectionMode>` +
-          '<MSM><security><authEncryption><authentication>open</authentication><encryption>none</encryption><useOneX>false</useOneX>' +
-          '</authEncryption></security></MSM></WLANProfile>',
+          `<MSM><security>${security}</security></MSM></WLANProfile>`,
       );
       await netsh('add', 'profile', `filename=${file}`, `interface=${i.name}`, 'user=current');
       this.made.add(profile);

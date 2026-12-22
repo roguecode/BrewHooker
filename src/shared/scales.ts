@@ -46,6 +46,22 @@ export const scaleHotspot = (boardId: string): string => `RogueBrew-Scale-${boar
 
 export const isScaleHotspot = (ssid: string): boolean => /^RogueBrew-Scale-[0-9A-F]{6}$/i.test(ssid.trim());
 
+/** What a scale's setup code is made of: no 0, O, 1, I or L to mix up. */
+export const SCALE_CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const SCALE_CODE_LENGTH = 10;
+
+/**
+ * A scale's setup code, from what was typed or what its label's QR code says (`WIFI:T:WPA;S:<hotspot>;P:<code>;;`), in
+ * upper case; null if it isn't one. Spaces and dashes between its characters don't count. The code is on the scale's
+ * label: its setup hotspot's password, and what lets a hub take it over.
+ */
+export function parseScaleCode(text: string): string | null {
+  let s = text.trim();
+  if (/^WIFI:/i.test(s)) s = /(?:^WIFI:|;)P:((?:\\.|[^;\\])*)/i.exec(s)?.[1]?.replace(/\\(.)/g, '$1') ?? '';
+  s = s.replace(/[\s-]/g, '').toUpperCase();
+  return s.length === SCALE_CODE_LENGTH && [...s].every((c) => SCALE_CODE_CHARS.includes(c)) ? s : null;
+}
+
 /** A scale's name on the network (rb-scale-9a1b2c.local). */
 export const scaleHostname = (boardId: string): string => `rb-scale-${boardId.slice(-6).toLowerCase()}`;
 
@@ -208,7 +224,7 @@ export interface FoundScale {
   api: number;
   ip: string;
   hostname: string;
-  /** Another hub has it: taking it over needs its button pressed. */
+  /** Another hub has it: taking it over needs its setup code, or its BOOT button pressed. */
   claimed: boolean;
   hub: string;
 }
@@ -221,6 +237,10 @@ export interface ScaleHotspot {
   signal: number;
   channel: number;
   seenAt: number;
+  /** It has a password, the scale's setup code (firmware with setup codes; older firmware's is open). */
+  secure: boolean;
+  /** The hub has the scale's setup code already (one it set up before). */
+  codeKnown: boolean;
 }
 
 export type ScaleSetupStep = 'hotspot' | 'identify' | 'download' | 'install' | 'restart' | 'wifi' | 'back' | 'find' | 'button' | 'done';
@@ -255,6 +275,12 @@ export type ScaleSetupError =
   | 'no-firmware'
   | 'no-restart'
   | 'button-timeout'
+  /** The scale needs its setup code (another hub has it, or it has a password, or its hotspot has one). */
+  | 'need-code'
+  /** That isn't its setup code (`retryIn`: once wrong ones are slowed down). */
+  | 'wrong-code'
+  /** Too many wrong setup codes: it won't look at another for `retryIn` seconds. */
+  | 'code-wait'
   | 'failed';
 
 export interface ScaleSetupProgress {
@@ -279,19 +305,26 @@ export interface ScaleSetupProgress {
   /** The boards it could be, when it couldn't tell which (`choose-board`), else null. */
   boards: { model: string; name: string }[] | null;
   /**
-   * While it waits for someone at the scale to say yes (step `button`): how they can. `power` is unplugging it and
-   * plugging it back in, `button` a short press of BOOT. Null otherwise.
+   * While it waits for someone at the scale to say yes (step `button`): how they can. `button` is a short press of BOOT,
+   * `code` the request again with its setup code. Null otherwise.
    */
   confirm: ScaleConfirm[] | null;
   /** Steps of its kind it leaves out: over USB, a board that runs the scale's firmware already isn't flashed. */
   skipped: ScaleSetupStep[];
+  /** A wrong setup code (`wrong-code`, `code-wait`): seconds before the scale looks at another, else null. */
+  retryIn: number | null;
+  /** Set up over USB: its setup code, for its label (only the owner sees set-ups). Null otherwise. */
+  code: string | null;
 }
 
 /** How someone at a scale can say yes to a hub taking it over (the firmware's `adopt.confirm`). */
-export type ScaleConfirm = 'power' | 'button';
+export type ScaleConfirm = 'code' | 'button';
 
-/** A scale on one of the hub's USB ports, as it answers "?RBSCALE". `api`: its firmware's HTTP API level, if it says. */
-export type ScaleUsbId = UsbBoardId & { state: string; ip: string | null; api: number | null };
+/**
+ * A scale on one of the hub's USB ports, as it answers "?RBSCALE". `api`: its firmware's HTTP API level, if it says.
+ * `code`: its setup code (firmware with them; USB is the only way to read it).
+ */
+export type ScaleUsbId = UsbBoardId & { state: string; ip: string | null; api: number | null; code: string | null };
 
 /** What the hub can ask a scale over USB (firmware API level 3 on): open its setup hotspot, or a factory reset. */
 export type ScaleUsbCommand = 'hotspot' | 'factory-reset';
@@ -382,6 +415,13 @@ export const scaleBoardPatchSchema = z.object({
 });
 export type ScaleBoardPatch = z.infer<typeof scaleBoardPatchSchema>;
 
+/** A scale's setup code as typed, or what its label's QR code says (parseScaleCode). */
+const scaleCodeInput = z
+  .string()
+  .max(200)
+  .refine((s) => parseScaleCode(s) !== null, "that isn't a setup code: 10 letters and digits")
+  .optional();
+
 export const scaleSetupSchema = z.discriminatedUnion('via', [
   z.object({
     via: z.literal('wifi'),
@@ -390,6 +430,8 @@ export const scaleSetupSchema = z.discriminatedUnion('via', [
     /** Blank: the hub's own, when the scale joins the hub's network. */
     password: z.string().max(64).default(''),
     name: z.string().trim().max(31).default(''),
+    /** Its setup code: its hotspot's password (the hub's copy, for a scale it has set up before, if not given). */
+    code: scaleCodeInput,
   }),
   z.object({
     via: z.literal('usb'),
@@ -409,6 +451,8 @@ export const scaleSetupSchema = z.discriminatedUnion('via', [
     /** Its address on the network (an IP address or name, with a port if it's not 80). */
     address: z.string().trim().min(1).max(260),
     name: z.string().trim().max(31).default(''),
+    /** Its setup code: takes it over at once, even from another hub. Without it, someone presses BOOT on it. */
+    code: scaleCodeInput,
   }),
 ]);
 export type ScaleSetupInput = z.infer<typeof scaleSetupSchema>;

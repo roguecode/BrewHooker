@@ -70,7 +70,9 @@ export class NetworkManagerWifi implements WifiController {
     return this.scanning;
   }
 
-  async join(ssid: string, timeoutMs: number): Promise<HotspotLink> {
+  async join(ssid: string, timeoutMs: number, password?: string): Promise<HotspotLink> {
+    // The board's own Wi-Fi joins open hotspots only, for now.
+    if (password) throw new Error("This hub can't join a network with a password yet");
     if (!__wifi.status().hotspot) {
       this.log.info({ ssid }, 'leaving the Wi-Fi network for a hotspot');
       // The answer to the request that started this (the app's "Set it up") goes out first: the board switches

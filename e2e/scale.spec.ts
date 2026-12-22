@@ -77,3 +77,32 @@ test('a RogueBrew Scale on the network is added from its tab, set up, zeroed, up
     if (scales.boards.some((b) => b.id === SCALE)) await request.delete(`/api/scales/${SCALE}`);
   }
 });
+/** The pretend scale another hub ("Shed") has, from the hub's mock mode: its setup code is BREWDAY234. */
+const SHED = '024248000005';
+
+test("another hub's RogueBrew Scale is taken over with its setup code", async ({ page, request }) => {
+  test.setTimeout(60_000);
+  try {
+    await page.goto('/#/');
+    await page.getByRole('button', { name: 'Add device' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Add a device' });
+    await dialog.getByRole('tab', { name: /RogueBrew Scale/ }).click();
+    const found = dialog
+      .getByRole('region', { name: 'On your network' })
+      .getByRole('listitem')
+      .filter({ hasText: `rb-scale-${SHED.slice(-6)}` });
+    await expect(found).toBeVisible({ timeout: 30_000 });
+    await expect(found.getByText('has a hub: Shed')).toBeVisible();
+    await found.getByRole('button', { name: 'Take it over' }).click();
+    const form = found.locator('form');
+    // A wrong one is caught before it's sent; the right one as typed, in any case.
+    await form.getByLabel('Setup code (optional)').fill('brew-day-23');
+    await expect(form.getByRole('button', { name: 'Take it over' })).toBeDisabled();
+    await form.getByLabel('Setup code (optional)').fill('brew-day-234');
+    await form.getByRole('button', { name: 'Take it over' }).click();
+    await expect(dialog.getByRole('heading', { name: /is added/ })).toBeVisible({ timeout: 30_000 });
+  } finally {
+    const scales = (await (await request.get('/api/scales')).json()) as { boards: ScaleBoard[] };
+    if (scales.boards.some((b) => b.id === SHED)) await request.delete(`/api/scales/${SHED}`);
+  }
+});

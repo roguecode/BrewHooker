@@ -20,8 +20,11 @@ export interface WifiController {
    * now and then) rather than scanning now, which is gentler for something done in the background.
    */
   scan(opts?: { cached?: boolean }): Promise<WifiNetwork[]>;
-  /** Joins an open network for now. The first join remembers the network to go back to. */
-  join(ssid: string, timeoutMs: number): Promise<HotspotLink>;
+  /**
+   * Joins a network for now: an open one, or with `password` a WPA2 one (a scale's setup hotspot). The first join
+   * remembers the network to go back to.
+   */
+  join(ssid: string, timeoutMs: number, password?: string): Promise<HotspotLink>;
   /** Back on the network from before the first join. True once the hub has it again (or wasn't on one). */
   restore(): Promise<boolean>;
   /** The password the hub has saved for a network, if it can read it. */

@@ -258,14 +258,17 @@ async function main(): Promise<void> {
   scaleBusy = () => scales.busy();
   scales.load();
   if (config.screens.wifi === 'mock') {
-    // A pretend RogueBrew Scale in setup mode, and one already on the network that nobody has, ready to be set up from
-    // Add device; they then report every 15 seconds, and open their hotspot for 2 minutes when they start, as the
-    // firmware does. Each has newer pretend firmware to update itself to.
+    // Pretend RogueBrew Scales: one in setup mode, one already on the network that nobody has, ready to be set up from
+    // Add device, and one another hub ("Shed") has, to take over with its setup code (BREWDAY234, like them all) or by
+    // pressing BOOT (pressed for you after 10 s). They report every 15 seconds once they're the hub's, and open their
+    // hotspot for 2 minutes when they start, as the firmware does. Each has newer pretend firmware to update itself to.
     for (const opts of [
       {},
-      { mac: '02:42:48:00:00:04', onNetwork: 'Brewery', platforms: 2, autoPressMs: 3000, autoConfirmBy: 'power' as const },
+      { mac: '02:42:48:00:00:04', onNetwork: 'Brewery', platforms: 2, autoPressMs: 3000 },
+      { mac: '02:42:48:00:00:05', onNetwork: 'Brewery', autoPressMs: 10_000 },
     ]) {
       const fake = new FakeScale({ networks: { Brewery: 'hops-and-barley' }, logEveryMs: 15_000, startHotspotMs: 120_000, ...opts });
+      if (opts.mac === '02:42:48:00:00:05') Object.assign(fake, { token: 'another-hubs-key-0123456789', hub: 'Shed', name: 'Shed scale' });
       await fake.start();
       fakeScales.push(fake);
     }

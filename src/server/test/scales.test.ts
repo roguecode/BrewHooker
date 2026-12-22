@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   MAX_PLATFORMS,
+  parseScaleCode,
   scaleDeviceId,
   scaleHostname,
   scaleHotspot,
@@ -47,6 +48,7 @@ import {
   type GitHubRelease,
   type ScaleFirmwareSource,
 } from '../scales/firmware-source.js';
+import { scaleCodeProof } from '../scales/client.js';
 import { platformFromSettings, ScaleService } from '../scales/service.js';
 import {
   FakeScale,
@@ -336,7 +338,7 @@ describe('RogueBrew Scales', () => {
     const { scales } = await hub({ fakes: [fake] });
     await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
     await until(() => scales.setupProgress()?.step === 'button');
-    expect(scales.setupProgress()!.confirm).toEqual(['power', 'button']);
+    expect(scales.setupProgress()!.confirm).toEqual(['code', 'button']);
     expect(fake.waiting).not.toBeNull();
     expect(fake.press()).toBe(true);
     const done = await finished(scales);
@@ -345,21 +347,55 @@ describe('RogueBrew Scales', () => {
     expect(fake.token).not.toBe('another-hubs-key-0123456789');
   });
 
-  it('keeps waiting while a scale is unplugged to say yes, and finds it where it comes back', async () => {
+  it("takes over another hub's scale at once with its setup code, and later without being given it", async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000, autoPressMs: null, code: 'K7MPX2QRTA' });
+    fake.token = 'another-hubs-key-0123456789';
+    fake.hub = 'Shed';
+    const { scales } = await hub({ fakes: [fake] });
+    // As typed: any case, with spaces or dashes.
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '', code: 'k7mp-x2qr ta' });
+    const done = await finished(scales);
+    expect(done).toMatchObject({ state: 'done', boardId: fake.id });
+    expect(done.steps.map((s) => s.step)).toEqual(['identify', 'done']);
+    expect(fake.events).toContain('adopt: with the setup code');
+    expect(fake.token).not.toBe('another-hubs-key-0123456789');
+    scales.forget(done.id);
+
+    // Another hub takes it, and this one takes it back with the code it kept.
+    fake.token = 'another-hubs-key-0123456789';
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    expect(await finished(scales)).toMatchObject({ state: 'done', boardId: fake.id });
+    expect(fake.events.filter((e) => e === 'adopt: with the setup code')).toHaveLength(2);
+  });
+
+  it('says a wrong setup code is wrong, and how long the scale waits after a few', async () => {
     const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000, autoPressMs: null });
     fake.token = 'another-hubs-key-0123456789';
     const { scales } = await hub({ fakes: [fake] });
-    const before = fake.address;
-    await scales.startSetup({ via: 'lan', address: before, name: '' });
-    await until(() => scales.setupProgress()?.step === 'button');
-    const unplugged = fake.powerCycle(400, { newAddress: true });
-    await until(() => scales.setupProgress()?.detail === 'scale-away');
-    await unplugged;
-    const done = await finished(scales);
-    expect(done).toMatchObject({ state: 'done', boardId: fake.id });
-    expect(fake.address).not.toBe(before);
-    expect(scales.get(fake.id)).toMatchObject({ ip: fake.address });
-    expect(fake.events).toContain('adopt: confirmed by a power cycle');
+    const tryCode = async () => {
+      await scales.startSetup({ via: 'lan', address: fake.address, name: '', code: 'AAAAAAAAAA' });
+      const p = await finished(scales);
+      scales.forget(p.id);
+      return { error: p.error, retryIn: p.retryIn };
+    };
+    expect(await tryCode()).toEqual({ error: 'wrong-code', retryIn: null });
+    expect(await tryCode()).toEqual({ error: 'wrong-code', retryIn: null });
+    expect(await tryCode()).toEqual({ error: 'wrong-code', retryIn: 2 });
+    expect(await tryCode()).toEqual({ error: 'code-wait', retryIn: 2 });
+    expect(fake.token).toBe('another-hubs-key-0123456789');
+    expect(scales.list()).toEqual([]);
+  });
+
+  it("works out a setup code's proof as the firmware does", () => {
+    // Worked out separately, with Python's hashlib and hmac, from the firmware's docs/api.md.
+    expect(scaleCodeProof('k7mpx2qrta', '3c84279a1b2c', '00112233445566778899aabbccddeeff', 'the-hubs-new-key-0123')).toBe(
+      'ccf7a62ebb669a1fbad9812b53dde96dfb270d3022c690e2b68b0d42b5514740',
+    );
+    expect(parseScaleCode('WIFI:T:WPA;S:RogueBrew-Scale-9A1B2C;P:K7MPX2QRTA;;')).toBe('K7MPX2QRTA');
+    expect(parseScaleCode('k7mp x2qr-ta')).toBe('K7MPX2QRTA');
+    // Too short, or with a look-alike (0, O, 1, I, L) it never has.
+    expect(parseScaleCode('K7MPX2QRT')).toBeNull();
+    expect(parseScaleCode('K7MPX2QRT0')).toBeNull();
   });
 
   it('only asks for BOOT on firmware that can only be told yes that way', async () => {
@@ -386,7 +422,7 @@ describe('RogueBrew Scales', () => {
     const fake = new FakeScale({ networks: NETWORKS, logEveryMs: 3_600_000 });
     const { scales, wifi, pills } = await hub({ fakes: [fake] });
     expect(fake.hotspot).toBe(scaleHotspot(fake.id));
-    await scales.startSetup({ via: 'wifi', hotspot: fake.hotspot!, ssid: 'Brewery', password: '', name: 'Garage' });
+    await scales.startSetup({ via: 'wifi', hotspot: fake.hotspot!, ssid: 'Brewery', password: '', name: 'Garage', code: fake.code });
     const done = await finished(scales);
     expect(done).toMatchObject({ state: 'done', boardId: fake.id, hubBack: true });
     expect(done.steps.map((s) => s.step)).toEqual(['hotspot', 'identify', 'wifi', 'back', 'find', 'done']);
@@ -399,11 +435,40 @@ describe('RogueBrew Scales', () => {
   it('says a wrong password is wrong, and keeps nothing', async () => {
     const fake = new FakeScale({ networks: NETWORKS, logEveryMs: 3_600_000 });
     const { scales, tokens } = await hub({ fakes: [fake] });
-    await scales.startSetup({ via: 'wifi', hotspot: fake.hotspot!, ssid: 'Brewery', password: 'not-it-at-all', name: '' });
+    await scales.startSetup({ via: 'wifi', hotspot: fake.hotspot!, ssid: 'Brewery', password: 'not-it-at-all', name: '', code: fake.code });
     expect(await finished(scales)).toMatchObject({ state: 'failed', error: 'wrong-password', hubBack: true });
     expect(scales.list()).toEqual([]);
     // The relay token made for it went again.
     expect(tokens.list()).toEqual([]);
+  });
+
+  it("needs a scale's setup code for its hotspot, takes another hub's over with it, and keeps it for next time", async () => {
+    const fake = new FakeScale({ networks: NETWORKS, logEveryMs: 3_600_000, code: 'K7MPX2QRTA' });
+    fake.token = 'another-hubs-key-0123456789';
+    fake.hub = 'Shed';
+    let later = 0;
+    const { scales, wifi } = await hub({ fakes: [fake], now: () => Date.now() + later });
+    await scales.scan(true);
+    expect(scales.hotspots()).toMatchObject([{ ssid: fake.hotspot, secure: true, codeKnown: false }]);
+    // Its hotspot's password is the code.
+    await scales.startSetup({ via: 'wifi', hotspot: fake.hotspot!, ssid: 'Brewery', password: '', name: '' });
+    expect(await finished(scales)).toMatchObject({ state: 'failed', error: 'need-code' });
+    expect(wifi.joins).toEqual([]);
+    scales.forget(scales.setupProgress()!.id);
+
+    await scales.startSetup({ via: 'wifi', hotspot: fake.hotspot!, ssid: 'Brewery', password: '', name: '', code: 'K7MPX2QRTA' });
+    expect(await finished(scales)).toMatchObject({ state: 'done', boardId: fake.id });
+    expect(fake.events).toContain('setup: with the setup code');
+    expect(fake.token).not.toBe('another-hubs-key-0123456789');
+    scales.forget(scales.setupProgress()!.id);
+
+    // Off its Wi-Fi a while later (a new router, say): the hub sets it up from its hotspot with the code it kept.
+    fake.wifi = { ssid: '', pass: '' };
+    later = 16 * 60_000;
+    await scales.scan(true);
+    expect(scales.hotspots()).toMatchObject([{ ssid: fake.hotspot, codeKnown: true }]);
+    await scales.startSetup({ via: 'wifi', hotspot: fake.hotspot!, ssid: 'Brewery', password: '', name: '' });
+    expect(await finished(scales)).toMatchObject({ state: 'done', boardId: fake.id });
   });
 
   it("sets one up over the hub's USB: firmware, then the Wi-Fi over the USB", async () => {
@@ -415,6 +480,8 @@ describe('RogueBrew Scales', () => {
     expect(usb.writes).toEqual(['boot, firmware esp32s3-supermini 1.0.0']);
     expect(fakes).toHaveLength(1);
     expect(fakes[0]!.token).toBeTruthy();
+    // The setup code it made when it first started, for its label.
+    expect(done.code).toBe(fakes[0]!.code);
     expect(scales.get(fakes[0]!.id)).toMatchObject({ name: 'Cellar', model: 'esp32s3-supermini', firmware: '1.0.0' });
   });
 
@@ -623,7 +690,7 @@ describe('RogueBrew Scales', () => {
     await impostor.start();
     fakes.push(impostor);
     scales.forget(scales.setupProgress()!.id);
-    await scales.startSetup({ via: 'wifi', hotspot: impostor.hotspot!, ssid: 'Brewery', password: '', name: '' });
+    await scales.startSetup({ via: 'wifi', hotspot: impostor.hotspot!, ssid: 'Brewery', password: '', name: '', code: impostor.code });
     expect(await finished(scales)).toMatchObject({ state: 'done', boardId: fake.id });
     expect([impostor.token, impostor.link.token, impostor.relay.token]).not.toContain(keys.token);
     expect(impostor.link.token).not.toBe(keys.link);
@@ -1022,11 +1089,14 @@ describe('RogueBrew Scale firmware', () => {
     expect(fakes[0]!.model).toBe('other-s3');
     scales.forget(scales.setupProgress()!.id);
 
-    // Set up again on firmware too old to update itself: it's flashed, as the board it says it is.
+    // Set up again on firmware too old to update itself: it's flashed, as the board it says it is, around NVS, so it
+    // keeps its setup code.
     fakes[0]!.api = 1;
+    const code = fakes[0]!.code;
     await scales.startSetup(usbSetup);
-    expect(await finished(scales)).toMatchObject({ state: 'done' });
-    expect(usb.writes).toEqual(['boot, firmware other-s3 1.0.0', 'boot, firmware other-s3 1.0.0']);
+    expect(await finished(scales)).toMatchObject({ state: 'done', code });
+    expect(usb.writes).toEqual(['boot, firmware other-s3 1.0.0', 'boot, boot (after NVS), firmware other-s3 1.0.0']);
+    expect(fakes[0]!.code).toBe(code);
     scales.forget(scales.setupProgress()!.id);
 
     // Picked as a board it can't be (another chip's).

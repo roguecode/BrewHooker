@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, pbkdf2Sync, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { ScaleConfirm } from '@rapthooker/shared';
 import { request, ScreenRequestError } from '../screens/client.js';
 
@@ -33,7 +33,11 @@ export interface ScaleInfo {
   proof?: string;
   wifi: { ssid: string; ip?: string; rssi?: number; channel: number; hotspot: string; hotspotOn: boolean };
   setup: { trial: 'idle' | 'testing' | 'connected' | 'failed'; error: string; ip?: string; saved: boolean };
-  adopt?: { waiting: boolean; expiresIn: number; hub?: string; confirm?: string[] };
+  /**
+   * Taking it over: one waiting for a yes, and how (`code`: the request again with its setup code; `button`: BOOT).
+   * `nonce`: what a proof of its setup code is made with (firmware with the "setup-code" feature), good for one try.
+   */
+  adopt?: { waiting: boolean; expiresIn: number; hub?: string; confirm?: string[]; nonce?: string };
   link?: { url: string; lastAt?: number; lastCode?: number; lastError?: string; queued?: number };
   relay?: {
     enabled: boolean;
@@ -168,6 +172,21 @@ export function scaleProof(token: string, id: string, challenge: string): string
   return createHmac('sha256', token).update(`rbscale-proof:${id}:${challenge}`).digest('hex');
 }
 
+/**
+ * The proof that the hub knows scale `id`'s setup code, for a request with this `nonce` (its /api/info `adopt.nonce`)
+ * that gives it the key `token` (the firmware's docs/api.md, "The setup code"). The code's key is PBKDF2: slow on purpose.
+ */
+export function scaleCodeProof(code: string, id: string, nonce: string, token: string): string {
+  const key = pbkdf2Sync(code.toUpperCase(), `rbscale-code:${id}`, 10_000, 32, 'sha256');
+  return createHmac('sha256', key).update(`rbscale-code:${id}:${nonce}:${token}`).digest('hex');
+}
+
+/** How long a scale says to wait before it looks at another setup code (seconds), from the error it answered with. */
+export const retryInOf = (err: unknown): number | null => {
+  const r = (err as { retryIn?: unknown } | null)?.retryIn;
+  return typeof r === 'number' && Number.isFinite(r) && r > 0 ? Math.ceil(r) : null;
+};
+
 /** Whether `proof` is the scale's answer to `challenge`, compared in constant time. */
 export function provesScaleKey(proof: unknown, token: string, id: string, challenge: string): boolean {
   if (typeof proof !== 'string' || !/^[0-9a-f]{64}$/i.test(proof)) return false;
@@ -210,7 +229,11 @@ export class ScaleClient {
     } catch {}
     if (res.status < 200 || res.status >= 300) {
       const error = (data as { error?: string } | null)?.error;
-      throw new ScreenRequestError(error ?? `HTTP ${res.status}`, res.status);
+      const err = new ScreenRequestError(error ?? `HTTP ${res.status}`, res.status);
+      // A wrong setup code: how long before it looks at another.
+      const retryIn = (data as { retryIn?: unknown } | null)?.retryIn;
+      if (typeof retryIn === 'number') Object.assign(err, { retryIn });
+      throw err;
     }
     return { status: res.status, data: data as T };
   }
@@ -244,8 +267,8 @@ export class ScaleClient {
     return { info, proved: !!this.token && provesScaleKey(info.proof, this.token, id, challenge) };
   }
 
-  setup(body: ScaleSetupBody): Promise<{ ok: boolean; trial: string; channel?: number }> {
-    return this.json('POST', '/api/setup', body);
+  setup(body: ScaleSetupBody, code?: string): Promise<{ ok: boolean; trial: string; channel?: number }> {
+    return this.withCode(code, body.token, (proof) => this.json('POST', '/api/setup', { ...body, ...proof }));
   }
 
   setupStatus(): Promise<ScaleSetupStatus> {
@@ -257,14 +280,35 @@ export class ScaleClient {
   }
 
   /**
-   * Takes the scale over: done, or waiting for someone at the scale to say yes, in one of the ways `confirm` lists
-   * (firmware API level 3 on; before that, only BOOT).
+   * Takes the scale over: done (at once with its key, its setup code, or on one nobody has), or waiting for someone at
+   * the scale to say yes (`confirm`: how they can; before firmware API level 3, only BOOT).
    */
-  async adopt(body: ScaleClaim): Promise<{ done: boolean; confirm: ScaleConfirm[] }> {
-    const res = await this.call<{ ok: boolean; waiting?: string; confirm?: unknown }>('POST', '/api/adopt', body);
+  async adopt(body: ScaleClaim, code?: string): Promise<{ done: boolean; confirm: ScaleConfirm[] }> {
+    const res = await this.withCode(code, body.token, (proof) =>
+      this.call<{ ok: boolean; waiting?: string; confirm?: unknown }>('POST', '/api/adopt', { ...body, ...proof }),
+    );
     const said = Array.isArray(res.data?.confirm) ? res.data.confirm : [];
-    const confirm = said.filter((c): c is ScaleConfirm => c === 'power' || c === 'button');
+    const confirm = said.filter((c): c is ScaleConfirm => c === 'code' || c === 'button');
     return { done: res.status === 200 && !res.data?.waiting, confirm: confirm.length ? confirm : ['button'] };
+  }
+
+  /**
+   * Sends a request with a proof of the setup code (if there's one), made with a nonce fresh from the scale. A nonce
+   * that went stale in between is tried once more with a new one. Firmware without setup codes gets none.
+   */
+  private async withCode<T>(code: string | undefined, token: string, send: (proof: Record<string, string>) => Promise<T>): Promise<T> {
+    if (!code) return send({});
+    for (let tries = 0; ; tries++) {
+      const info = await this.info(8000);
+      const nonce = info.adopt?.nonce;
+      if (typeof nonce !== 'string' || !/^[0-9a-f]{16,64}$/i.test(nonce)) return send({});
+      try {
+        return await send({ nonce, codeProof: scaleCodeProof(code, info.id, nonce, token) });
+      } catch (err) {
+        if (tries === 0 && err instanceof ScreenRequestError && err.status === 409 && /nonce/i.test(err.message)) continue;
+        throw err;
+      }
+    }
   }
 
   release(): Promise<unknown> {

@@ -108,7 +108,7 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
 - **Scales** (migrations 14 and 15). Each platform is a device of kind `scale`. Its JSON has the platform's settings under
   `scale` (the container, its empty weight and capacity, the beer's density, and the warning thresholds). The scale
   keeps these settings too, and the hub's copy follows whatever the scale says. The scale itself, the board, is a row in
-  `scale_boards` along with its keys, and `scale_events` keeps what each platform noticed, with the id the scale gave
+  `scale_boards` along with its keys and its setup code, and `scale_events` keeps what each platform noticed, with the id the scale gave
   each event (`event_id`, NULL for one sent without) so the hub can tell which ones in the scale's log it missed. Readings are stored at the
   time the scale logged them, on whole minutes, so a reading the hub fills in later from the scale's own log lands on
   the same row instead of adding a second one. A version from before scales lists the platforms but records nothing for

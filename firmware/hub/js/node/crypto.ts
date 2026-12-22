@@ -42,6 +42,24 @@ class Hash {
 export const createHash = (algorithm: string): Hash => new Hash(algorithm);
 export const createHmac = (algorithm: string, key: Input): Hash => new Hash(algorithm, bytes(key));
 
+/** PBKDF2 (RFC 8018), over mbedTLS's HMAC: a scale's setup code (10,000 rounds) takes the board under a second. */
+export function pbkdf2Sync(password: Input, salt: Input, iterations: number, keylen: number, digest: string): Buffer {
+  const key = bytes(password);
+  const s = bytes(salt);
+  const out = new Uint8Array(keylen);
+  for (let block = 1, at = 0; at < keylen; block++) {
+    let u = __node.hmac(digest, key, s, new Uint8Array([block >>> 24, (block >>> 16) & 255, (block >>> 8) & 255, block & 255]));
+    const t = u.slice();
+    for (let i = 1; i < iterations; i++) {
+      u = __node.hmac(digest, key, u);
+      for (let j = 0; j < t.length; j++) t[j] = t[j]! ^ u[j]!;
+    }
+    out.set(t.subarray(0, keylen - at), at);
+    at += t.length;
+  }
+  return Buffer.from(out.buffer, out.byteOffset, out.byteLength);
+}
+
 export function randomBytes(size: number): Buffer {
   const r = __node.random(size);
   return Buffer.from(r.buffer, r.byteOffset, r.byteLength);

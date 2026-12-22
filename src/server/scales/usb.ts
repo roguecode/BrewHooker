@@ -1,4 +1,4 @@
-import type { UsbStatus } from '@rapthooker/shared';
+import { parseScaleCode, type UsbStatus } from '@rapthooker/shared';
 import type { ScaleUsbId } from '@rapthooker/shared';
 import type { FlashRegion, UsbBoard } from '../screens/usb/types.js';
 
@@ -42,6 +42,7 @@ export function parseScaleIds(answers: Map<string, string>): Map<string, ScaleUs
         state: str('state'),
         ip: str('ip') || null,
         api: typeof d.api === 'number' && Number.isInteger(d.api) ? d.api : null,
+        code: parseScaleCode(str('code')),
       });
     } catch {}
   }

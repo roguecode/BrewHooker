@@ -199,7 +199,7 @@ export class NetworkManagerWifi implements WifiController {
     return tidyNetworks(out);
   }
 
-  async join(ssid: string, timeoutMs: number): Promise<HotspotLink> {
+  async join(ssid: string, timeoutMs: number, password?: string): Promise<HotspotLink> {
     const device = await this.wifiDevice();
     if (!device) throw new Error('No Wi-Fi adapter');
     if (this.previous === undefined) {
@@ -216,7 +216,12 @@ export class NetworkManagerWifi implements WifiController {
         type: this.v('s', '802-11-wireless'),
         autoconnect: this.v('b', false),
       },
-      '802-11-wireless': { ssid: this.v('ay', Buffer.from(ssid, 'utf8')), mode: this.v('s', 'infrastructure') },
+      '802-11-wireless': {
+        ssid: this.v('ay', Buffer.from(ssid, 'utf8')),
+        mode: this.v('s', 'infrastructure'),
+        ...(password ? { security: this.v('s', '802-11-wireless-security') } : {}),
+      },
+      ...(password ? { '802-11-wireless-security': { 'key-mgmt': this.v('s', 'wpa-psk'), psk: this.v('s', password) } } : {}),
       // Never the hub's way to the internet, even for a moment.
       ipv4: { method: this.v('s', 'auto'), 'never-default': this.v('b', true) },
       ipv6: { method: this.v('s', 'ignore') },

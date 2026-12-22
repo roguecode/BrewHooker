@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import {
+  parseScaleCode,
   SCALE_FIRMWARE,
   scaleHostname,
   type ScaleSetupError,
@@ -11,9 +12,9 @@ import {
   type WifiNetwork,
 } from '@rapthooker/shared';
 import type { Logger } from '../log.js';
-import { UsbError, type UsbBoard } from '../screens/usb/types.js';
+import { UsbError, type FlashRegion, type UsbBoard } from '../screens/usb/types.js';
 import type { HotspotLink, WifiController } from '../screens/wifi/types.js';
-import { ScaleClient, type ScaleClaim, type ScaleInfo } from './client.js';
+import { retryInOf, ScaleClient, type ScaleClaim, type ScaleInfo } from './client.js';
 import type { ScaleBoardFirmware, ScaleFirmwareImage } from './firmware.js';
 import type { ScaleFirmwareSource } from './firmware-source.js';
 import { whoisScales, type ScaleUsb } from './usb.js';
@@ -35,10 +36,16 @@ export interface ScaleSetupDeps {
   claim: (boardId: string, name: string, fresh?: boolean) => ScaleClaim;
   /** The key the hub has for a scale it knows, if any. */
   tokenOf: (boardId: string) => string | null;
+  /** The setup code the hub has for a scale it knows, if any. */
+  codeOf: (boardId: string) => string | null;
+  /** The setup code the hub has for the scale with this hotspot, if any. */
+  codeForHotspot: (ssid: string) => string | null;
+  /** Whether the hub's last look saw this hotspot with a password (null: it didn't see it). */
+  hotspotSecure: (ssid: string) => boolean | null;
   /** Looks for a scale on the network by its mDNS name; its address or null. */
   lookup: (hostname: string) => Promise<string | null>;
-  /** Saves the scale once it's on the network with the hub's key; returns its id. */
-  save: (scale: { info: ScaleInfo; claim: ScaleClaim; ip: string | null }) => string;
+  /** Saves the scale once it's on the network with the hub's key; returns its id. `code`: its setup code, if known right. */
+  save: (scale: { info: ScaleInfo; claim: ScaleClaim; ip: string | null; code: string | null }) => string;
   log: Logger;
   now?: () => number;
   /** Shortens the waits (tests). */
@@ -51,10 +58,23 @@ export class ScaleSetupFailure extends Error {
     readonly detail: string | null = null,
     /** The boards it could be (choose-board). */
     readonly boards: { model: string; name: string }[] | null = null,
+    /** A wrong setup code: seconds before the scale looks at another. */
+    readonly retryIn: number | null = null,
   ) {
     super(detail ?? code);
   }
 }
+
+/** What a scale's refusal of a proof of its setup code means, or null if it's something else. */
+function codeFailure(err: unknown): ScaleSetupFailure | null {
+  const status = (err as { status?: number | null } | null)?.status;
+  if (status === 403 && /code/i.test((err as Error).message)) return new ScaleSetupFailure('wrong-code', null, null, retryInOf(err));
+  if (status === 429) return new ScaleSetupFailure('code-wait', null, null, retryInOf(err));
+  return null;
+}
+
+/** The setup code typed in (or its label's QR code), if it's one. */
+const typedCode = (text: string | undefined): string | null => (text ? parseScaleCode(text) : null);
 
 /** What a scale's failed try at a network (its "error") means. */
 export function scaleTrialError(error: string): ScaleSetupError {
@@ -66,11 +86,24 @@ export function scaleTrialError(error: string): ScaleSetupError {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/**
- * How long the hub waits for someone at a scale to say yes to it taking the scale over: the scale's 2 minutes, and time
- * for one unplugged and plugged back in at the end of them to start and join the Wi-Fi.
- */
-const ADOPT_WAIT_MS = 160_000;
+/** How long the hub waits for someone to press BOOT on a scale it's taking over: the scale's 2 minutes, and a little. */
+const ADOPT_WAIT_MS = 125_000;
+
+/** Where a scale keeps its setup code: its NVS partition, which flashing leaves alone (outsideNvs). */
+export const SCALE_NVS = { from: 0x9000, to: 0xe000 } as const;
+
+/** Flash regions with the scale's NVS cut out of them, so its setup code survives (a release's boot image covers it). */
+export function outsideNvs(regions: FlashRegion[]): FlashRegion[] {
+  return regions.flatMap((r) => {
+    const end = r.at + r.data.length;
+    if (end <= SCALE_NVS.from || r.at >= SCALE_NVS.to) return [r];
+    const parts: FlashRegion[] = [];
+    if (r.at < SCALE_NVS.from) parts.push({ ...r, data: r.data.subarray(0, SCALE_NVS.from - r.at) });
+    if (end > SCALE_NVS.to)
+      parts.push({ ...r, at: SCALE_NVS.to, data: r.data.subarray(SCALE_NVS.to - r.at), name: `${r.name} (after NVS)` });
+    return parts;
+  });
+}
 
 /**
  * A scale being set up. Emits 'progress' (ScaleSetupProgress) at every step; `run` never throws: a failure ends it with
@@ -106,6 +139,8 @@ abstract class ScaleJob extends EventEmitter {
       boards: null,
       confirm: null,
       skipped: [],
+      retryIn: null,
+      code: null,
     };
   }
 
@@ -155,6 +190,7 @@ abstract class ScaleJob extends EventEmitter {
         error: e.code,
         detail: e.detail,
         boards: e.boards,
+        retryIn: e.retryIn,
         updatedAt: this.now(),
         percent: null,
       });
@@ -224,10 +260,10 @@ export class HotspotScaleSetup extends ScaleJob {
     return new ScaleClient(this.link!.screen, token, this.link!.address ?? undefined);
   }
 
-  private async join(ms: number, error: ScaleSetupError): Promise<void> {
+  private async join(ms: number, error: ScaleSetupError, password?: string): Promise<void> {
     this.left = true;
     try {
-      this.link = await this.deps.wifi.join(this.input.hotspot, this.ms(ms));
+      this.link = await this.deps.wifi.join(this.input.hotspot, this.ms(ms), password);
     } catch (err) {
       throw new ScaleSetupFailure(error, (err as Error).message);
     }
@@ -238,10 +274,20 @@ export class HotspotScaleSetup extends ScaleJob {
     const input = this.input;
     const status = await wifi.status();
     if (!status.canSetUp) throw new ScaleSetupFailure('no-wifi-control', status.reason);
+    // Its setup code: typed in, or the hub's from setting it up before. It's the hotspot's password, where it has one
+    // (older firmware's hotspot is open).
+    const code = typedCode(input.code) ?? this.deps.codeForHotspot(input.hotspot);
+    const seen =
+      this.deps.hotspotSecure(input.hotspot) ??
+      (await wifi.scan({ cached: true }).catch((): WifiNetwork[] => [])).find((n) => n.ssid === input.hotspot)?.secure ??
+      null;
+    const secure = seen ?? !!code;
+    if (secure && !code) throw new ScaleSetupFailure('need-code');
     const password = await this.password(input.ssid, input.password);
     const channel = await this.channel(input.ssid);
 
-    await this.join(45_000, 'hotspot-failed');
+    const key = secure ? (code ?? undefined) : undefined;
+    await this.join(45_000, 'hotspot-failed', key);
     this.step('identify');
     const info = await this.client()
       .info()
@@ -250,23 +296,24 @@ export class HotspotScaleSetup extends ScaleJob {
       });
     if (info.firmware !== SCALE_FIRMWARE) throw new ScaleSetupFailure('not-a-scale', info.firmware);
     const known = this.deps.tokenOf(info.id);
-    // One that says it has a hub has to prove it has this hub's key before it's sent anything (it could be a fake
-    // hotspot). One that says it hasn't gets new keys, never the ones the hub has for that scale.
-    if (info.claimed) {
-      if (!known) throw new ScaleSetupFailure('claimed', info.hub || null);
-      await this.client(known)
-        .prove(info.id)
-        .catch(() => {
-          throw new ScaleSetupFailure('claimed', info.hub || null);
-        });
-    }
+    // The keys the hub has for this scale only go to one that proves it has them (it could be a fake hotspot). Any
+    // other gets new keys, and one that has a hub or a password needs its setup code.
+    const proved = known
+      ? await this.client(known)
+          .look(info.id)
+          .then(
+            (l) => l.proved,
+            () => false,
+          )
+      : false;
+    if (!proved && (info.claimed || info.auth === true) && !code) throw new ScaleSetupFailure('need-code', info.hub || null);
 
     this.step('wifi');
-    const claim = this.deps.claim(info.id, input.name || info.name, !info.claimed);
-    await this.client(info.claimed ? known : null)
-      .setup({ ...claim, ssid: input.ssid, password, channel })
+    const claim = this.deps.claim(info.id, input.name || info.name, !proved);
+    await this.client(proved ? known : null)
+      .setup({ ...claim, ssid: input.ssid, password, channel }, proved ? undefined : (code ?? undefined))
       .catch((err: Error & { status?: number | null }) => {
-        throw new ScaleSetupFailure(err.status === 401 ? 'claimed' : 'unreachable', err.message);
+        throw codeFailure(err) ?? new ScaleSetupFailure(err.status === 401 ? 'need-code' : 'unreachable', err.message);
       });
     let ip: string | null;
     const until = this.now() + this.ms(80_000);
@@ -277,7 +324,7 @@ export class HotspotScaleSetup extends ScaleJob {
         .catch(() => null);
       if (!s) {
         // The hotspot moved to the network's channel: join it again.
-        this.link = await wifi.join(input.hotspot, this.ms(20_000)).catch(() => this.link);
+        this.link = await wifi.join(input.hotspot, this.ms(20_000), key).catch(() => this.link);
       } else if (s.trial === 'connected' && s.saved) {
         ip = s.ip ?? null;
         break;
@@ -294,7 +341,9 @@ export class HotspotScaleSetup extends ScaleJob {
     await this.leave();
     this.step('find');
     const found = await this.find(info.id, info.hostname || scaleHostname(info.id), claim.token, ip, 90_000);
-    this.progress.boardId = this.deps.save({ info: found.info, claim, ip: found.host });
+    // The code is kept once it's known to be right: it got the hub on the hotspot, or the scale checked it.
+    const checked = secure || (!proved && (info.claimed || info.auth === true));
+    this.progress.boardId = this.deps.save({ info: found.info, claim, ip: found.host, code: code && checked ? code : null });
   }
 
   protected override async cleanup(): Promise<void> {
@@ -317,9 +366,9 @@ export class HotspotScaleSetup extends ScaleJob {
 
 /**
  * Takes over a scale that's on the hub's network already (set up from its own page, or by another hub): hands it the
- * hub's key. One with no key and no password takes it there and then; otherwise someone at the scale has to say yes
- * (unplugging it and plugging it back in, or pressing BOOT), which proves they have it in their hands, and the hub waits
- * to see it prove it has the key.
+ * hub's key. One with no key and no password takes it there and then, and so does any with its setup code (the hub's
+ * from setting it up before, if none is given). Otherwise someone at the scale has to press BOOT, which proves they have
+ * it in their hands, and the hub waits to see it prove it has the key.
  */
 export class LanScaleAdopt extends ScaleJob {
   constructor(
@@ -343,44 +392,39 @@ export class LanScaleAdopt extends ScaleJob {
         )
       : false;
     const claim = this.deps.claim(info.id, this.input.name || info.name, !proved);
-    // A key it has makes the request its own (the scale then takes it at once).
-    const asked = await new ScaleClient(this.input.address, proved ? known : claim.token)
-      .adopt(claim)
-      .catch((err: Error & { status?: number | null }) => {
-        throw new ScaleSetupFailure(err.status === 401 ? 'claimed' : 'unreachable', err.message);
-      });
-    let host = this.input.address;
+    const typed = typedCode(this.input.code);
+    let code = proved ? null : (typed ?? this.deps.codeOf(info.id));
+    // A key it has makes the request its own, and so does its setup code: the scale then takes it at once.
+    const adopt = (c: string | null) =>
+      new ScaleClient(this.input.address, proved ? known : claim.token)
+        .adopt(claim, c ?? undefined)
+        .catch((err: Error & { status?: number | null }) => {
+          throw codeFailure(err) ?? new ScaleSetupFailure(err.status === 401 ? 'claimed' : 'unreachable', err.message);
+        });
+    const asked = await adopt(code).catch((err: unknown) => {
+      // The code the hub kept isn't the scale's any more: someone at it can still say yes.
+      if (!code || typed || !(err instanceof ScaleSetupFailure) || err.code !== 'wrong-code') throw err;
+      code = null;
+      return adopt(null);
+    });
     if (!asked.done) {
       this.progress.confirm = asked.confirm;
       this.step('button');
-      host = await this.waitForYes(info, claim.token);
+      await this.waitForYes(info, claim.token);
     }
-    const found = await new ScaleClient(host, claim.token).prove(info.id).catch(() => null);
-    this.progress.boardId = this.deps.save({ info: found ?? info, claim, ip: host });
+    const found = await new ScaleClient(this.input.address, claim.token).prove(info.id).catch(() => null);
+    // The scale only checks the code if it had a hub or a password: it's kept once it's known to be right.
+    const checked = asked.done && (info.claimed || info.auth === true);
+    this.progress.boardId = this.deps.save({ info: found ?? info, claim, ip: this.input.address, code: code && checked ? code : null });
   }
 
-  /**
-   * Waits for someone at the scale to say yes, when it proves it has the hub's key; returns where it is then. Unplugging
-   * it to say so takes it off the network for a while, and it may come back at another address, so it's looked for by
-   * its name too. The scale asks for 2 minutes: the hub gives one plugged back in at the last moment time to start and
-   * join the Wi-Fi.
-   */
-  private async waitForYes(info: ScaleInfo, token: string): Promise<string> {
-    const hostname = info.hostname || scaleHostname(info.id);
+  /** Waits for someone to press BOOT on the scale: then it proves it has the hub's key. */
+  private async waitForYes(info: ScaleInfo, token: string): Promise<void> {
     const until = this.now() + this.ms(ADOPT_WAIT_MS);
-    let host = this.input.address;
     for (;;) {
       await this.wait(2000);
-      let look = await new ScaleClient(host, token).look(info.id, 4000).catch(() => null);
-      if (!look) {
-        const moved = await this.deps.lookup(hostname).catch(() => null);
-        if (moved && moved !== host) {
-          look = await new ScaleClient(moved, token).look(info.id, 4000).catch(() => null);
-          if (look) host = moved;
-        }
-      }
-      this.note(look ? null : 'scale-away');
-      if (look?.proved) return host;
+      const look = await new ScaleClient(this.input.address, token).look(info.id, 4000).catch(() => null);
+      if (look?.proved) return;
       if (this.now() > until) throw new ScaleSetupFailure('button-timeout');
     }
   }
@@ -449,10 +493,11 @@ export class UsbScaleSetup extends ScaleJob {
     let id: string;
     let port = input.port;
     if (flash) {
-      ({ id, port } = await this.flash(release!.boards, answer?.model || null));
+      ({ id, port } = await this.flash(release!.boards, answer?.model || null, answer?.code ?? null));
     } else {
       id = answer!.id;
       this.progress.skipped = ['download', 'install', 'restart'];
+      this.progress.code = answer!.code;
       this.deps.log.info({ port, id, firmware: answer!.firmware, claimed: answer!.claimed }, 'scale on USB runs its firmware already');
     }
 
@@ -480,11 +525,11 @@ export class UsbScaleSetup extends ScaleJob {
 
     this.step('find');
     const found = await this.find(id, scaleHostname(id), claim.token, seen.ip ?? null, 90_000);
-    this.progress.boardId = this.deps.save({ info: found.info, claim, ip: found.host });
+    this.progress.boardId = this.deps.save({ info: found.info, claim, ip: found.host, code: this.progress.code });
   }
 
   /** Puts the firmware on the board, and waits for it to start it: its id, and the port it's on then. */
-  private async flash(boards: ScaleBoardFirmware[], said: string | null): Promise<{ id: string; port: string }> {
+  private async flash(boards: ScaleBoardFirmware[], said: string | null, code: string | null): Promise<{ id: string; port: string }> {
     const { usb, firmware } = this.deps;
     const input = this.input;
     const board = await this.usb(() => usb.identify(input.port));
@@ -501,10 +546,12 @@ export class UsbScaleSetup extends ScaleJob {
 
     this.step('install');
     this.progress.percent = 0;
-    const regions = [
+    const whole = [
       { at: fw.board.boot.at, data: fw.boot, name: 'boot' },
       { at: fw.board.appAt, data: fw.data, name: `firmware ${fw.board.model} ${fw.board.version}` },
     ];
+    // The boot image covers NVS, where a scale keeps its setup code: one that has a code keeps it (its label's right).
+    const regions = code ? outsideNvs(whole) : whole;
     await this.usb(() =>
       usb.write(
         input.port,
@@ -521,7 +568,28 @@ export class UsbScaleSetup extends ScaleJob {
     // Its USB goes away while it restarts and comes back, maybe as another port. A board that was put in its boot loader
     // by holding BOOT stays there until it's reset by hand.
     this.step('restart');
-    return { id, port: await this.comesBack(id) };
+    const back = await this.comesBack(id);
+    this.progress.code = back.who.code;
+    // It lost the code it had all the same: it's given it back.
+    if (code && back.who.code !== code) this.progress.code = (await this.setCode(back.port, code)) ? code : back.who.code;
+    return { id, port: back.port };
+  }
+
+  /** Has the scale keep this setup code (?RBSCALE-SET-CODE): true once it says it has. */
+  private async setCode(port: string, code: string): Promise<boolean> {
+    let ok = false;
+    await this.usb(() =>
+      this.deps.usb.exchange(port, `?RBSCALE-SET-CODE ${code}`, this.ms(10_000), (text) => {
+        const i = text.indexOf('RBSCALE-SET-CODE ');
+        if (i < 0) return false;
+        try {
+          ok = (JSON.parse(text.slice(i + 'RBSCALE-SET-CODE '.length)) as { ok?: boolean }).ok === true;
+        } catch {}
+        return true;
+      }),
+    ).catch(() => false);
+    this.deps.log.info({ port, ok }, ok ? 'scale on USB: put its setup code back' : "scale on USB: couldn't put its setup code back");
+    return ok;
   }
 
   /**
@@ -547,8 +615,8 @@ export class UsbScaleSetup extends ScaleJob {
     );
   }
 
-  /** The port the board answers on once it has started its new firmware. */
-  private async comesBack(id: string): Promise<string> {
+  /** The port the board answers on once it has started its new firmware, and what it says it is there. */
+  private async comesBack(id: string): Promise<{ port: string; who: ScaleUsbId }> {
     const { usb } = this.deps;
     const start = this.now();
     const until = start + this.ms(150_000);
@@ -559,8 +627,8 @@ export class UsbScaleSetup extends ScaleJob {
       const answered = await whoisScales(
         usb,
         ports.filter((p) => p.likely).map((p) => p.path),
-      ).catch(() => new Map());
-      for (const [port, who] of answered) if (who.id === id) return port;
+      ).catch(() => new Map<string, ScaleUsbId>());
+      for (const [port, who] of answered) if (who.id === id) return { port, who };
       // Still not back: it's likely waiting in its boot loader for a reset.
       if (this.now() - start > this.ms(20_000)) this.note('press-reset');
       await this.wait(2000);

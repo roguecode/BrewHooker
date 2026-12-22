@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
+  parseScaleCode,
   SCALE_SETUP_STEPS,
   type FoundScale,
   type ScaleHotspot,
@@ -270,6 +271,12 @@ function UsbSection({
                       <span className="small muted num"> · {p.path}</span>
                       {scale && <span className="small muted"> · {t('firmware {version}', { version: scale.firmware })}</span>}
                       {scale?.claimed && <span className="small muted"> · {t('has a hub: {hub}', { hub: scale.hub || '?' })}</span>}
+                      {scale?.code && (
+                        <span className="small muted">
+                          {' '}
+                          · {t('setup code')} <span className="num">{scale.code}</span>
+                        </span>
+                      )}
                     </span>
                   </label>
                 </li>
@@ -333,9 +340,19 @@ function UsbSection({
   );
 }
 
-/** Scales on the network that this hub hasn't got: unclaimed ones are added at once, another hub's after a yes at the scale. */
+/**
+ * Scales on the network that this hub hasn't got: unclaimed ones are added at once. Another hub's is taken over with
+ * its setup code, or a press of BOOT on it.
+ */
 function NetworkSection({ found, onStart }: { found: FoundScale[]; onStart: (i: ScaleSetupInput) => Promise<void> }) {
   const [busy, setBusy] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const start = async (f: FoundScale, withCode: string | null) => {
+    setBusy(f.id);
+    await onStart({ via: 'lan', address: f.ip, name: '', ...(withCode ? { code: withCode } : {}) });
+    setBusy(null);
+  };
   return (
     <Section title={t('On your network')} icon="scale">
       {found.length === 0 ? (
@@ -355,21 +372,110 @@ function NetworkSection({ found, onStart }: { found: FoundScale[]; onStart: (i: 
                   type="button"
                   className="btn small"
                   disabled={busy !== null}
-                  onClick={async () => {
-                    setBusy(f.id);
-                    await onStart({ via: 'lan', address: f.ip, name: '' });
-                    setBusy(null);
-                  }}
+                  aria-expanded={f.claimed ? open === f.id : undefined}
+                  onClick={() => (f.claimed ? (setOpen(open === f.id ? null : f.id), setCode('')) : void start(f, null))}
                 >
                   {busy === f.id ? <span className="spinner" aria-hidden="true" /> : <Icon name="plus" size={14} />}{' '}
                   {f.claimed ? t('Take it over') : t('Add')}
                 </button>
               </div>
+              {f.claimed && open === f.id && (
+                <form
+                  className="stack device-setup-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (code.trim() && !parseScaleCode(code)) return;
+                    void start(f, parseScaleCode(code));
+                  }}
+                >
+                  <CodeField value={code} onChange={setCode} />
+                  <p className="hint">
+                    {t(
+                      'With its setup code (on the label on the scale) the hub takes it over straight away. Without it, you press the BOOT button on the scale to say yes.',
+                    )}
+                  </p>
+                  <div className="row" style={{ justifyContent: 'flex-end' }}>
+                    <button type="submit" className="btn primary" disabled={busy !== null || (code.trim() !== '' && !parseScaleCode(code))}>
+                      <Icon name="zap" size={16} /> {t('Take it over')}
+                    </button>
+                  </div>
+                </form>
+              )}
             </li>
           ))}
         </ul>
       )}
     </Section>
+  );
+}
+
+/**
+ * A scale's setup code: typed, pasted from its label's QR code, or read from a photo of the label where the browser can
+ * (BarcodeDetector: Chrome and Edge on Android and macOS, over HTTPS).
+ */
+function CodeField({ value, onChange, required = false }: { value: string; onChange: (v: string) => void; required?: boolean }) {
+  const { toast } = useLive();
+  const id = useId();
+  const photo = useRef<HTMLInputElement | null>(null);
+  const Detector = (
+    window as unknown as {
+      BarcodeDetector?: new (o: { formats: string[] }) => { detect(i: ImageBitmapSource): Promise<{ rawValue: string }[]> };
+    }
+  ).BarcodeDetector;
+  const wrong = value.trim() !== '' && !parseScaleCode(value);
+  const read = async (file: File) => {
+    try {
+      const found = await new Detector!({ formats: ['qr_code'] }).detect(await createImageBitmap(file));
+      const code = found.map((f) => parseScaleCode(f.rawValue)).find((c) => c);
+      if (code) onChange(code);
+      else toast({ tone: 'error', title: t("Couldn't find the setup code in that photo"), body: t('Type it in instead.') });
+    } catch (err) {
+      toast({ tone: 'error', title: t("Couldn't read the photo"), body: errorText(err) });
+    }
+  };
+  return (
+    <label className="field" htmlFor={id}>
+      <span>{required ? t('Setup code') : t('Setup code (optional)')}</span>
+      <span className="row">
+        <input
+          id={id}
+          className="input grow num"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onBlur={() => {
+            const code = parseScaleCode(value);
+            if (code && code !== value) onChange(code);
+          }}
+          placeholder="ABCD234567"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          maxLength={200}
+          required={required}
+          aria-invalid={wrong || undefined}
+        />
+        {Detector && (
+          <>
+            <button type="button" className="btn" onClick={() => photo.current?.click()}>
+              <Icon name="image" size={16} /> {t('Scan the label')}
+            </button>
+            <input
+              ref={photo}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void read(file);
+              }}
+            />
+          </>
+        )}
+      </span>
+      {wrong && <span className="field-error">{t('A setup code is 10 letters and digits, as on the label.')}</span>}
+    </label>
   );
 }
 
@@ -425,10 +531,12 @@ function HotspotSection({
               {t("The hub leaves your network for a minute to set it up: this page reconnects by itself when it's back.")}
             </p>
           )}
+          {target.secure && target.codeKnown && <p className="hint">{t('The hub has its setup code from setting it up before.')}</p>}
           <WifiForm
             key={target.ssid}
             info={info}
             label={t('Set it up')}
+            askCode={target.secure && !target.codeKnown}
             onStart={(w) => onStart({ via: 'wifi', hotspot: target.ssid, ...w })}
           />
         </>
@@ -440,33 +548,39 @@ function HotspotSection({
 function AddressSection({ onStart }: { onStart: (i: ScaleSetupInput) => Promise<void> }) {
   const idAddress = useId();
   const [address, setAddress] = useState('');
+  const [code, setCode] = useState('');
+  const badCode = code.trim() !== '' && !parseScaleCode(code);
   return (
     <Section title={t('By its address')} icon="hash">
       <form
-        className="row"
+        className="stack"
         onSubmit={(e) => {
           e.preventDefault();
           const a = address
             .trim()
             .replace(/^https?:\/\//i, '')
             .replace(/\/+$/, '');
-          if (a) void onStart({ via: 'lan', address: a, name: '' });
+          const withCode = parseScaleCode(code);
+          if (a && !badCode) void onStart({ via: 'lan', address: a, name: '', ...(withCode ? { code: withCode } : {}) });
         }}
       >
-        <label className="field grow" htmlFor={idAddress}>
-          <span className="sr-only">{t('Its address')}</span>
-          <input
-            id={idAddress}
-            className="input"
-            placeholder="192.168.1.57"
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            maxLength={260}
-          />
-        </label>
-        <button type="submit" className="btn" disabled={!address.trim()}>
-          {t('Add')}
-        </button>
+        <div className="row">
+          <label className="field grow" htmlFor={idAddress}>
+            <span className="sr-only">{t('Its address')}</span>
+            <input
+              id={idAddress}
+              className="input"
+              placeholder="192.168.1.57"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              maxLength={260}
+            />
+          </label>
+          <button type="submit" className="btn" disabled={!address.trim() || badCode}>
+            {t('Add')}
+          </button>
+        </div>
+        {address.trim() !== '' && <CodeField value={code} onChange={setCode} />}
       </form>
     </Section>
   );
@@ -476,30 +590,42 @@ function AddressSection({ onStart }: { onStart: (i: ScaleSetupInput) => Promise<
 function WifiForm({
   info,
   label,
+  askCode = false,
   onStart,
 }: {
   info: ScalesInfo;
   label: string;
-  onStart: (w: { ssid: string; password: string; name: string }) => Promise<void>;
+  /** The scale's setup code is needed too: its hotspot's password. */
+  askCode?: boolean;
+  onStart: (w: { ssid: string; password: string; name: string; code?: string }) => Promise<void>;
 }) {
   const ids = { ssid: useId(), password: useId(), name: useId() };
   const hubSsid = info.wifi.ssid;
   const [ssid, setSsid] = useState(hubSsid ?? '');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
+  const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const hubsOwn = ssid !== '' && ssid === hubSsid;
+  const setupCode = askCode ? parseScaleCode(code) : null;
+  const ready = ssid.trim() !== '' && (!askCode || setupCode !== null);
   return (
     <form
       className="stack device-setup-form"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (!ssid.trim() || busy) return;
+        if (!ready || busy) return;
         setBusy(true);
-        await onStart({ ssid: ssid.trim(), password, name: name.trim() });
+        await onStart({ ssid: ssid.trim(), password, name: name.trim(), ...(setupCode ? { code: setupCode } : {}) });
         setBusy(false);
       }}
     >
+      {askCode && (
+        <>
+          <CodeField value={code} onChange={setCode} required />
+          <p className="hint">{t("Its setup network's password is the setup code on the scale's label.")}</p>
+        </>
+      )}
       <div className="form-grid">
         <label className="field" htmlFor={ids.ssid}>
           <span>{t('Wi-Fi for the scale')}</span>
@@ -534,7 +660,7 @@ function WifiForm({
         {t('Scales only use 2.4 GHz Wi-Fi, and the network has to reach this hub: guest and IoT networks often can’t.')}
       </p>
       <div className="row" style={{ justifyContent: 'flex-end' }}>
-        <button type="submit" className="btn primary" disabled={!ssid.trim() || busy}>
+        <button type="submit" className="btn primary" disabled={!ready || busy}>
           {busy ? <span className="spinner" aria-hidden="true" /> : <Icon name="zap" size={16} />} {label}
         </button>
       </div>
@@ -628,17 +754,15 @@ function ScaleSetupProgressPanel({
           <Icon name="info" />
           <div className="grow">
             <p>
-              <strong>
-                {progress.confirm?.includes('power')
-                  ? t('Unplug the scale and plug it back in, or press its BOOT button briefly.')
-                  : t('Press the BOOT button on the scale, briefly.')}
-              </strong>{' '}
+              <strong>{t('Press the BOOT button on the scale, briefly.')}</strong>{' '}
               {t(
                 'Another hub (or an admin password) has it: this shows the hub you have it in your hands. Its light blinks while it waits, for 2 minutes.',
               )}
             </p>
-            {progress.detail === 'scale-away' && (
-              <p className="small">{t('The scale is off the network for now. The hub keeps waiting for it to come back.')}</p>
+            {progress.confirm?.includes('code') && (
+              <p className="small">
+                {t('Or try again with its setup code, from the label on the scale: then nobody has to press anything.')}
+              </p>
             )}
           </div>
         </div>
@@ -662,6 +786,9 @@ function ScaleSetupProgressPanel({
               <strong>{t(SCALE_SETUP_ERRORS[progress.error])}</strong>
             </p>
             {progress.detail && progress.error !== 'choose-board' && <p className="small">{progress.detail}</p>}
+            {progress.retryIn ? (
+              <p className="small">{t('The scale looks at another code in {time}.', { time: duration(progress.retryIn * 1000) })}</p>
+            ) : null}
             {progress.error === 'choose-board' && onPick && progress.boards && (
               <div className="row">
                 {progress.boards.map((b) => (
@@ -671,6 +798,23 @@ function ScaleSetupProgressPanel({
                 ))}
               </div>
             )}
+          </div>
+        </div>
+      )}
+      {progress.state === 'done' && progress.code && (
+        <div className="notice">
+          <Icon name="key" />
+          <div className="grow">
+            <p>
+              <strong>
+                {t('Its setup code')}: <span className="num">{progress.code}</span>
+              </strong>
+            </p>
+            <p className="small">
+              {t(
+                "Write it on the scale, or print it on a label: it's the password for the scale's setup network, and it lets a hub take the scale over.",
+              )}
+            </p>
           </div>
         </div>
       )}

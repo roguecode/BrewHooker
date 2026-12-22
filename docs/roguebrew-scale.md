@@ -12,6 +12,11 @@ This page is about using one with the hub.
 
 ## Adding it to the hub
 
+Each scale has a **setup code**: ten letters and digits, on a label on the scale with a QR code. It's the password of
+the scale's setup network, and with it the hub can take a scale over from another hub without anyone pressing anything.
+Type it in, or paste what the QR code says. Where the browser can read QR codes (Chrome or Edge over HTTPS), **Scan the
+label** reads it from a photo. The hub keeps the code of each scale it has set up.
+
 On the dashboard, press **Add device** and open the **RogueBrew Scale** tab. The hub looks for scales in four places
 and lists whatever it finds:
 
@@ -29,21 +34,26 @@ and lists whatever it finds:
   same kind without the internet. If the firmware runs on more than one board with the same chip, the hub asks which it
   is. This needs esptool on the hub, which the Pi installer adds for you.
 
+  Once it's set up, the hub shows the scale's setup code, to write down or print on a label. Putting the firmware on
+  leaves a board's setup code alone.
+
   A scale on newer firmware also has **Open its setup hotspot** (for 15 minutes) and **Factory reset** here, for when
   its BOOT button is out of reach.
 
-- **In setup mode nearby.** A scale that isn't on Wi-Fi opens its own network, called `RogueBrew-Scale-XXXXXX`. The
-  hub joins that network for about a minute to set the scale up, just as it does for screens and iSpindels. If Wi-Fi is
+- **In setup mode nearby.** A scale that isn't on Wi-Fi opens its own network, called `RogueBrew-Scale-XXXXXX`, with its
+  setup code as the password. The hub joins that network for about a minute to set the scale up, just as it does for
+  screens and iSpindels. If Wi-Fi is
   the hub's only connection it drops off your network while it does this, and the page reconnects by itself when it's
   back. To open it again on a scale that's on Wi-Fi, unplug it and plug it back in three times, a few seconds unplugged
   each time, or hold BOOT for 3 seconds. A scale also opens it for 2 minutes each time it starts, so the hub doesn't
   list one it already has, or one that's on your network.
 - **On your network.** A scale that's on your Wi-Fi already (set up from its own page, say) is found by its name,
   `rb-scale-xxxxxx` (the end of its MAC address). If no other hub has it, it's added straight away. If another hub has
-  it, or it has an admin password, the hub needs to know it's really yours: its light blinks (purple, or yellow and green
-  taking turns on the RogueBrew Scale board), and you have 2 minutes to **unplug it and plug it back in**, or press
-  BOOT briefly (older firmware only takes BOOT). The hub keeps waiting while it's unplugged.
-- **By its address.** Type in its IP address if the hub can't find it by itself.
+  it, or it has an admin password, press **Take it over** and enter its setup code. Without the code, its light blinks
+  (purple, or yellow and green taking turns on the RogueBrew Scale board) and you have 2 minutes to press its BOOT
+  button briefly.
+- **By its address.** Type in its IP address if the hub can't find it by itself, with its setup code if another hub has
+  it.
 
 Scales only use 2.4 GHz Wi-Fi, and the network has to reach the hub. Guest and IoT networks often keep devices apart, so
 a scale on one may join fine but never get through to the hub.
@@ -122,9 +132,9 @@ To keep the readings, archive the platforms instead.
 
 ## Trying it without one
 
-In development mode (`npm run dev:server` without a config file), the hub has two pretend scales to play with: one in
-setup mode, and one already on the network with two platforms (a CO2 cylinder and a keg), which is unplugged and plugged
-back in by itself 3 seconds after the hub asks to take it over. Both have a pretend newer firmware to update themselves
-to. There's a pretend board
-on USB too, with pretend firmware, so nothing is downloaded. They all know the Wi-Fi `Brewery` (password
+In development mode (`npm run dev:server` without a config file), the hub has three pretend scales to play with: one in
+setup mode, one already on the network with two platforms (a CO2 cylinder and a keg), and one another hub (Shed) has.
+Their setup code is `BREWDAY234`, and Shed's BOOT is pressed by itself 10 seconds after the hub asks for it. They all
+have a pretend newer firmware to update themselves to. There's a pretend board on USB too, with pretend firmware, so
+nothing is downloaded. They all know the Wi-Fi `Brewery` (password
 `hops-and-barley`). See [development.md](development.md), which also says how to try firmware you've built yourself.

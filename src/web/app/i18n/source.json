@@ -1027,6 +1027,11 @@
       "pages/brews/Prediction.tsx"
     ]
   },
+  "A setup code is 10 letters and digits, as on the label.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "A Smart weather clock whose update page asks for files named SDC2… is set up from its address instead: connect it to your Wi-Fi from its own page first.": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
@@ -1672,7 +1677,7 @@
       "pages/devices/ScaleTab.tsx"
     ]
   },
-  "Another hub has this scale. Set it up over USB, or add it from your network and say yes at the scale when asked.": {
+  "Another hub has this scale. Take it over with its setup code, or set it up over USB.": {
     "files": [
       "pages/devices/scalesApi.ts"
     ]
@@ -3126,6 +3131,11 @@
       "components/ExclusionControls.tsx"
     ]
   },
+  "Couldn't find the setup code in that photo": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "Couldn't forget the screen": {
     "files": [
       "pages/screens/ScreenEditor.tsx"
@@ -3262,6 +3272,11 @@
   "Couldn't put the original firmware back": {
     "files": [
       "pages/screens/ScreenEditor.tsx"
+    ]
+  },
+  "Couldn't read the photo": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "Couldn't remove it": {
@@ -4256,6 +4271,11 @@
   "Enter the endpoint (or a region for AWS)": {
     "files": [
       "pages/settings/BackupSection.tsx"
+    ]
+  },
+  "Enter the scale's setup code: it's on the label on the scale. Another hub has it, or it has a password.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
     ]
   },
   "Enter the secret access key": {
@@ -6275,7 +6295,17 @@
       "pages/settings/HardwareSection.tsx"
     ]
   },
+  "Its setup code": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "Its setup hotspot is open": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
+  "Its setup network's password is the setup code on the scale's label.": {
     "files": [
       "pages/devices/ScaleTab.tsx"
     ]
@@ -7693,7 +7723,7 @@
       "pages/settings/TokensSection.tsx"
     ]
   },
-  "Nobody said yes at the scale in time.": {
+  "Nobody pressed the BOOT button on the scale in time.": {
     "files": [
       "pages/devices/scalesApi.ts"
     ]
@@ -8405,6 +8435,11 @@
   "or the temperature": {
     "files": [
       "pages/webhooks/ScheduleFields.tsx"
+    ]
+  },
+  "Or try again with its setup code, from the label on the scale: then nobody has to press anything.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "ordinary scanning, which keeps the shared radio busier and can slow a Pi 3’s Wi-Fi": {
@@ -9959,6 +9994,11 @@
       "pages/screens/AddScreen.tsx"
     ]
   },
+  "Scan the label": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "scanning": {
     "files": [
       "pages/settings/StatusSection.tsx"
@@ -10329,6 +10369,21 @@
   "Settling…": {
     "files": [
       "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "setup code": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
+  "Setup code": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
+  "Setup code (optional)": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "Setup progress": {
@@ -11367,6 +11422,11 @@
       "pages/devices/scalesApi.ts"
     ]
   },
+  "That isn't the scale's setup code.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
+    ]
+  },
   "That's more than 10 °C out: check the number and that both are in the same liquid.": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
@@ -11587,6 +11647,11 @@
       "pages/devices/scalesApi.ts"
     ]
   },
+  "The hub couldn't join the scale's Wi-Fi. Check its setup code. To open its Wi-Fi again, unplug the scale and plug it back in three times (a few seconds unplugged each time) or hold its BOOT button for 3 seconds, then try again.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
+    ]
+  },
   "The hub couldn't join the screen's Wi-Fi. Check the screen is on and near the hub, then scan again.": {
     "files": [
       "pages/screens/strings.ts"
@@ -11600,11 +11665,6 @@
   "The hub couldn't reach the iSpindel's Wi-Fi. It only stays in setup mode for a few minutes: press its reset button again, then check again.": {
     "files": [
       "pages/devices/ispindelApi.ts"
-    ]
-  },
-  "The hub couldn't reach the scale's Wi-Fi. To open it again, unplug the scale and plug it back in three times (a few seconds unplugged each time) or hold its BOOT button for 3 seconds, then try again.": {
-    "files": [
-      "pages/devices/scalesApi.ts"
     ]
   },
   "The hub couldn't talk to the board. Unplug it and plug it back in, then try again. If it still won't, hold its BOOT button while the hub starts.": {
@@ -11657,6 +11717,11 @@
       "pages/devices/IspindelTab.tsx",
       "pages/devices/ScaleTab.tsx",
       "pages/screens/SetupPanel.tsx"
+    ]
+  },
+  "The hub has its setup code from setting it up before.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "The hub has more than one address: {list}. Use the one on the network the iSpindel joins.": {
@@ -11990,11 +12055,6 @@
       "pages/devices/ScaleTab.tsx"
     ]
   },
-  "The scale is off the network for now. The hub keeps waiting for it to come back.": {
-    "files": [
-      "pages/devices/ScaleTab.tsx"
-    ]
-  },
   "The scale is offline: it's zeroed and calibrated when it's back.": {
     "files": [
       "pages/pill/ScalePanel.tsx"
@@ -12028,6 +12088,11 @@
   "The scale joined the network, but the hub can't find it there. Check the network reaches this hub.": {
     "files": [
       "pages/devices/scalesApi.ts"
+    ]
+  },
+  "The scale looks at another code in {time}.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "The scale's clock isn't set yet, so it isn't logging. The hub sets it when the scale next reports.": {
@@ -12647,6 +12712,11 @@
       "pages/pill/Tiles.tsx"
     ]
   },
+  "Too many wrong setup codes: the scale waits a while before it looks at another.": {
+    "files": [
+      "pages/devices/scalesApi.ts"
+    ]
+  },
   "Too warm": {
     "files": [
       "pages/alerts/RuleModal.tsx"
@@ -12760,6 +12830,11 @@
       "pages/settings/DangerZoneSection.tsx"
     ]
   },
+  "Type it in instead.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "Type the gravity you measured and press Add point.": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
@@ -12838,11 +12913,6 @@
   "Unnamed beer": {
     "files": [
       "pages/devices/keg.tsx"
-    ]
-  },
-  "Unplug the scale and plug it back in, or press its BOOT button briefly.": {
-    "files": [
-      "pages/devices/ScaleTab.tsx"
     ]
   },
   "Untested": {
@@ -13694,6 +13764,11 @@
       "components/ImageLink.tsx"
     ]
   },
+  "With its setup code (on the label on the scale) the hub takes it over straight away. Without it, you press the BOOT button on the scale to say yes.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
+    ]
+  },
   "With linked pills": {
     "files": [
       "pages/pill/HistoryPanel.tsx"
@@ -13769,6 +13844,11 @@
   "Write {text} for text and {number} for numbers.": {
     "files": [
       "pages/webhooks/RequestFields.tsx"
+    ]
+  },
+  "Write it on the scale, or print it on a label: it's the password for the scale's setup network, and it lets a hub take the scale over.": {
+    "files": [
+      "pages/devices/ScaleTab.tsx"
     ]
   },
   "Write something for the note": {

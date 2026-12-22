@@ -15,8 +15,7 @@ npm run build        # src/web/dist and src/server/dist/rapthooker.cjs (one file
 Without a `rapthooker.config.json`, the server runs in development mode: simulated pills (they behave like real ones,
 including re-sending their previous reading), a simulated "Smart weather clock" and GeekMagic Ultra on their stock
 firmware to set up as screens (with pretend Wi-Fi: `screens.wifi` is `mock`), a pretend iSpindel in setup mode to set up from **Add device**
-(it knows the Wi-Fi `Brewery`), two pretend RogueBrew Scales (one waiting in setup mode, and one already on the
-network with two platforms; both have pretend newer firmware to update themselves to), a pretend ESP32 board on USB
+(it knows the Wi-Fi `Brewery`), three pretend RogueBrew Scales (one waiting in setup mode, one already on the network with two platforms, and one another hub has; their setup code is `BREWDAY234`, and all have pretend newer firmware to update themselves to), a pretend ESP32 board on USB
 (`screens.usb` is `mock`; the scale tab gets a pretend ESP32-S3 instead, with pretend scale firmware, so nothing is
 downloaded), data in `./data`, and this computer treated as the owner.
 

@@ -627,6 +627,8 @@ export interface HotspotDevice {
   readonly id: string;
   /** The hotspot it has open now, or null. */
   readonly hotspot: string | null;
+  /** Its hotspot's password (WPA2), if it has one. */
+  readonly hotspotPassword?: string | null;
   /** Where its web server answers. */
   readonly address: string;
   /** Its hotspot's address (made up from its id if not given). */
@@ -704,7 +706,7 @@ export class MockWifi implements WifiController {
           signal: 70,
           channel: 1,
           band: 2.4,
-          secure: false,
+          secure: !!s.hotspotPassword,
           kind: null,
           current: this.current === h,
         });
@@ -712,13 +714,14 @@ export class MockWifi implements WifiController {
     return tidyNetworks(nets.map((n) => ({ ...n, kind: n.secure ? null : hotspotKind(n.ssid) })));
   }
 
-  async join(ssid: string, timeoutMs: number): Promise<HotspotLink> {
+  async join(ssid: string, timeoutMs: number, password?: string): Promise<HotspotLink> {
     if (this.previous === undefined) this.previous = this.current;
     this.joins.push(ssid);
     const until = Date.now() + timeoutMs;
     while (Date.now() < until) {
       const screen = this.screens().find((s) => s.hotspot === ssid);
-      if (screen) {
+      // A WPA2 one only with its password (a wrong one never gets on: it times out, as it can for real).
+      if (screen && (!screen.hotspotPassword || screen.hotspotPassword === password)) {
         this.current = ssid;
         return { address: '127.0.0.1', screen: screen.address };
       }

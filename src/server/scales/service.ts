@@ -6,8 +6,10 @@ import {
   SCALE_EVENT_KINDS,
   SCALE_REPORT_PATH,
   isScaleHotspot,
+  parseScaleCode,
   scaleAddress,
   scaleHostname,
+  scaleHotspot,
   scaleLogRecordsSchema,
   scaleReportSchema,
   shownHubName,
@@ -117,6 +119,12 @@ interface SavedBoard {
   platforms: SavedPlatform[];
   /** Platforms whose device was removed, that the scale is still to be told to switch off (it was away). */
   turnOff: number[];
+  /**
+   * Its setup code, once the hub has known it to be right (from the scale's USB, or it got the hub on its hotspot or
+   * took it over): so the hub can set it up from its hotspot again, or take it back, without asking. A secret, like the
+   * keys: it's the hotspot's password. Never sent out but to the owner, during a set-up over USB.
+   */
+  code: string | null;
 }
 
 interface Board {
@@ -447,7 +455,7 @@ export class ScaleService extends EventEmitter {
   }
 
   /** Saves a scale once a set-up has it on the network with the hub's key, and adds a device for each platform it has on. */
-  private addBoard(info: ScaleInfo, claim: ScaleClaim, ip: string | null): string {
+  private addBoard(info: ScaleInfo, claim: ScaleClaim, ip: string | null, code: string | null = null): string {
     const id = info.id;
     const pending = this.pending.get(id);
     this.pending.delete(id);
@@ -480,6 +488,7 @@ export class ScaleService extends EventEmitter {
       cfg: null,
       platforms,
       turnOff: [],
+      code: code ?? old?.code ?? null,
     };
     // Given new keys (it hadn't proved it had the old ones): the old relay token goes.
     if (old?.relayTokenId && pending && old.relayTokenId !== pending.relayTokenId) this.deps.tokens.remove(old.relayTokenId);
@@ -959,12 +968,22 @@ export class ScaleService extends EventEmitter {
 
   /** Offers the setup hotspots of scales new to the hub, and says when that changes. */
   private showHotspots(force = false): void {
-    const list = this.hotspotsSeen.filter((h) => this.newScaleHotspot(h.ssid));
-    const changed = JSON.stringify(list.map((h) => h.ssid)) !== JSON.stringify(this.hotspotList.map((h) => h.ssid));
+    const list = this.hotspotsSeen
+      .filter((h) => this.newScaleHotspot(h.ssid))
+      .map((h) => ({ ...h, codeKnown: this.codeForHotspot(h.ssid) !== null }));
+    const changed =
+      JSON.stringify(list.map((h) => [h.ssid, h.codeKnown])) !== JSON.stringify(this.hotspotList.map((h) => [h.ssid, h.codeKnown]));
     for (const h of list)
       if (!this.hotspotList.some((f) => f.ssid === h.ssid)) this.deps.log.info({ ssid: h.ssid }, 'found a scale in setup mode');
     this.hotspotList = list;
     if (changed || force) this.emitFound();
+  }
+
+  /** The setup code the hub has for the scale with this hotspot (one it has set up before). */
+  private codeForHotspot(ssid: string): string | null {
+    for (const [id, b] of this.boards)
+      if (b.saved.code && scaleHotspot(id).toLowerCase() === ssid.trim().toLowerCase()) return b.saved.code;
+    return null;
   }
 
   /**
@@ -995,8 +1014,16 @@ export class ScaleService extends EventEmitter {
         const at = this.now();
         if (fresh) this.lastFresh = at;
         this.hotspotsSeen = nets
-          .filter((n) => !n.secure && isScaleHotspot(n.ssid))
-          .map((n): ScaleHotspot => ({ ssid: n.ssid, bssid: n.bssid, signal: n.signal, channel: n.channel, seenAt: at }));
+          .filter((n) => isScaleHotspot(n.ssid))
+          .map((n): ScaleHotspot => ({
+            ssid: n.ssid,
+            bssid: n.bssid,
+            signal: n.signal,
+            channel: n.channel,
+            seenAt: at,
+            secure: n.secure,
+            codeKnown: false,
+          }));
         this.scannedAt = at;
         // What's on the network decides which are new: a look that's under way first.
         await this.browsing?.catch(() => undefined);
@@ -1123,8 +1150,12 @@ export class ScaleService extends EventEmitter {
       firmware: this.deps.firmware,
       claim: (boardId: string, name: string, fresh?: boolean) => this.claim(boardId, name, urls, made, fresh),
       tokenOf: (boardId: string) => this.boards.get(boardId)?.saved.token ?? null,
+      codeOf: (boardId: string) => this.boards.get(boardId)?.saved.code ?? null,
+      codeForHotspot: (ssid: string) => this.codeForHotspot(ssid),
+      hotspotSecure: (ssid: string) => this.hotspotsSeen.find((h) => h.ssid === ssid)?.secure ?? null,
       lookup: this.deps.lookup,
-      save: ({ info, claim, ip }: { info: ScaleInfo; claim: ScaleClaim; ip: string | null }) => this.addBoard(info, claim, ip),
+      save: ({ info, claim, ip, code }: { info: ScaleInfo; claim: ScaleClaim; ip: string | null; code: string | null }) =>
+        this.addBoard(info, claim, ip, code),
       log: this.deps.log,
       now: this.now,
       fast: this.deps.fast,
@@ -1522,6 +1553,7 @@ function upgradeBoard(raw: Record<string, unknown>, id: string): SavedBoard {
     betas: raw.betas === true,
     cfg: str('cfg'),
     turnOff: Array.isArray(raw.turnOff) ? raw.turnOff.filter((i): i is number => Number.isInteger(i) && i >= 0 && i < MAX_PLATFORMS) : [],
+    code: parseScaleCode(str('code') ?? ''),
     platforms: Array.from({ length: MAX_PLATFORMS }, (_, index) => {
       const p = list.find((x) => x?.index === index) ?? {};
       return {

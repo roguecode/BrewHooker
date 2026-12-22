@@ -1,9 +1,12 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
   MAX_PLATFORMS,
+  parseScaleCode,
+  SCALE_CODE_CHARS,
+  SCALE_CODE_LENGTH,
   SCALE_FIRMWARE,
   SCALE_FIRMWARE_REPO,
   scaleHostname,
@@ -14,7 +17,7 @@ import {
 import { request } from '../screens/client.js';
 import { compareVersions, md5 } from '../screens/firmware.js';
 import { UsbError, type FlashRegion, type UsbBoard } from '../screens/usb/types.js';
-import { scaleProof } from './client.js';
+import { scaleCodeProof, scaleProof } from './client.js';
 import {
   CHIP_IDS,
   SCALE_APP_AT,
@@ -215,15 +218,13 @@ export interface FakeScaleOptions {
   onNetwork?: string;
   /** Someone at it says yes by themselves this long after an adoption starts waiting for it (null: only by press()). */
   autoPressMs?: number | null;
-  /** How they say yes then: a short press of BOOT (default), or unplugging it and plugging it back in. */
-  autoConfirmBy?: 'button' | 'power';
   /** How long it's unplugged for, in a pretend power cycle, ms. */
   powerOffMs?: number;
   /** It opens its setup hotspot for this long each time it starts, even on Wi-Fi, ms (the firmware's 2 minutes; 0: not). */
   startHotspotMs?: number;
   /** Its events have ids, the same in what it sends and in its log (the "event-id" feature; default true). */
   eventIds?: boolean;
-  /** Its firmware's HTTP API level (3: it can be told yes by a power cycle, and takes ?RBSCALE-HOTSPOT over USB). */
+  /** Its firmware's HTTP API level (3: it takes ?RBSCALE-HOTSPOT over USB). */
   api?: number;
   /** Its clock isn't set until the hub sets it. */
   noClock?: boolean;
@@ -234,6 +235,10 @@ export interface FakeScaleOptions {
   newer?: string | null;
   /** A pre-release it finds too with betas on (null: none; default: the minor version after that, -beta.1). */
   beta?: string | null;
+  /** Its setup code (default BREWDAY234: the development server's pretend scales have it). */
+  code?: string;
+  /** Firmware with setup codes (default true): its hotspot has the code as its password, and a hub can prove it. */
+  setupCode?: boolean;
   /** How long each tenth of a pretend download takes, ms. */
   updateStepMs?: number;
 }
@@ -299,12 +304,25 @@ export class FakeScale extends EventEmitter {
   api: number;
   /** Its events have ids (tests can make it firmware from before they did). */
   eventIds: boolean;
+  /** Its setup code: its hotspot's password, and what lets a hub take it over. */
+  code: string;
+  /** Firmware with setup codes (tests can make it older firmware: an open hotspot, and only BOOT to say yes). */
+  setupCode: boolean;
+  /** What a proof of the setup code is made with: one try, for 2 minutes (as the firmware's). */
+  private nonce = '';
+  private nonceAt = 0;
+  /** Wrong setup codes in a row, and until when it won't look at another. */
+  private codeMisses = 0;
+  private codeWaitUntil = 0;
   /** The hub can't be reached: what it sends is lost, as once the scale has stopped trying. */
   linkCut = false;
   /** The events it kept in its log (/api/events), as the firmware keeps them. */
   readonly eventLog: { index: number; t: number; name: string; data: Record<string, unknown> }[] = [];
   private readonly opts: Required<
-    Omit<FakeScaleOptions, 'mac' | 'firmware' | 'onNetwork' | 'noClock' | 'model' | 'newer' | 'beta' | 'api' | 'eventIds'>
+    Omit<
+      FakeScaleOptions,
+      'mac' | 'firmware' | 'onNetwork' | 'noClock' | 'model' | 'newer' | 'beta' | 'api' | 'eventIds' | 'code' | 'setupCode'
+    >
   >;
 
   constructor(opts: FakeScaleOptions = {}) {
@@ -324,7 +342,6 @@ export class FakeScale extends EventEmitter {
       platforms: opts.platforms ?? 1,
       logEveryMs: opts.logEveryMs ?? 60_000,
       autoPressMs: opts.autoPressMs === undefined ? null : opts.autoPressMs,
-      autoConfirmBy: opts.autoConfirmBy ?? 'button',
       powerOffMs: opts.powerOffMs ?? 3000,
       startHotspotMs: opts.startHotspotMs ?? 0,
       restartMs: opts.restartMs ?? 300,
@@ -332,6 +349,8 @@ export class FakeScale extends EventEmitter {
     };
     this.api = opts.api ?? 3;
     this.eventIds = opts.eventIds ?? true;
+    this.code = parseScaleCode(opts.code ?? '') ?? 'BREWDAY234';
+    this.setupCode = opts.setupCode ?? true;
     this.platforms = Array.from({ length: MAX_PLATFORMS }, (_, i) => platformDefaults(i, i < this.opts.platforms));
     if (opts.onNetwork) {
       this.wifi = { ssid: opts.onNetwork, pass: this.opts.networks[opts.onNetwork] ?? '' };
@@ -496,9 +515,8 @@ export class FakeScale extends EventEmitter {
   }
 
   /**
-   * Unplugged and plugged back in (API level 3 on): it's gone for `offMs`, maybe coming back at another address, and
-   * starts again having said yes to an adoption that was waiting (as the firmware takes the request it kept through the
-   * power cut).
+   * Unplugged and plugged back in: it's gone for `offMs`, maybe coming back at another address. An adoption that was
+   * waiting for BOOT is forgotten.
    */
   async powerCycle(offMs = this.opts.powerOffMs, opts: { newAddress?: boolean } = {}): Promise<void> {
     this.down = true;
@@ -508,12 +526,53 @@ export class FakeScale extends EventEmitter {
     if (opts.newAddress) await this.listen();
     this.down = false;
     this.started();
-    if (this.api >= 3 && this.waiting && Date.now() <= this.waiting.until) {
-      this.claim(this.waiting.body);
-      this.events.push('adopt: confirmed by a power cycle');
-    }
     this.waiting = null;
     if (this.online) void this.report('online', undefined, { reason: 'power on' });
+  }
+
+  /** Its hotspot's password: its setup code (older firmware's hotspot is open). */
+  get hotspotPassword(): string | null {
+    return this.setupCode ? this.code : null;
+  }
+
+  /** What a proof of its setup code is to be made with now: a new one once it's been tried, or is 2 minutes old. */
+  private currentNonce(): string {
+    if (!this.nonce || Date.now() - this.nonceAt > 120_000) {
+      this.nonce = randomBytes(16).toString('hex');
+      this.nonceAt = Date.now();
+    }
+    return this.nonce;
+  }
+
+  /**
+   * A request's proof of its setup code (`nonce`, `codeProof`), checked as the firmware does: none, good, or refused
+   * (answered already: 409 a stale nonce, 403 a wrong code, 429 while it waits after wrong ones).
+   */
+  private codeProof(b: Record<string, unknown>, send: (status: number, body: unknown) => void): 'none' | 'good' | 'refused' {
+    const proof = typeof b.codeProof === 'string' ? b.codeProof : '';
+    if (!this.setupCode || !proof) return 'none';
+    const now = Date.now();
+    if (this.codeWaitUntil > now) {
+      const s = Math.ceil((this.codeWaitUntil - now) / 1000);
+      send(429, { ok: false, error: `too many wrong setup codes: try again in ${s} s`, retryIn: s });
+      return 'refused';
+    }
+    if (!this.nonce || now - this.nonceAt > 120_000 || b.nonce !== this.nonce) {
+      send(409, { ok: false, error: 'nonce: not the current one (adopt.nonce in /api/info)' });
+      return 'refused';
+    }
+    const want = scaleCodeProof(this.code, this.id, this.nonce, typeof b.token === 'string' ? b.token : '');
+    this.nonce = '';
+    if (proof.toLowerCase() === want) {
+      this.codeMisses = 0;
+      return 'good';
+    }
+    this.codeMisses++;
+    const wait = this.codeMisses < 3 ? 0 : Math.min(3600, 2 ** (this.codeMisses - 2));
+    if (wait) this.codeWaitUntil = now + wait * 1000;
+    this.events.push(`code: a wrong setup code (${this.codeMisses} in a row)`);
+    send(403, { ok: false, error: "codeProof: that isn't this scale's setup code", ...(wait ? { retryIn: wait } : {}) });
+    return 'refused';
   }
 
   /** Opens its setup hotspot for 15 minutes, even on Wi-Fi (?RBSCALE-HOTSPOT, or holding BOOT for 3 s). */
@@ -815,6 +874,7 @@ export class FakeScale extends EventEmitter {
         'hooks',
         'serial-setup',
         ...(this.eventIds ? ['event-id'] : []),
+        ...(this.setupCode ? ['setup-code'] : []),
       ],
       ...(this.token && challenge && challenge.length >= 16 && challenge.length <= 64
         ? { proof: scaleProof(this.token, this.id, challenge) }
@@ -832,6 +892,7 @@ export class FakeScale extends EventEmitter {
         expiresIn: this.waiting ? Math.max(0, Math.round((this.waiting.until - Date.now()) / 1000)) : 0,
         hub: this.waiting ? String(this.waiting.body.hub ?? '') : '',
         ...(this.api >= 3 ? { confirm: this.confirmWays() } : {}),
+        ...(this.setupCode ? { nonce: this.currentNonce() } : {}),
       },
       link: { url: this.link.url, lastCode: this.sent.at(-1)?.status ?? 0, lastError: '', queued: 0 },
       relay: { enabled: this.relay.enabled, url: this.relay.url, heard: 0, sent: 0, dropped: 0, lastError: '' },
@@ -859,9 +920,9 @@ export class FakeScale extends EventEmitter {
     };
   }
 
-  /** How someone at it can say yes to an adoption (API level 3 on): unplugging it and plugging it back in, or BOOT. */
+  /** How a hub's request to take it over can still go ahead: again with its setup code, or BOOT. */
   private confirmWays(): string[] {
-    return ['power', 'button'];
+    return this.setupCode ? ['code', 'button'] : ['button'];
   }
 
   /** Validates a setup body; null if it's fine, else what's wrong. */
@@ -982,7 +1043,13 @@ export class FakeScale extends EventEmitter {
     if (req.method !== 'POST') return send(404, { ok: false, error: 'No such API' });
 
     if (path === '/api/setup') {
-      if (!this.authorized(req)) return deny();
+      // The key, the admin password, neither set, or a proof of the setup code (a new hub on its hotspot).
+      if (!this.authorized(req)) {
+        const c = this.codeProof(b, send);
+        if (c === 'refused') return;
+        if (c === 'none') return deny();
+        this.events.push('setup: with the setup code');
+      }
       if (this.trial.state === 'testing') return send(409, { ok: false, error: 'already trying a network' });
       const problem = this.setupProblem(b, true);
       if (problem) return send(400, { ok: false, error: problem });
@@ -997,18 +1064,18 @@ export class FakeScale extends EventEmitter {
     if (path === '/api/adopt') {
       const problem = this.setupProblem(b, false);
       if (problem) return send(400, { ok: false, error: problem });
-      if (this.authorized(req)) {
+      // The key, the admin password, neither set, or a proof of the setup code: at once, whoever had it before.
+      const c = this.authorized(req) ? 'none' : this.codeProof(b, send);
+      if (c === 'refused') return;
+      if (this.authorized(req) || c === 'good') {
         this.claim(b);
-        this.events.push(`adopted by ${this.hub}`);
+        this.events.push(c === 'good' ? 'adopt: with the setup code' : `adopted by ${this.hub}`);
         return send(200, { ok: true, id: this.id });
       }
       this.waiting = { body: b, until: Date.now() + 120_000 };
       if (this.opts.autoPressMs !== null) {
         if (this.pressTimer) clearTimeout(this.pressTimer);
-        this.pressTimer = setTimeout(
-          () => (this.opts.autoConfirmBy === 'power' && this.api >= 3 ? void this.powerCycle() : this.press()),
-          this.opts.autoPressMs,
-        );
+        this.pressTimer = setTimeout(() => this.press(), this.opts.autoPressMs);
         this.pressTimer.unref?.();
       }
       return send(202, { ok: true, waiting: 'button', ...(this.api >= 3 ? { confirm: this.confirmWays() } : {}), expiresIn: 120 });
@@ -1108,6 +1175,10 @@ export class FakeScale extends EventEmitter {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** A new setup code, as a board makes at its first start. */
+const randomScaleCode = (): string =>
+  Array.from({ length: SCALE_CODE_LENGTH }, () => SCALE_CODE_CHARS[randomInt(SCALE_CODE_CHARS.length)]).join('');
+
 /** The numbers the firmware keeps with each kind of event in its log (/api/events). */
 const LOGGED_NUMBERS: Record<string, string[]> = {
   pour: ['g', 'seconds'],
@@ -1202,6 +1273,8 @@ export class MockScaleUsb implements ScaleUsb {
     this.writes.push(regions.map((r) => r.name).join(', '));
     const app = regions.find((r) => r.at === SCALE_APP_AT);
     const marker = app ? scaleImageMarker(app.data) : null;
+    // Writing over NVS (0x9000-0xE000) loses its setup code: it makes a new one when it starts.
+    const nvsGone = regions.some((r) => r.at <= 0x9000 && r.at + r.data.length >= 0xe000);
     if (!this.scale) {
       this.scale = new FakeScale({
         mac: this.mac,
@@ -1209,9 +1282,13 @@ export class MockScaleUsb implements ScaleUsb {
         logEveryMs: this.opts.logEveryMs,
         firmware: marker?.version,
         model: marker?.model,
+        code: randomScaleCode(),
       });
       await this.add(this.scale);
-    } else if (marker) this.scale.firmware = marker.version;
+    } else {
+      if (marker) this.scale.firmware = marker.version;
+      if (nvsGone) this.scale.code = randomScaleCode();
+    }
   }
 
   /** Plugs a scale that runs its firmware already (another hub's, say) into the pretend port. */
@@ -1236,6 +1313,7 @@ export class MockScaleUsb implements ScaleUsb {
       claimed: !!s.token,
       state: s.online ? 'online' : 'setup',
       ...(s.online ? { ip: '127.0.0.1' } : {}),
+      ...(s.setupCode ? { code: s.code } : {}),
     };
     return new Map([[MockScaleUsb.PORT, JSON.stringify(id)]]);
   }
@@ -1244,6 +1322,12 @@ export class MockScaleUsb implements ScaleUsb {
     this.check(port);
     const s = this.scale;
     if (!s) return true;
+    if (s.setupCode && line.startsWith('?RBSCALE-SET-CODE ')) {
+      const code = parseScaleCode(line.slice('?RBSCALE-SET-CODE '.length));
+      if (code) s.code = code;
+      onLine(`RBSCALE-SET-CODE ${JSON.stringify(code ? { ok: true, code } : { ok: false, error: "that isn't a setup code" })}`);
+      return true;
+    }
     if (s.api >= 3 && line === '?RBSCALE-HOTSPOT') {
       onLine(`RBSCALE-HOTSPOT ${JSON.stringify({ ok: true, ssid: s.openHotspot(), minutes: 15 })}`);
       return true;
