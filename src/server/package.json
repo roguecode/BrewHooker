@@ -1,7 +1,7 @@
 {
   "name": "@rapthooker/server",
   "private": true,
-  "version": "0.13.1-pressure.1",
+  "version": "0.13.1-pressure.2",
   "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
