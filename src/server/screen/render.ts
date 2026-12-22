@@ -142,10 +142,10 @@ function describe(d: ScreenDevice, opts: ScreenOptions, s: ScreenStrings, c: Scr
     // A Laser Level's main value is how much beer is left.
     big = { main: r?.volume == null ? '–' : num(r.volume, 1), tail: '', unit: 'L', label: t('Volume') };
     second = r?.fill == null ? null : t('{pct}% full', { pct: num(r.fill, 0) });
-  } else if (pressure && show.has('gravity')) {
-    // A Pressure Controller's is its pressure.
-    big = { main: r?.pressure == null ? '–' : num(pressureIn(r.pressure, pUnit), pd), tail: '', unit: pUnit, label: t('Pressure') };
-    if (show.has('temperature')) second = tempText(r?.temperature);
+  } else if (pressure) {
+    // A Pressure Controller's is its pressure. Its temperature is its own, not the beer's, so it isn't shown.
+    if (show.has('gravity'))
+      big = { main: r?.pressure == null ? '–' : num(pressureIn(r.pressure, pUnit), pd), tail: '', unit: pUnit, label: t('Pressure') };
   } else if (!thermometer && show.has('gravity')) {
     const sg = r?.gravity;
     if (sg === null || sg === undefined || !Number.isFinite(sg))
@@ -270,7 +270,6 @@ function describe(d: ScreenDevice, opts: ScreenOptions, s: ScreenStrings, c: Scr
               minSpan: pressureIn(7, pUnit),
               format: (v: number) => num(v, Math.max(0, pd - 1)),
             },
-            second: tempSeries(c.seriesTemp, 3),
           }
         : thermometer
           ? { ts: h.ts, from: d.from, to: d.to, main: tempSeries(pill.color, 2) }

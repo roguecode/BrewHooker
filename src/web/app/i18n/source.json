@@ -9,7 +9,7 @@
       "pages/webhooks/strings.ts"
     ]
   },
-  "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"pressure-controller\", \"ispindel\", \"tilt\" or \"laser-level\" (thermometers and controllers only send the temperature, a Pressure Controller its pressure and temperature, a Laser Level how full its keg is: the rest is null)": {
+  "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"pressure-controller\", \"ispindel\", \"tilt\" or \"laser-level\" (thermometers and controllers only send the temperature, a Pressure Controller its pressure and its own temperature, a Laser Level how full its keg is: the rest is null)": {
     "files": [
       "pages/webhooks/strings.ts"
     ]
@@ -959,6 +959,11 @@
   "A point is 0.001.": {
     "files": [
       "pages/alerts/RuleExample.tsx"
+    ]
+  },
+  "A Pressure Controller's temperature is its own, not the beer's, so it's left out of this alert.": {
+    "files": [
+      "pages/alerts/RuleModal.tsx"
     ]
   },
   "A profile keeps this brew's own alerts and its events, timed from its start, for a brew you start with it.": {
@@ -2771,6 +2776,12 @@
   "Controller only": {
     "files": [
       "pages/pill/HistoryPanel.tsx"
+    ]
+  },
+  "Controller temperature": {
+    "files": [
+      "pages/pill/HistoryPanel.tsx",
+      "pages/pill/Tiles.tsx"
     ]
   },
   "Copied": {
@@ -6013,6 +6024,11 @@
       "pages/settings/HardwareSection.tsx"
     ]
   },
+  "Its own, not the beer's": {
+    "files": [
+      "pages/pill/Tiles.tsx"
+    ]
+  },
   "Its Wi-Fi": {
     "files": [
       "pages/pill/Tiles.tsx"
@@ -6143,7 +6159,7 @@
       "pages/devices/AddDevice.tsx"
     ]
   },
-  "KegLand's digital spunding valve and regulator. It broadcasts its pressure and temperature over Bluetooth, encrypted with its thingName from brew.rapt.io.": {
+  "KegLand's digital spunding valve and regulator. It broadcasts its pressure over Bluetooth, encrypted with its thingName from brew.rapt.io.": {
     "files": [
       "pages/devices/RaptControllerTab.tsx"
     ]
@@ -6756,7 +6772,7 @@
       "pages/settings/RecorderPanel.tsx"
     ]
   },
-  "Matches {address} ({pressure}, {temp})": {
+  "Matches {address} ({pressure})": {
     "files": [
       "pages/devices/RaptControllerTab.tsx",
       "pages/settings/RecorderPanel.tsx"
@@ -10636,7 +10652,6 @@
       "pages/brews/BrewPage.tsx",
       "pages/brews/Compare.tsx",
       "pages/brews/SummaryPage.tsx",
-      "pages/dashboard/PressureCard.tsx",
       "pages/dashboard/ThermometerCard.tsx",
       "pages/pill/HistoryPanel.tsx",
       "pages/pill/PillPage.tsx",
@@ -10937,11 +10952,6 @@
   "The firmware on the screen isn't the one sent.": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
-    ]
-  },
-  "The gas's, in the controller": {
-    "files": [
-      "pages/pill/Tiles.tsx"
     ]
   },
   "The genuine one, on GeekMagic's own firmware: a new one opens a Wi-Fi network called \"GIFTV\". One already on your Wi-Fi can be set up from its address. Other GeekMagic models won't work.": {
@@ -12473,6 +12483,11 @@
   "Waiting to hear its Bluetooth broadcast…": {
     "files": [
       "pages/devices/RaptControllerTab.tsx"
+    ]
+  },
+  "Warmed by its electronics, so it reads warmer than the air around it.": {
+    "files": [
+      "pages/pill/Tiles.tsx"
     ]
   },
   "Warnings": {

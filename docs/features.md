@@ -23,9 +23,10 @@ Everything BrewHooker does, in more detail than the [README](../README.md).
   bar, its page a chart of the volume, and webhooks, MQTT and Home Assistant get the volume, fill and distance. Not
   tried with a real one yet: its format comes from community projects.
 - **RAPT Pressure Controllers.** KegLand's digital spunding valve and regulator, added with its thingName from
-  brew.rapt.io like a Temperature Controller, and recorded once a minute: its pressure and the gas temperature, with
-  charts, CSV export, webhooks, MQTT and Home Assistant. Pressures can be shown in psi, kPa or bar, picked next to
-  °C/°F. Its format was worked out from a recording of one regulating a keg.
+  brew.rapt.io like a Temperature Controller, and recorded once a minute: its pressure, with charts, CSV export,
+  webhooks, MQTT and Home Assistant. Its temperature is its own, warmed by its electronics, so it's only on its page.
+  Pressures can be shown in psi, kPa or bar, picked next to °C/°F. Its format was worked out from a recording of one
+  regulating a keg.
 - **Keg up.** Keg a beer up under a Laser Level, with its name, style and ABV (filled in from a brew if you like), and
   its card shows how much of that beer went in, is left and has been poured. Its chart starts from when it was kegged,
   and earlier kegs are listed on its page. Kegs can be shown in litres, US gallons, UK or US pints, or a unit of each

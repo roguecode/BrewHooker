@@ -60,13 +60,10 @@ export function PillRow({ pill }: { pill: Pill }) {
             <span className="v">{u.pressureText(r?.pressure)}</span>
           </div>
           <div className="pill-row-val">
-            <span className="k">{t('Temp')}</span>
-            <span className="v">{u.tempText(r?.temperature)}</span>
-          </div>
-          <div className="pill-row-val wide">
             <span className="k">{t('Signal')}</span>
             <span className={`v signal-quality ${signal?.quality ?? ''}`}>{signal ? signal.label : '–'}</span>
           </div>
+          <div className="pill-row-val wide" aria-hidden="true" />
           <div className="pill-row-val wide" aria-hidden="true" />
           <div className="pill-row-val wide" aria-hidden="true" />
         </>

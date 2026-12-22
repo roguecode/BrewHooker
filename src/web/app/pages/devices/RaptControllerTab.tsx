@@ -172,7 +172,7 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
         )
       : kind === 'pressure-controller'
         ? t(
-            "KegLand's digital spunding valve and regulator. It broadcasts its pressure and temperature over Bluetooth, encrypted with its thingName from brew.rapt.io.",
+            "KegLand's digital spunding valve and regulator. It broadcasts its pressure over Bluetooth, encrypted with its thingName from brew.rapt.io.",
           )
         : t(
             "KegLand's temperature controller. On recent firmware it broadcasts its temperature over Bluetooth, encrypted with its thingName from brew.rapt.io.",
@@ -273,10 +273,9 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
                 {matchedEntry ? (
                   <span className="chip success">
                     {matchedEntry.pressureKpa !== null
-                      ? t('Matches {address} ({pressure}, {temp})', {
+                      ? t('Matches {address} ({pressure})', {
                           address: matchedEntry.nearby.raptId,
                           pressure: u.pressureText(matchedEntry.pressureKpa),
-                          temp: u.tempText(matchedEntry.temperatureC),
                         })
                       : matchedEntry.temperatureC !== null
                         ? t('Matches {address} ({temp})', {

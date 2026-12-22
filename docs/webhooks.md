@@ -182,7 +182,7 @@ A [RAPT Laser Level](laser-level.md) has no gravity (so no brew), and its keg in
 `distance_mm`, with its temperature, battery and signal. Pick it on its own for a webhook built around those.
 
 A RAPT Pressure Controller has no gravity either: just its pressure (`pressure_kpa`, `pressure_psi`, `pressure_bar`),
-temperature and signal.
+signal, and its own temperature (warmed by its electronics, not the beer's).
 
 ## Presets
 

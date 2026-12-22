@@ -240,7 +240,13 @@ export function Tiles({ pill, now }: { pill: Pill; now: number }) {
           unit={u.pressureLabel}
           s={t('Above the air around it')}
         />
-        <Tile icon="thermometer" k={t('Temperature')} v={u.tempText(r?.temperature)} s={t("The gas's, in the controller")} />
+        <Tile
+          icon="thermometer"
+          k={t('Controller temperature')}
+          v={u.tempText(r?.temperature)}
+          s={t("Its own, not the beer's")}
+          title={t('Warmed by its electronics, so it reads warmer than the air around it.')}
+        />
         {caughtTile}
         {signalTile}
         {intervalTile}

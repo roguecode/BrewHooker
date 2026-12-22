@@ -13,7 +13,10 @@ import { caughtPercent } from '../pill/Tiles';
 import { pillStatus } from './PillRow';
 import { rangeOf, ThermometerBadge } from './ThermometerCard';
 
-/** A RAPT Pressure Controller on the dashboard: its pressure, a chart of it (and the temperature), and its temperature. */
+/**
+ * A RAPT Pressure Controller on the dashboard: its pressure and a chart of it. Its temperature is its own, warmed by its
+ * electronics, so it's only on the device's page.
+ */
 export function PressureCard({ pill }: { pill: Pill }) {
   const u = useUnits();
   const { cachedAt } = useLive();
@@ -53,22 +56,16 @@ export function PressureCard({ pill }: { pill: Pill }) {
             <span className="unit">{u.pressureLabel}</span>
           </div>
         </div>
-        <div className="temp-value">
-          {r ? u.tempText(r.temperature) : '–'}
-          <div className="reading-label">{t('Temperature')}</div>
-        </div>
       </div>
 
       {history?.pressure && history.ts.length > 1 && (
         <Sparkline
           ts={history.ts}
           values={history.pressure}
-          secondary={history.temperature}
           color={pill.color}
           from={range.from}
           to={Math.max(history.to, Date.now())}
           minSpan={14}
-          secondaryMinSpan={3}
         />
       )}
 

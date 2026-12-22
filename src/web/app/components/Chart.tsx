@@ -113,6 +113,8 @@ export interface ChartProps {
   vessel?: Vessel;
   /** The unit the volume is shown in (litres by default). */
   volumeScale?: VolumeScale;
+  /** The temperature line's name when it isn't just "Temperature" (a Pressure Controller's own). */
+  temperatureLabel?: string;
   ref?: Ref<ChartHandle>;
 }
 
@@ -235,6 +237,7 @@ export function Chart({
   label = t('Chart'),
   vessel = DEFAULT_VESSEL,
   volumeScale,
+  temperatureLabel,
   ref,
 }: ChartProps) {
   const wrap = useRef<HTMLDivElement | null>(null);
@@ -369,7 +372,7 @@ export function Chart({
 
   // Colours come from CSS variables, so a theme or palette change rebuilds the chart too.
   const { look } = useTheme();
-  const key = `${cols.map((c) => c.key).join(',')}|${fadedAuto}|${u.gravity}|${u.temperature}|${u.gravityDecimals}|${u.tempDecimals}|${gravityColor ?? ''}|${compact}|${zoomable}|${look}|${vessel.capacity}|${perLitre}|${vScale.symbol}|${vScale.decimals}|${u.pressure}`;
+  const key = `${cols.map((c) => c.key).join(',')}|${fadedAuto}|${u.gravity}|${u.temperature}|${u.gravityDecimals}|${u.tempDecimals}|${gravityColor ?? ''}|${compact}|${zoomable}|${look}|${vessel.capacity}|${perLitre}|${vScale.symbol}|${vScale.decimals}|${u.pressure}|${temperatureLabel ?? ''}`;
 
   useEffect(() => {
     const el = box.current;
@@ -461,7 +464,7 @@ export function Chart({
           };
         case 'temperature': {
           const color = cssVar('--series-temp');
-          const name = t('Temperature');
+          const name = temperatureLabel ?? t('Temperature');
           return { s: { ...base, label: name, scale: 't', stroke: color, width: 1.8 }, png: { label: name, color } };
         }
         case 'volume': {

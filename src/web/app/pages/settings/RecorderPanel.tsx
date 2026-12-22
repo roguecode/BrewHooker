@@ -132,10 +132,9 @@ function ThingNameHelp({ devices }: { devices: readonly RecordedDevice[] }) {
                           {m.verified && m.matchedAddress && (
                             <span className="chip success">
                               {m.pressureKpa != null
-                                ? t('Matches {address} ({pressure}, {temp})', {
+                                ? t('Matches {address} ({pressure})', {
                                     address: m.matchedAddress,
                                     pressure: `${num(pressureIn(m.pressureKpa, 'psi'), 1, 1)} psi`,
-                                    temp: m.temperatureC === null ? '–' : `${num(m.temperatureC, 1, 1)} °C`,
                                   })
                                 : m.temperatureC !== null
                                   ? t('Matches {address} ({temp})', {

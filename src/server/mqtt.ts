@@ -61,6 +61,8 @@ interface EntityDef {
   also?: readonly Pill['kind'][];
   /** Not announced for these kinds (which don't measure it). */
   except?: readonly Pill['kind'][];
+  /** For these kinds it's the device's own reading, not the beer's: given this name, with the diagnostics. */
+  own?: Partial<Record<Pill['kind'], string>>;
 }
 
 export const MQTT_ENTITIES: readonly EntityDef[] = [
@@ -86,6 +88,7 @@ export const MQTT_ENTITIES: readonly EntityDef[] = [
     precision: 1,
     measurement: true,
     thermometer: true,
+    own: { 'pressure-controller': 'Controller temperature' },
   },
   {
     component: 'sensor',
@@ -790,8 +793,9 @@ export class MqttService extends EventEmitter {
 
   private entityConfig(s: MqttSettings, pill: Pill, e: EntityDef): Record<string, unknown> {
     const base = `${s.topic}/${pill.id}`;
+    const own = e.own?.[pill.kind];
     const config: Record<string, unknown> = {
-      name: e.name,
+      name: own ?? e.name,
       unique_id: `rapthooker_${pill.id}_${e.object}`,
       availability_topic: `${s.topic}/status`,
       ...(e.component === 'binary_sensor'
@@ -828,7 +832,7 @@ export class MqttService extends EventEmitter {
     if (e.deviceClass) config.device_class = e.deviceClass;
     if (e.measurement) config.state_class = 'measurement';
     if (e.precision !== undefined) config.suggested_display_precision = e.precision;
-    if (e.diagnostic) config.entity_category = 'diagnostic';
+    if (e.diagnostic || own) config.entity_category = 'diagnostic';
     if (e.disabled) config.enabled_by_default = false;
     if (e.icon) config.icon = e.icon;
     return config;

@@ -333,13 +333,10 @@ function KioskTile({ pill, now, stale }: { pill: Pill; now: number; stale: boole
             <div className="kt-temp num">{r?.fill == null ? '–' : `${Math.round(r.fill)}%`}</div>
           </>
         ) : pressure ? (
-          <>
-            <div className="kt-gravity num">
-              {r?.pressure == null ? '–' : u.pressureNumber(u.pressureValue(r.pressure))}
-              <span className="unit">{u.pressureLabel}</span>
-            </div>
-            <div className="kt-temp num">{r ? u.tempText(r.temperature) : '–'}</div>
-          </>
+          <div className="kt-gravity num">
+            {r?.pressure == null ? '–' : u.pressureNumber(u.pressureValue(r.pressure))}
+            <span className="unit">{u.pressureLabel}</span>
+          </div>
         ) : thermometer ? (
           <div className="kt-gravity num">
             {r ? u.tempNumber(u.tempValue(r.temperature)) : '–'}

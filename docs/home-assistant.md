@@ -172,8 +172,8 @@ A [RAPT Laser Level](laser-level.md) appears as a _RAPT Laser Level_ device with
 devices), and its gravity, velocity, tilt and brew fields are `null`. A low-keg automation can trigger on **Fill**.
 
 A RAPT Pressure Controller appears as a _RAPT Pressure Controller_ device with **Pressure** (kPa above the air around
-it), **Temperature** (of the gas, in the controller), **Signal strength** and **Last reading**. Its state has `pressure`
-(`null` for other devices).
+it), **Signal strength** and **Last reading**, and **Controller temperature** with the diagnostics (its own, warmed by
+its electronics: not the beer's). Its state has `pressure` (`null` for other devices).
 
 An example automation, a notification when a fermenter gets too warm:
 

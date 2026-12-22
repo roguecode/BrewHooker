@@ -28,7 +28,7 @@ export function OverviewStrip({
   color: string;
   /** A thermometer: the temperature is the line (there's no gravity). */
   tempOnly?: boolean;
-  /** A Pressure Controller: the pressure is the line, with the temperature. */
+  /** A Pressure Controller: the pressure is the line (its temperature is its own, not the beer's). */
   pressure?: boolean;
   onChange: (win: TimeWindow) => void;
 }) {
@@ -121,12 +121,10 @@ export function OverviewStrip({
           <Sparkline
             ts={history.ts}
             values={history.pressure ?? history.ts.map(() => null)}
-            secondary={history.temperature}
             color={color}
             from={bounds.from}
             to={bounds.to}
             minSpan={14}
-            secondaryMinSpan={3}
           />
         ) : tempOnly ? (
           <Sparkline ts={history.ts} values={history.temperature} color={color} from={bounds.from} to={bounds.to} minSpan={2} />

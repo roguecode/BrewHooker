@@ -287,7 +287,7 @@ describe('Add device: iSpindel', () => {
     fireEvent.click(within(dialog).getByRole('tab', { name: /RAPT Pressure Controller/ }));
     fireEvent.change(within(dialog).getByLabelText('Page source (or thingName) from brew.rapt.io'), { target: { value: thing } });
 
-    expect(within(dialog).getByText('Matches 68:EE:8F:12:34:84 (32.3 psi, 28.1 °C)')).toBeTruthy();
+    expect(within(dialog).getByText('Matches 68:EE:8F:12:34:84 (32.3 psi)')).toBeTruthy();
     expect(within(dialog).queryByText('Pills in this fridge / chamber')).toBeNull();
     expect(within(dialog).queryByLabelText('Built-in probe only (paired with a Pill)')).toBeNull();
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Keg regulator' } });

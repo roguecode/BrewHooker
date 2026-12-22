@@ -47,7 +47,7 @@ doesn't measure is `null`.
 | `thermometer`         | RAPT Bluetooth Thermometer         | Only `temperature` and `rssi`                                                                                                                    |
 | `temp-controller`     | RAPT Temperature Controller        | Only `temperature` and `rssi`                                                                                                                    |
 | `ferm-chamber`        | RAPT Fermentation Chamber          | Only `temperature` and `rssi`                                                                                                                    |
-| `pressure-controller` | RAPT Pressure Controller           | `pressure` (kPa above the air around it), `temperature` (of the gas, in the controller) and `rssi`                                               |
+| `pressure-controller` | RAPT Pressure Controller           | `pressure` (kPa above the air around it), `temperature` (the controller's own, warmed by its electronics: not the beer's) and `rssi`             |
 | `ispindel`            | [iSpindel](ispindel.md)            | What a pill's have, plus `voltage` (its battery, V; `battery` is the charge estimated from it), but no `x`, `y`, `z`. `rssi` is its Wi-Fi signal |
 | `tilt`                | [Tilt](tilt.md)                    | `gravity`, `temperature`, `velocity` and `rssi`. No `battery`, `tilt` or `x`, `y`, `z`                                                           |
 | `laser-level`         | [RAPT Laser Level](laser-level.md) | `distance` (mm down to the beer), `fill` (%) and `volume` (litres), `temperature` (the sensor's own), `battery` and `rssi`. No gravity           |

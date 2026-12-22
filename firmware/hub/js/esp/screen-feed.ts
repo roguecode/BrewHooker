@@ -144,13 +144,14 @@ function card(pill: Pill, hub: HubSettings, h: History | null, range: Range, now
       big: pressure(r?.pressure),
       tail: '',
       unit: r?.pressure != null ? pUnit : '',
-      second: temp(r?.temperature),
+      second: '',
       stats: [
         { l: 'Low – high', v: values.length ? `${pressure(Math.min(...values))}–${pressure(Math.max(...values))}` : '–', s: pUnit },
         { l: 'Signal', v: signal(pill.live.rssi) },
         lastSeen,
       ],
-      chart: { main: series(h?.pressure, PAD_MAIN, 14), second: series(h?.temperature, PAD_SECOND, 3) },
+      // Its temperature is its own, warmed by its electronics: not the beer's.
+      chart: { main: series(h?.pressure, PAD_MAIN, 14), second: [] },
     };
   }
 

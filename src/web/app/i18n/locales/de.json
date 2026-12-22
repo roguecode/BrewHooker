@@ -2612,7 +2612,6 @@
   "From the pill: its last reading": "Von der Pill: ihr letzter Messwert",
   "From the pill: its reading just before the cold crash": "Von der Pill: ihr Messwert kurz vor dem Cold Crash",
   "Leave the final gravity empty to take it from the pill: its reading just before the cold crash, or its last one.": "Lass den Restextrakt leer, um ihn von der Pill zu übernehmen: ihr Messwert kurz vor dem Cold Crash, oder ihr letzter.",
-  "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"pressure-controller\", \"ispindel\", \"tilt\" or \"laser-level\" (thermometers and controllers only send the temperature, a Pressure Controller its pressure and temperature, a Laser Level how full its keg is: the rest is null)": "„pill“, „thermometer“, „temp-controller“, „ferm-chamber“, „pressure-controller“, „ispindel“, „tilt“ oder „laser-level“ (Thermometer und Regler senden nur die Temperatur, ein Druckregler seinen Druck und seine Temperatur, ein Laser Level den Füllstand des Kegs: der Rest ist null)",
   "{count} pressure controller recording|{count} pressure controllers recording": {
     "one": "{count} Druckregler zeichnet auf",
     "other": "{count} Druckregler zeichnen auf"
@@ -2623,8 +2622,6 @@
   "Couldn't add the Pressure Controller": "Druckregler konnte nicht hinzugefügt werden",
   "Default pressure unit": "Standard-Druckeinheit",
   "Found a RAPT Pressure Controller nearby": "RAPT-Druckregler in der Nähe gefunden",
-  "KegLand's digital spunding valve and regulator. It broadcasts its pressure and temperature over Bluetooth, encrypted with its thingName from brew.rapt.io.": "KegLands digitales Spundventil und Druckminderer. Er sendet Druck und Temperatur per Bluetooth, verschlüsselt mit seinem thingName von brew.rapt.io.",
-  "Matches {address} ({pressure}, {temp})": "Passt zu {address} ({pressure}, {temp})",
   "Name for the Pressure Controller {id} (optional)": "Name für den Druckregler {id} (optional)",
   "Pressure": "Druck",
   "Pressure · Bluetooth": "Druck · Bluetooth",
@@ -2637,5 +2634,11 @@
   "Pressure, psi (RAPT Pressure Controllers)": "Druck, psi (RAPT-Druckregler)",
   "RAPT Pressure Controller": "RAPT-Druckregler",
   "Remove Pressure Controller": "Druckregler entfernen",
-  "The gas's, in the controller": "Die des Gases, im Regler"
+  "A Pressure Controller's temperature is its own, not the beer's, so it's left out of this alert.": "Die Temperatur eines Druckreglers ist seine eigene, nicht die des Biers, daher lässt dieser Alarm ihn aus.",
+  "Controller temperature": "Reglertemperatur",
+  "KegLand's digital spunding valve and regulator. It broadcasts its pressure over Bluetooth, encrypted with its thingName from brew.rapt.io.": "KegLands digitales Spundventil und Druckminderer. Er sendet seinen Druck per Bluetooth, verschlüsselt mit seinem thingName von brew.rapt.io.",
+  "Matches {address} ({pressure})": "Passt zu {address} ({pressure})",
+  "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"pressure-controller\", \"ispindel\", \"tilt\" or \"laser-level\" (thermometers and controllers only send the temperature, a Pressure Controller its pressure and its own temperature, a Laser Level how full its keg is: the rest is null)": "„pill“, „thermometer“, „temp-controller“, „ferm-chamber“, „pressure-controller“, „ispindel“, „tilt“ oder „laser-level“ (Thermometer und Regler senden nur die Temperatur, ein Druckregler seinen Druck und seine eigene Temperatur, ein Laser Level den Füllstand des Kegs: der Rest ist null)",
+  "Its own, not the beer's": "Seine eigene, nicht die des Biers",
+  "Warmed by its electronics, so it reads warmer than the air around it.": "Von seiner Elektronik erwärmt, daher zeigt sie mehr als die Luft um ihn herum."
 }

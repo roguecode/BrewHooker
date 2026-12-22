@@ -7,8 +7,9 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- RAPT Pressure Controller (spunding valve and regulator) support: its pressure and temperature, added with its
-  thingName like a Temperature Controller ([#61](https://github.com/roguecode/BrewHooker/issues/61))
+- RAPT Pressure Controller (spunding valve and regulator) support: its pressure, added with its thingName like a
+  Temperature Controller ([#61](https://github.com/roguecode/BrewHooker/issues/61)). Its temperature is the
+  controller's own, not the beer's, so it's only shown on its page and temperature alerts leave it out
 - Pick psi, kPa or bar for pressures, in the top bar and as the hub's default
 - API: readings have `pressure` (kPa above the air around it) for a Pressure Controller, and its history a `pressure`
   column. Webhooks have `{{pressure_kpa}}`, `{{pressure_psi}}` and `{{pressure_bar}}`, and MQTT a `pressure` sensor

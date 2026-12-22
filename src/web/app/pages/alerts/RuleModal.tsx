@@ -328,15 +328,23 @@ export function RuleModal({
                   );
                 })}
             </div>
-            {['gravity_below', 'gravity_stable', 'velocity_slow', 'velocity_fast', 'battery_below'].includes(rule.kind) &&
+            {['gravity_below', 'gravity_stable', 'velocity_slow', 'velocity_fast', 'battery_below', 'temp_above', 'temp_below'].includes(
+              rule.kind,
+            ) &&
               pills.some(
                 (p) =>
                   !p.archived &&
                   (rule.kind === 'battery_below'
                     ? isTemperatureOnly(p.kind) || p.kind === 'tilt' || measuresPressure(p.kind)
-                    : !measuresGravity(p.kind)),
+                    : rule.kind === 'temp_above' || rule.kind === 'temp_below'
+                      ? measuresPressure(p.kind)
+                      : !measuresGravity(p.kind)),
               ) && (
-                <span className="hint">{t("Devices that don't have this reading (a thermometer, say) are left out of this alert.")}</span>
+                <span className="hint">
+                  {rule.kind === 'temp_above' || rule.kind === 'temp_below'
+                    ? t("A Pressure Controller's temperature is its own, not the beer's, so it's left out of this alert.")
+                    : t("Devices that don't have this reading (a thermometer, say) are left out of this alert.")}
+                </span>
               )}
           </div>
         )}

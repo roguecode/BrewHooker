@@ -162,7 +162,7 @@ test('a RAPT Pressure Controller is unlocked from its thingName, and shows its p
     const dialog = page.getByRole('dialog', { name: 'Add a device' });
     await dialog.getByRole('tab', { name: /RAPT Pressure Controller/ }).click();
     await dialog.getByLabel('Page source (or thingName) from brew.rapt.io').fill(thing);
-    await expect(dialog.getByText('Matches 68:EE:8F:12:34:84 (32.3 psi, 28.1 °C)')).toBeVisible();
+    await expect(dialog.getByText('Matches 68:EE:8F:12:34:84 (32.3 psi)')).toBeVisible();
     await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Keg regulator');
     await dialog.getByRole('button', { name: 'Add Pressure Controller' }).click();
 
@@ -170,7 +170,10 @@ test('a RAPT Pressure Controller is unlocked from its thingName, and shows its p
     await expect(page.getByRole('heading', { name: 'Keg regulator', level: 1 })).toBeVisible();
     const hero = page.locator('.hero');
     await expect(hero.getByText('32.3')).toBeVisible();
-    await expect(hero.getByText('28.1 °C')).toBeVisible();
+    // Its temperature is its own, not the beer's: only in its Data, as the controller's.
+    await expect(hero.getByText('28.1 °C')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Data', exact: true }).click();
+    await expect(page.locator('.tile', { hasText: 'Controller temperature' }).getByText('28.1 °C')).toBeVisible();
 
     if (page.viewportSize()!.width <= 1360) await page.getByRole('button', { name: 'Display options' }).click();
     await page.getByRole('combobox', { name: 'Pressure unit' }).filter({ visible: true }).selectOption('kPa');

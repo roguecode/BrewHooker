@@ -5,7 +5,7 @@ import { Aedes, type AuthenticateError, type Client } from 'aedes';
 import { connectAsync, type MqttClient } from 'mqtt';
 import Fastify from 'fastify';
 import { z } from 'zod';
-import { DEFAULT_MQTT_SETTINGS, type MqttSettings, type Reading } from '@rapthooker/shared';
+import { DEFAULT_MQTT_SETTINGS, encodeRaptB1, type MqttSettings, type Reading } from '@rapthooker/shared';
 import { ClockGuard } from '../clock.js';
 import { PillService } from '../pills.js';
 import { BrewService } from '../brews.js';
@@ -153,6 +153,29 @@ describe('MQTT', () => {
     h.reading(1.0402);
     await waitFor(() => w.json(`rapthooker/${pill.id}/state`)?.gravity === 1.0402);
     expect(w.json(`rapthooker/${pill.id}/state`)).toMatchObject({ brew_name: 'Summer pale', abv: expect.any(Number) as number });
+  });
+
+  it("announces a Pressure Controller's temperature as its own, with the diagnostics, under the same id", async () => {
+    const b = await startBroker();
+    const h = hub({ url: b.url });
+    await h.mqtt.start();
+    await connected(h);
+    const thing = 'SpundingValve-11111111-2222-4333-8444-555555555555';
+    const hex = encodeRaptB1('68ee8f123484', '00000001', '119143', thing);
+    const at = Date.now();
+    const manufacturer = new Map([[RAPT_COMPANY_ID, Buffer.from(hex, 'hex')]]);
+    h.pills.handleAdvert({ address: '68:EE:8F:12:34:86', rssi: -76, manufacturer, at, mono: at, cached: false });
+    const pill = h.pills.adopt('68:EE:8F:12:34:86', { thingName: thing });
+    const w = await watch(b.url, 'homeassistant/#');
+    const topic = (object: string) => `homeassistant/sensor/rapthooker_${pill.id}/${object}/config`;
+
+    expect(await waitFor(() => w.json(topic('temperature')))).toMatchObject({
+      name: 'Controller temperature',
+      unique_id: `rapthooker_${pill.id}_temperature`,
+      device_class: 'temperature',
+      entity_category: 'diagnostic',
+    });
+    expect(await waitFor(() => w.json(topic('pressure')))).not.toHaveProperty('entity_category');
   });
 
   it('announces pills to Home Assistant, follows renames and removes archived pills', async () => {

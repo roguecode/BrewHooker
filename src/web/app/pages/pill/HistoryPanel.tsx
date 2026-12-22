@@ -27,7 +27,7 @@ const THERMOMETER_SERIES_KEY = 'rapthooker.series.thermometer';
 /** A Laser Level likewise. */
 const LASER_SERIES: readonly SeriesKey[] = ['volume', 'temperature', 'battery', 'rssi'];
 const LASER_SERIES_KEY = 'rapthooker.series.laser';
-/** A Pressure Controller likewise. */
+/** A Pressure Controller likewise. Its temperature is its own (warmed by its electronics), so it starts hidden. */
 const PRESSURE_SERIES: readonly SeriesKey[] = ['pressure', 'temperature', 'rssi'];
 const PRESSURE_SERIES_KEY = 'rapthooker.series.pressure';
 /** What a hydrometer can chart (a Laser Level's volume and a Pressure Controller's pressure aren't). */
@@ -40,7 +40,7 @@ const seriesFor = (kind: Pill['kind']): { offered: readonly SeriesKey[]; key: st
     : kind === 'laser-level'
       ? { offered: LASER_SERIES, key: LASER_SERIES_KEY, fallback: ['volume'] }
       : measuresPressure(kind)
-        ? { offered: PRESSURE_SERIES, key: PRESSURE_SERIES_KEY, fallback: ['pressure', 'temperature'] }
+        ? { offered: PRESSURE_SERIES, key: PRESSURE_SERIES_KEY, fallback: ['pressure'] }
         : kind === 'tilt'
           ? {
               offered: HYDROMETER_SERIES.filter((k) => k !== 'battery' && k !== 'tilt'),
@@ -80,6 +80,7 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
   const brew = pill.brew;
   const keg = pill.keg ?? null;
   const thermometer = isTemperatureOnly(pill.kind);
+  const pressure = measuresPressure(pill.kind);
   const lines = seriesFor(pill.kind);
   const firstAt = Math.min(
     pill.live.firstReadingAt ?? pill.createdAt,
@@ -328,6 +329,7 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
               label={t('History of {name}', { name: pill.name })}
               vessel={pill.vessel}
               volumeScale={pill.kind === 'laser-level' ? u.volumeScale(pill.servingUnit) : undefined}
+              temperatureLabel={pressure ? t('Controller temperature') : undefined}
             />
             {(overview?.ts.length ?? 0) > 1 && (
               <OverviewStrip
@@ -336,7 +338,7 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
                 view={view}
                 color={pill.color}
                 tempOnly={thermometer || pill.kind === 'laser-level'}
-                pressure={measuresPressure(pill.kind)}
+                pressure={pressure}
                 onChange={(w) => onZoom(w.from, w.to)}
               />
             )}
@@ -372,7 +374,7 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
                       background: s.key === 'gravity' || s.key === 'volume' || s.key === 'pressure' ? pill.color : `var(${s.color})`,
                     }}
                   />{' '}
-                  {t(s.label)}
+                  {s.key === 'temperature' && pressure ? t('Controller temperature') : t(s.label)}
                 </button>
               ))}
             </div>

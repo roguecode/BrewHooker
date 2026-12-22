@@ -105,19 +105,13 @@ function PillView({ pill }: { pill: Pill }) {
                 </div>
               </>
             ) : pressure ? (
-              <>
-                <div>
-                  <div className="reading-label">{t('Pressure')}</div>
-                  <div className="gravity-value">
-                    {r?.pressure == null ? '–' : u.pressureNumber(u.pressureValue(r.pressure))}
-                    <span className="unit">{u.pressureLabel}</span>
-                  </div>
+              <div>
+                <div className="reading-label">{t('Pressure')}</div>
+                <div className="gravity-value">
+                  {r?.pressure == null ? '–' : u.pressureNumber(u.pressureValue(r.pressure))}
+                  <span className="unit">{u.pressureLabel}</span>
                 </div>
-                <div>
-                  <div className="reading-label">{t('Temperature')}</div>
-                  <div className="temp-value">{r ? u.tempText(r.temperature) : '–'}</div>
-                </div>
-              </>
+              </div>
             ) : thermometer ? (
               <div>
                 <div className="reading-label">{t('Temperature')}</div>
