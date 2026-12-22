@@ -7,51 +7,6 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Support for the **RAPT Temperature Controller** and **RAPT Fermentation Chamber** over Bluetooth ([#52](https://github.com/roguecode/BrewHooker/issues/52)):
-  paste the device's `brew.rapt.io` page source in **Add device** to pull out its `thingName`, check it against what's
-  heard nearby, and tell the two models apart. Link one or more Pills in that fridge to plot their gravity, wort
-  temperature and brew events alongside the controller on one chart, with an optional setting to record only its
-  built-in probe when a Pill is paired as its sensor. Older releases list these devices and keep their settings and
-  readings without recording new ones.
-- **Show demo data** in the `⋮` Display options menu (like on the ESP32 screen): opens sample devices — including a
-  linked RAPT Fermentation Chamber and a nearby encrypted Temperature Controller — in the current browser tab without
-  touching real recordings or hub settings.
-- Record what a Bluetooth device BrewHooker doesn't support yet sends (Settings → Bluetooth → Record a new device), to
-  share in a GitHub issue so it can be added. For encrypted RAPT devices, paste the page source from `brew.rapt.io` to
-  pull out the `thingName` and check it against what the hub heard (or use the bookmarklet or console line).
-- Recordings keep everything relays post, not just RAPT adverts
-- API: `/api/bluetooth/recording`, and `serviceData`, `serviceUuids`, `name` and `recording` for relays
-  ([relay.md](docs/relay.md#recording-a-new-device))
-- The hub repairs a damaged database (from a power cut or a failing SD card) when it starts, instead of failing to
-  start. It rebuilds it from what it can still read, or goes back to the newest good backup, and keeps the damaged one.
-  See [docs/backups.md](docs/backups.md#a-damaged-database).
-- API: while the hub repairs its database, `GET /api/status` answers with `version`, `repairing`, `failed` and
-  `message` only
-- On a Pi, Hub status warns when the power supply dips too low (under-voltage), which can damage the SD card
-- Settings > Hardware: what the hub runs on, its time zone and which features it has there.
-  [docs/hardware.md](docs/hardware.md) compares a Raspberry Pi, Linux, Docker and the ESP32-P4 board.
-- API: `GET /api/system/hardware`
-- Firmware for running the hub on an ESP32-P4 board with a touch screen (Guition JC4880P443C), or with Ethernet and no
-  screen (Waveshare ESP32-P4-NANO, with an ESP32-C6 or the newer ESP32-C5), attached to each release, and an
-  [installer](https://roguecode.github.io/BrewHooker/) that puts it on a board from Chrome or Edge. Backups move
-  between it and a Pi either way. See [docs/esp32-setup.md](docs/esp32-setup.md).
-- API: `POST /api/system/factory-reset` and `factoryResettable` in `GET /api/system/hardware`, for the ESP32 board's
-  factory reset (Settings > Danger zone). A computer's hub answers 409 and never empties itself.
-- API: `PUT /api/system/hardware/hotspot-password` and `hotspot` in `GET /api/system/hardware` (the owner's only), for
-  the hotspot password of an ESP32 board without a screen. A computer's hub answers 409; `hotspot` is null. While it's
-  the default, the owner's `GET /api/status` has a `hotspot-password` warning.
-- API: `PUT /api/system/hardware/name` and `PUT /api/system/hardware/time-zone`, for an ESP32 board's name on the
-  network and time zone. A computer's hub answers 409.
-- Comparing brews shows each brew's events (dry hop, cold crash...) above the chart. Tap a brew in the legend to bring
-  it to the front, or hide it.
-- Drag the cards (or compact rows) on the dashboard to put them in order, without opening Arrange. It's saved straight
-  away. On a phone, press and hold a card first.
-- Type in a brew's final gravity (Edit), or add a cold crash event and the FG comes from the reading just before it,
-  so chilling no longer throws the FG and ABV. The prediction stops at the cold crash too. A brew that finished before
-  this keeps its FG until you edit it or its events. See [docs/brewing.md](docs/brewing.md#final-gravity-fg).
-- API: `fg` on brews (the one typed in, set with `PATCH /api/brews/:id`), and `fg`, `fgFrom` and `coldCrash` in their
-  stats. The typed FG is a new column in the database: an older version ignores it, and shows the last reading's FG
-  again if you go back.
 - RogueBrew Scales, to keep track of what's left in your CO2 cylinders and kegs. Each one can weigh up to four things.
   Set one up from **Add device → RogueBrew Scale**: plug it into the hub's USB (a new board gets its firmware from the
   [firmware's releases](https://github.com/roguecode/RogueBrewScaleFirmware/releases), and the hub keeps a copy for the
@@ -74,31 +29,46 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- RaptHooker is now called BrewHooker, in the app, notifications, Home Assistant's device info and the screens'
-  firmware (offered under Screens → Update). A hub still called RaptHooker, the old default, shows as BrewHooker;
-  webhooks keep sending RaptHooker until you rename it. A hub keeps its address (`rapthooker.local`), MQTT topics and
-  everything else. New installs are at `brewhooker.local`.
-- Updates come from [roguecode/BrewHooker](https://github.com/roguecode/BrewHooker), the project's new home on GitHub
-- Up to 1360 px wide, the units are in the ⋮ menu instead of the top bar, so the hub's name fits at 1280 px
-- Nightly backups are checked before they're kept, so a damaged one never replaces good ones. Hub status says if the
-  database itself is damaged.
-- Setup installs `sqlite3`, which the repair uses (so does the Docker image)
 - A reading's `temperature` can now be `null`, because a scale doesn't measure one. You'll see that in the API, in
   webhooks' `temperature` variables and in MQTT's state, just as a thermometer's gravity is already `null`. Readings
   from every other device are the same as before
-- The database gets a `weight` column on readings and two new tables for scales (migration 14). Every earlier version
+- The database gets a `weight` column on readings and two new tables for scales (migrations 14 and 15). Every earlier version
   still runs on it: it lists a scale's platforms but doesn't record anything for them, and shows them at 0 °C (a
   **Temperature below** alert for every device can go off for them). The scale firmware the hub
   downloads is kept in `scale-firmware` in its data folder, which earlier versions ignore
 
 ### Fixed
 
-- Signing in just after the hub starts, before its clock is set, no longer signs you out once it is
-- The weekly CSV backup no longer loses a file to another whose name differs only in capitals (IPA and ipa) on a USB
-  stick
 - MQTT and Home Assistant were working out a RAPT Laser Level's volume and fill as if it were on a 19 L keg, whatever
   keg you'd set up. They now use the keg on its page, as its card and webhooks already did
 - Setting a screen up no longer suggests an iSpindel's or a scale's setup network as the Wi-Fi to put it on
+
+## [0.13.0] - 2026-12-21
+
+### Added
+
+- Support for running on some ESP32-P4 boards ([guide](docs/esp32-setup.md))
+- RAPT Temperature Controller and Fermentation Chamber support ([#52](https://github.com/roguecode/BrewHooker/issues/52))
+- The hub repairs a damaged database instead of failing to start
+- Set a brew's final gravity, or take it from just before a cold crash
+- Record a Bluetooth device BrewHooker doesn't support yet, to share in an issue
+- See brew events when comparing brews
+- Drag to reorder device cards on the home screen
+- Settings → Hardware shows what the hub runs on
+- A warning when a Pi's power supply dips too low
+- API additions for all of the above ([docs/api.md](docs/api.md))
+
+### Changed
+
+- RaptHooker renamed to BrewHooker. Your hub keeps its address and settings
+- Updates now come from roguecode/BrewHooker
+- Nightly backups are checked before they're kept
+- On screens up to 1360 px wide, the units are in the ⋮ menu
+
+### Fixed
+
+- Signing in just after the hub starts no longer signs you out later
+- The weekly CSV backup no longer loses files whose names differ only in capitals
 
 ## [0.12.1] - 2026-12-11
 
