@@ -159,6 +159,20 @@ describe('a container lifted off a scale', () => {
     expect(t.events).toEqual([]);
   });
 
+  it("shows what's going in while it's filled as soon as it's back, though what's logged lags behind", () => {
+    const { t, hub, id } = lifted();
+    let weight = 4800;
+    const seen: (number | null)[] = [];
+    for (let i = 0; i < 4; i++) {
+      t.advance(MIN);
+      weight += 1500;
+      hub.pills.scaleHeard(id, t.live({ grossG: weight, stable: false }), t.now(), -50);
+      hub.pills.scaleReadings(id, [{ ts: t.now(), weight: weight - 750 }], -50);
+      seen.push(hub.pills.latest(id)!.contents ?? null);
+    }
+    expect(seen).toEqual([null, 2250, 3750, 5250]);
+  });
+
   it('leaves a hole in the volume on its chart, not less than empty', () => {
     const { t, hub, id } = lifted();
     const h = hub.pills.withContents(
@@ -202,6 +216,10 @@ describe('alerts about a scale', () => {
     for (let i = 0; i < 60; i++) minute(13_150 - i, {});
     minute(13_000, { lossRate: 60, leak: true });
     expect(t.events.filter((e) => e.startsWith('fired'))).toHaveLength(2);
+    // Changed too quickly for the hub to see it off: the scale starts again all the same.
+    minute(13_150, {});
+    minute(13_000, { lossRate: 50, leak: true });
+    expect(t.events.filter((e) => e.startsWith('fired'))).toHaveLength(3);
   });
 
   it('goes off for the next keg too when it warns at nearly full', () => {

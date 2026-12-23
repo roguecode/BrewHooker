@@ -154,6 +154,8 @@ interface Board {
   raw: Record<string, unknown>;
   createdAt: number;
   lastSeenAt: number | null;
+  /** When it last reported by itself, or was looked after because it hadn't. */
+  heardAt: number | null;
   rssi: number | null;
   clockValid: boolean | null;
   /** Its clock is right as far as anyone knows: it has the internet's time. */
@@ -345,6 +347,7 @@ export class ScaleService extends EventEmitter implements KegScales {
         raw,
         createdAt: row.created_at,
         lastSeenAt: null,
+        heardAt: null,
         rssi: null,
         clockValid: null,
         clockNtp: null,
@@ -547,6 +550,7 @@ export class ScaleService extends EventEmitter implements KegScales {
         raw,
         createdAt: at,
         lastSeenAt: null,
+        heardAt: null,
         rssi: null,
         clockValid: null,
         clockNtp: null,
@@ -612,6 +616,7 @@ export class ScaleService extends EventEmitter implements KegScales {
     if (pending) this.notePending();
     const b = this.boards.get(id)!;
     b.lastSeenAt = this.now();
+    b.heardAt = this.now();
     b.error = null;
     this.takeClock(b, info);
     b.api = typeof info.api === 'number' ? info.api : b.api;
@@ -676,6 +681,7 @@ export class ScaleService extends EventEmitter implements KegScales {
     if (!token || !sameKey(token, b.saved.linkToken)) return { status: 401, body: { error: 'Wrong key' } };
     const now = this.now();
     b.lastSeenAt = now;
+    b.heardAt = now;
     b.error = null;
     if (typeof r.device.rssi === 'number') b.rssi = r.device.rssi;
     if (typeof r.device.api === 'number') b.api = r.device.api;
@@ -717,11 +723,10 @@ export class ScaleService extends EventEmitter implements KegScales {
       const keg = r.event === 'keg_up' || r.event === 'keg_empty' ? kegOfEvent(r.data?.keg) : null;
       // A keg's is when it was kegged up or emptied, which can be a while ago.
       const at = (keg && !wrong ? (r.event === 'keg_up' ? keg.kegged : keg.ended) : null) ?? (wrong ? now : r.time * 1000);
-      // Its answer can get lost, and then it comes again.
-      const again = r.id !== undefined && b.heardIds.includes(r.id);
-      if (r.id !== undefined && !again) b.heardIds = [...b.heardIds, r.id].slice(-50);
       // One with an id is known by it (it may have been found in the scale's log first, at the time it keeps for it).
       const eventId = r.event_id ?? null;
+      // Its answer can get lost, and then it comes again: with no time on it, only the report's own id says so.
+      const again = !eventId && r.id !== undefined && b.heardIds.includes(r.id);
       if (
         pillId &&
         !again &&
@@ -729,6 +734,7 @@ export class ScaleService extends EventEmitter implements KegScales {
       ) {
         const data = keg ? keg.data : (r.data ?? {});
         const rowId = this.deps.store.addScaleEvent(pillId, at, r.event, data, eventId);
+        if (r.id !== undefined) b.heardIds = [...b.heardIds, r.id].slice(-50);
         this.emit('event', { id: rowId, pillId, at, kind: r.event as ScaleEventKind, data } satisfies ScaleEvent);
       }
     }
@@ -823,10 +829,11 @@ export class ScaleService extends EventEmitter implements KegScales {
     const b = this.boards.get(id);
     if (!b) throw new ScaleError('Unknown scale', 404);
     const s = b.saved;
-    const hosts = [s.ip, await this.deps.lookup(s.hostname).catch(() => null)].filter((h, i, a): h is string => !!h && a.indexOf(h) === i);
-    if (!hosts.length) throw new ScaleError("The hub doesn't know where this scale is", 409);
     let last: Error | null = null;
-    for (const host of hosts) {
+    // Its name is only looked up if it isn't where it was: that can take seconds on a network where names don't work.
+    for (const where of [async () => s.ip, () => this.deps.lookup(s.hostname).catch(() => null)]) {
+      const host = await where();
+      if (!host || (last && host === s.ip)) continue;
       const client = new ScaleClient(host, s.token);
       try {
         const info = await client.prove(id, 5000);
@@ -869,7 +876,7 @@ export class ScaleService extends EventEmitter implements KegScales {
         last = err as Error;
       }
     }
-    throw last!;
+    throw last ?? new ScaleError("The hub doesn't know where this scale is", 409);
   }
 
   /** A client for one of the hub's scales, or the error the app should show. */
@@ -988,20 +995,40 @@ export class ScaleService extends EventEmitter implements KegScales {
   /** Keeps gaps until they're filled: once newer readings are in, nothing else says they're there. */
   private noteGaps(id: string, gaps: Gap[]): void {
     const b = this.boards.get(id);
-    if (b) this.write(id, { ...b.saved, gaps: [...b.saved.gaps, ...gaps].slice(-MAX_GAPS) });
+    if (!b) return;
+    // One that's noted already goes on for longer.
+    const same = (a: Gap, g: Gap) => a.index === g.index && a.from <= g.from && a.to >= g.from;
+    const kept = b.saved.gaps.map((a) => {
+      const g = gaps.find((x) => same(a, x));
+      return g && g.to > a.to ? { ...a, to: g.to } : a;
+    });
+    const added = gaps.filter((g) => !b.saved.gaps.some((a) => same(a, g)));
+    if (added.length || kept.some((g, i) => g !== b.saved.gaps[i]))
+      this.write(id, { ...b.saved, gaps: [...kept, ...added].slice(-MAX_GAPS) });
   }
 
   /** Fills the gaps noted, and forgets each once it's done. */
   private async fillMissing(id: string, client: ScaleClient, info: ScaleInfo): Promise<void> {
+    let failed: Error | null = null;
+    const stuck = new Set<number>();
     for (const gap of this.boards.get(id)?.saved.gaps ?? []) {
+      // One that can't be filled doesn't hold up the other platforms'.
+      if (stuck.has(gap.index)) continue;
       const pillId = this.recording(id).get(gap.index);
       // An archived platform's waits until it's back (or until it's too old to fill).
       if (!pillId && this.deps.pills.platformsOf(id).has(gap.index) && gap.to > this.now() - BACKFILL_MAX_MS) continue;
-      if (pillId) await this.backfill(id, client, pillId, gap.index, gap.from, gap.to, hasEventIds(info));
+      try {
+        if (pillId) await this.backfill(id, client, pillId, gap.index, gap.from, gap.to, hasEventIds(info));
+      } catch (err) {
+        failed = err as Error;
+        stuck.add(gap.index);
+        continue;
+      }
       const now = this.boards.get(id);
       if (!now) return;
       this.write(id, { ...now.saved, gaps: now.saved.gaps.filter((g) => g !== gap) });
     }
+    if (failed) throw failed;
   }
 
   /**
@@ -1362,7 +1389,7 @@ export class ScaleService extends EventEmitter implements KegScales {
     const now = this.now();
     for (const [id, b] of this.boards) {
       if (this.states.get(id) !== this.state(b)) this.changed(id);
-      const quiet = b.lastSeenAt === null || now - b.lastSeenAt > QUIET_MS;
+      const quiet = b.heardAt === null || now - b.heardAt > QUIET_MS;
       const due = quiet || b.saved.gaps.length > 0 || now - b.infoAt > INFO_MS || this.owes(id);
       if (due && !this.locks.has(id) && !b.updating) {
         void this.serial(id, async () => {
@@ -1372,6 +1399,7 @@ export class ScaleService extends EventEmitter implements KegScales {
             // Heard from again (it may not have known where to report): put its settings right and fill the gap.
             if (quiet) {
               await this.sync(id, client, info);
+              b.heardAt = this.now();
               await this.fillGaps(id, client, info);
             } else {
               if (this.owes(id)) await this.levelAll(id, client, weighed(info.scales));

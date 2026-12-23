@@ -135,8 +135,10 @@ interface PillState {
   beaconMono: number | null;
   /** A scale's platform as the scale last said it was (not kept: it comes again with its next report). */
   scaleLive: ScaleLive | null;
-  /** Its container was off, and nothing logged since agrees with what it weighs now (a minute it was partly off is an average). */
+  /** Its container has been off, and nothing has been logged since. */
   wasOff?: boolean;
+  /** The latest reading is an average with it off for part of the time. */
+  partlyOff?: boolean;
   /** Recent decrypted RAPT controller temperatures, for 15 s median smoothing and Pill-linked probe extraction. */
   b1Samples: B1Sample[];
   /** Monotonic time of the paired Pill transmission last used to record a built-in probe reading. */
@@ -501,8 +503,8 @@ const laserValues = (distance: number, vessel: Vessel): Pick<Reading, 'distance'
   return { distance, fill: v?.fill ?? null, volume: v?.volume ?? null };
 };
 
-/** Nothing on it, as the scale's firmware tells (src/events.cpp). */
-const isOff = (weight: number, p: PlatformContents): boolean => weight < Math.max(200, p.emptyG / 2);
+/** Its container is off, as the scale's firmware tells (src/events.cpp). With no empty weight, what's there is what's in it. */
+const isOff = (weight: number, p: PlatformContents): boolean => p.emptyG > 0 && weight < Math.max(200, p.emptyG / 2);
 
 /** A logged weight is about what the scale says is on it now. */
 const agrees = (s: PillState, raw: RawReading): boolean =>
@@ -704,7 +706,10 @@ export class PillService extends EventEmitter {
     });
     return {
       ...h,
-      ...(values.some((v) => v !== null && v.volume !== null) ? { volume: values.map((v) => v?.volume ?? null) } : {}),
+      // (A keg's even if there's none yet: a chart that's open adds to it.)
+      ...(at(Infinity).platform?.container === 'keg' || values.some((v) => v !== null && v.volume !== null)
+        ? { volume: values.map((v) => v?.volume ?? null) }
+        : {}),
       contents: values.map((v) => v?.contents ?? null),
     };
   }
@@ -723,7 +728,7 @@ export class PillService extends EventEmitter {
   private shown(s: PillState, raw: RawReading): Reading {
     const r = calibrate(raw, s.config.offsets, s.config.model, s.derived, s.config.vessel, s.config.scale);
     // A container lifted off its platform: the scale weighs the empty platform, which says nothing about what's in it.
-    return s.scaleLive?.removed || (s.wasOff && !agrees(s, raw)) ? { ...r, contents: null, fill: null, volume: null } : r;
+    return s.scaleLive?.removed || s.wasOff || s.partlyOff ? { ...r, contents: null, fill: null, volume: null } : r;
   }
 
   intervalSec(id: string): number | null {
@@ -1659,7 +1664,10 @@ export class PillService extends EventEmitter {
     s.lastReadingAt = raw.ts;
     s.firstReadingAt ??= raw.ts;
     s.latest = raw;
-    if (s.wasOff && !s.scaleLive?.removed && agrees(s, raw)) s.wasOff = false;
+    // The first logged once it's back can be from when it was off, too.
+    const back = s.wasOff === true && !s.scaleLive?.removed;
+    s.partlyOff = back && !agrees(s, raw);
+    if (back) s.wasOff = false;
     this.refreshDerived(s);
     this.emit('reading', s.id, this.shown(s, raw));
   }

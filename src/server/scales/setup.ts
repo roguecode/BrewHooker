@@ -322,15 +322,20 @@ export class HotspotScaleSetup extends ScaleJob {
 
     this.step('wifi');
     const claim = this.deps.claim(info.id, input.name || ownName(info.name), !proved);
+    let lost: string | null = null;
     await this.client(proved ? known : null)
       .setup({ ...claim, ssid: input.ssid, password, channel }, proved ? undefined : (code ?? undefined))
       .catch((err: Error & { status?: number | null }) => {
         // Only its answer got lost: how the trial goes says whether it took it.
-        if (err instanceof ScaleRequestError && err.status === null && err.sent) return;
+        if (err instanceof ScaleRequestError && err.status === null && err.sent) {
+          lost = err.message;
+          return;
+        }
         throw codeFailure(err) ?? new ScaleSetupFailure(err.status === 401 ? 'need-code' : 'unreachable', err.message);
       });
     let ip: string | null = null;
     let away = false;
+    let idle = 0;
     const until = this.now() + this.ms(80_000);
     for (;;) {
       await this.wait(1500);
@@ -345,6 +350,9 @@ export class HotspotScaleSetup extends ScaleJob {
         break;
       } else if (s.trial === 'failed') {
         throw new ScaleSetupFailure(scaleTrialError(s.error), s.error);
+      } else if (lost !== null && s.trial === 'idle' && ++idle >= 3) {
+        // It wasn't the answer that got lost: it never had the request.
+        throw new ScaleSetupFailure('unreachable', lost);
       }
       if (this.now() > until) {
         // Its hotspot closes soon after it joins: gone for good, it's likely on the network.

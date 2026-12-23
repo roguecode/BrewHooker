@@ -335,7 +335,9 @@ export class FakeScale extends EventEmitter {
   linkCut = false;
   /** Its answers to this many changes get lost, though it makes them. */
   loseAnswers = 0;
-  /** What's been read from it (paths), and what it hangs up on instead of answering. */
+  /** This many changes never get to it. */
+  loseRequests = 0;
+  /** What's been read from it (paths), and what it hangs up on instead of answering (paths with their query). */
   readonly reads: string[] = [];
   hangUpOn: RegExp | null = null;
   /** How far its clock is ahead of the right time, s. */
@@ -1120,7 +1122,12 @@ export class FakeScale extends EventEmitter {
     const url = new URL(req.url ?? '/', 'http://scale');
     const path = url.pathname;
     if (req.method === 'GET') this.reads.push(path);
-    if (this.hangUpOn?.test(path)) {
+    if (req.method === 'POST' && this.loseRequests > 0) {
+      this.loseRequests--;
+      req.socket.destroy();
+      return;
+    }
+    if (this.hangUpOn?.test(req.url ?? '')) {
       req.socket.destroy();
       return;
     }

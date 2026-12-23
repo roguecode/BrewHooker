@@ -398,6 +398,10 @@ describe('Pours from a keg on a scale', () => {
     await view.push({ type: 'scale-event', event: pour(730, 51, { drink: T + 700, top_up: true }) });
     await waitFor(() => expect(rows()[0]).toBe('Poured 350 ml2 goes: 300 ml, 50 ml'));
     expect(rows()).toHaveLength(4);
+    // What it noticed while this browser was away is there once it's back.
+    events.unshift(pour(2000, 505));
+    await view.reconnect();
+    await waitFor(() => expect(rows()[0]).toBe('Poured 500 ml'));
   });
 
   it('are counted by settings kept out of the way, in ml, that can be put back', async () => {

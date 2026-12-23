@@ -429,8 +429,11 @@ export class AlertService extends EventEmitter {
     if (!this.deps.pills.activeIds().includes(pillId)) return false;
     const pill = this.deps.pills.get(pillId);
     if (TEMPERATURE_KINDS.has(rule.kind) && (measuresPressure(pill?.kind) || pill?.kind === 'scale')) return false;
-    // A cylinder that's been taken off took its leak with it.
-    if (rule.kind === 'leak_rate' && (pill?.kind !== 'scale' || pill.scale?.container === 'keg' || pill.scaleLive?.removed)) return false;
+    if (rule.kind === 'leak_rate') {
+      if (pill?.kind !== 'scale' || pill.scale?.container === 'keg') return false;
+      // A cylinder that's been taken off took its leak with it: the scale has to work the next one's out.
+      if (pill.scaleLive && (pill.scaleLive.removed || pill.scaleLive.lossRate === null)) return false;
+    }
     const brew = this.deps.brews.activeFor(pillId);
     if (rule.brewId !== undefined) return brew?.id === rule.brewId;
     // Steps in a brew need one, whatever the rule says.

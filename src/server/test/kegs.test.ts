@@ -179,6 +179,22 @@ describe('a keg on a scale', () => {
     expect(t.pills.get(id)!.live.latest).toMatchObject({ weight: 4500, contents: 0, fill: 0, volume: 0 });
   });
 
+  it('has a line for its volume before anything is on it, and one for anything on a platform with no empty weight', async () => {
+    const t = setup();
+    const history = (id: string) =>
+      t.pills.withContents(
+        t.store.history(id, t.now() - HOUR, t.now(), { maxPoints: 500, gapMs: HOUR, offsets: { gravity: 0, temperature: 0 } }),
+      );
+    const id = t.platform();
+    t.weigh(id, 0);
+    expect(history(id)).toMatchObject({ volume: [null], contents: [null] });
+    t.pills.setPlatform(id, { container: 'other', emptyG: 0, capacityG: 0 });
+    expect(history(id)).toMatchObject({ contents: [0] });
+    t.advance(60_000);
+    t.weigh(id, 150);
+    expect(history(id).contents).toEqual([0, 150]);
+  });
+
   it('has its chart and CSVs worked out by the keg it was in', async () => {
     const t = setup();
     const id = t.platform();

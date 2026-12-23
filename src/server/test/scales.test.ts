@@ -81,6 +81,8 @@ async function hub(
     now?: () => number;
     /** How long a look on the network takes, ms. */
     browseMs?: number;
+    /** How long looking a name up takes, ms. */
+    lookupMs?: number;
     wifi?: MockWifi;
   } = {},
 ) {
@@ -126,7 +128,10 @@ async function hub(
       usb,
       firmware: opts.firmware ?? new MockScaleFirmware('1.0.0'),
       addresses: async () => [{ kind: 'lan', url: `http://127.0.0.1:${port}` }],
-      lookup: async (hostname) => fakes.find((f) => f.hostname === hostname && f.online)?.address ?? null,
+      lookup: async (hostname) => {
+        if (opts.lookupMs) await new Promise((r) => setTimeout(r, opts.lookupMs));
+        return fakes.find((f) => f.hostname === hostname && f.online)?.address ?? null;
+      },
       browse: async () => {
         if (opts.browseMs) await new Promise((r) => setTimeout(r, opts.browseMs));
         return fakes
@@ -1141,6 +1146,20 @@ describe('RogueBrew Scales', () => {
     expect(scales.get(fake.id)!.platforms[1]).toMatchObject({ enabled: true, pillId: scaleDeviceId(fake.id, 1) });
   });
 
+  it("doesn't wait to look its name up when it's where it was, and finds it by its name when it isn't", async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    const { app, scales } = await hub({ fakes: [fake], lookupMs: 1500 });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const status = async () => app.inject({ url: `/api/pills/${scaleDeviceId(fake.id, 0)}/scale/status`, headers: owner });
+    const from = Date.now();
+    expect((await status()).statusCode).toBe(200);
+    expect(Date.now() - from).toBeLessThan(1000);
+    await fake.powerCycle(0, { newAddress: true });
+    expect((await status()).statusCode).toBe(200);
+    expect(scales.get(fake.id)!.ip).toBe(fake.address);
+  });
+
   it('cuts names to what a scale takes, which counts an accented letter as two', async () => {
     const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
     const { app, pills, scales } = await hub({ fakes: [fake] });
@@ -1218,6 +1237,21 @@ describe('RogueBrew Scales', () => {
       expect(await finished(second.scales)).toMatchObject({ state: 'done' });
       second.scales.forget(second.scales.setupProgress()!.id);
     }
+
+    // One that never had the request says so straight away, rather than that it couldn't join.
+    const third = new FakeScale({ mac: '02:42:48:00:00:46', networks: NETWORKS, logEveryMs: 3_600_000 });
+    await third.start();
+    second.fakes.push(third);
+    third.loseRequests = 1;
+    await second.scales.startSetup({
+      via: 'wifi',
+      hotspot: third.hotspot!,
+      ssid: 'Brewery',
+      password: '',
+      name: '',
+      code: third.code,
+    });
+    expect(await finished(second.scales)).toMatchObject({ state: 'failed', error: 'unreachable' });
   }, 15_000);
 
   it("keeps a scale's setup code when it's flashed again without having answered, and its name when it's been reset", async () => {
@@ -1319,6 +1353,41 @@ describe('RogueBrew Scales', () => {
     await until(() => JSON.parse(store.listScaleBoardRows()[0]!.json).gaps.length === 0);
   });
 
+  it("doesn't let a gap it can't fill hold up another platform's, or putting the scale's link right", async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
+    let later = 0;
+    const { scales, store } = await hub({ fakes: [fake], now: () => Date.now() + later });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const ids = [0, 1].map((i) => scaleDeviceId(fake.id, i));
+    const t0 = Math.floor(Date.now() / 1000) - 3600;
+    const log = (t: number) =>
+      fake.report('log', undefined, { interval: 60, records: [0, 1].map((index) => ({ index, t, g: 13_000 })) }, t);
+    await log(t0);
+    for (const i of [0, 1]) fake.records[i]!.push([t0 + 60, 12_999], [t0 + 120, 12_998], [t0 + 180, 12_997]);
+    fake.hangUpOn = /history\?scale=0/;
+    await log(t0 + 240);
+    await until(() => store.countReadings(ids[1]!) === 5);
+    expect(store.countReadings(ids[0]!)).toBe(2);
+    // Coming back again and again doesn't note it again.
+    const gaps = () => (JSON.parse(store.listScaleBoardRows()[0]!.json) as { gaps: { index: number }[] }).gaps;
+    for (let i = 0; i < 3; i++) {
+      await fake.report('online', undefined, { reason: 'back' });
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    expect(gaps().map((g) => g.index)).toEqual([0]);
+
+    // The hub's address changes: the scale reports to nowhere until the hub notices, which it does by its silence.
+    const link = fake.link.url;
+    fake.link.url = 'http://127.0.0.1:9/api/scales/report';
+    scales.start();
+    for (let i = 0; i < 20 && fake.link.url !== link; i++) {
+      later += 60_000;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    expect(fake.link.url).toBe(link);
+  }, 15_000);
+
   it('fills a short gap in a log kept every 10 seconds', async () => {
     const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 10_000 });
     const { scales, store } = await hub({ fakes: [fake] });
@@ -1407,6 +1476,11 @@ describe('RogueBrew Scales', () => {
     // The answer got lost on the way, so it's sent again.
     expect((await app.inject(report)).statusCode).toBe(200);
     expect(scales.events(scaleDeviceId(fake.id, 0))).toHaveLength(1);
+    // One that says which it is goes by that, whatever number its report has.
+    const t = Math.floor(Date.now() / 1000);
+    const other = { ...report.payload, event_id: `${fake.id}-0-${t}-refill`, time: t };
+    expect((await app.inject({ ...report, payload: other })).statusCode).toBe(200);
+    expect(scales.events(scaleDeviceId(fake.id, 0))).toHaveLength(2);
   });
   it('lets go of a scale when it is removed, with its platforms and its relay token', async () => {
     const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });

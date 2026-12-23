@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   CONTAINER_KINDS,
   parseScaleAddress,
@@ -514,19 +514,30 @@ function EventList({ pill }: { pill: Pill }) {
   const text = useEventText();
   const now = useNow(30_000);
   const limit = all ? 200 : FETCHED;
+  // Fetched again after a disconnection, or if one came while they were on their way.
+  const [again, setAgain] = useState(0);
+  const loading = useRef(false);
 
   useEffect(() => {
     let stop = false;
-    void scalesApi.events(pill.id, limit).then(
-      (e) => !stop && setEvents(e),
-      () => !stop && setEvents([]),
-    );
+    loading.current = true;
+    void scalesApi
+      .events(pill.id, limit)
+      .then(
+        (e) => !stop && setEvents(e),
+        () => !stop && setEvents((had) => had ?? []),
+      )
+      .finally(() => {
+        if (!stop) loading.current = false;
+      });
     return () => {
       stop = true;
     };
-  }, [pill.id, limit]);
+  }, [pill.id, limit, again]);
 
   useLiveMessages((msg) => {
+    const mine = msg.type === 'scale-event' && msg.event.pillId === pill.id;
+    if (msg.type === 'hello' || (mine && loading.current)) setAgain((n) => n + 1);
     if (msg.type === 'scale-event' && msg.event.pillId === pill.id) {
       setEvents((cur) => (cur && !cur.some((e) => e.id === msg.event.id) ? [msg.event, ...cur] : cur));
     }
