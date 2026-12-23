@@ -8,6 +8,7 @@ import {
   FERMENTATION_LIMITS,
   fixedText,
   gravityDecimals,
+  measuresPressure,
   ONCE_PER_BREW,
   plausibleGravity,
   sgToPlato,
@@ -115,6 +116,9 @@ const HYSTERESIS = { temperature: 0.5, gravity: 0.003, battery: 5 };
 const WAIT_POINTS = FERMENTATION_LIMITS.minDrop * 1000;
 
 const VELOCITY_KINDS: ReadonlySet<AlertKind> = new Set<AlertKind>(['velocity_slow', 'velocity_fast']);
+
+/** Rules on the temperature. A Pressure Controller's is its own, warmed by its electronics, so they leave it out. */
+const TEMPERATURE_KINDS: ReadonlySet<AlertKind> = new Set<AlertKind>(['temp_above', 'temp_below']);
 
 const DAY = 86_400_000;
 
@@ -422,6 +426,7 @@ export class AlertService extends EventEmitter {
     if (!rule.enabled) return false;
     if (rule.pillIds !== 'all' && !rule.pillIds.includes(pillId)) return false;
     if (!this.deps.pills.activeIds().includes(pillId)) return false;
+    if (TEMPERATURE_KINDS.has(rule.kind) && measuresPressure(this.deps.pills.get(pillId)?.kind)) return false;
     const brew = this.deps.brews.activeFor(pillId);
     if (rule.brewId !== undefined) return brew?.id === rule.brewId;
     // Steps in a brew need one, whatever the rule says.

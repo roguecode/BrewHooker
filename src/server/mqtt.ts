@@ -61,6 +61,8 @@ interface EntityDef {
   also?: readonly Pill['kind'][];
   /** Not announced for these kinds (which don't measure it). */
   except?: readonly Pill['kind'][];
+  /** For these kinds it's the device's own reading, not the beer's: given this name, with the diagnostics. */
+  own?: Partial<Record<Pill['kind'], string>>;
 }
 
 export const MQTT_ENTITIES: readonly EntityDef[] = [
@@ -86,6 +88,7 @@ export const MQTT_ENTITIES: readonly EntityDef[] = [
     precision: 1,
     measurement: true,
     thermometer: true,
+    own: { 'pressure-controller': 'Controller temperature' },
   },
   {
     component: 'sensor',
@@ -180,6 +183,17 @@ export const MQTT_ENTITIES: readonly EntityDef[] = [
   },
   {
     component: 'sensor',
+    object: 'pressure',
+    name: 'Pressure',
+    field: 'pressure',
+    unit: 'kPa',
+    deviceClass: 'pressure',
+    precision: 1,
+    measurement: true,
+    only: 'pressure-controller',
+  },
+  {
+    component: 'sensor',
     object: 'last_reading',
     name: 'Last reading',
     field: 'timestamp',
@@ -267,6 +281,7 @@ export function statePayload(pill: Pill, reading: Reading): Record<string, unkno
     distance: roundOrNull(reading.distance, 0),
     fill: roundOrNull(reading.fill, 1),
     volume: roundOrNull(reading.volume, 2),
+    pressure: roundOrNull(reading.pressure, 2),
     plausible: reading.plausible,
     pill_gravity: roundOrNull(reading.pillGravity, 4),
     pill_velocity: roundOrNull(reading.pillVelocity, 2),
@@ -778,8 +793,9 @@ export class MqttService extends EventEmitter {
 
   private entityConfig(s: MqttSettings, pill: Pill, e: EntityDef): Record<string, unknown> {
     const base = `${s.topic}/${pill.id}`;
+    const own = e.own?.[pill.kind];
     const config: Record<string, unknown> = {
-      name: e.name,
+      name: own ?? e.name,
       unique_id: `rapthooker_${pill.id}_${e.object}`,
       availability_topic: `${s.topic}/status`,
       ...(e.component === 'binary_sensor'
@@ -796,15 +812,17 @@ export class MqttService extends EventEmitter {
               ? 'RAPT Temperature Controller'
               : pill.kind === 'ferm-chamber'
                 ? 'RAPT Fermentation Chamber'
-                : pill.kind === 'ispindel'
-                  ? 'iSpindel'
-                  : pill.kind === 'tilt'
-                    ? (pill.info.deviceType ?? 'Tilt')
-                    : pill.kind === 'laser-level'
-                      ? 'RAPT Laser Level'
-                      : pill.info.deviceType
-                        ? `RAPT Pill (${pill.info.deviceType})`
-                        : 'RAPT Pill',
+                : pill.kind === 'pressure-controller'
+                  ? 'RAPT Pressure Controller'
+                  : pill.kind === 'ispindel'
+                    ? 'iSpindel'
+                    : pill.kind === 'tilt'
+                      ? (pill.info.deviceType ?? 'Tilt')
+                      : pill.kind === 'laser-level'
+                        ? 'RAPT Laser Level'
+                        : pill.info.deviceType
+                          ? `RAPT Pill (${pill.info.deviceType})`
+                          : 'RAPT Pill',
         ...(pill.info.firmware ? { sw_version: pill.info.firmware } : {}),
         via_device: this.hubIdentifier,
       },
@@ -814,7 +832,7 @@ export class MqttService extends EventEmitter {
     if (e.deviceClass) config.device_class = e.deviceClass;
     if (e.measurement) config.state_class = 'measurement';
     if (e.precision !== undefined) config.suggested_display_precision = e.precision;
-    if (e.diagnostic) config.entity_category = 'diagnostic';
+    if (e.diagnostic || own) config.entity_category = 'diagnostic';
     if (e.disabled) config.enabled_by_default = false;
     if (e.icon) config.icon = e.icon;
     return config;

@@ -7,6 +7,8 @@ import type { DeviceKind } from './types.js';
  * - tilt: a Tilt hydrometer, heard over Bluetooth (an iBeacon whose UUID says its colour). Gravity and temperature.
  * - laser-level: a RAPT Laser Level, a keg lid that measures the distance down to the beer with a laser, over
  *   Bluetooth. How full the keg is comes from that distance and the keg's size (its `vessel`).
+ * - pressure-controller: a RAPT Pressure Controller (KegLand's digital spunding valve and regulator), over Bluetooth.
+ *   Its adverts are encrypted with its thingName, like a RAPT Temperature Controller's. Pressure and gas temperature.
  */
 
 /** A keg (or any vessel with straight sides) a Laser Level sits on. */
@@ -57,18 +59,34 @@ export const measuresLevel = (kind: DeviceKind | string | undefined): boolean =>
 export const isRaptController = (kind: DeviceKind | string | undefined): kind is 'temp-controller' | 'ferm-chamber' =>
   kind === 'temp-controller' || kind === 'ferm-chamber';
 
+/**
+ * A RAPT device whose Bluetooth adverts are encrypted (`PT B1`), so it's added with its thingName: a Temperature
+ * Controller, Fermentation Chamber or Pressure Controller.
+ */
+export const isRaptEncrypted = (
+  kind: DeviceKind | string | undefined,
+): kind is 'temp-controller' | 'ferm-chamber' | 'pressure-controller' => isRaptController(kind) || kind === 'pressure-controller';
+
+/** Kinds of device that measure pressure: a RAPT Pressure Controller (a digital spunding valve and regulator). */
+export const measuresPressure = (kind: DeviceKind | string | undefined): boolean => kind === 'pressure-controller';
+
 /** Kinds of device that measure only temperature (and signal strength): no gravity, keg level or battery. */
 export const isTemperatureOnly = (kind: DeviceKind | string | undefined): boolean => kind === 'thermometer' || isRaptController(kind);
 
+/** The encrypted RAPT kinds, as told apart by `raptControllerKindFrom`. */
+export type RaptEncryptedKind = 'temp-controller' | 'ferm-chamber' | 'pressure-controller';
+
 /**
- * Distinguishes a RAPT Fermentation Chamber from a standalone RAPT Temperature Controller using its `thingName`
- * prefix (`FermentationChamber-…` vs `TempController-…`) or `deviceType` on `brew.rapt.io`.
+ * Tells a RAPT Fermentation Chamber, a standalone RAPT Temperature Controller and a RAPT Pressure Controller apart by
+ * its `thingName` prefix (`FermentationChamber-…`, `TempController-…`, `SpundingValve-…`) or `deviceType` on
+ * `brew.rapt.io`.
  */
-export function raptControllerKindFrom(thingName?: string | null, deviceType?: string | null): 'temp-controller' | 'ferm-chamber' | null {
+export function raptControllerKindFrom(thingName?: string | null, deviceType?: string | null): RaptEncryptedKind | null {
   for (const raw of [deviceType, thingName]) {
     if (!raw) continue;
     const s = raw.toLowerCase();
     if (s.includes('chamber')) return 'ferm-chamber';
+    if (s.includes('spunding') || s.includes('pressure')) return 'pressure-controller';
     if (
       s.includes('tempcontroller') ||
       s.includes('temperaturecontroller') ||

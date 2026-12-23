@@ -41,6 +41,13 @@ const KINDS: Record<
     add: () => t('Add Fermentation Chamber'),
     failed: () => t("Couldn't add the Fermentation Chamber"),
   },
+  'pressure-controller': {
+    icon: 'gauge',
+    heading: () => t('Found a RAPT Pressure Controller nearby'),
+    label: (id) => t('Name for the Pressure Controller {id} (optional)', { id }),
+    add: () => t('Add Pressure Controller'),
+    failed: () => t("Couldn't add the Pressure Controller"),
+  },
   ispindel: {
     icon: 'wifi',
     heading: (p) => t('{name} is sending to this hub', { name: p.name ?? 'iSpindel' }),

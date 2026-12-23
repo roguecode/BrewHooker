@@ -53,12 +53,13 @@ import { currentPageWidth } from '../pageWidth';
 export type { ChartAnnotation } from './annotations';
 export type { TimeWindow } from './chartMath';
 
-export type SeriesKey = 'gravity' | 'temperature' | 'velocity' | 'battery' | 'rssi' | 'tilt' | 'volume';
+export type SeriesKey = 'gravity' | 'temperature' | 'velocity' | 'battery' | 'rssi' | 'tilt' | 'volume' | 'pressure';
 
 /** Labels are English (marked with tk): show them with t(). */
 export const SERIES: { key: SeriesKey; label: string; color: string }[] = [
   { key: 'gravity', label: tk('Gravity'), color: '--series-gravity' },
   { key: 'volume', label: tk('Volume'), color: '--series-gravity' },
+  { key: 'pressure', label: tk('Pressure'), color: '--series-gravity' },
   { key: 'temperature', label: tk('Temperature'), color: '--series-temp' },
   { key: 'velocity', label: tk('Velocity'), color: '--series-velocity' },
   { key: 'battery', label: tk('Battery'), color: '--series-battery' },
@@ -112,6 +113,8 @@ export interface ChartProps {
   vessel?: Vessel;
   /** The unit the volume is shown in (litres by default). */
   volumeScale?: VolumeScale;
+  /** The temperature line's name when it isn't just "Temperature" (a Pressure Controller's own). */
+  temperatureLabel?: string;
   ref?: Ref<ChartHandle>;
 }
 
@@ -140,7 +143,16 @@ interface BandLabel {
 }
 
 /** Lines with curves through excluded ranges; the pill's own values (dotted, for comparison) just break there. */
-const BRIDGED: ReadonlySet<ColKey> = new Set<ColKey>(['gravity', 'temperature', 'velocity', 'battery', 'rssi', 'tilt', 'volume']);
+const BRIDGED: ReadonlySet<ColKey> = new Set<ColKey>([
+  'gravity',
+  'temperature',
+  'velocity',
+  'battery',
+  'rssi',
+  'tilt',
+  'volume',
+  'pressure',
+]);
 
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#a78bfa';
 
@@ -225,6 +237,7 @@ export function Chart({
   label = t('Chart'),
   vessel = DEFAULT_VESSEL,
   volumeScale,
+  temperatureLabel,
   ref,
 }: ChartProps) {
   const wrap = useRef<HTMLDivElement | null>(null);
@@ -276,6 +289,9 @@ export function Chart({
           out.push({ key, values: (h.distance ?? h.ts.map(() => null)).map((d) => (fill(d) == null ? null : fill(d)! * perLitre)) });
           break;
         }
+        case 'pressure':
+          out.push({ key, values: (h.pressure ?? h.ts.map(() => null)).map((v) => (v === null ? null : u.pressureValue(v))) });
+          break;
         case 'velocity':
           out.push({ key, values: skipImplausible(h.velocity, h.implausible) });
           if (h.pillVelocity) out.push({ key: 'pillVelocity', values: h.pillVelocity });
@@ -356,7 +372,7 @@ export function Chart({
 
   // Colours come from CSS variables, so a theme or palette change rebuilds the chart too.
   const { look } = useTheme();
-  const key = `${cols.map((c) => c.key).join(',')}|${fadedAuto}|${u.gravity}|${u.temperature}|${u.gravityDecimals}|${u.tempDecimals}|${gravityColor ?? ''}|${compact}|${zoomable}|${look}|${vessel.capacity}|${perLitre}|${vScale.symbol}|${vScale.decimals}`;
+  const key = `${cols.map((c) => c.key).join(',')}|${fadedAuto}|${u.gravity}|${u.temperature}|${u.gravityDecimals}|${u.tempDecimals}|${gravityColor ?? ''}|${compact}|${zoomable}|${look}|${vessel.capacity}|${perLitre}|${vScale.symbol}|${vScale.decimals}|${u.pressure}|${temperatureLabel ?? ''}`;
 
   useEffect(() => {
     const el = box.current;
@@ -378,6 +394,7 @@ export function Chart({
       rssi: (v) => `${fixed(v, 0)} dBm`,
       tilt: (v) => `${fixed(v, 1)}°`,
       volume: (v) => volumeText(v, vScale.decimals),
+      pressure: (v) => `${u.pressureNumber(v)} ${u.pressureLabel}`,
     };
     const axisBase = { stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { show: false }, font: '11px system-ui, sans-serif' };
     const colsNow = latest.current.cols;
@@ -447,13 +464,20 @@ export function Chart({
           };
         case 'temperature': {
           const color = cssVar('--series-temp');
-          const name = t('Temperature');
+          const name = temperatureLabel ?? t('Temperature');
           return { s: { ...base, label: name, scale: 't', stroke: color, width: 1.8 }, png: { label: name, color } };
         }
         case 'volume': {
           const name = t('Volume ({unit})', { unit: vScale.symbol });
           return {
             s: { ...base, label: name, scale: 'v', stroke: gColor, width: 2.4, fill: alpha(gColor, 0.14) },
+            png: { label: name, color: gColor },
+          };
+        }
+        case 'pressure': {
+          const name = t('Pressure ({unit})', { unit: u.pressureLabel });
+          return {
+            s: { ...base, label: name, scale: 'p', stroke: gColor, width: 2.4, fill: alpha(gColor, 0.12) },
             png: { label: name, color: gColor },
           };
         }
@@ -877,6 +901,14 @@ export function Chart({
             return [0, Math.max(hi ?? 0, vessel.capacity * perLitre) * 1.05];
           },
         },
+        // A pressure: a smallest span of about 2 psi, so the 0.1 psi steps it's measured in don't look like jumps.
+        p: {
+          auto: true,
+          range: (p, min, max) => {
+            const [lo, hi] = widen(p, 'p', min, max);
+            return padRange(lo, hi, 0.12, u.pressureValue(14), [0, u.pressureValue(100)]);
+          },
+        },
         ...Object.fromEntries(
           (['velocity', 'battery', 'rssi', 'tilt'] as const).filter(has).map((k) => [k, { auto: true, range: numRange(k) }]),
         ),
@@ -892,6 +924,17 @@ export function Chart({
                 size: Math.max(44, 30 + vScale.symbol.length * 6),
                 values: (_p: uPlot, vals: number[], _a: number, _s: number, incr: number) =>
                   vals.map((v) => volumeText(v, incr < 1 ? 1 : 0)),
+              },
+            ]
+          : []),
+        ...(has('pressure')
+          ? [
+              {
+                ...axisBase,
+                scale: 'p',
+                size: 52,
+                values: (_p: uPlot, vals: number[], _a: number, _s: number, incr: number) =>
+                  vals.map((v) => `${fixed(v, incr < 0.1 ? 2 : incr < 1 ? 1 : 0)} ${u.pressureLabel}`),
               },
             ]
           : []),

@@ -140,6 +140,7 @@ KegLand (an iSpindel by _iSpindel_, a Tilt by _Tilt Hydrometer_), and connected 
 | Battery                             | %          |                                                                                                     |
 | Battery voltage                     | V          | Diagnostic, iSpindels only                                                                          |
 | Volume, Fill, Distance to the beer  | L, %, mm   | RAPT Laser Levels only (Distance is diagnostic)                                                     |
+| Pressure                            | kPa        | RAPT Pressure Controllers only; Home Assistant can show it in psi or bar                            |
 | Brew                                |            | The running brew's name; unknown when no brew is running                                            |
 | Original gravity                    | (SG)       | The brew's OG                                                                                       |
 | ABV                                 | %          | The brew's ABV so far                                                                               |
@@ -169,6 +170,10 @@ A [RAPT Laser Level](laser-level.md) appears as a _RAPT Laser Level_ device with
 `volume_storage` sensor), **Fill** (%), **Distance to the beer** (mm, diagnostic), **Temperature** (the sensor's own),
 **Battery**, **Signal strength** and **Last reading**. Its state has `volume`, `fill` and `distance` (`null` for other
 devices), and its gravity, velocity, tilt and brew fields are `null`. A low-keg automation can trigger on **Fill**.
+
+A RAPT Pressure Controller appears as a _RAPT Pressure Controller_ device with **Pressure** (kPa above the air around
+it), **Signal strength** and **Last reading**, and **Controller temperature** with the diagnostics (its own, warmed by
+its electronics: not the beer's). Its state has `pressure` (`null` for other devices).
 
 An example automation, a notification when a fermenter gets too warm:
 
@@ -217,6 +222,7 @@ An example state:
   "distance": null,
   "fill": null,
   "volume": null,
+  "pressure": null,
   "plausible": true,
   "pill_gravity": 1.0123,
   "pill_velocity": -4.2,
@@ -237,6 +243,7 @@ An example state:
 | `battery`, `rssi`, `tilt`                        | Battery %, signal strength at the hub (dBm), angle from vertical (°)                                      |
 | `battery_voltage`                                | Battery volts, from iSpindels; `null` for RAPT devices                                                    |
 | `volume`, `fill`, `distance`                     | A RAPT Laser Level's keg: litres, % full, mm down to the beer; `null` for other devices                   |
+| `pressure`                                       | A RAPT Pressure Controller's, kPa above the air around it; `null` for other devices                       |
 | `plausible`                                      | `false` when the pill doesn't look like it's floating                                                     |
 | `pill_gravity`, `pill_velocity`                  | What the pill itself sent (they differ from the above if BrewHooker works out gravity or velocity itself) |
 | `timestamp`                                      | When the reading was taken (UTC)                                                                          |

@@ -1,7 +1,7 @@
 {
   "name": "rapthooker",
   "private": true,
-  "version": "0.13.0",
+  "version": "0.13.1-pressure.2",
   "description": "Local-first RAPT Pill hydrometer dashboard, brew recorder and webhook forwarder for the Raspberry Pi",
   "license": "GPL-3.0-only",
   "type": "module",

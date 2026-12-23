@@ -5,8 +5,8 @@
 BrewHooker (formerly RaptHooker) - A fully local dashboard for Kegland Rapt devices that runs on a Raspberry Pi, or on a
 small [ESP32-P4 board](docs/esp32-setup.md).
 
-- Track any number of RAPT Pills, RAPT Bluetooth Thermometers, RAPT Temperature Controllers, RAPT Fermentation Chambers
-  and iSpindels, and (experimental) Tilts and RAPT Laser Levels
+- Track any number of RAPT Pills, RAPT Bluetooth Thermometers, RAPT Temperature Controllers, RAPT Fermentation Chambers,
+  RAPT Pressure Controllers and iSpindels, and (experimental) Tilts and RAPT Laser Levels
 - Unlimited webhooks and integrations at any frequency
 - All data is stored on your own hardware and can't be accessed by arbitrary employees
 - Only requires a cheap Raspberry Pi with SD card and power, and a PC to install it for the first time
@@ -41,6 +41,7 @@ Kiosk mode, for an always-on screen in the brewery:
 - **RAPT Bluetooth Thermometer** (temperature): no setup needed, just switch it on near the Pi.
 - **RAPT Temperature Controller** and **RAPT Fermentation Chamber** (temperature, firmware 2.0+): unlocked once with the
   device's `thingName` by pasting its `brew.rapt.io` page source in **Add device**.
+- **RAPT Pressure Controller** (spunding valve and regulator: pressure), unlocked the same way.
 - **iSpindel** (gravity and temperature), the DIY Wi-Fi hydrometer: the hub can set it up for you from its setup
   hotspot, or you type the details shown into its own setup page ([guide](docs/ispindel.md)).
 - **Tilt** (gravity and temperature, experimental: not tried with a real one yet), any colour, Pro too

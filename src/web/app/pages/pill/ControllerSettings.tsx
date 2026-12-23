@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { extractRaptThings, measuresGravity, type Pill } from '@rapthooker/shared';
+import { extractRaptThings, isRaptController, measuresGravity, type Pill } from '@rapthooker/shared';
 import { api, errorText } from '../../api';
 import { useLive } from '../../live';
 import { t } from '../../i18n';
@@ -8,7 +8,7 @@ import { Icon } from '../../components/Icon';
 /**
  * Settings specific to a RAPT Temperature Controller or RAPT Fermentation Chamber: choosing which Pills/hydrometers
  * sit inside it (to plot them together on its chart), recording only its built-in probe when a Pill is paired as its
- * RAPT sensor, and replacing its `thingName` if re-registered.
+ * RAPT sensor, and replacing its `thingName` if re-registered. A RAPT Pressure Controller only has the last.
  */
 export function ControllerSettings({ pill }: { pill: Pill }) {
   const { pills, toast, upsertPill } = useLive();
@@ -63,71 +63,73 @@ export function ControllerSettings({ pill }: { pill: Pill }) {
 
   return (
     <div className="grid two">
-      <form className="stack" onSubmit={(e) => void saveSensor(e)}>
-        <h3 style={{ margin: 0, fontSize: '0.95rem' }}>{t('Pills in this fridge / chamber')}</h3>
-        {chamberCandidates.length === 0 ? (
-          <p className="hint" style={{ margin: 0 }}>
-            {t('Add a Pill, Tilt or iSpindel first to show its readings on this chart.')}
-          </p>
-        ) : (
-          <>
-            <div className="chips" role="group" aria-label={t('Pills in this fridge / chamber')}>
-              {chamberCandidates.map((p) => {
-                const on = chamberIds.includes(p.id);
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className={`chip${on ? ' on' : ''}`}
-                    aria-pressed={on}
-                    onClick={() => toggleChamberId(p.id)}
-                  >
-                    <span className="swatch" style={{ background: p.color }} /> {p.name}
-                    {p.brew ? ` (${p.brew.name})` : ''}
-                  </button>
-                );
-              })}
-            </div>
+      {isRaptController(pill.kind) && (
+        <form className="stack" onSubmit={(e) => void saveSensor(e)}>
+          <h3 style={{ margin: 0, fontSize: '0.95rem' }}>{t('Pills in this fridge / chamber')}</h3>
+          {chamberCandidates.length === 0 ? (
             <p className="hint" style={{ margin: 0 }}>
-              {t('Their gravity and wort temperature appear together on this controller’s chart.')}
+              {t('Add a Pill, Tilt or iSpindel first to show its readings on this chart.')}
             </p>
-          </>
-        )}
-
-        <hr className="divider" style={{ margin: '0.35rem 0' }} />
-        <h3 style={{ margin: 0, fontSize: '0.95rem' }}>{t('Paired Pill sensor')}</h3>
-        <label className="row" style={{ gap: '0.5rem', cursor: 'pointer' }}>
-          <input
-            type="checkbox"
-            checked={probeOnly}
-            disabled={hydrometerPills.length === 0 && !probeOnly}
-            onChange={(e) => setProbeOnly(e.target.checked)}
-          />
-          <span>{t('Built-in probe only (paired with a Pill)')}</span>
-        </label>
-        <p className="hint" style={{ margin: 0 }}>
-          {t(
-            "When a Pill is set as its sensor in RAPT, it broadcasts the Pill's temperature except briefly during each Pill transmission. Tick this to record only those built-in probe readings.",
+          ) : (
+            <>
+              <div className="chips" role="group" aria-label={t('Pills in this fridge / chamber')}>
+                {chamberCandidates.map((p) => {
+                  const on = chamberIds.includes(p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className={`chip${on ? ' on' : ''}`}
+                      aria-pressed={on}
+                      onClick={() => toggleChamberId(p.id)}
+                    >
+                      <span className="swatch" style={{ background: p.color }} /> {p.name}
+                      {p.brew ? ` (${p.brew.name})` : ''}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="hint" style={{ margin: 0 }}>
+                {t('Their gravity and wort temperature appear together on this controller’s chart.')}
+              </p>
+            </>
           )}
-        </p>
-        {probeOnly && hydrometerPills.length > 0 && (
-          <label className="field">
-            <span>{t('Paired Pill on this hub')}</span>
-            <select className="input" value={linkedPillId} onChange={(e) => setLinkedPillId(e.target.value)}>
-              {hydrometerPills.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.raptId})
-                </option>
-              ))}
-            </select>
+
+          <hr className="divider" style={{ margin: '0.35rem 0' }} />
+          <h3 style={{ margin: 0, fontSize: '0.95rem' }}>{t('Paired Pill sensor')}</h3>
+          <label className="row" style={{ gap: '0.5rem', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={probeOnly}
+              disabled={hydrometerPills.length === 0 && !probeOnly}
+              onChange={(e) => setProbeOnly(e.target.checked)}
+            />
+            <span>{t('Built-in probe only (paired with a Pill)')}</span>
           </label>
-        )}
-        <div>
-          <button type="submit" className="btn" disabled={busy}>
-            {t('Save')}
-          </button>
-        </div>
-      </form>
+          <p className="hint" style={{ margin: 0 }}>
+            {t(
+              "When a Pill is set as its sensor in RAPT, it broadcasts the Pill's temperature except briefly during each Pill transmission. Tick this to record only those built-in probe readings.",
+            )}
+          </p>
+          {probeOnly && hydrometerPills.length > 0 && (
+            <label className="field">
+              <span>{t('Paired Pill on this hub')}</span>
+              <select className="input" value={linkedPillId} onChange={(e) => setLinkedPillId(e.target.value)}>
+                {hydrometerPills.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.raptId})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <div>
+            <button type="submit" className="btn" disabled={busy}>
+              {t('Save')}
+            </button>
+          </div>
+        </form>
+      )}
 
       <form className="stack" onSubmit={(e) => void saveKey(e)}>
         <h3 style={{ margin: 0, fontSize: '0.95rem' }}>

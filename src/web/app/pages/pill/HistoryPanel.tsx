@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { fillHistory, isRaptController, isTemperatureOnly, windowsIn, type Pill } from '@rapthooker/shared';
+import { fillHistory, isRaptController, isTemperatureOnly, measuresPressure, windowsIn, type Pill } from '@rapthooker/shared';
 import { api, errorText } from '../../api';
 import { historyGapMs, useHistoryRange, useZoomableHistory } from '../../hooks';
 import { useLive } from '../../live';
@@ -27,8 +27,11 @@ const THERMOMETER_SERIES_KEY = 'rapthooker.series.thermometer';
 /** A Laser Level likewise. */
 const LASER_SERIES: readonly SeriesKey[] = ['volume', 'temperature', 'battery', 'rssi'];
 const LASER_SERIES_KEY = 'rapthooker.series.laser';
-/** What a hydrometer can chart (a Laser Level's volume isn't one). */
-const HYDROMETER_SERIES: readonly SeriesKey[] = SERIES.map((s) => s.key).filter((k) => k !== 'volume');
+/** A Pressure Controller likewise. Its temperature is its own (warmed by its electronics), so it starts hidden. */
+const PRESSURE_SERIES: readonly SeriesKey[] = ['pressure', 'temperature', 'rssi'];
+const PRESSURE_SERIES_KEY = 'rapthooker.series.pressure';
+/** What a hydrometer can chart (a Laser Level's volume and a Pressure Controller's pressure aren't). */
+const HYDROMETER_SERIES: readonly SeriesKey[] = SERIES.map((s) => s.key).filter((k) => k !== 'volume' && k !== 'pressure');
 
 /** The lines a kind of device can have, where its choice of them is kept, and what's shown at first. */
 const seriesFor = (kind: Pill['kind']): { offered: readonly SeriesKey[]; key: string; fallback: SeriesKey[] } =>
@@ -36,13 +39,15 @@ const seriesFor = (kind: Pill['kind']): { offered: readonly SeriesKey[]; key: st
     ? { offered: THERMOMETER_SERIES, key: THERMOMETER_SERIES_KEY, fallback: ['temperature'] }
     : kind === 'laser-level'
       ? { offered: LASER_SERIES, key: LASER_SERIES_KEY, fallback: ['volume'] }
-      : kind === 'tilt'
-        ? {
-            offered: HYDROMETER_SERIES.filter((k) => k !== 'battery' && k !== 'tilt'),
-            key: SERIES_KEY,
-            fallback: ['gravity', 'temperature'],
-          }
-        : { offered: HYDROMETER_SERIES, key: SERIES_KEY, fallback: ['gravity', 'temperature'] };
+      : measuresPressure(kind)
+        ? { offered: PRESSURE_SERIES, key: PRESSURE_SERIES_KEY, fallback: ['pressure'] }
+        : kind === 'tilt'
+          ? {
+              offered: HYDROMETER_SERIES.filter((k) => k !== 'battery' && k !== 'tilt'),
+              key: SERIES_KEY,
+              fallback: ['gravity', 'temperature'],
+            }
+          : { offered: HYDROMETER_SERIES, key: SERIES_KEY, fallback: ['gravity', 'temperature'] };
 
 const loadSeries = (kind: Pill['kind']): SeriesKey[] => {
   const { offered, key, fallback } = seriesFor(kind);
@@ -75,6 +80,7 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
   const brew = pill.brew;
   const keg = pill.keg ?? null;
   const thermometer = isTemperatureOnly(pill.kind);
+  const pressure = measuresPressure(pill.kind);
   const lines = seriesFor(pill.kind);
   const firstAt = Math.min(
     pill.live.firstReadingAt ?? pill.createdAt,
@@ -323,6 +329,7 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
               label={t('History of {name}', { name: pill.name })}
               vessel={pill.vessel}
               volumeScale={pill.kind === 'laser-level' ? u.volumeScale(pill.servingUnit) : undefined}
+              temperatureLabel={pressure ? t('Controller temperature') : undefined}
             />
             {(overview?.ts.length ?? 0) > 1 && (
               <OverviewStrip
@@ -331,6 +338,7 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
                 view={view}
                 color={pill.color}
                 tempOnly={thermometer || pill.kind === 'laser-level'}
+                pressure={pressure}
                 onChange={(w) => onZoom(w.from, w.to)}
               />
             )}
@@ -362,9 +370,11 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
                 >
                   <span
                     className="swatch"
-                    style={{ background: s.key === 'gravity' || s.key === 'volume' ? pill.color : `var(${s.color})` }}
+                    style={{
+                      background: s.key === 'gravity' || s.key === 'volume' || s.key === 'pressure' ? pill.color : `var(${s.color})`,
+                    }}
                   />{' '}
-                  {t(s.label)}
+                  {s.key === 'temperature' && pressure ? t('Controller temperature') : t(s.label)}
                 </button>
               ))}
             </div>

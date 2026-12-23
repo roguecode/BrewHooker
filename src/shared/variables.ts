@@ -1,6 +1,6 @@
 import type { TemplateContext, TemplateValue } from './template.js';
 import type { Brew, DeviceKind, GravityUnit, PillInfo, Reading, TemperatureUnit } from './types.js';
-import { cToF, gravityIn, points, round, sgToPlato, temperatureIn } from './units.js';
+import { cToF, gravityIn, points, pressureIn, round, sgToPlato, temperatureIn } from './units.js';
 
 export type VariableGroup = 'Pill' | 'Reading' | 'Brew' | 'Time' | 'Other' | 'Batch';
 
@@ -23,7 +23,7 @@ export const VARIABLES: VariableDef[] = [
     key: 'device',
     group: 'Pill',
     description:
-      '"pill", "thermometer", "temp-controller", "ferm-chamber", "ispindel", "tilt" or "laser-level" (thermometers and controllers only send the temperature, a Laser Level how full its keg is: the rest is null)',
+      '"pill", "thermometer", "temp-controller", "ferm-chamber", "pressure-controller", "ispindel", "tilt" or "laser-level" (thermometers and controllers only send the temperature, a Pressure Controller its pressure and its own temperature, a Laser Level how full its keg is: the rest is null)',
   },
   { key: 'gravity', group: 'Reading', description: "Gravity in the webhook's unit (SG or °P)" },
   { key: 'gravity_unit', group: 'Reading', description: '"G" for SG or "P" for Plato (Brewfather/Brewer\'s Friend style)' },
@@ -50,6 +50,13 @@ export const VARIABLES: VariableDef[] = [
   { key: 'volume_l', group: 'Reading', description: 'Litres in the keg (RAPT Laser Levels; null for other devices)' },
   { key: 'fill_percent', group: 'Reading', description: 'How full the keg is, % (RAPT Laser Levels)' },
   { key: 'distance_mm', group: 'Reading', description: 'Distance from the RAPT Laser Level down to the beer, mm' },
+  {
+    key: 'pressure_kpa',
+    group: 'Reading',
+    description: 'Pressure above the air around it, kPa (RAPT Pressure Controllers; null for other devices)',
+  },
+  { key: 'pressure_psi', group: 'Reading', description: 'Pressure, psi (RAPT Pressure Controllers)' },
+  { key: 'pressure_bar', group: 'Reading', description: 'Pressure, bar (RAPT Pressure Controllers)' },
   { key: 'accel_x', group: 'Reading', description: 'Accelerometer X' },
   { key: 'accel_y', group: 'Reading', description: 'Accelerometer Y' },
   { key: 'accel_z', group: 'Reading', description: 'Accelerometer Z' },
@@ -167,6 +174,9 @@ export function buildContext(input: ContextInput): TemplateContext {
     volume_l: num(reading.volume, 2),
     fill_percent: num(reading.fill, 1),
     distance_mm: num(reading.distance, 0),
+    pressure_kpa: num(reading.pressure, 1),
+    pressure_psi: reading.pressure == null ? null : round(pressureIn(reading.pressure, 'psi'), 2),
+    pressure_bar: reading.pressure == null ? null : round(pressureIn(reading.pressure, 'bar'), 3),
     accel_x: num(reading.x, 2),
     accel_y: num(reading.y, 2),
     accel_z: num(reading.z, 2),

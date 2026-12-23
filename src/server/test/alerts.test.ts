@@ -811,6 +811,41 @@ describe('alerts on a thermometer', () => {
   });
 });
 
+describe('alerts on a Pressure Controller', () => {
+  it('leaves it out of temperature rules (its temperature is its own), even one picked for it or already going off', async () => {
+    const device: Pill = { ...pill };
+    const t = setup(
+      { gravity: null, pillGravity: null, battery: null, tilt: null, x: null, y: null, z: null, temperature: 30, pressure: 220 },
+      { pill: device },
+    );
+    t.alerts.create(rule({ name: 'Warm', kind: 'temp_above', threshold: 25, pillIds: ['p1'] }));
+    t.alerts.create(rule({ name: 'Cold', kind: 'temp_below', threshold: 35 }));
+    t.alerts.create(rule({ name: 'Quiet', kind: 'offline', threshold: 30 }));
+    // As 0.13.1-pressure.1 left it: going off on the controller's temperature.
+    t.alerts.evaluatePill('p1');
+    await Promise.resolve();
+    expect(t.alerts.list().filter((r) => r.active.length)).toHaveLength(2);
+
+    device.kind = 'pressure-controller';
+    t.at(1);
+    t.alerts.evaluateAll();
+    t.at(31);
+    t.alerts.evaluateAll();
+    await Promise.resolve();
+    // Both let go of it without a word, and only the offline rule still watches it.
+    expect(t.sent).toEqual([
+      expect.stringContaining('above 25'),
+      expect.stringContaining('below 35'),
+      'Nothing heard from Kveik for 31 minutes',
+    ]);
+    expect(t.alerts.list().map((r) => [r.name, r.active])).toEqual([
+      ['Warm', []],
+      ['Cold', []],
+      ['Quiet', ['p1']],
+    ]);
+  });
+});
+
 describe('acknowledging alerts', () => {
   const HOUR = 3_600_000;
   const brewOf = (id: string): Brew =>

@@ -5,6 +5,7 @@ import {
   gravityDecimals,
   isTemperatureOnly,
   measuresGravity,
+  measuresPressure,
   parseScreenQuery,
   shownHubName,
   type History,
@@ -68,6 +69,7 @@ export class ScreenService {
       ...o,
       gravityDecimals: o.gravityDecimals ?? gravityDecimals(decimals, o.gravity),
       temperatureDecimals: o.temperatureDecimals ?? decimals.temperature,
+      pressure: hub.units.pressure,
     };
   }
 
@@ -149,11 +151,11 @@ export class ScreenService {
     const points = Math.max(60, Math.min(360, Math.round(opts.width / 2)));
     const history = chart ? this.history(pill, from, now, points) : null;
     let day: ScreenDevice['day'] = null;
-    if (isTemperatureOnly(pill.kind) && opts.show.includes('stats')) {
+    if ((isTemperatureOnly(pill.kind) || measuresPressure(pill.kind)) && opts.show.includes('stats')) {
       const last = history && from === now - DAY ? history : this.history(pill, now - DAY, now, 96);
       let min = Infinity;
       let max = -Infinity;
-      for (const v of last.temperature) {
+      for (const v of measuresPressure(pill.kind) ? (last.pressure ?? []) : last.temperature) {
         if (v === null) continue;
         min = Math.min(min, v);
         max = Math.max(max, v);
