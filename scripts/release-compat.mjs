@@ -8,8 +8,8 @@
 //
 // For each release, one data folder goes through: the release sets up a hub and records -> this version upgrades it
 // and records -> the release runs on it again (going back) and records -> this version again. Each one has to start,
-// answer, show the pills and brew, and record; after each, every table, column, reading, device, brew and hub setting
-// that was there must still be there, unchanged. Releases are downloaded from GitHub (checked against their
+// answer, show the pills and brew, and record; after each, every table, column, reading, device, brew, keg and hub
+// setting that was there must still be there, unchanged. Releases are downloaded from GitHub (checked against their
 // SHA256SUMS) and kept in node_modules/.cache/rapthooker-releases.
 
 import { execFileSync, spawn } from 'node:child_process';
@@ -41,6 +41,8 @@ const SCALE_PLATFORMS = [`scale-${SCALE}-0`, `scale-${SCALE}-1`];
 const PRESSURE = '68:EE:8F:AA:BB:86';
 const PRESSURE_THING = 'SpundingValve-11111111-2222-4333-8444-555555555555';
 const PRESSURE_ADVERT = '5054b168ee8faabb84f3d5ffca529b9c90a983';
+/** The simulated RAPT Laser Level, which has beers kegged up on it (from 0.9.0). */
+const LASER = 'F0:0D:5E:ED:00:30';
 const START_TIMEOUT_MS = 90_000;
 const RECORD_TIMEOUT_MS = 75_000;
 
@@ -285,6 +287,48 @@ async function addScale(hub) {
   if (setup?.state !== 'done') throw new Error(`${hub.app.name} couldn't set the scale up: ${JSON.stringify(setup)}`);
 }
 
+/**
+ * Kegs two beers up one after the other in different kegs, on the Laser Level and on the scale's keg, and changes the
+ * cylinder on it too. Returns every keg as this version shows it.
+ */
+async function addKegs(hub) {
+  await waitNearby(hub, [LASER]);
+  const laser = await api(hub, 'POST', '/api/pills', { address: LASER, name: 'Compat laser' });
+  const { id } = await api(hub, 'POST', '/api/kegs', { pillId: laser.id, name: 'Laser first', keggedAt: Date.now() - 60_000 });
+  const vessel = { ...laser.vessel, capacity: laser.vessel.capacity / 2 };
+  await api(hub, 'PATCH', `/api/pills/${laser.id}`, { vessel, endKeg: true });
+  await api(hub, 'POST', '/api/kegs', { pillId: laser.id, name: 'Laser second' });
+  const kegs = await api(hub, 'GET', '/api/kegs');
+  if (kegs.find((k) => k.id === id)?.vessel?.capacity !== laser.vessel.capacity)
+    throw new Error("the Laser Level's first keg lost its size");
+
+  const platforms = (await api(hub, 'GET', '/api/pills')).filter((p) => p.kind === 'scale');
+  for (const { id: pillId, scale } of platforms) {
+    const { container: kind, emptyG, capacityG } = scale;
+    const on = { kind, name: 'Compat', emptyG, capacityG };
+    await api(hub, 'POST', '/api/kegs', { pillId, name: `${kind} first`, keggedAt: Date.now() - 60_000, container: on });
+    await api(hub, 'POST', '/api/kegs', { pillId, name: `${kind} second`, container: { ...on, emptyG: emptyG - 500 } });
+  }
+  await api(hub, 'POST', '/api/keg-types', { name: 'Compat keg', capacityL: 8, emptyG: 1004 });
+}
+
+/** The kegs as the hub shows them: their names, and the kegs they were in. */
+const shownKegs = async (hub) =>
+  new Map((await api(hub, 'GET', '/api/kegs')).map(({ id, name, style, vessel, container }) => [id, { name, style, vessel, container }]));
+
+/** A release that has kegs renames the earlier ones: it has to keep what it doesn't know about them. Returns the new ones. */
+async function renameKegs(hub, kegs) {
+  const list = await api(hub, 'GET', '/api/kegs').catch(() => []);
+  const renamed = new Map();
+  for (const k of Array.isArray(list) ? list : []) {
+    if (k.endedAt === null || !kegs.has(k.id)) continue;
+    const style = `Changed by ${hub.app.name}`;
+    await api(hub, 'PATCH', `/api/kegs/${k.id}`, { style });
+    renamed.set(k.id, style);
+  }
+  return renamed;
+}
+
 /** Waits until each pill has a reading it didn't have before: the hub records with this data. */
 async function waitForReadings(hub, file, ids, before) {
   const deadline = Date.now() + RECORD_TIMEOUT_MS;
@@ -346,7 +390,13 @@ function snapshot(file) {
         { pill: r.pill_id, startedAt: r.started_at, endedAt: r.ended_at, settings: JSON.parse(r.json) },
       ]),
     );
-    const hub = db.prepare("SELECT value FROM meta WHERE key = 'hub'").get();
+    const kegs = new Map(
+      (tables.includes('kegs') ? all('SELECT id, pill_id, kegged_at, ended_at, json FROM kegs') : []).map((r) => [
+        r.id,
+        { pill: r.pill_id, keggedAt: r.kegged_at, endedAt: r.ended_at, settings: JSON.parse(r.json) },
+      ]),
+    );
+    const meta = (key) => JSON.parse(db.prepare('SELECT value FROM meta WHERE key = ?').get(key)?.value ?? 'null');
     return {
       schema: db.prepare('PRAGMA user_version').get().user_version,
       tables,
@@ -356,7 +406,9 @@ function snapshot(file) {
       readingsBy,
       pills,
       brews,
-      hub: hub ? JSON.parse(hub.value) : null,
+      kegs,
+      kegTypes: meta('kegTypes'),
+      hub: meta('hub'),
     };
   } finally {
     db.close();
@@ -410,6 +462,12 @@ function compare(before, after) {
     if (!now) problems.push(`brew ${id} was lost`);
     else kept(brew, now, `brew ${id}`, problems);
   }
+  for (const [id, keg] of before.kegs) {
+    const now = after.kegs.get(id);
+    if (!now) problems.push(`keg ${id} was lost`);
+    else kept(keg, now, `keg ${id}`, problems);
+  }
+  if (before.kegTypes) kept(before.kegTypes, after.kegTypes, 'keg types', problems);
   kept(before.hub, after.hub, 'hub settings', problems);
   return problems;
 }
@@ -444,7 +502,8 @@ async function scenario(app) {
     passed.push(`${app.name} set up a hub (schema ${before.schema})`);
 
     // 2. This version takes it over: upgrades it, saves the hub settings, adds devices the release doesn't know (a
-    //    thermometer, and a scale's platforms).
+    //    thermometer, and a scale's platforms), and kegs beers up.
+    let kegs = null;
     await run('2-this-version', CURRENT, async (h) => {
       await expectData(h, ids, brewId);
       await api(h, 'PUT', '/api/settings/hub', await api(h, 'GET', '/api/settings/hub'));
@@ -466,6 +525,8 @@ async function scenario(app) {
       }
       await api(h, 'DELETE', `/api/tokens/${relay.id}`);
       await addScale(h);
+      await addKegs(h);
+      kegs = await shownKegs(h);
       await waitForReadings(h, file, [...ids, ...SCALE_PLATFORMS], before);
     });
     let after = snapshot(file);
@@ -474,20 +535,30 @@ async function scenario(app) {
     passed.push(`this version upgraded it (schema ${after.schema}) and kept everything`);
     before = after;
 
-    // 3. Back to the release, which has to run on what this version left, and record into it.
+    // 3. Back to the release, which has to run on what this version left, record into it, and change what it knows of.
+    let renamed = new Map();
     await run('3-back-to-release', app, async (h) => {
       await expectData(h, ids, brewId);
+      renamed = await renameKegs(h, kegs);
       await waitForReadings(h, file, ids, before);
     });
+    for (const [id, style] of renamed) {
+      before.kegs.get(id).settings.style = style;
+      kegs.get(id).style = style;
+    }
     after = snapshot(file);
     problems = compare(before, after);
     if (problems.length) throw new Error(`going back from this version to ${app.name}:\n  ${problems.join('\n  ')}`);
-    passed.push(`${app.name} ran on it again and kept everything`);
+    passed.push(`${app.name} ran on it again and kept everything${renamed.size ? ` (and changed ${renamed.size} kegs)` : ''}`);
     before = after;
 
     // 4. And forward again.
     await run('4-this-version-again', CURRENT, async (h) => {
       await expectData(h, ids, brewId);
+      const now = await shownKegs(h);
+      for (const [id, keg] of kegs)
+        if (!isDeepStrictEqual(now.get(id), keg))
+          throw new Error(`keg ${id} shows as ${JSON.stringify(now.get(id))}, not ${JSON.stringify(keg)}`);
       await waitForReadings(h, file, ids, before);
     });
     after = snapshot(file);

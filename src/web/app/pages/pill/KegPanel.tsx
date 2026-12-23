@@ -165,9 +165,14 @@ export function KegPanel({ pill }: { pill: Pill }) {
                       <Icon name="swap" size={14} /> {t('New cylinder')}
                     </button>
                   ) : (
-                    <button type="button" className="btn small danger" onClick={() => setEmptying(keg)}>
-                      <Icon name="stop" size={14} /> {t('Keg empty')}
-                    </button>
+                    <>
+                      <button type="button" className="btn small" onClick={() => setEditing('new')}>
+                        <Icon name="plus" size={14} /> {t('Keg up')}
+                      </button>
+                      <button type="button" className="btn small danger" onClick={() => setEmptying(keg)}>
+                        <Icon name="stop" size={14} /> {t('Keg empty')}
+                      </button>
+                    </>
                   )}
                 </>
               )}

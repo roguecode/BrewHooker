@@ -1,4 +1,4 @@
-import { encodeRaptB1 } from '@rapthooker/shared';
+import { encodeRaptB1, type Keg } from '@rapthooker/shared';
 import { expect, test } from './helpers';
 
 // Each hub runs with pretend Wi-Fi (screens.wifi: mock) and a pretend iSpindel in setup mode: its open "iSpindel"
@@ -53,7 +53,7 @@ test('an iSpindel in setup mode is found, set up by the hub and added with its f
 });
 
 // The hubs' pretend Bluetooth has a red Tilt (F0:0D:5E:ED:00:20) and a Laser Level (F0:0D:5E:ED:00:30) too.
-test('a RAPT Laser Level and a Tilt heard nearby are added from their tabs, marked experimental', async ({ page }) => {
+test('a RAPT Laser Level and a Tilt heard nearby are added from their tabs, marked experimental', async ({ page, request }) => {
   test.setTimeout(60_000);
   await page.goto('/#/');
   await page.getByRole('button', { name: 'Add device' }).first().click();
@@ -82,6 +82,16 @@ test('a RAPT Laser Level and a Tilt heard nearby are added from their tabs, mark
   const card = page.locator('article.pill-card').filter({ hasText: 'E2E pale' });
   await expect(card.getByText('On tap')).toBeVisible();
   await expect(card.getByText('4.8% ABV')).toBeVisible();
+
+  // Set up for a different keg: the beer that was on is empty, and keeps the keg it was in.
+  await card.getByRole('link', { name: 'RAPT Laser Level', exact: false }).first().click();
+  const vessel = page.locator('form').filter({ has: page.getByRole('heading', { name: 'The keg' }) });
+  await vessel.getByLabel('Holds (litres)').fill('9.5');
+  await vessel.getByRole('checkbox', { name: /different keg/ }).check();
+  await vessel.getByRole('button', { name: 'Save keg' }).click();
+  await expect(page.getByRole('list', { name: 'Earlier kegs' }).getByText('E2E pale')).toBeVisible();
+  const [keg] = (await (await request.get('/api/kegs?pill=f00d5eed0030')).json()) as Keg[];
+  expect(keg).toMatchObject({ name: 'E2E pale', vessel: { capacity: 19 } });
 
   await page.goto('/#/');
   await page.getByRole('button', { name: 'Add device' }).first().click();

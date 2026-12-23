@@ -105,7 +105,7 @@ Put the keg on the platform and press **Keg up** on its page.
    keg, it says so. That usually means it's another type.
 2. **Say what the beer is**: its name, style and ABV, or fill them in from a brew. They're all optional. If it was kegged
    a while ago, tick **It was kegged earlier** and say when.
-3. Press **Keg it up**. The scale is set up for that keg too.
+3. Press **Keg up**. The scale is set up for that keg too.
 
 From then on its card and its chart are about that beer, starting from when it was kegged. The chart marks when each beer
 was kegged up. When it runs out, press **Keg empty**, or just keg up the next one.
@@ -113,9 +113,9 @@ was kegged up. When it runs out, press **Keg empty**, or just keg up the next on
 You can keg up before or after filling the keg: **Went in** is the fullest it reads in the next 6 hours.
 
 Each keg keeps its own empty weight, size and density. So if the next beer goes in a different keg, the last one's chart
-stays right. If you got the keg wrong, change it: for the one that's on, under **Platform settings** or from its menu,
-and for an earlier one from **Earlier kegs**. If you change the platform's settings because it's a **different keg**, tick
-that, and the beer before it is marked empty instead of changed.
+stays right. If you got the keg wrong, press **Edit** on it, on tap or under **Earlier kegs**. Changing **What's on it**
+under **Scale** changes the keg that's on too, unless you tick **It's a different keg**: then that one is
+marked empty and stays as it was.
 
 ### New cylinder
 

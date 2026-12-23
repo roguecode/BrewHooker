@@ -1,9 +1,82 @@
-import type { Pill, ScaleBoard } from '@rapthooker/shared';
+import type { FoundScale, Keg, Pill, ScaleBoard } from '@rapthooker/shared';
 import { expect, test } from './helpers';
 
 /** The pretend scale already on the network (two platforms: a CO2 cylinder and a keg), from the hub's mock mode. */
 const SCALE = '024248000004';
 const CO2 = `scale-${SCALE}-0`;
+const KEG = `scale-${SCALE}-1`;
+
+test('a beer is kegged up on a scale with a live reading, then in another keg, and a new cylinder put on', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  try {
+    await expect
+      .poll(async () => ((await (await request.post('/api/scales/discover')).json()) as { found: FoundScale[] }).found.map((f) => f.id), {
+        timeout: 30_000,
+      })
+      .toContain(SCALE);
+    const { found } = (await (await request.get('/api/scales')).json()) as { found: FoundScale[] };
+    const { ip } = found.find((f) => f.id === SCALE)!;
+    expect((await request.post('/api/scales/setup', { data: { via: 'lan', address: ip, name: 'Keezer' } })).ok()).toBe(true);
+    const pills = async () => (await (await request.get('/api/pills')).json()) as Pill[];
+    await expect.poll(async () => (await pills()).some((p) => p.id === KEG && p.live.latest !== null), { timeout: 30_000 }).toBe(true);
+
+    await page.goto(`/#/pill/${KEG}`);
+    await page.getByRole('button', { name: 'Keg up', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Keg up' });
+    const live = dialog.getByRole('group', { name: 'On the scale now' });
+    await expect(live.getByText(/% full/)).toBeVisible();
+    await expect(live.getByText(/on the scale − .* empty = .* of beer/)).toBeVisible();
+    // Another type of keg makes something else of the same weight: this one can't be right.
+    await dialog.getByLabel('Keg type').selectOption('type:us-half');
+    await expect(live.getByText('Is it the right type?', { exact: false })).toBeVisible();
+    // A new one, with its empty weight typed in.
+    await dialog.getByLabel('Keg type').selectOption('new');
+    await dialog.getByLabel('What to call it').fill('E2E keg');
+    await dialog.getByLabel('Holds (litres)').fill('20');
+    await dialog.getByLabel('Empty, it weighs (kg)').fill('4.2');
+    await expect(live.getByText(/% full/)).toBeVisible();
+    await dialog.getByLabel('Name', { exact: true }).fill('Mass Lager');
+    await dialog.getByLabel('ABV (%)').fill('4.8');
+    await dialog.getByRole('button', { name: 'Keg up' }).click();
+
+    // Its chart starts from then, and the platform is set up for that keg.
+    await expect(page.getByRole('button', { name: 'Mass Lager', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Since it was kegged' })).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(async () => (await pills()).find((p) => p.id === KEG)?.scale?.emptyG).toBe(4200);
+
+    // The next one is in another keg: the first keeps its own.
+    await page.getByRole('button', { name: 'Keg up', exact: true }).click();
+    await expect(dialog.getByText('Mass Lager is still on tap', { exact: false })).toBeVisible();
+    await dialog.getByLabel('Keg type').selectOption('type:kegland-19');
+    await dialog.getByLabel('Name', { exact: true }).fill('Stout');
+    await dialog.getByRole('button', { name: 'Keg up' }).click();
+    await expect(page.getByRole('list', { name: 'Earlier kegs' }).getByText('Mass Lager')).toBeVisible();
+    const kegs = (await (await request.get(`/api/kegs?pill=${KEG}`)).json()) as Keg[];
+    expect(kegs.map((k) => [k.name, k.container?.name, k.container?.emptyG])).toEqual([
+      ['Stout', 'KegLand 19 L', 4800],
+      ['Mass Lager', 'E2E keg', 4200],
+    ]);
+
+    await page.goto(`/#/pill/${CO2}`);
+    await page.getByRole('button', { name: 'New cylinder' }).click();
+    const cylinder = page.getByRole('dialog', { name: 'New cylinder' });
+    await expect(cylinder.getByRole('group', { name: 'On the scale now' }).getByText(/of CO2$/)).toBeVisible();
+    await cylinder.getByRole('button', { name: 'Put it on' }).click();
+    await expect(page.getByRole('button', { name: 'Since it was put on' })).toHaveAttribute('aria-pressed', 'true');
+
+    // The type is kept in Settings, where it can go again.
+    await page.goto('/#/settings');
+    await page.getByRole('button', { name: 'Delete E2E keg' }).click();
+    await page
+      .getByRole('dialog', { name: /E2E keg/ })
+      .getByRole('button', { name: 'Delete' })
+      .click();
+    await expect(page.getByRole('button', { name: 'Delete E2E keg' })).toHaveCount(0);
+  } finally {
+    const scales = (await (await request.get('/api/scales')).json()) as { boards: ScaleBoard[] };
+    if (scales.boards.some((b) => b.id === SCALE)) await request.delete(`/api/scales/${SCALE}`);
+  }
+});
 
 // Removes the scale again at the end, so the specs after this one see the hub as they would without it.
 test('a RogueBrew Scale on the network is added from its tab, set up, zeroed, updated and removed', async ({ page, request }) => {
