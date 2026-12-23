@@ -371,6 +371,13 @@ export function axisIncrs(decimals: number): number[] {
   return out;
 }
 
+/** The decimals an axis's labels need for its step: 2.5 needs one, 0.25 two, and 5 none. */
+export function stepDecimals(step: number): number {
+  let d = 0;
+  while (d < 4 && Math.abs(Number(step.toFixed(d)) - step) > step * 1e-6) d++;
+  return d;
+}
+
 /**
  * Rows for labels along the x axis so they don't overlap: each label goes in the first row where it fits, or -1 when
  * there's no room. Boxes must be sorted by x.

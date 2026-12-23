@@ -32,6 +32,7 @@ import { keepTappedValues } from './tapCursor';
 import type { ChartAnnotation } from './annotations';
 import {
   axisIncrs,
+  stepDecimals,
   clampWindow,
   isZoomed,
   markLineX,
@@ -957,7 +958,7 @@ export function Chart({
                 scale: 'c',
                 size: 52,
                 values: (_p: uPlot, vals: number[], _a: number, _s: number, incr: number) =>
-                  vals.map((v) => `${fixed(v, incr < 0.1 ? 2 : incr < 1 ? 1 : 0)} ${u.weightLabel}`),
+                  vals.map((v) => `${fixed(v, stepDecimals(incr))} ${u.weightLabel}`),
               },
             ]
           : []),
@@ -967,9 +968,9 @@ export function Chart({
                 ...axisBase,
                 scale: 'v',
                 // Room for a custom unit's name ("cans").
-                size: Math.max(44, 30 + vScale.symbol.length * 6),
+                size: Math.max(48, 36 + vScale.symbol.length * 6),
                 values: (_p: uPlot, vals: number[], _a: number, _s: number, incr: number) =>
-                  vals.map((v) => volumeText(v, incr < 1 ? 1 : 0)),
+                  vals.map((v) => volumeText(v, stepDecimals(incr))),
               },
             ]
           : []),
@@ -980,7 +981,7 @@ export function Chart({
                 scale: 'p',
                 size: 52,
                 values: (_p: uPlot, vals: number[], _a: number, _s: number, incr: number) =>
-                  vals.map((v) => `${fixed(v, incr < 0.1 ? 2 : incr < 1 ? 1 : 0)} ${u.pressureLabel}`),
+                  vals.map((v) => `${fixed(v, stepDecimals(incr))} ${u.pressureLabel}`),
               },
             ]
           : []),
@@ -1004,7 +1005,7 @@ export function Chart({
                 size: 48,
                 grid: { show: false },
                 values: (_p: uPlot, vals: number[], _a: number, _s: number, incr: number) =>
-                  vals.map((v) => `${fixed(v, incr < 1 ? 1 : 0)}°`),
+                  vals.map((v) => `${fixed(v, stepDecimals(incr))}°`),
               },
             ]
           : []),

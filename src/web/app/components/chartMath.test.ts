@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AlertEvent, History, Keg, KegKind } from '@rapthooker/shared';
 import {
   axisIncrs,
+  stepDecimals,
   checkCustomRange,
   clampWindow,
   detailRange,
@@ -500,6 +501,7 @@ describe('brewAnnotations', () => {
 
 describe('axis ticks', () => {
   it('are never finer than the labels can tell apart', () => {
+    expect([1, 2.5, 5, 0.5, 0.25, 0.1, 0.02, 0.025, 20].map(stepDecimals)).toEqual([0, 1, 0, 1, 2, 1, 2, 3, 0]);
     expect(axisIncrs(3).slice(0, 6)).toEqual([0.001, 0.002, 0.005, 0.01, 0.02, 0.025]);
     expect(axisIncrs(4).slice(0, 4)).toEqual([0.0001, 0.0002, 0.0005, 0.001]);
     expect(axisIncrs(1).slice(0, 5)).toEqual([0.1, 0.2, 0.5, 1, 2]);
