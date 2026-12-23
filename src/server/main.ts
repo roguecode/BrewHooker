@@ -113,9 +113,10 @@ async function main(): Promise<void> {
   const kegs = new KegService(store, pills, log.child({ svc: 'kegs' }));
   pills.load();
   brews.load();
+  kegs.load();
   const webhooks = new WebhookService(
     store,
-    { pills, brews, clockTrusted: () => clock.trusted, version: VERSION, hubName: () => settings.hub().name },
+    { pills, brews, kegs, clockTrusted: () => clock.trusted, version: VERSION, hubName: () => settings.hub().name },
     log.child({ svc: 'webhooks' }),
   );
   webhooks.load();

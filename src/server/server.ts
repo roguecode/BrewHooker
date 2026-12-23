@@ -153,7 +153,10 @@ export async function buildServer(s: Services, opts: { logger?: FastifyBaseLogge
   });
 
   const sockets: LiveSockets = new Map();
-  s.kegs ??= new KegService(store, s.pills, app.log as unknown as Logger);
+  if (!s.kegs) {
+    s.kegs = new KegService(store, s.pills, app.log as unknown as Logger);
+    s.kegs.load();
+  }
   s.profiles ??= new ProfileService(store, s.brews, s.alerts, app.log as unknown as Logger, (id) => s.channels.get(id) !== null);
   s.scales ??= new ScaleService({
     store,
@@ -168,6 +171,8 @@ export async function buildServer(s: Services, opts: { logger?: FastifyBaseLogge
     browse: async () => [],
     log: app.log as unknown as Logger,
   });
+  const { scales } = s;
+  s.kegs.changePlatform = (pillId, patch) => scales.patchPlatform(pillId, patch);
   s.recorder ??= new BluetoothRecorder({
     listen: () => "This hub can't record with its own Bluetooth",
     scanner: s.scanner,

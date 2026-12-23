@@ -9,7 +9,7 @@ import type { UsbBoardId, UsbStatus, WifiStatus } from './screens.js';
  * hub's report address, and the hub keeps its readings like any other device's.
  *
  * Like a Laser Level's distance, what's stored is what was measured (grams on the platform): how much is in the
- * container comes from the platform's settings when it's shown, so changing them re-works the history.
+ * container comes from the platform's settings when it's shown, or from those of the keg that was on it then (kegs.ts).
  */
 
 /** Device addresses of a scale's platforms ("SCALE:3C84279A1B2C:0"): never confused with a Bluetooth address. */
@@ -379,6 +379,8 @@ export const scalePlatformPatchSchema = z.object({
   pourMinG: z.number().min(5).max(5000).optional(),
   purgeMaxG: z.number().min(0).max(5000).optional(),
   purgeGapS: z.number().int().min(5).max(600).optional(),
+  /** It's another keg (or cylinder) than the one that was on, which is empty (it keeps the settings it had). */
+  endKeg: z.boolean().optional(),
 });
 export type ScalePlatformPatch = z.infer<typeof scalePlatformPatchSchema>;
 

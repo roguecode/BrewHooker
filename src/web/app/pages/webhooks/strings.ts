@@ -73,6 +73,7 @@ export const SHARED_STRINGS: readonly string[] = [
   tk('Pill'),
   tk('Reading'),
   tk('Brew'),
+  tk('Keg'),
   tk('Time'),
   tk('Other'),
 
@@ -130,6 +131,15 @@ export const SHARED_STRINGS: readonly string[] = [
   tk('Apparent attenuation so far, %'),
   tk('Days since the brew started'),
   tk('When the brew started, ISO 8601'),
+  tk('Id of the beer kegged up on the Laser Level or scale ("" when none)'),
+  tk("The kegged beer's name"),
+  tk("The kegged beer's style"),
+  tk("The kegged beer's ABV, %"),
+  tk('When it was kegged up, ISO 8601'),
+  tk('Days since it was kegged up'),
+  tk('Litres that went into the keg'),
+  tk('Litres of the beer left'),
+  tk('Litres of the beer poured'),
   tk('The name of this hub'),
   tk('BrewHooker version'),
 

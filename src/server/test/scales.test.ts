@@ -795,6 +795,40 @@ describe('RogueBrew Scales', () => {
     expect((await app.inject({ method: 'POST', url: `/api/pills/${id}/scale/op`, payload: { op: 'tare' } })).statusCode).toBe(403);
   });
 
+  it('kegs a beer up in another keg on the scale too, and leaves everything as it was when the scale is off', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
+    const { app, pills, scales } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const id = scaleDeviceId(fake.id, 1);
+    await until(() => pills.get(id)?.scale?.emptyG === 4200);
+    const kegUp = (payload: object) =>
+      app.inject({ method: 'POST', url: '/api/kegs', headers: owner, payload: { pillId: id, ...payload } });
+    const first = await kegUp({ name: 'Pale', container: { name: 'KegLand 19 L', emptyG: 4800, capacityG: 19_190 } });
+    expect(first.statusCode).toBe(200);
+    expect(first.json()).toMatchObject({ name: 'Pale', container: { kind: 'keg', name: 'KegLand 19 L', emptyG: 4800, density: 1.01 } });
+    expect(fake.platforms[1]).toMatchObject({ kind: 'keg', container: 4800, capacity: 19_190 });
+    expect(pills.get(id)).toMatchObject({ keg: { name: 'Pale' }, cylinder: null, scale: { emptyG: 4800 } });
+
+    fake.down = true;
+    const failed = await kegUp({ name: 'Stout', container: { name: 'Mini', emptyG: 3200, capacityG: 9595 } });
+    expect(failed.statusCode).toBe(502);
+    expect(pills.get(id)).toMatchObject({ keg: { name: 'Pale' }, scale: { emptyG: 4800 } });
+    // Without changing the keg, the scale has nothing to do.
+    expect((await kegUp({ name: 'Stout' })).statusCode).toBe(200);
+    fake.down = false;
+
+    // Set up for a different keg by hand: the beer is over, and keeps what it was in.
+    const patch = { method: 'PATCH' as const, url: `/api/pills/${id}/scale`, headers: owner, payload: { emptyG: 3200, endKeg: true } };
+    expect((await app.inject(patch)).json()).toMatchObject({ emptyG: 3200 });
+    const list = (await app.inject({ url: `/api/kegs?pill=${id}` })).json<{ name: string; endedAt: number | null; container: object }[]>();
+    expect(list.map((k) => [k.name, k.endedAt !== null])).toEqual([
+      ['Stout', true],
+      ['Pale', true],
+    ]);
+    expect(list[0]!.container).toMatchObject({ emptyG: 4800 });
+  });
+
   it('gives a platform on firmware from before purges the defaults it would have had, and keeps purges turned off', () => {
     const older = {
       enabled: true,

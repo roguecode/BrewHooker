@@ -3,6 +3,7 @@
 import type { FoundScreen, ScreenDevice, ScreenSetupProgress } from './screens.js';
 import type { IspindelHotspot, IspindelSetupProgress } from './ispindel.js';
 import type { ServingUnit, Vessel } from './devices.js';
+import type { KegContainer } from './kegs.js';
 import type { FoundScale, ScaleBoard, ScaleEvent, ScaleHotspot, ScaleLive, ScalePlatform, ScaleSetupProgress } from './scales.js';
 
 export type GravityUnit = 'sg' | 'plato';
@@ -194,6 +195,8 @@ export interface Pill {
   brew: Brew | null;
   /** The beer kegged under a Laser Level (or on a keg scale), if any (those only). */
   keg?: Keg | null;
+  /** The CO2 cylinder put on a scale's platform, if it was (scales only). */
+  cylinder?: Keg | null;
 }
 
 /** A RAPT Pill or Thermometer heard nearby, or an iSpindel posting to the hub, that hasn't been added. */
@@ -213,8 +216,11 @@ export interface NearbyPill {
 }
 
 /**
- * A beer kegged up under a RAPT Laser Level: what it is (all optional) and when it was kegged and emptied. How much
- * is in it is in litres, worked out from the Laser Level's distances and its keg as set up now.
+ * A beer kegged up under a RAPT Laser Level or on a scale: what it is (all optional) and when it was kegged and emptied.
+ * How much is in it is in litres, worked out from what was measured and the keg it's in. That's the device's keg as set
+ * up now while it's on tap, and once it's empty the one it was in.
+ *
+ * A CO2 cylinder put on a scale is one too (`container.kind` "co2"), with only a name and no litres.
  */
 export interface Keg {
   id: string;
@@ -230,6 +236,12 @@ export interface Keg {
   createdAt: number;
   /** Litres in it when it was kegged up (the fullest it was in the hours after), or null until there's a reading. */
   startVolume: number | null;
+  /** On a scale: g in it then (the beer, or a cylinder's CO2), or null until there's a reading. */
+  startContents?: number | null;
+  /** On a scale: the keg or cylinder it's in. */
+  container?: KegContainer | null;
+  /** Under a Laser Level: the keg it's in. */
+  vessel?: Vessel;
 }
 
 export interface BrewStats {

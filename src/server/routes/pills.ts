@@ -13,6 +13,7 @@ import type { RouteContext } from './context.js';
 
 export function pillRoutes({ app, s, owner }: RouteContext): void {
   const { config, store, pills, brews } = s;
+  const kegs = s.kegs!;
 
   app.get('/api/state', async () => ({ pills: pills.list(), nearby: pills.nearby(), ble: s.scanner.status, clockSynced: s.clock.trusted }));
 
@@ -25,12 +26,14 @@ export function pillRoutes({ app, s, owner }: RouteContext): void {
 
   app.patch('/api/pills/:id', owner, async (req) => {
     const { id } = req.params as { id: string };
-    const body = pillPatchSchema.parse(req.body);
+    const { endKeg, ...body } = pillPatchSchema.parse(req.body);
     if (body.archived === true) {
       const brew = brews.activeFor(id);
       if (brew) throw new PillError(`End the brew "${brew.name}" before archiving this pill`, 409);
     }
-    return pills.update(id, body);
+    if (!endKeg) return pills.update(id, body);
+    await kegs.swap(id, () => pills.update(id, body));
+    return pills.get(id);
   });
 
   app.delete('/api/pills/:id', owner, async (req, reply) => {

@@ -1,8 +1,8 @@
 import type { TemplateContext, TemplateValue } from './template.js';
-import type { Brew, DeviceKind, GravityUnit, PillInfo, Reading, TemperatureUnit } from './types.js';
+import type { Brew, DeviceKind, GravityUnit, Keg, PillInfo, Reading, TemperatureUnit } from './types.js';
 import { cToF, gravityIn, points, round, sgToPlato, temperatureIn } from './units.js';
 
-export type VariableGroup = 'Pill' | 'Reading' | 'Brew' | 'Time' | 'Other' | 'Batch';
+export type VariableGroup = 'Pill' | 'Reading' | 'Brew' | 'Keg' | 'Time' | 'Other' | 'Batch';
 
 export interface VariableDef {
   key: string;
@@ -75,6 +75,15 @@ export const VARIABLES: VariableDef[] = [
   { key: 'brew_attenuation', group: 'Brew', description: 'Apparent attenuation so far, %' },
   { key: 'brew_days', group: 'Brew', description: 'Days since the brew started' },
   { key: 'brew_started', group: 'Brew', description: 'When the brew started, ISO 8601' },
+  { key: 'keg_id', group: 'Keg', description: 'Id of the beer kegged up on the Laser Level or scale ("" when none)' },
+  { key: 'keg_name', group: 'Keg', description: "The kegged beer's name" },
+  { key: 'keg_style', group: 'Keg', description: "The kegged beer's style" },
+  { key: 'keg_abv', group: 'Keg', description: "The kegged beer's ABV, %" },
+  { key: 'keg_started', group: 'Keg', description: 'When it was kegged up, ISO 8601' },
+  { key: 'keg_days', group: 'Keg', description: 'Days since it was kegged up' },
+  { key: 'keg_start_l', group: 'Keg', description: 'Litres that went into the keg' },
+  { key: 'keg_left_l', group: 'Keg', description: 'Litres of the beer left' },
+  { key: 'keg_poured_l', group: 'Keg', description: 'Litres of the beer poured' },
   { key: 'hub_name', group: 'Other', description: 'The name of this hub' },
   { key: 'app', group: 'Other', description: '"RaptHooker"' },
   { key: 'app_version', group: 'Other', description: 'BrewHooker version' },
@@ -117,6 +126,8 @@ export interface ContextInput {
   pill: { id: string; name: string; address: string; raptId: string; info: PillInfo; kind?: DeviceKind };
   reading: Reading;
   brew: Brew | null;
+  /** The beer kegged up on the device when the reading was taken. */
+  keg?: Keg | null;
   gravityUnit: GravityUnit;
   temperatureUnit: TemperatureUnit;
   intervalSec: number;
@@ -144,6 +155,9 @@ export function buildContext(input: ContextInput): TemplateContext {
   const { pill, reading, brew, gravityUnit, temperatureUnit } = input;
   const hex = pill.address.replace(/[^0-9a-f]/gi, '');
   const sg = reading.gravity;
+  // Not a CO2 cylinder: what's left of that is in contents_g and fill_percent.
+  const keg = input.keg && input.keg.container?.kind !== 'co2' ? input.keg : null;
+  const left = keg ? (reading.volume ?? null) : null;
   const ctx: Record<string, TemplateValue> = {
     name: pill.name,
     name_slug: slugify(pill.name),
@@ -196,6 +210,15 @@ export function buildContext(input: ContextInput): TemplateContext {
     brew_attenuation: num(brew?.stats.attenuation, 1),
     brew_days: brew ? round((input.now - brew.startedAt) / 86_400_000, 2) : null,
     brew_started: brew ? new Date(brew.startedAt).toISOString() : '',
+    keg_id: keg?.id ?? '',
+    keg_name: keg?.name ?? '',
+    keg_style: keg?.style ?? '',
+    keg_abv: num(keg?.abv, 2),
+    keg_started: keg ? new Date(keg.keggedAt).toISOString() : '',
+    keg_days: keg ? round((input.now - keg.keggedAt) / 86_400_000, 2) : null,
+    keg_start_l: num(keg?.startVolume, 2),
+    keg_left_l: num(left, 2),
+    keg_poured_l: keg && left !== null && keg.startVolume !== null ? num(Math.max(0, keg.startVolume - left), 2) : null,
     hub_name: input.hubName ?? 'RaptHooker',
     app: 'RaptHooker',
     app_version: input.appVersion,

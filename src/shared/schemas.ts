@@ -61,6 +61,8 @@ export const pillPatchSchema = z.object({
   order: z.number().int().min(0).max(10_000).optional(),
   /** The keg under a RAPT Laser Level. */
   vessel: vesselSchema.optional(),
+  /** With `vessel`: it's another keg than the one with the beer on tap, which is empty (it keeps the settings it had). */
+  endKeg: z.boolean().optional(),
   /** A Laser Level's own unit for how much is left (null: none). */
   servingUnit: servingUnitSchema.nullable().optional(),
   /** Key for decrypting a RAPT Temperature Controller or Fermentation Chamber's adverts. */
@@ -72,21 +74,6 @@ export const pillPatchSchema = z.object({
   /** Hydrometers sitting inside this RAPT controller/chamber, shown on its page and combined chart. */
   chamberPillIds: z.array(z.string().min(1).max(64)).max(20).optional(),
 });
-
-/** Kegging a beer up under a Laser Level, or changing one: everything is optional. */
-export const kegInputSchema = z.object({
-  name: z.string().trim().max(60).optional(),
-  style: z.string().trim().max(60).optional(),
-  abv: z.number().min(0).max(30).nullable().optional(),
-  brewId: z.string().min(1).max(64).nullable().optional(),
-  keggedAt: z.number().int().positive().optional(),
-});
-
-export const kegStartSchema = kegInputSchema.extend({ pillId: z.string().min(1).max(64) });
-
-export const kegPatchSchema = kegInputSchema.extend({ endedAt: z.number().int().positive().nullable().optional() });
-
-export const kegEndSchema = z.object({ at: z.number().int().positive().optional() });
 
 export const pillOrderSchema = z.object({ ids: z.array(z.string().min(1).max(64)).max(200) });
 
@@ -439,7 +426,6 @@ export type PillPatchBody = z.input<typeof pillPatchSchema>;
 export type HistoryQuery = z.output<typeof historyQuerySchema>;
 export type StartBrewBody = z.input<typeof startBrewSchema>;
 export type BrewPatchBody = z.input<typeof brewPatchSchema>;
-export type KegInputBody = z.input<typeof kegInputSchema>;
 export type SettingsBody = z.input<typeof settingsBodySchema>;
 
 // Checking forms

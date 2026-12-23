@@ -4,6 +4,7 @@ import { renderRequest, renderTemplate } from './template.js';
 import { buildContext, sampleReading, VARIABLES } from './variables.js';
 import { abv, attenuation, platoToSg, sgToPlato } from './units.js';
 import { alertOfNote, raptIdFromAddress } from './format.js';
+import type { Keg } from './types.js';
 
 const ctx = buildContext({
   pill: {
@@ -100,6 +101,77 @@ describe('templates', () => {
       expect(t[key], key).toBeNull();
     expect(JSON.parse(renderTemplate('{"g": {{gravity}}, "t": {{temperature}}}', t, 'json').text)).toEqual({ g: null, t: 67.28 });
     expect(ctx.device).toBe('pill');
+  });
+});
+
+describe('the kegged beer in webhooks', () => {
+  const now = Date.UTC(2026, 9, 11, 12);
+  const keg: Keg = {
+    id: 'k1',
+    pillId: 's1',
+    name: 'Mass Lager',
+    style: 'Lager',
+    abv: 4.8,
+    brewId: null,
+    keggedAt: now - 36 * 3_600_000,
+    endedAt: null,
+    createdAt: 0,
+    startVolume: 18.02,
+    startContents: 18_200,
+    container: { kind: 'keg', name: '', emptyG: 4800, capacityG: 19_190, density: 1.01 },
+  };
+  const kegVars = (keg: Keg | null, volume: number | null) => {
+    const all = buildContext({
+      pill: {
+        id: 's1',
+        name: 'Keg',
+        address: 'SCALE:3C84279A1B2C:0',
+        raptId: '',
+        info: { firmware: null, deviceType: null, payloadVersion: null },
+      },
+      reading: { ...sampleReading(now), gravity: null, volume },
+      brew: null,
+      keg,
+      gravityUnit: 'sg',
+      temperatureUnit: 'C',
+      intervalSec: 900,
+      now,
+      appVersion: '1.0.0',
+    });
+    return Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith('keg_')));
+  };
+  const none = {
+    keg_id: '',
+    keg_name: '',
+    keg_style: '',
+    keg_abv: null,
+    keg_started: '',
+    keg_days: null,
+    keg_start_l: null,
+    keg_left_l: null,
+    keg_poured_l: null,
+  };
+
+  it('says what it is, and how much of it went in, is left and has been poured', () => {
+    expect(kegVars(keg, 12.5)).toEqual({
+      keg_id: 'k1',
+      keg_name: 'Mass Lager',
+      keg_style: 'Lager',
+      keg_abv: 4.8,
+      keg_started: '2026-10-10T00:00:00.000Z',
+      keg_days: 1.5,
+      keg_start_l: 18.02,
+      keg_left_l: 12.5,
+      keg_poured_l: 5.52,
+    });
+    // Topped up past what went in: nothing has been poured. Lifted off: nobody knows.
+    expect(kegVars(keg, 18.5)).toMatchObject({ keg_left_l: 18.5, keg_poured_l: 0 });
+    expect(kegVars(keg, null)).toMatchObject({ keg_start_l: 18.02, keg_left_l: null, keg_poured_l: null });
+  });
+
+  it('is empty with nothing kegged up, or a CO2 cylinder', () => {
+    expect(kegVars(null, 12.5)).toEqual(none);
+    expect(kegVars({ ...keg, container: { ...keg.container!, kind: 'co2' } }, null)).toEqual(none);
   });
 });
 

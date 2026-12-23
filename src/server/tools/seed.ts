@@ -50,6 +50,7 @@ pills.load();
 const brews = new BrewService(store, pills, log);
 brews.load();
 const kegs = new KegService(store, pills, log);
+kegs.load();
 
 const now = Date.now();
 const DAY = 86_400_000;

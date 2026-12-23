@@ -10,11 +10,10 @@ import {
   renderRequest,
   sampleReading,
   type Brew,
+  type Keg,
   type Offsets,
   type Pill,
   type PillModel,
-  type ScalePlatform,
-  type Vessel,
   type Reading,
   type RenderedRequest,
   type Webhook,
@@ -25,7 +24,7 @@ import {
 } from '@rapthooker/shared';
 import type { RawReading, Store, WebhookStateRow } from './db.js';
 import type { Logger } from './log.js';
-import { calibrate, type Derived } from './pills.js';
+import { calibrate, type Derived, type MeasuredBy } from './pills.js';
 
 export class WebhookError extends Error {
   constructor(
@@ -46,12 +45,12 @@ export interface WebhookDeps {
     model?(id: string): PillModel;
     /** RaptHooker's own velocity and smoothed gravity at a stored reading's time (catch-up). */
     derivedAt?(id: string, ts: number): Derived;
-    /** The keg under a Laser Level, to work out how full it was (catch-up). */
-    vessel?(id: string): Vessel;
-    /** What's on a scale's platform, to work out what was in it (catch-up). */
-    platform?(id: string): ScalePlatform | undefined;
+    /** What a device's readings were measured by at a time (its keg then), to work out what was in it (catch-up). */
+    measuredBy?(id: string): (ts: number) => MeasuredBy;
   };
   brews: { activeFor(pillId: string): Brew | null };
+  /** The keg on a device at an earlier reading's time (catch-up). */
+  kegs?: { at(pillId: string, ts: number): Keg | null };
   /** False until the clock can be trusted after boot. */
   clockTrusted: () => boolean;
   fetch?: typeof fetch;
@@ -441,14 +440,15 @@ export class WebhookService extends EventEmitter {
       const end = from + Math.max(1, Math.ceil((first.ts - from) / interval)) * interval;
       if (end > s.last_sent_at || latest.ts <= end) return null;
       const raw = this.lastReadingIn(pillId, from, end, hook.skipImplausible) ?? first;
+      const by = this.deps.pills.measuredBy?.(pillId)(raw.ts);
       const reading = calibrate(
         raw,
         this.deps.pills.offsets?.(pillId) ?? { gravity: 0, temperature: 0 },
         this.deps.pills.model?.(pillId) ?? DEFAULT_PILL_MODEL,
         // Smoothed and with RaptHooker's velocity as it was then, like a reading sent live.
         this.deps.pills.derivedAt?.(pillId, raw.ts),
-        this.deps.pills.vessel?.(pillId),
-        this.deps.pills.platform?.(pillId),
+        by?.vessel,
+        by?.platform,
       );
       const silentMs = state.last_reading_ts === null ? null : reading.ts - state.last_reading_ts;
       if ((!hook.skipImplausible || reading.plausible) && changedEnough(hook, state, reading, silentMs)) return reading;
@@ -621,11 +621,21 @@ export class WebhookService extends EventEmitter {
     return { ...delivery, id };
   }
 
+  /** The beer a reading is of: the one on tap, or for one sent late the one that was then. */
+  private kegOf(pillId: string, reading: Reading): Keg | null {
+    const { pills, kegs } = this.deps;
+    const pill = pills.get(pillId);
+    if (!pill) return null;
+    const latest = pill.live?.latest;
+    return latest && reading.ts < latest.ts && kegs ? kegs.at(pillId, reading.ts) : (pill.keg ?? null);
+  }
+
   private context(hook: WebhookInput, { pill, reading }: Item, now: number) {
     return buildContext({
       pill,
       reading,
       brew: this.deps.pills.get(pill.id) ? this.deps.brews.activeFor(pill.id) : null,
+      keg: this.kegOf(pill.id, reading),
       gravityUnit: hook.gravityUnit,
       temperatureUnit: hook.temperatureUnit,
       intervalSec: Math.round(hook.intervalMin * 60),

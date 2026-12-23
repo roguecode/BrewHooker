@@ -3,7 +3,10 @@ import { z } from 'zod';
 import { KegError } from '../kegs.js';
 import type { RouteContext } from './context.js';
 
-/** Beers kegged up under RAPT Laser Levels. Anyone can see them; the owner kegs up, changes and empties them. */
+/**
+ * Beers kegged up under RAPT Laser Levels and on scales, and cylinders put on scales. Anyone can see them; the owner kegs
+ * up, changes and empties them.
+ */
 export function kegRoutes({ app, s, owner, broadcast }: RouteContext): void {
   const kegs = s.kegs!;
   const { pills } = s;
@@ -21,10 +24,10 @@ export function kegRoutes({ app, s, owner, broadcast }: RouteContext): void {
 
   app.post('/api/kegs', owner, async (req) => {
     const { pillId, ...input } = kegStartSchema.parse(req.body);
-    return kegs.start(pillId, input);
+    return kegs.kegUp(pillId, input);
   });
 
-  app.patch('/api/kegs/:id', owner, async (req) => kegs.update((req.params as { id: string }).id, kegPatchSchema.parse(req.body)));
+  app.patch('/api/kegs/:id', owner, async (req) => kegs.change((req.params as { id: string }).id, kegPatchSchema.parse(req.body)));
 
   app.post('/api/kegs/:id/end', owner, async (req) => kegs.end((req.params as { id: string }).id, kegEndSchema.parse(req.body ?? {}).at));
 

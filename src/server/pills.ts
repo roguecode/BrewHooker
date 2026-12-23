@@ -409,7 +409,7 @@ export function calibrate(
   model: PillModel = DEFAULT_PILL_MODEL,
   derived: Derived = NO_DERIVED,
   vessel: Vessel = DEFAULT_VESSEL,
-  platform?: ScalePlatform,
+  platform?: PlatformContents,
 ): Reading {
   const temperature = raw.temp === null ? null : Math.round((raw.temp + offsets.temperature) * 1e4) / 1e4;
   const pillGravity = raw.sg === null ? null : r6(raw.sg + offsets.gravity);
@@ -439,12 +439,21 @@ export function calibrate(
   };
 }
 
+/** What says how much is in the container on a scale's platform from its weight. */
+type PlatformContents = Pick<ScalePlatform, 'container' | 'emptyG' | 'capacityG' | 'density'>;
+
+/** What a device's readings are measured by: the keg under a Laser Level, or what's on a scale's platform. */
+export interface MeasuredBy {
+  vessel?: Vessel;
+  platform?: PlatformContents;
+}
+
 const laserValues = (distance: number, vessel: Vessel): Pick<Reading, 'distance' | 'fill' | 'volume'> => {
   const v = vesselFill(distance, vessel);
   return { distance, fill: v?.fill ?? null, volume: v?.volume ?? null };
 };
 
-const scaleValues = (weight: number, platform: ScalePlatform | undefined): Pick<Reading, 'weight' | 'contents' | 'fill' | 'volume'> => {
+const scaleValues = (weight: number, platform: PlatformContents | undefined): Pick<Reading, 'weight' | 'contents' | 'fill' | 'volume'> => {
   const v = platform ? platformValues(weight, platform) : null;
   return { weight: Math.round(weight * 10) / 10, contents: v?.contents ?? null, fill: v?.fill ?? null, volume: v?.volume ?? null };
 };
@@ -493,8 +502,13 @@ export class PillService extends EventEmitter {
   private timer: NodeJS.Timeout | undefined;
   private readonly holdMs: number;
   brewOf: (pillId: string) => Brew | null = () => null;
-  /** The beer kegged under a Laser Level (set by KegService). */
+  /** The beer kegged under a Laser Level or on a scale, and the cylinder put on one (set by KegService). */
   kegOf: (pillId: string) => Keg | null = () => null;
+  cylinderOf: (pillId: string) => Keg | null = () => null;
+  /** The keg a device's readings were measured by at a time, if that isn't its settings as they are now (set by KegService). */
+  measuredByKeg: (pillId: string) => ((ts: number) => MeasuredBy | null) | null = () => null;
+  /** A Laser Level's keg or a platform's settings have just changed (set by KegService). */
+  containerChanged: (pillId: string) => void = () => undefined;
 
   constructor(
     private readonly store: Store,
@@ -605,6 +619,17 @@ export class PillService extends EventEmitter {
     return this.pills.get(id)?.config.scale;
   }
 
+  /**
+   * What a device's readings were measured by at each time: the keg that was on it then, or else its settings as they
+   * are now.
+   */
+  measuredBy(id: string): (ts: number) => MeasuredBy {
+    const c = this.pills.get(id)?.config;
+    const now: MeasuredBy = { vessel: c?.vessel, platform: c?.scale };
+    const kegs = now.vessel || now.platform ? this.measuredByKeg(id) : null;
+    return (ts) => kegs?.(ts) ?? now;
+  }
+
   /** Ranges left out of the pill's charts. */
   exclusions(id: string): ChartExclusion[] {
     return this.pills.get(id)?.config.exclusions ?? [];
@@ -699,6 +724,7 @@ export class PillService extends EventEmitter {
       },
       brew: this.brewOf(s.id),
       ...(s.config.kind === 'laser-level' || s.config.kind === 'scale' ? { keg: this.kegOf(s.id) } : {}),
+      ...(s.config.kind === 'scale' ? { cylinder: this.cylinderOf(s.id) } : {}),
     };
   }
 
@@ -979,6 +1005,7 @@ export class PillService extends EventEmitter {
     if (patch.linkedPillId !== undefined) s.config.linkedPillId = patch.linkedPillId;
     if (patch.chamberPillIds !== undefined) s.config.chamberPillIds = [...new Set(patch.chamberPillIds)];
     this.save(s);
+    if (patch.vessel !== undefined) this.containerChanged(id);
     const recalculated = patch.offsets !== undefined || patch.model !== undefined;
     if (recalculated) this.refreshDerived(s);
     this.emitPill(s);
@@ -1280,6 +1307,7 @@ export class PillService extends EventEmitter {
     }
     if (changed) {
       this.save(s);
+      this.containerChanged(id);
       this.emitPill(s);
     }
     return this.view(s);

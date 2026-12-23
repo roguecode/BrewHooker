@@ -13,6 +13,7 @@ export * from './screens.js';
 export * from './ispindel.js';
 export * from './devices.js';
 export * from './scales.js';
+export * from './kegs.js';
 export * from './exclusions.js';
 export * from './profiles.js';
 export * from './raptThing.js';

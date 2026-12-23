@@ -5,6 +5,7 @@ import {
   PRESETS,
   webhookImportSchema,
   type Brew,
+  type Keg,
   type Pill,
   type PillModel,
   type Reading,
@@ -12,7 +13,7 @@ import {
 } from '@rapthooker/shared';
 import { CATCH_UP_PER_MIN, WebhookService, maskWebhook } from '../webhooks.js';
 import { AlertService } from '../alerts.js';
-import { calibrate, type Derived } from '../pills.js';
+import { calibrate, type Derived, type MeasuredBy } from '../pills.js';
 import { silent, tempStore } from './helpers.js';
 
 let cleanup: (() => void) | undefined;
@@ -47,7 +48,16 @@ const pill: Pill = {
 
 const MIN = 60_000;
 
-function setup(opts: { pills?: Pill[]; hubName?: string; model?: PillModel; derivedAt?: (id: string, ts: number) => Derived } = {}) {
+function setup(
+  opts: {
+    pills?: Pill[];
+    hubName?: string;
+    model?: PillModel;
+    derivedAt?: (id: string, ts: number) => Derived;
+    kegs?: { at(id: string, ts: number): Keg | null };
+    measuredBy?: (id: string) => (ts: number) => MeasuredBy;
+  } = {},
+) {
   const t = tempStore();
   cleanup = t.cleanup;
   const list = opts.pills ?? [pill];
@@ -74,13 +84,18 @@ function setup(opts: { pills?: Pill[]; hubName?: string; model?: PillModel; deri
     t.store,
     {
       pills: {
-        get: (id) => list.find((p) => p.id === id) ?? null,
+        get: (id) => {
+          const p = list.find((x) => x.id === id);
+          return p ? { ...p, live: { ...p.live, latest: readings.get(id) ?? null } } : null;
+        },
         activeIds: () => list.map((p) => p.id),
         latest: (id) => readings.get(id) ?? null,
+        ...(opts.measuredBy ? { measuredBy: opts.measuredBy } : {}),
         ...(opts.model ? { model: () => opts.model! } : {}),
         ...(opts.derivedAt ? { derivedAt: opts.derivedAt } : {}),
       },
       brews: { activeFor: () => brew },
+      kegs: opts.kegs,
       clockTrusted: () => true,
       fetch: fetchMock as unknown as typeof fetch,
       now: () => now,
@@ -111,6 +126,7 @@ function setup(opts: { pills?: Pill[]; hubName?: string; model?: PillModel; deri
       t.store.addReading(id, raw);
       readings.set(id, calibrate(raw, { gravity: 0, temperature: 0 }));
     },
+    setLatest: (r: Reading, id = 'p1') => readings.set(id, r),
     setBrew: (b: Brew | null) => (brew = b),
     run: async () => {
       await svc.tick();
@@ -556,6 +572,56 @@ describe('webhook options', () => {
         .slice(before)
         .map((b) => b.ts),
     ).toEqual([start + 60 * MIN]);
+  });
+
+  it('replays a missed reading of a keg with the beer and the keg that were on then', async () => {
+    const start = Date.UTC(2026, 9, 1, 12);
+    const beer = (name: string, startVolume: number) => ({ id: name, name, startVolume, keggedAt: start, abv: null }) as unknown as Keg;
+    const scale = { container: 'keg' as const, capacityG: 19_190, density: 1 };
+    const platform: Pill = { ...pill, kind: 'scale', keg: beer('Pale', 18) };
+    const t = setup({
+      pills: [platform],
+      kegs: { at: (_id, ts) => (ts < start + 65 * MIN ? beer('Pale', 18) : beer('Stout', 9)) },
+      measuredBy: () => (ts) => ({ platform: { ...scale, emptyG: ts < start + 65 * MIN ? 5000 : 3000 } }),
+    });
+    const weigh = (weight: number) => {
+      const raw = {
+        ts: t.now(),
+        sg: null,
+        temp: null,
+        velocity: null,
+        battery: null,
+        rssi: -50,
+        x: null,
+        y: null,
+        z: null,
+        weight,
+        flags: 0,
+      };
+      t.store.addReading('p1', raw);
+      const emptyG = t.now() < start + 65 * MIN ? 5000 : 3000;
+      t.setLatest(calibrate(raw, { gravity: 0, temperature: 0 }, undefined, undefined, undefined, { ...scale, emptyG }));
+    };
+    weigh(23_000);
+    t.svc.create({ ...custom(), catchUp: true, body: '{"keg": "{{keg_name}}", "left": {{keg_left_l}}, "poured": {{keg_poured_l}}}' });
+    await t.run();
+    t.fetchMock.mockImplementation(async () => new Response('', { status: 500 }));
+    // The hub on the other side is away while the Pale is poured from and then swapped for the Stout.
+    for (const weight of [20_000, 20_000, 20_000, 20_000, 12_000, 11_000]) {
+      t.advance(15 * MIN);
+      if (weight === 12_000) platform.keg = beer('Stout', 9);
+      weigh(weight);
+      await t.run();
+    }
+    const before = t.fetchMock.mock.calls.length;
+    t.fetchMock.mockImplementation(async () => new Response('', { status: 200 }));
+    t.advance(61 * MIN);
+    weigh(11_000);
+    await t.run();
+    const sent = t.bodies().slice(before);
+    expect(t.bodies()[0]).toEqual({ keg: 'Pale', left: 18, poured: 0 });
+    expect(sent[0]).toEqual({ keg: 'Pale', left: 15, poured: 3 });
+    expect(sent.at(-1)).toEqual({ keg: 'Stout', left: 8, poured: 1 });
   });
 
   it("replays missed readings with RaptHooker's velocity when the pill uses it", async () => {

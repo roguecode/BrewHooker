@@ -93,7 +93,11 @@ export function scaleRoutes({ app, s, isOwner, owner, broadcast }: RouteContext)
   app.post('/api/scales/:id/update', owner, async (req) => scales.updateFirmware(one(req)));
 
   // What's on a platform, by its device's id.
-  app.patch('/api/pills/:id/scale', owner, async (req) => scales.patchPlatform(one(req), scalePlatformPatchSchema.parse(req.body)));
+  app.patch('/api/pills/:id/scale', owner, async (req) => {
+    const { endKeg, ...patch } = scalePlatformPatchSchema.parse(req.body);
+    const change = () => scales.patchPlatform(one(req), patch);
+    return endKeg ? s.kegs!.swap(one(req), change) : change();
+  });
 
   app.post('/api/pills/:id/scale/op', owner, async (req) => {
     await scales.op(one(req), scaleOpSchema.parse(req.body));

@@ -46,7 +46,7 @@ export function RequestFields({ draft, set, errors }: FieldsProps) {
       el.setSelectionRange(start + token.length, start + token.length);
     });
   };
-  const groups = ['Pill', 'Reading', 'Brew', 'Time', 'Other'] as const;
+  const groups = ['Pill', 'Reading', 'Brew', 'Keg', 'Time', 'Other'] as const;
   const hasBody = draft.method !== 'GET' && draft.bodyFormat !== 'none';
   const batchFormat = draft.method !== 'GET' && BATCH_FORMATS.includes(draft.bodyFormat);
   const preset = presetById(draft.preset);
