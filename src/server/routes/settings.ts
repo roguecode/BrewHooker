@@ -19,10 +19,12 @@ export function settingsRoutes({ app, s, owner, isOwner }: RouteContext): void {
 
   app.get('/api/settings/hub', async (): Promise<HubSettings> => settings.hub());
 
-  // Saved over what's saved: a client from before the Bluetooth switch existed leaves it as it is.
-  app.put('/api/settings/hub', owner, async (req): Promise<HubSettings> =>
-    settings.setHub({ ...settings.hub(), ...hubSettingsSchema.parse(req.body) }),
-  );
+  // Saved over what's saved: a client from before the Bluetooth switch (or pressure units) existed leaves it as it is.
+  app.put('/api/settings/hub', owner, async (req): Promise<HubSettings> => {
+    const current = settings.hub();
+    const body = hubSettingsSchema.parse(req.body);
+    return settings.setHub({ ...current, ...body, units: { ...current.units, ...body.units } });
+  });
 
   let rowCache = { at: 0, n: 0 };
   app.get('/api/status', async (req): Promise<HubStatus> => {

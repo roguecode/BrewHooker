@@ -196,9 +196,11 @@ export class BrewService extends EventEmitter {
             ? 'a RAPT Temperature Controller'
             : kind === 'ferm-chamber'
               ? 'a RAPT Fermentation Chamber'
-              : kind === 'laser-level'
-                ? 'a RAPT Laser Level'
-                : 'this device';
+              : kind === 'pressure-controller'
+                ? 'a RAPT Pressure Controller'
+                : kind === 'laser-level'
+                  ? 'a RAPT Laser Level'
+                  : 'this device';
       throw new BrewError(`A brew needs a pill's gravity: ${what} can't record one`);
     }
     if (this.activeFor(pillId)) throw new BrewError('This pill already has a brew running: end it first', 409);

@@ -87,7 +87,7 @@ export const SHARED_STRINGS: readonly string[] = [
   tk('Firmware version'),
   tk('Device type, e.g. PillG1'),
   tk(
-    '"pill", "thermometer", "temp-controller", "ferm-chamber", "ispindel", "tilt", "laser-level" or "scale" (thermometers and controllers only send the temperature, a Laser Level how full its keg is, a scale what its platform weighs: the rest is null)',
+    '"pill", "thermometer", "temp-controller", "ferm-chamber", "pressure-controller", "ispindel", "tilt", "laser-level" or "scale" (thermometers and controllers only send the temperature, a Pressure Controller its pressure and its own temperature, a Laser Level how full its keg is, a scale what its platform weighs: the rest is null)',
   ),
   tk("Gravity in the webhook's unit (SG or °P)"),
   tk('"G" for SG or "P" for Plato (Brewfather/Brewer\'s Friend style)'),
@@ -110,6 +110,9 @@ export const SHARED_STRINGS: readonly string[] = [
   tk('Litres in the keg (RAPT Laser Levels and keg scales; null for other devices)'),
   tk('How full the keg or cylinder is, % (RAPT Laser Levels and scales)'),
   tk('Distance from the RAPT Laser Level down to the beer, mm'),
+  tk('Pressure above the air around it, kPa (RAPT Pressure Controllers; null for other devices)'),
+  tk('Pressure, psi (RAPT Pressure Controllers)'),
+  tk('Pressure, bar (RAPT Pressure Controllers)'),
   tk("What's on a scale's platform (the container and its contents), g"),
   tk("What's on a scale's platform, kg"),
   tk("What's in the container on a scale's platform (the weight less the empty container), g"),

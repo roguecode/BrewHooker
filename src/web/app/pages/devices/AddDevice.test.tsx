@@ -60,13 +60,14 @@ describe('Add device', () => {
       expect.stringContaining('RAPT Thermometer'),
       expect.stringContaining('RAPT Temperature Controller'),
       expect.stringContaining('RAPT Fermentation Chamber'),
+      expect.stringContaining('RAPT Pressure Controller'),
       expect.stringContaining('RAPT Laser Level'),
       expect.stringContaining('Tilt'),
       expect.stringContaining('iSpindel'),
       expect.stringContaining('RogueBrew Scale'),
     ]);
     // The ones not tried with a real device yet say so.
-    expect(tabs.map((t) => t.textContent?.includes('experimental'))).toEqual([false, false, false, false, true, true, false, false]);
+    expect(tabs.map((t) => t.textContent?.includes('experimental'))).toEqual([false, false, false, false, false, true, true, false, false]);
     expect(within(dialog).getByRole('tab', { selected: true }).textContent).toContain('RAPT Thermometer');
     expect(within(dialog).getByRole('heading', { name: 'Found a RAPT Thermometer nearby' })).toBeTruthy();
 
@@ -266,6 +267,38 @@ describe('Add device: iSpindel', () => {
       probeOnly: true,
       linkedPillId: pairedPill.id,
       chamberPillIds: [pairedPill.id],
+    });
+  });
+
+  it('adds a RAPT Pressure Controller from its thingName, showing the pressure it sends and no Pill pairing', async () => {
+    const thing = 'SpundingValve-11111111-2222-4333-8444-555555555555';
+    const nearbyB1 = makeNearby({
+      address: '68:EE:8F:12:34:86',
+      raptId: '68:EE:8F:12:34:84',
+      kind: 'temp-controller',
+      latest: null,
+      b1Hex: encodeRaptB1('68ee8f123484', 'f3d5ffca', '119143', thing),
+    });
+    const added = makePill({ id: '68ee8f123486', kind: 'pressure-controller', name: 'Keg regulator', address: '68:EE:8F:12:34:86' });
+    const { view, dialog } = await open({
+      pills: [makePill()],
+      nearby: [nearbyB1],
+      routes: { ...routes(), 'POST /api/pills': added },
+    });
+    fireEvent.click(within(dialog).getByRole('tab', { name: /RAPT Pressure Controller/ }));
+    fireEvent.change(within(dialog).getByLabelText('Page source (or thingName) from brew.rapt.io'), { target: { value: thing } });
+
+    expect(within(dialog).getByText('Matches 68:EE:8F:12:34:84 (32.3 psi)')).toBeTruthy();
+    expect(within(dialog).queryByText('Pills in this fridge / chamber')).toBeNull();
+    expect(within(dialog).queryByLabelText('Built-in probe only (paired with a Pill)')).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Keg regulator' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Add Pressure Controller/ }));
+    await settle();
+    expect(view.calls('POST /api/pills')[0]!.body).toEqual({
+      address: '68:EE:8F:12:34:86',
+      name: 'Keg regulator',
+      kind: 'pressure-controller',
+      thingName: thing,
     });
   });
 });

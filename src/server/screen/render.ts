@@ -4,8 +4,11 @@ import {
   DEFAULT_VESSEL,
   gravityDecimals,
   measuresGravity,
+  measuresPressure,
   plausibleGravity,
   platformValues,
+  PRESSURE_DECIMALS,
+  pressureIn,
   SG_STEADY_DECIMALS,
   sgToPlato,
   vesselFill,
@@ -34,7 +37,7 @@ export interface ScreenDevice {
   /** The chart's time span. */
   from: number;
   to: number;
-  /** A thermometer's lowest and highest temperature over the last day (for its stats). */
+  /** A thermometer's lowest and highest temperature over the last day, or a Pressure Controller's pressure, kPa (for its stats). */
   day: { min: number; max: number } | null;
   /** An alert went off for it and waits to be acknowledged (and the picture shows that). */
   alert?: boolean;
@@ -129,6 +132,9 @@ function describe(d: ScreenDevice, opts: ScreenOptions, s: ScreenStrings, c: Scr
   const thermometer = !measuresGravity(pill.kind);
   const laser = pill.kind === 'laser-level';
   const scale = pill.kind === 'scale';
+  const pressure = measuresPressure(pill.kind);
+  const pUnit = opts.pressure ?? 'psi';
+  const pd = PRESSURE_DECIMALS[pUnit];
   const show = new Set(opts.show);
 
   let big: Big | null = null;
@@ -147,6 +153,10 @@ function describe(d: ScreenDevice, opts: ScreenOptions, s: ScreenStrings, c: Scr
     // A CO2 cylinder's: how much gas is left.
     big = { main: r?.contents == null ? '–' : num(r.contents / 1000, 2), tail: '', unit: 'kg', label: t('Contents') };
     second = r?.fill == null ? null : t('{pct}% full', { pct: num(r.fill, 0) });
+  } else if (pressure) {
+    // A Pressure Controller's is its pressure. Its temperature is its own, not the beer's, so it isn't shown.
+    if (show.has('gravity'))
+      big = { main: r?.pressure == null ? '–' : num(pressureIn(r.pressure, pUnit), pd), tail: '', unit: pUnit, label: t('Pressure') };
   } else if (!thermometer && show.has('gravity')) {
     const sg = r?.gravity;
     if (sg === null || sg === undefined || !Number.isFinite(sg))
@@ -205,35 +215,19 @@ function describe(d: ScreenDevice, opts: ScreenOptions, s: ScreenStrings, c: Scr
             },
         { icon: 'signal', label: t('Signal'), value: signal },
       ]
-    : laser
+    : pressure
       ? [
-          { icon: 'percent', label: t('Full'), value: r?.fill == null ? '–' : `${num(r.fill, 0)}%` },
           {
-            icon: 'battery',
-            label: t('Battery'),
-            value: r?.battery == null ? '–' : `${Math.round(r.battery)}%`,
-            danger: r?.battery != null && r.battery < 20,
+            icon: 'activity',
+            label: t('Last 24 h'),
+            value: d.day ? `${num(pressureIn(d.day.min, pUnit), pd)}–${num(pressureIn(d.day.max, pUnit), pd)}` : '–',
+            unit: d.day ? pUnit : undefined,
           },
           { icon: 'signal', label: t('Signal'), value: signal },
         ]
-      : thermometer
+      : laser
         ? [
-            {
-              icon: 'activity',
-              label: t('Last 24 h'),
-              value: d.day ? `${num(temp(d.day.min), td)}–${num(temp(d.day.max), td)}` : '–',
-              unit: d.day ? tempUnit : undefined,
-            },
-            { icon: 'signal', label: t('Signal'), value: signal },
-          ]
-        : [
-            { icon: 'percent', label: 'ABV', value: brew?.stats.abv == null ? '–' : `${num(brew.stats.abv, 1)}%` },
-            {
-              icon: 'activity',
-              label: t('Velocity'),
-              value: r?.velocity == null ? '–' : `${r.velocity > 0 ? '+' : ''}${num(r.velocity, 1)}`,
-              unit: r?.velocity == null ? undefined : t('pts/day'),
-            },
+            { icon: 'percent', label: t('Full'), value: r?.fill == null ? '–' : `${num(r.fill, 0)}%` },
             {
               icon: 'battery',
               label: t('Battery'),
@@ -241,7 +235,33 @@ function describe(d: ScreenDevice, opts: ScreenOptions, s: ScreenStrings, c: Scr
               danger: r?.battery != null && r.battery < 20,
             },
             { icon: 'signal', label: t('Signal'), value: signal },
-          ];
+          ]
+        : thermometer
+          ? [
+              {
+                icon: 'activity',
+                label: t('Last 24 h'),
+                value: d.day ? `${num(temp(d.day.min), td)}–${num(temp(d.day.max), td)}` : '–',
+                unit: d.day ? tempUnit : undefined,
+              },
+              { icon: 'signal', label: t('Signal'), value: signal },
+            ]
+          : [
+              { icon: 'percent', label: 'ABV', value: brew?.stats.abv == null ? '–' : `${num(brew.stats.abv, 1)}%` },
+              {
+                icon: 'activity',
+                label: t('Velocity'),
+                value: r?.velocity == null ? '–' : `${r.velocity > 0 ? '+' : ''}${num(r.velocity, 1)}`,
+                unit: r?.velocity == null ? undefined : t('pts/day'),
+              },
+              {
+                icon: 'battery',
+                label: t('Battery'),
+                value: r?.battery == null ? '–' : `${Math.round(r.battery)}%`,
+                danger: r?.battery != null && r.battery < 20,
+              },
+              { icon: 'signal', label: t('Signal'), value: signal },
+            ];
 
   let chartInput: ChartInput | null = null;
   const h = d.history;
@@ -283,21 +303,33 @@ function describe(d: ScreenDevice, opts: ScreenOptions, s: ScreenStrings, c: Scr
                 format: (v: number) => num(v, 0),
               },
             }
-          : thermometer
-            ? { ts: h.ts, from: d.from, to: d.to, main: tempSeries(pill.color, 2) }
-            : {
+          : pressure
+            ? {
                 ts: h.ts,
                 from: d.from,
                 to: d.to,
                 main: {
-                  values: plato ? h.gravity.map((v) => (v === null ? null : sgToPlato(v))) : h.gravity,
-                  skip: h.implausible,
+                  values: (h.pressure ?? []).map((v) => (v === null ? null : pressureIn(v, pUnit))),
                   color: pill.color,
-                  minSpan: plato ? 1 : 0.004,
-                  format: (v: number) => num(v, gd),
+                  minSpan: pressureIn(7, pUnit),
+                  format: (v: number) => num(v, Math.max(0, pd - 1)),
                 },
-                second: tempSeries(c.seriesTemp, 3),
-              };
+              }
+            : thermometer
+              ? { ts: h.ts, from: d.from, to: d.to, main: tempSeries(pill.color, 2) }
+              : {
+                  ts: h.ts,
+                  from: d.from,
+                  to: d.to,
+                  main: {
+                    values: plato ? h.gravity.map((v) => (v === null ? null : sgToPlato(v))) : h.gravity,
+                    skip: h.implausible,
+                    color: pill.color,
+                    minSpan: plato ? 1 : 0.004,
+                    format: (v: number) => num(v, gd),
+                  },
+                  second: tempSeries(c.seriesTemp, 3),
+                };
   }
 
   return {

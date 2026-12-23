@@ -63,8 +63,9 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
   the column. The rollups' `*_missing` counts are an example: counting the readings that lacked a measurement, rather
   than those that had it, keeps a bucket right when an older version adds a pill's reading (which has everything).
   For a measurement no older version ever records (an iSpindel's `tilt` and `voltage`, a Laser Level's `distance`, a
-  scale's `weight`), it's the other way round: the rollups count the readings that had it (`tilt_n`, `voltage_n`,
-  `distance_n`, `weight_n`), so a row an older version adds rightly counts as having none of them.
+  Pressure Controller's `pressure`, a scale's `weight`), it's the other way round: the rollups count the readings that
+  had it (`tilt_n`, `voltage_n`, `distance_n`, `pressure_n`, `weight_n`), so a row an older version adds rightly counts
+  as having none of them.
 - **Never shut older versions out.** `minSchema` in `meta` (`MIN_SCHEMA_KEY`) makes versions that don't know that many
   migrations refuse the database. No migration and no code may set it (a test checks): people must always be able to
   go back. Versions still honour it, in case a build ever did, and refuse rather than damage the data.
@@ -90,7 +91,7 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
   brews, webhook and alert state, MQTT topics and Home Assistant's unique ids, links. Never change how an existing
   device's id or address is worked out, or its history is orphaned and Home Assistant gets duplicates.
 - **Kinds.** Each device's settings have a `kind` (`DeviceKind`: `pill`, `thermometer`, `temp-controller`,
-  `ferm-chamber`, `ispindel`, `tilt`, `laser-level`, `scale`). A new kind of
+  `ferm-chamber`, `pressure-controller`, `ispindel`, `tilt`, `laser-level`, `scale`). A new kind of
   device gets a new value. Existing devices keep theirs; settings saved without one are pills. A version that doesn't know a kind
   lists the device (keeping its `thingName` and other JSON fields when saving) but records nothing for it and doesn't
   change its kind.

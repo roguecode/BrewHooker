@@ -39,6 +39,9 @@ describe('raptThing', () => {
       plaintextAscii: '0c8000',
       validControllerFormat: true,
       temperatureC: 20,
+      validHexFormat: true,
+      gasTemperatureC: 20,
+      pressureKpa: 0,
     });
 
     const thing = 'TempController-11111111-2222-4333-8444-555555555555';
@@ -50,6 +53,9 @@ describe('raptThing', () => {
       plaintextAscii: '03f000',
       validControllerFormat: true,
       temperatureC: 6.3,
+      validHexFormat: true,
+      gasTemperatureC: 6.3,
+      pressureKpa: 0,
     });
 
     const invalidSensor = encodeRaptB1('e0e2e696b610', '0a482500', 'fff000', thing);
@@ -60,8 +66,39 @@ describe('raptThing', () => {
 
     const wrong = decryptRaptB1(b1, 'TempController-99999999-2222-4333-8444-555555555555');
     expect(wrong?.validControllerFormat).toBe(false);
+    expect(wrong?.validHexFormat).toBe(false);
     expect(wrong?.temperatureC).toBeNull();
     expect(decryptRaptB1('5054020001', thing)).toBeNull();
+  });
+
+  it("decodes a RAPT Pressure Controller's gas temperature and pressure (psi × 10) from its B1 adverts", () => {
+    // Plaintexts from the recording in issue #61 (regulator mode, target 33 psi), encrypted with a made-up thingName.
+    const thing = 'SpundingValve-11111111-2222-4333-8444-555555555555';
+    const advert = (plain: string) => encodeRaptB1('68ee8f123484', 'f3d5ffca', plain, thing);
+    expect(decryptRaptB1(advert('119143'), thing)).toMatchObject({
+      embeddedMac: '68:EE:8F:12:34:84',
+      validHexFormat: true,
+      validControllerFormat: false,
+      temperatureC: null,
+      gasTemperatureC: 28.1,
+      pressureKpa: 222.701,
+    });
+    // Just topped up by the regulator: 33.7 psi.
+    expect(decryptRaptB1(advert('10a151'), thing)).toMatchObject({ gasTemperatureC: 26.6, pressureKpa: 232.353 });
+    // Nothing above 150 psi or 120 °C is taken as a reading (how it sends a vacuum or frost hasn't been seen).
+    expect(decryptRaptB1(advert('0e7fff'), thing)).toMatchObject({ validHexFormat: true, gasTemperatureC: 23.1, pressureKpa: null });
+    expect(decryptRaptB1(advert('fff143'), thing)).toMatchObject({ gasTemperatureC: null, pressureKpa: 222.701 });
+    expect(decryptRaptB1(advert('119143'), 'SpundingValve-99999999-2222-4333-8444-555555555555')?.validHexFormat).toBe(false);
+
+    // A bare thingName verifies against what was recorded, and says what it read.
+    const [match] = matchRaptThings(
+      [{ thingName: thing, name: null, mac: null, deviceType: null }],
+      [{ address: '68:EE:8F:12:34:86', manufacturer: { '0x4152': advert('119143') } }],
+    );
+    expect(match).toMatchObject({ verified: true, matchedAddress: '68:EE:8F:12:34:86', temperatureC: 28.1, pressureKpa: 222.701 });
+
+    expect(raptControllerKindFrom(thing, null)).toBe('pressure-controller');
+    expect(raptControllerKindFrom('anything', 'SpundingValve')).toBe('pressure-controller');
   });
 
   it('extracts thingNames from escaped Next.js chunks, split HTML, JSON and bare text', () => {
@@ -149,6 +186,7 @@ describe('raptThing', () => {
         deviceType: 'TempController',
         matchedAddress: 'E0:E2:E6:96:B6:12',
         temperatureC: 20,
+        pressureKpa: null,
         verified: true,
       },
       {
@@ -158,6 +196,7 @@ describe('raptThing', () => {
         deviceType: 'PillHydrometer',
         matchedAddress: null,
         temperatureC: null,
+        pressureKpa: null,
         verified: false,
       },
     ]);

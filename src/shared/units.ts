@@ -1,4 +1,4 @@
-import { DEFAULT_DECIMALS, type AbvFormula, type Decimals, type GravityUnit, type TemperatureUnit } from './types.js';
+import { DEFAULT_DECIMALS, type AbvFormula, type Decimals, type GravityUnit, type PressureUnit, type TemperatureUnit } from './types.js';
 
 /** The decimals the app offers for each. Any whole number up to MAX_DECIMALS is understood. */
 export const DECIMAL_CHOICES: { readonly [K in keyof Decimals]: readonly number[] } = {
@@ -70,6 +70,23 @@ export function temperatureIn(c: number, unit: TemperatureUnit): number {
 export function temperatureFrom(value: number, unit: TemperatureUnit): number {
   return unit === 'F' ? fToC(value) : value;
 }
+
+export const PRESSURE_UNITS: readonly PressureUnit[] = ['psi', 'kPa', 'bar'];
+
+/** kPa in one of each. */
+const KPA_IN: Record<PressureUnit, number> = { psi: 6.894757293168361, kPa: 1, bar: 100 };
+
+/** Decimals a pressure is shown with in each unit: about the 0.1 psi a RAPT Pressure Controller measures to. */
+export const PRESSURE_DECIMALS: Record<PressureUnit, number> = { psi: 1, kPa: 0, bar: 2 };
+
+/** A pressure unit as saved, or psi (a RAPT Pressure Controller's own default) if it isn't one. */
+export const pressureUnitFrom = (v: unknown): PressureUnit => (PRESSURE_UNITS.includes(v as PressureUnit) ? (v as PressureUnit) : 'psi');
+
+/** kPa in `unit`, unrounded. */
+export const pressureIn = (kPa: number, unit: PressureUnit): number => kPa / KPA_IN[unit];
+
+/** A pressure in `unit` in kPa. */
+export const pressureFrom = (value: number, unit: PressureUnit): number => value * KPA_IN[unit];
 
 /** A temperature difference (offsets, hysteresis) converted between units. */
 export function temperatureDeltaIn(deltaC: number, unit: TemperatureUnit): number {

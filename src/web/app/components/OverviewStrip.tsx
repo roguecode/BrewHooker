@@ -19,6 +19,7 @@ export function OverviewStrip({
   color,
   tempOnly = false,
   values,
+  pressure = false,
   onChange,
 }: {
   history: History | null;
@@ -30,6 +31,8 @@ export function OverviewStrip({
   tempOnly?: boolean;
   /** The line to draw instead (a scale's weight), with no second line. */
   values?: (number | null)[];
+  /** A Pressure Controller: the pressure is the line (its temperature is its own, not the beer's). */
+  pressure?: boolean;
   onChange: (win: TimeWindow) => void;
 }) {
   const el = useRef<HTMLDivElement | null>(null);
@@ -119,6 +122,15 @@ export function OverviewStrip({
       {history && history.ts.length > 1 ? (
         values ? (
           <Sparkline ts={history.ts} values={values} color={color} from={bounds.from} to={bounds.to} minSpan={100} />
+        ) : pressure ? (
+          <Sparkline
+            ts={history.ts}
+            values={history.pressure ?? history.ts.map(() => null)}
+            color={color}
+            from={bounds.from}
+            to={bounds.to}
+            minSpan={14}
+          />
         ) : tempOnly ? (
           <Sparkline ts={history.ts} values={history.temperature} color={color} from={bounds.from} to={bounds.to} minSpan={2} />
         ) : (

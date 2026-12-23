@@ -2,7 +2,7 @@
  * Deterministic demo devices and history, shared by the ESP32 hub's screen ("Show demo data") and the web app's
  * browser-only demo mode. Pure ES: nothing is recorded, saved to SQLite or sent to webhooks, MQTT or alerts.
  */
-import { DEFAULT_VESSEL, vesselFill } from './devices.js';
+import { DEFAULT_VESSEL, isRaptEncrypted, vesselFill } from './devices.js';
 import { PILL_COLORS, pillIdFromAddress, raptIdFromAddress } from './format.js';
 import { encodeRaptB1 } from './raptThing.js';
 import {
@@ -44,15 +44,24 @@ const PROFILES: readonly SimProfile[] = [
 const THERMO = { address: 'F0:0D:5E:ED:00:10', temp: 18.5, rssi: -52 } as const;
 const CHAMBER = { address: 'F0:0D:5E:ED:00:52', rssi: -64 } as const;
 const LASER = { address: 'F0:0D:5E:ED:00:30', temp: 3.5, rssi: -61, battery: 86 } as const;
+const SPUNDING = { address: 'F0:0D:5E:ED:00:62', rssi: -68 } as const;
 
 export const DEMO_NEARBY_CONTROLLER_ADDRESS = 'E0:E2:E6:96:B6:12';
 export const DEMO_CONTROLLER_THING_NAME = 'TempController-00000000-1111-4222-8333-444444444444';
+export const DEMO_NEARBY_PRESSURE_ADDRESS = '68:EE:8F:00:00:86';
+export const DEMO_PRESSURE_THING_NAME = 'SpundingValve-00000000-1111-4222-8333-555555555555';
 
 /** Sample `brew.rapt.io` script chunk for trying out Add device → RAPT Temperature Controller in demo mode. */
 export const DEMO_CONTROLLER_PAGE_SOURCE =
   '<script>self.__next_f.push([1,"7:[false,{\\"detail\\":{\\"macAddress\\":\\"e0-e2-e6-96-b6-10_HASHDEMO\\",\\"name\\":\\"Cellar Controller\\",\\"firmwareVersion\\":\\"2.0.4\\",\\"thingName\\":\\"' +
   DEMO_CONTROLLER_THING_NAME +
   '\\",\\"controlDeviceMacAddress\\":\\"f0-0d-5e-ed-00-02\\",\\"controlDeviceType\\":\\"PillHydrometer\\",\\"deviceType\\":\\"TempController\\"}}]"])</script>';
+
+/** Likewise for Add device → RAPT Pressure Controller. */
+export const DEMO_PRESSURE_PAGE_SOURCE =
+  '<script>self.__next_f.push([1,"7:[false,{\\"detail\\":{\\"macAddress\\":\\"68-ee-8f-00-00-84_HASHDEMO\\",\\"name\\":\\"Keg Regulator\\",\\"thingName\\":\\"' +
+  DEMO_PRESSURE_THING_NAME +
+  '\\",\\"deviceType\\":\\"SpundingValve\\"}}]"])</script>';
 
 export const isDemoId = (id: string | null | undefined): boolean => Boolean(id && id.startsWith('demo-'));
 
@@ -62,6 +71,8 @@ export interface DemoSample {
   velocity: number | null;
   battery: number | null;
   distance?: number;
+  /** kPa (a Pressure Controller). */
+  pressure?: number;
 }
 
 export interface DemoDevice {
@@ -129,6 +140,18 @@ function laserTemp(t: number): number {
   return Math.round((LASER.temp + 0.4 * Math.sin((2 * Math.PI * t) / (3 * 3_600_000))) * 100) / 100;
 }
 
+/**
+ * The Hazy IPA spunded to 15 psi: the pressure builds as it ferments, then the valve vents it back down a little every
+ * 20 minutes. kPa, in the 0.1 psi steps a RAPT Pressure Controller measures.
+ */
+function spundingPressure(t: number): number {
+  const p = PROFILES[0]!;
+  const done = 1 - 1 / (1 + Math.exp((cycleAgeDays(p, t) - p.mid) / p.width));
+  const vent = ((t % (20 * 60_000)) + 20 * 60_000) % (20 * 60_000);
+  const psi = Math.min(15 - 0.6 * (vent / (20 * 60_000)), 45 * done);
+  return Math.round(Math.max(0, psi) * 10) * 0.6894757293168361;
+}
+
 function makeReading(t: number, s: DemoSample, rssi: number): Reading {
   const fill = s.distance === undefined ? null : vesselFill(s.distance, DEFAULT_VESSEL);
   return {
@@ -140,6 +163,7 @@ function makeReading(t: number, s: DemoSample, rssi: number): Reading {
     rssi,
     tilt: null,
     ...(s.distance === undefined ? {} : { distance: s.distance, fill: fill?.fill ?? null, volume: fill?.volume ?? null }),
+    ...(s.pressure === undefined ? {} : { pressure: Math.round(s.pressure * 1000) / 1000 }),
     x: null,
     y: null,
     z: null,
@@ -164,7 +188,7 @@ function makeDevice(
     id: `demo-${pillIdFromAddress(address)}`,
     kind,
     address,
-    raptId: kind === 'pill' || kind === 'temp-controller' || kind === 'ferm-chamber' ? raptIdFromAddress(address) : address,
+    raptId: kind === 'pill' || isRaptEncrypted(kind) ? raptIdFromAddress(address) : address,
     name,
     color: PILL_COLORS[i % PILL_COLORS.length]!,
     createdAt: firstReadingAt,
@@ -227,7 +251,7 @@ function makeBrew(d: DemoDevice, name: string, style: string, startedAt: number,
   };
 }
 
-/** The demo devices at `now`, including a RAPT Fermentation Chamber linked to the active Pills. */
+/** The demo devices at `now`, including a RAPT Fermentation Chamber linked to the active Pills and a Pressure Controller. */
 export function demoDevices(now: number): DemoDevice[] {
   const pitched = PROFILES.map((p) => now - cycleAgeDays(p, now) * DAY);
 
@@ -347,10 +371,31 @@ export function demoDevices(now: number): DemoDevice[] {
   };
   Object.assign(kegerator.pill, { vessel: DEFAULT_VESSEL, servingUnit: null, keg });
 
-  return [hazy, pils, chamber, spare, fridge, kegerator];
+  const spunding = makeDevice(
+    6,
+    'pressure-controller',
+    SPUNDING.address,
+    'Hazy IPA spunding',
+    SPUNDING.rssi,
+    hazyStart,
+    (t) => ({
+      gravity: null,
+      temperature: Math.round((simulatePill(PROFILES[0]!, t).temperature - 0.6) * 10) / 10,
+      velocity: null,
+      battery: null,
+      pressure: spundingPressure(t),
+    }),
+    now,
+  );
+  Object.assign(spunding.pill, {
+    info: { firmware: null, deviceType: 'RAPT Pressure Controller', payloadVersion: null },
+    hasThingName: true,
+  });
+
+  return [hazy, pils, chamber, spare, fridge, kegerator, spunding];
 }
 
-/** An unadded encrypted `PT B1` Temperature Controller heard nearby in demo mode, ready to test Add device. */
+/** Unadded encrypted `PT B1` devices heard nearby in demo mode, ready to test Add device: a Temperature Controller and a Pressure Controller. */
 export function demoNearby(now: number): NearbyPill[] {
   const heard = now - (now % 15_000);
   const tempC = chamberProbeTemp(heard);
@@ -358,6 +403,9 @@ export function demoNearby(now: number): NearbyPill[] {
     .toString(16)
     .padStart(3, '0')}000`;
   const b1Hex = encodeRaptB1('e0e2e696b610', '0a482501', plain, DEMO_CONTROLLER_THING_NAME);
+  const regulator = regulatorSample(heard);
+  const hex3 = (v: number) => Math.max(0, Math.round(v)).toString(16).padStart(3, '0');
+  const pressurePlain = `${hex3(regulator.temperature * 10)}${hex3(regulator.pressure! / 0.6894757293168361)}`;
   return [
     {
       address: DEMO_NEARBY_CONTROLLER_ADDRESS,
@@ -371,11 +419,31 @@ export function demoNearby(now: number): NearbyPill[] {
       info: { firmware: null, deviceType: null, payloadVersion: null },
       b1Hex,
     },
+    {
+      address: DEMO_NEARBY_PRESSURE_ADDRESS,
+      kind: 'temp-controller',
+      raptId: '68:EE:8F:00:00:84',
+      name: null,
+      firstHeardAt: now - 8 * 60_000,
+      lastHeardAt: heard,
+      rssi: -74,
+      latest: null,
+      info: { firmware: null, deviceType: null, payloadVersion: null },
+      b1Hex: encodeRaptB1('68ee8f000084', '5a1c33e0', pressurePlain, DEMO_PRESSURE_THING_NAME),
+    },
   ];
 }
 
-/** Builds a synthetic DemoDevice for a newly added controller in demo mode. */
+/** A keg on a regulator set to 12 psi, topped up each time it falls 1 psi below (as a RAPT Pressure Controller does). */
+function regulatorSample(t: number): DemoSample {
+  const cycle = 50 * 60_000;
+  const into = (((t % cycle) + cycle) % cycle) / cycle;
+  return { gravity: null, temperature: 4, velocity: null, battery: null, pressure: Math.round((12.4 - into) * 10) * 0.6894757293168361 };
+}
+
+/** Builds a synthetic DemoDevice for a newly added controller (or Pressure Controller) in demo mode. */
 export function makeCustomDemoController(pill: Pill): DemoDevice {
+  if (pill.kind === 'pressure-controller') return { pill, at: regulatorSample };
   return {
     pill,
     at: (t) => ({
@@ -408,6 +476,7 @@ export function demoHistory(d: DemoDevice, from: number, to: number, now: number
     implausible: [],
   };
   const distance: number[] = [];
+  const pressure: number[] = [];
   for (let t = Math.ceil(start / step) * step; t <= end; t += step) {
     const s = d.at(t);
     h.ts.push(t);
@@ -419,8 +488,10 @@ export function demoHistory(d: DemoDevice, from: number, to: number, now: number
     h.tilt.push(null);
     h.implausible.push(false);
     if (s.distance !== undefined) distance.push(s.distance);
+    if (s.pressure !== undefined) pressure.push(Math.round(s.pressure * 1000) / 1000);
   }
   if (d.pill.kind === 'laser-level') h.distance = distance;
+  if (d.pill.kind === 'pressure-controller') h.pressure = pressure;
   return h;
 }
 

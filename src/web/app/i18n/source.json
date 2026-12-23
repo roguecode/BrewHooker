@@ -9,7 +9,7 @@
       "pages/webhooks/strings.ts"
     ]
   },
-  "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"ispindel\", \"tilt\", \"laser-level\" or \"scale\" (thermometers and controllers only send the temperature, a Laser Level how full its keg is, a scale what its platform weighs: the rest is null)": {
+  "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"pressure-controller\", \"ispindel\", \"tilt\", \"laser-level\" or \"scale\" (thermometers and controllers only send the temperature, a Pressure Controller its pressure and its own temperature, a Laser Level how full its keg is, a scale what its platform weighs: the rest is null)": {
     "files": [
       "pages/webhooks/strings.ts"
     ]
@@ -66,6 +66,7 @@
       "components/Ferment.tsx",
       "pages/devices/keg.tsx",
       "pages/kiosk/Kiosk.tsx",
+      "pages/pill/KegDialog.tsx",
       "pages/pill/KegPanel.tsx"
     ]
   },
@@ -82,6 +83,11 @@
   "{amount} left": {
     "files": [
       "pages/devices/keg.tsx"
+    ]
+  },
+  "{amount} of CO2": {
+    "files": [
+      "pages/pill/KegPanel.tsx"
     ]
   },
   "{amount} poured": {
@@ -262,6 +268,12 @@
     ],
     "plural": true
   },
+  "{count} pressure controller recording|{count} pressure controllers recording": {
+    "files": [
+      "pages/Dashboard.tsx"
+    ],
+    "plural": true
+  },
   "{count} reading of {expected}|{count} readings of {expected}": {
     "files": [
       "pages/settings/BluetoothSection.tsx"
@@ -367,6 +379,26 @@
       "units.tsx"
     ]
   },
+  "{gravity}, {temperature} and {pressure}": {
+    "files": [
+      "units.tsx"
+    ]
+  },
+  "{gross} on the scale − {empty} empty = {contents} of beer. At {density} kg a litre, that’s {volume}.": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
+    ]
+  },
+  "{gross} on the scale − {empty} empty = {contents} of CO2": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
+    ]
+  },
+  "{gross} on the scale. Say what it weighs empty to see how much is in it.": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
+    ]
+  },
   "{h} h {m} min": {
     "files": [
       "format.ts"
@@ -423,6 +455,11 @@
     "files": [
       "../../server/screen/strings.ts",
       "format.ts"
+    ]
+  },
+  "{n} L": {
+    "files": [
+      "pages/devices/kegTypes.ts"
     ]
   },
   "{n} min": {
@@ -500,6 +537,11 @@
       "pages/screens/FoundScreens.tsx"
     ]
   },
+  "{name} added to your types": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
+    ]
+  },
   "{name} documentation": {
     "files": [
       "pages/webhooks/PresetGrid.tsx"
@@ -508,6 +550,11 @@
   "{name} files everything a webhook sends under one device, so readings from several pills would be mixed together. Choose one pill below, and make another webhook, with its own {name} device, for each other pill.": {
     "files": [
       "pages/webhooks/ScheduleFields.tsx"
+    ]
+  },
+  "{name} goes with the earlier cylinders, as it was. Leave this off to put its settings right.": {
+    "files": [
+      "pages/devices/keg.tsx"
     ]
   },
   "{name} has been saved.": {
@@ -537,6 +584,11 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
+  "{name} is marked empty and stays as it was. Leave this off to put its settings right.": {
+    "files": [
+      "pages/devices/keg.tsx"
+    ]
+  },
   "{name} is restarting": {
     "files": [
       "pages/screens/ScreenEditor.tsx"
@@ -561,7 +613,7 @@
   },
   "{name} is still on tap: kegging up another beer marks it empty.": {
     "files": [
-      "pages/pill/KegPanel.tsx"
+      "pages/pill/KegDialog.tsx"
     ]
   },
   "{name} is up to date": {
@@ -572,7 +624,7 @@
   },
   "{name} kegged up": {
     "files": [
-      "pages/pill/KegPanel.tsx"
+      "pages/pill/KegDialog.tsx"
     ]
   },
   "{name} moved to position {n} of {total}.": {
@@ -652,6 +704,11 @@
       "components/Ferment.tsx"
     ]
   },
+  "{percent}% full": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
+    ]
+  },
   "{percent}% used": {
     "files": [
       "pages/settings/StatusSection.tsx"
@@ -667,6 +724,7 @@
     "files": [
       "pages/Dashboard.tsx",
       "pages/dashboard/LaserCard.tsx",
+      "pages/dashboard/PressureCard.tsx",
       "pages/dashboard/ThermometerCard.tsx",
       "pages/pill/Tiles.tsx"
     ]
@@ -760,6 +818,11 @@
     "files": [
       "pages/pill/ScalePanel.tsx",
       "pages/screens/ScreenEditor.tsx"
+    ]
+  },
+  "{weight} empty": {
+    "files": [
+      "pages/devices/kegTypes.ts"
     ]
   },
   "{what} · experimental": {
@@ -1001,6 +1064,11 @@
       "pages/alerts/RuleExample.tsx"
     ]
   },
+  "A Pressure Controller's temperature is its own, not the beer's, so it's left out of this alert.": {
+    "files": [
+      "pages/alerts/RuleModal.tsx"
+    ]
+  },
   "A profile keeps this brew's own alerts and its events, timed from its start, for a brew you start with it.": {
     "files": [
       "pages/brews/profiles.tsx"
@@ -1058,6 +1126,11 @@
       "pages/pill/DataSources.tsx"
     ]
   },
+  "Above the air around it": {
+    "files": [
+      "pages/pill/Tiles.tsx"
+    ]
+  },
   "ABV": {
     "files": [
       "pages/brews/BrewPage.tsx",
@@ -1072,7 +1145,7 @@
   },
   "ABV (%)": {
     "files": [
-      "pages/pill/KegPanel.tsx"
+      "pages/pill/KegDialog.tsx"
     ]
   },
   "ABV by the {formula}: {math}.": {
@@ -1193,9 +1266,24 @@
       "pages/alerts/ChannelEditor.tsx"
     ]
   },
+  "Add a cylinder type…": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
+    ]
+  },
   "Add a device": {
     "files": [
       "pages/devices/AddDevice.tsx"
+    ]
+  },
+  "Add a keg or cylinder": {
+    "files": [
+      "pages/settings/KegTypesSection.tsx"
+    ]
+  },
+  "Add a keg type…": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
     ]
   },
   "Add a pill on the dashboard and its readings show up here.": {
@@ -1294,6 +1382,11 @@
       "pages/settings/RecorderPanel.tsx"
     ]
   },
+  "Add one": {
+    "files": [
+      "pages/settings/KegTypesSection.tsx"
+    ]
+  },
   "Add one to get notified.": {
     "files": [
       "pages/alerts/AlertsPage.tsx"
@@ -1313,6 +1406,12 @@
   "Add point": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
+    ]
+  },
+  "Add Pressure Controller": {
+    "files": [
+      "pages/dashboard/NearbyCard.tsx",
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
   "Add Temperature Controller": {
@@ -1829,8 +1928,19 @@
       "components/Chart.tsx"
     ]
   },
+  "As it was": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
+    ]
+  },
+  "As it’s set up now": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
+    ]
+  },
   "Asking the scale…": {
     "files": [
+      "pages/pill/KegContainer.tsx",
       "pages/pill/ScalePanel.tsx"
     ]
   },
@@ -2064,7 +2174,7 @@
   },
   "Between 0 and 30": {
     "files": [
-      "pages/pill/KegPanel.tsx"
+      "pages/pill/KegDialog.tsx"
     ]
   },
   "Big numbers": {
@@ -2526,12 +2636,13 @@
       "pages/brews/EditBrewModal.tsx",
       "pages/brews/events.tsx",
       "pages/brews/profiles.tsx",
-      "pages/pill/KegPanel.tsx",
+      "pages/pill/KegDialog.tsx",
       "pages/pill/ScalePanel.tsx",
       "pages/pill/StartBrewModal.tsx",
       "pages/screens/ScreenEditor.tsx",
       "pages/settings/BackupSection.tsx",
       "pages/settings/DangerZoneSection.tsx",
+      "pages/settings/KegTypesSection.tsx",
       "pages/settings/OwnerSection.tsx",
       "pages/webhooks/WebhookEditor.tsx"
     ]
@@ -2559,6 +2670,7 @@
   "Caught": {
     "files": [
       "pages/Dashboard.tsx",
+      "pages/dashboard/PressureCard.tsx",
       "pages/dashboard/ThermometerCard.tsx",
       "pages/pill/Tiles.tsx"
     ]
@@ -2672,7 +2784,7 @@
   },
   "Cheers! 🍻": {
     "files": [
-      "pages/pill/KegPanel.tsx",
+      "pages/pill/KegDialog.tsx",
       "pages/pill/StartBrewModal.tsx"
     ]
   },
@@ -2768,7 +2880,9 @@
   },
   "CO2 cylinder": {
     "files": [
-      "pages/devices/scale.tsx"
+      "pages/devices/keg.tsx",
+      "pages/devices/scale.tsx",
+      "pages/settings/KegTypesSection.tsx"
     ]
   },
   "CO2 leaking": {
@@ -2811,6 +2925,21 @@
   "Commit {commit}, built {time}": {
     "files": [
       "pages/settings/UpdateSection.tsx"
+    ]
+  },
+  "Common ones that come with BrewHooker": {
+    "files": [
+      "pages/settings/KegTypesSection.tsx"
+    ]
+  },
+  "Common ones, approximate": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
+    ]
+  },
+  "Common sizes": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
     ]
   },
   "Compact": {
@@ -2900,6 +3029,12 @@
   "Controller only": {
     "files": [
       "pages/pill/HistoryPanel.tsx"
+    ]
+  },
+  "Controller temperature": {
+    "files": [
+      "pages/pill/HistoryPanel.tsx",
+      "pages/pill/Tiles.tsx"
     ]
   },
   "Copied": {
@@ -3010,6 +3145,12 @@
       "pages/dashboard/NearbyCard.tsx"
     ]
   },
+  "Couldn't add the Pressure Controller": {
+    "files": [
+      "pages/dashboard/NearbyCard.tsx",
+      "pages/devices/RaptControllerTab.tsx"
+    ]
+  },
   "Couldn't add the scale": {
     "files": [
       "pages/dashboard/NearbyCard.tsx"
@@ -3094,6 +3235,7 @@
   "Couldn't delete": {
     "files": [
       "pages/brews/BrewPage.tsx",
+      "pages/settings/KegTypesSection.tsx",
       "pages/settings/TokensSection.tsx",
       "pages/webhooks/WebhooksPage.tsx"
     ]
@@ -3178,7 +3320,7 @@
   },
   "Couldn't keg it up": {
     "files": [
-      "pages/pill/KegPanel.tsx"
+      "pages/pill/KegDialog.tsx"
     ]
   },
   "Couldn't load alerts": {
@@ -3269,6 +3411,11 @@
       "pages/screens/BrowserSetup.tsx"
     ]
   },
+  "Couldn't put it on": {
+    "files": [
+      "pages/pill/KegDialog.tsx"
+    ]
+  },
   "Couldn't put the original firmware back": {
     "files": [
       "pages/screens/ScreenEditor.tsx"
@@ -3323,6 +3470,11 @@
       "pages/webhooks/WebhookEditor.tsx"
     ]
   },
+  "Couldn't save it": {
+    "files": [
+      "pages/pill/KegDialog.tsx"
+    ]
+  },
   "Couldn't save the event": {
     "files": [
       "pages/brews/events.tsx"
@@ -3336,11 +3488,6 @@
   "Couldn't save the image": {
     "files": [
       "pages/pill/HistoryPanel.tsx"
-    ]
-  },
-  "Couldn't save the keg": {
-    "files": [
-      "pages/pill/KegPanel.tsx"
     ]
   },
   "Couldn't save the name": {
@@ -3371,6 +3518,12 @@
   "Couldn't save the time zone": {
     "files": [
       "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "Couldn't save the type": {
+    "files": [
+      "pages/pill/KegContainer.tsx",
+      "pages/settings/KegTypesSection.tsx"
     ]
   },
   "Couldn't send a test": {
@@ -3463,7 +3616,7 @@
   },
   "Count the readings since then.": {
     "files": [
-      "pages/pill/KegPanel.tsx"
+      "pages/pill/KegDialog.tsx"
     ]
   },
   "Count what’s left in something of your own, like 330 ml cans or 425 ml glasses. It’s used when Custom is picked as the volume unit, next to °C and °F.": {
@@ -3553,6 +3706,12 @@
       "pages/webhooks/strings.ts"
     ]
   },
+  "Cylinder": {
+    "files": [
+      "pages/pill/KegContainer.tsx",
+      "pages/pill/KegPanel.tsx"
+    ]
+  },
   "Daily backups go by it.": {
     "files": [
       "pages/settings/HardwareSection.tsx"
@@ -3616,6 +3775,11 @@
       "pages/alerts/strings.ts"
     ]
   },
+  "Days since it was kegged up": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
   "Days since the brew started": {
     "files": [
       "pages/brews/SummaryChart.tsx",
@@ -3628,6 +3792,11 @@
     ]
   },
   "Default gravity unit": {
+    "files": [
+      "pages/settings/HubSection.tsx"
+    ]
+  },
+  "Default pressure unit": {
     "files": [
       "pages/settings/HubSection.tsx"
     ]
@@ -3657,6 +3826,7 @@
       "pages/brews/profiles.tsx",
       "pages/pill/CalibrationWizard.tsx",
       "pages/pill/KegPanel.tsx",
+      "pages/settings/KegTypesSection.tsx",
       "pages/settings/PillsSection.tsx",
       "pages/settings/TokensSection.tsx",
       "pages/webhooks/WebhooksPage.tsx"
@@ -3670,6 +3840,7 @@
       "pages/brews/BrewPage.tsx",
       "pages/brews/profiles.tsx",
       "pages/pill/KegPanel.tsx",
+      "pages/settings/KegTypesSection.tsx",
       "pages/settings/TokensSection.tsx",
       "pages/webhooks/WebhooksPage.tsx"
     ]
@@ -3678,6 +3849,7 @@
     "files": [
       "pages/alerts/ChannelsPanel.tsx",
       "pages/pill/KegPanel.tsx",
+      "pages/settings/KegTypesSection.tsx",
       "pages/settings/PillsSection.tsx",
       "pages/settings/TokensSection.tsx"
     ]
@@ -4063,6 +4235,11 @@
       "pages/alerts/RuleModal.tsx"
     ]
   },
+  "Earlier cylinders": {
+    "files": [
+      "pages/pill/KegPanel.tsx"
+    ]
+  },
   "Earlier kegs": {
     "files": [
       "pages/pill/KegPanel.tsx"
@@ -4082,6 +4259,7 @@
       "pages/brews/profiles.tsx",
       "pages/pill/KegPanel.tsx",
       "pages/screens/ScreenCard.tsx",
+      "pages/settings/KegTypesSection.tsx",
       "pages/webhooks/WebhooksPage.tsx"
     ]
   },
@@ -4094,8 +4272,10 @@
     "files": [
       "pages/alerts/ChannelEditor.tsx",
       "pages/brews/profiles.tsx",
+      "pages/pill/KegDialog.tsx",
       "pages/pill/KegPanel.tsx",
-      "pages/screens/ScreenCard.tsx"
+      "pages/screens/ScreenCard.tsx",
+      "pages/settings/KegTypesSection.tsx"
     ]
   },
   "Edit alert": {
@@ -4154,9 +4334,22 @@
       "pages/webhooks/RequestFields.tsx"
     ]
   },
+  "Empty weight": {
+    "files": [
+      "pages/pill/KegDialog.tsx",
+      "pages/settings/KegTypesSection.tsx"
+    ]
+  },
+  "empty weight not known": {
+    "files": [
+      "pages/settings/KegTypesSection.tsx"
+    ]
+  },
   "Empty, it weighs ({unit})": {
     "files": [
-      "pages/pill/ScalePanel.tsx"
+      "pages/pill/KegContainer.tsx",
+      "pages/pill/ScalePanel.tsx",
+      "pages/settings/KegTypesSection.tsx"
     ]
   },
   "Empty: down to the bottom (mm)": {
@@ -4661,7 +4854,7 @@
   },
   "Fill in from a brew": {
     "files": [
-      "pages/pill/KegPanel.tsx"
+      "pages/pill/KegDialog.tsx"
     ]
   },
   "Fill in Password to go with the username": {
@@ -4899,6 +5092,11 @@
   "Found a RAPT Pill nearby": {
     "files": [
       "pages/dashboard/FirstRunGuide.tsx",
+      "pages/dashboard/NearbyCard.tsx"
+    ]
+  },
+  "Found a RAPT Pressure Controller nearby": {
+    "files": [
       "pages/dashboard/NearbyCard.tsx"
     ]
   },
@@ -5485,12 +5683,16 @@
   },
   "Holds": {
     "files": [
-      "pages/kiosk/Kiosk.tsx"
+      "pages/kiosk/Kiosk.tsx",
+      "pages/pill/KegContainer.tsx",
+      "pages/settings/KegTypesSection.tsx"
     ]
   },
   "Holds (litres)": {
     "files": [
-      "pages/pill/VesselSettings.tsx"
+      "pages/pill/KegContainer.tsx",
+      "pages/pill/VesselSettings.tsx",
+      "pages/settings/KegTypesSection.tsx"
     ]
   },
   "Home Assistant discovery, when it's on.": {
@@ -5526,6 +5728,7 @@
   "How full it is": {
     "files": [
       "pages/dashboard/ScaleCard.tsx",
+      "pages/pill/KegContainer.tsx",
       "pages/pill/PillPage.tsx",
       "pages/pill/Tiles.tsx"
     ]
@@ -5535,7 +5738,7 @@
       "pages/devices/keg.tsx"
     ]
   },
-  "How full the keg is comes from how far down the beer is. A keg with straight sides is assumed. Changing these changes how full it was, everywhere, as nothing but the distance is stored.": {
+  "How full the keg is comes from how far down the beer is. A keg with straight sides is assumed. Changing these changes how full it was too, apart from earlier kegs: they keep the keg they were in.": {
     "files": [
       "pages/pill/VesselSettings.tsx"
     ]
@@ -5670,6 +5873,11 @@
   "Icon licence": {
     "files": [
       "pages/settings/SettingsPage.tsx"
+    ]
+  },
+  "Id of the beer kegged up on the Laser Level or scale (\"\" when none)": {
+    "files": [
+      "pages/webhooks/strings.ts"
     ]
   },
   "Id of the brew running on the pill (\"\" when none)": {
@@ -5903,6 +6111,11 @@
       "pages/pill/ChamberHistory.tsx"
     ]
   },
+  "In use": {
+    "files": [
+      "pages/pill/KegPanel.tsx"
+    ]
+  },
   "Include betas": {
     "files": [
       "pages/pill/ScalePanel.tsx"
@@ -6045,6 +6258,11 @@
       "pages/alerts/RuleExample.tsx"
     ]
   },
+  "It has to be on to change what’s on it.": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
+    ]
+  },
   "It hasn't sent a reading yet. It's added as soon as one arrives (for the next 2 hours), or it shows up here to add. If nothing comes:": {
     "files": [
       "pages/devices/IspindelTab.tsx"
@@ -6052,7 +6270,9 @@
   },
   "It holds ({unit})": {
     "files": [
-      "pages/pill/ScalePanel.tsx"
+      "pages/pill/KegContainer.tsx",
+      "pages/pill/ScalePanel.tsx",
+      "pages/settings/KegTypesSection.tsx"
     ]
   },
   "It is switched off.": {
@@ -6207,7 +6427,22 @@
   },
   "It was kegged earlier": {
     "files": [
-      "pages/pill/KegPanel.tsx"
+      "pages/pill/KegDialog.tsx"
+    ]
+  },
+  "It was put on earlier": {
+    "files": [
+      "pages/pill/KegDialog.tsx"
+    ]
+  },
+  "It’s a different cylinder": {
+    "files": [
+      "pages/devices/keg.tsx"
+    ]
+  },
+  "It’s a different keg": {
+    "files": [
+      "pages/devices/keg.tsx"
     ]
   },
   "It's a GeekMagic Ultra": {
@@ -6235,6 +6470,11 @@
       "pages/devices/scale.tsx"
     ]
   },
+  "It’s on there empty": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
+    ]
+  },
   "It's on, empty": {
     "files": [
       "pages/pill/ScalePanel.tsx"
@@ -6243,6 +6483,11 @@
   "It's on, full": {
     "files": [
       "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "It’s stamped on the cylinder, often after TW or TARE.": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
     ]
   },
   "It's switched off for now.": {
@@ -6293,6 +6538,11 @@
   "Its own screen": {
     "files": [
       "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "Its own, not the beer's": {
+    "files": [
+      "pages/pill/Tiles.tsx"
     ]
   },
   "Its setup code": {
@@ -6387,7 +6637,9 @@
       "pages/dashboard/PillRow.tsx",
       "pages/devices/scale.tsx",
       "pages/kiosk/Kiosk.tsx",
-      "pages/pill/KegPanel.tsx"
+      "pages/pill/KegPanel.tsx",
+      "pages/settings/KegTypesSection.tsx",
+      "pages/webhooks/strings.ts"
     ]
   },
   "Keg emptied": {
@@ -6410,8 +6662,14 @@
       "pages/pill/VesselSettings.tsx"
     ]
   },
+  "Keg type": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
+    ]
+  },
   "Keg up": {
     "files": [
+      "pages/pill/KegDialog.tsx",
       "pages/pill/KegPanel.tsx"
     ]
   },
@@ -6433,7 +6691,7 @@
   },
   "Kegged up at": {
     "files": [
-      "pages/pill/KegPanel.tsx"
+      "pages/pill/KegDialog.tsx"
     ]
   },
   "KegLand's Bluetooth hydrometer and thermometer. The hub hears it directly, or through a Bluetooth relay.": {
@@ -6444,6 +6702,11 @@
   "KegLand's Bluetooth thermometer. The hub hears it directly, or through a Bluetooth relay, and records it once a minute.": {
     "files": [
       "pages/devices/AddDevice.tsx"
+    ]
+  },
+  "KegLand's digital spunding valve and regulator. It broadcasts its pressure over Bluetooth, encrypted with its thingName from brew.rapt.io.": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
   "KegLand's fermentation fridge. On recent firmware it broadcasts its temperature over Bluetooth, encrypted with its thingName from brew.rapt.io.": {
@@ -6464,6 +6727,21 @@
   "KegLand's temperature controller. On recent firmware it broadcasts its temperature over Bluetooth, encrypted with its thingName from brew.rapt.io.": {
     "files": [
       "pages/devices/RaptControllerTab.tsx"
+    ]
+  },
+  "Kegs already kegged up in one keep its size and weight.": {
+    "files": [
+      "pages/settings/KegTypesSection.tsx"
+    ]
+  },
+  "Kegs and cylinders": {
+    "files": [
+      "pages/settings/KegTypesSection.tsx"
+    ]
+  },
+  "Kegs vary by a few hundred grams. Weigh yours empty if you can.": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
     ]
   },
   "Kept in {folder} on the Pi.": {
@@ -6552,6 +6830,7 @@
     "files": [
       "../../server/screen/render.ts",
       "components/imageLinkOptions.ts",
+      "pages/dashboard/PressureCard.tsx",
       "pages/dashboard/ThermometerCard.tsx",
       "pages/kiosk/Kiosk.tsx"
     ]
@@ -6814,6 +7093,16 @@
       "pages/screens/AddScreen.tsx"
     ]
   },
+  "Leave the weight blank if they differ. It’s stamped on each cylinder, often after TW or TARE.": {
+    "files": [
+      "pages/settings/KegTypesSection.tsx"
+    ]
+  },
+  "Leave the weight blank if you don’t know it. You can take it from the scale when you keg up.": {
+    "files": [
+      "pages/settings/KegTypesSection.tsx"
+    ]
+  },
   "Left": {
     "files": [
       "pages/dashboard/PillRow.tsx",
@@ -6943,6 +7232,21 @@
     ]
   },
   "Litres in the keg (RAPT Laser Levels and keg scales; null for other devices)": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
+  "Litres of the beer left": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
+  "Litres of the beer poured": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
+  "Litres that went into the keg": {
     "files": [
       "pages/webhooks/strings.ts"
     ]
@@ -7127,6 +7431,12 @@
     ]
   },
   "Matches {address}": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/settings/RecorderPanel.tsx"
+    ]
+  },
+  "Matches {address} ({pressure})": {
     "files": [
       "pages/devices/RaptControllerTab.tsx",
       "pages/settings/RecorderPanel.tsx"
@@ -7331,12 +7641,14 @@
       "pages/brews/EditBrewModal.tsx",
       "pages/brews/profiles.tsx",
       "pages/devices/RaptControllerTab.tsx",
-      "pages/pill/KegPanel.tsx",
+      "pages/pill/KegContainer.tsx",
+      "pages/pill/KegDialog.tsx",
       "pages/pill/PillSettings.tsx",
       "pages/pill/StartBrewModal.tsx",
       "pages/screens/AddScreen.tsx",
       "pages/screens/BrowserSetup.tsx",
       "pages/screens/ScreenEditor.tsx",
+      "pages/settings/KegTypesSection.tsx",
       "pages/settings/TokensSection.tsx",
       "pages/webhooks/RequestFields.tsx",
       "pages/webhooks/WebhookEditor.tsx"
@@ -7345,7 +7657,8 @@
   "Name (optional)": {
     "files": [
       "pages/devices/IspindelTab.tsx",
-      "pages/devices/ScaleTab.tsx"
+      "pages/devices/ScaleTab.tsx",
+      "pages/pill/KegDialog.tsx"
     ]
   },
   "Name for the chamber {id} (optional)": {
@@ -7369,6 +7682,11 @@
     ]
   },
   "Name for the pill {id} (optional)": {
+    "files": [
+      "pages/dashboard/NearbyCard.tsx"
+    ]
+  },
+  "Name for the Pressure Controller {id} (optional)": {
     "files": [
       "pages/dashboard/NearbyCard.tsx"
     ]
@@ -7463,6 +7781,17 @@
       "pages/alerts/RuleModal.tsx"
     ]
   },
+  "New cylinder": {
+    "files": [
+      "pages/pill/KegDialog.tsx",
+      "pages/pill/KegPanel.tsx"
+    ]
+  },
+  "New cylinder put on": {
+    "files": [
+      "pages/pill/KegDialog.tsx"
+    ]
+  },
   "New offset": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
@@ -7527,6 +7856,7 @@
   "Next": {
     "files": [
       "pages/Dashboard.tsx",
+      "pages/dashboard/PressureCard.tsx",
       "pages/dashboard/ThermometerCard.tsx",
       "pages/screens/BrowserSetup.tsx"
     ]
@@ -7740,13 +8070,18 @@
   },
   "None": {
     "files": [
-      "pages/pill/KegPanel.tsx",
+      "pages/pill/KegDialog.tsx",
       "pages/pill/StartBrewModal.tsx"
     ]
   },
   "None (only on your own network)": {
     "files": [
       "pages/alerts/strings.ts"
+    ]
+  },
+  "None of your own yet.": {
+    "files": [
+      "pages/settings/KegTypesSection.tsx"
     ]
   },
   "None published yet": {
@@ -7845,6 +8180,11 @@
   "Not listening: {error}": {
     "files": [
       "pages/settings/BluetoothSection.tsx"
+    ]
+  },
+  "Not live": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
     ]
   },
   "not needed": {
@@ -8185,6 +8525,11 @@
       "pages/webhooks/WebhooksPage.tsx"
     ]
   },
+  "On for": {
+    "files": [
+      "pages/pill/KegPanel.tsx"
+    ]
+  },
   "On GitHub": {
     "files": [
       "components/UpdateBanner.tsx",
@@ -8212,6 +8557,11 @@
     "files": [
       "pages/settings/BackupSection.tsx",
       "pages/settings/StatusSection.tsx"
+    ]
+  },
+  "On the scale now": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
     ]
   },
   "On this device, join the screen's Wi-Fi network: \"Smart weather clock\", \"GIFTV\" on a GeekMagic Ultra, or \"RaptHooker-Screen-…\" for a screen that already has BrewHooker. Then come back to this page.": {
@@ -8307,7 +8657,7 @@
   },
   "Only fills in the boxes below: change anything you like.": {
     "files": [
-      "pages/pill/KegPanel.tsx"
+      "pages/pill/KegDialog.tsx"
     ]
   },
   "Only for protected topics. Or use a username and password instead.": {
@@ -8701,7 +9051,7 @@
     "files": [
       "pages/brews/EditBrewModal.tsx",
       "pages/brews/events.tsx",
-      "pages/pill/KegPanel.tsx",
+      "pages/pill/KegDialog.tsx",
       "pages/pill/StartBrewModal.tsx"
     ]
   },
@@ -9103,6 +9453,11 @@
       "components/PictureDesigner.tsx"
     ]
   },
+  "Press New cylinder whenever you change it, to see how much of each one you’ve used.": {
+    "files": [
+      "pages/pill/KegPanel.tsx"
+    ]
+  },
   "Press the board's RESET button (or unplug it and plug it back in): a board put in its boot loader by hand stays there until it's reset.": {
     "files": [
       "pages/devices/ScaleTab.tsx"
@@ -9111,6 +9466,59 @@
   "Press the BOOT button on the scale, briefly.": {
     "files": [
       "pages/devices/ScaleTab.tsx"
+    ]
+  },
+  "Pressure": {
+    "files": [
+      "../../server/screen/render.ts",
+      "components/Chart.tsx",
+      "pages/dashboard/PillRow.tsx",
+      "pages/dashboard/PressureCard.tsx",
+      "pages/pill/PillPage.tsx",
+      "pages/pill/Tiles.tsx"
+    ]
+  },
+  "Pressure · Bluetooth": {
+    "files": [
+      "pages/devices/AddDevice.tsx"
+    ]
+  },
+  "Pressure ({unit})": {
+    "files": [
+      "components/Chart.tsx"
+    ]
+  },
+  "Pressure above the air around it, kPa (RAPT Pressure Controllers; null for other devices)": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
+  "Pressure Controller": {
+    "files": [
+      "pages/dashboard/PillRow.tsx",
+      "pages/dashboard/PressureCard.tsx",
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/kiosk/Kiosk.tsx"
+    ]
+  },
+  "Pressure Controller settings": {
+    "files": [
+      "pages/pill/PillSettings.tsx"
+    ]
+  },
+  "Pressure unit": {
+    "files": [
+      "units.tsx"
+    ]
+  },
+  "Pressure, bar (RAPT Pressure Controllers)": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
+  "Pressure, psi (RAPT Pressure Controllers)": {
+    "files": [
+      "pages/webhooks/strings.ts"
     ]
   },
   "Preview": {
@@ -9209,6 +9617,21 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
+  "Put it on": {
+    "files": [
+      "pages/pill/KegDialog.tsx"
+    ]
+  },
+  "put on {date} ({days} ago)": {
+    "files": [
+      "pages/pill/KegPanel.tsx"
+    ]
+  },
+  "Put on at": {
+    "files": [
+      "pages/pill/KegDialog.tsx"
+    ]
+  },
   "Put on something you know the weight of:": {
     "files": [
       "pages/pill/ScalePanel.tsx"
@@ -9275,6 +9698,11 @@
     ]
   },
   "RAPT Fermentation Chamber": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
+    ]
+  },
+  "RAPT Pressure Controller": {
     "files": [
       "pages/devices/RaptControllerTab.tsx"
     ]
@@ -9555,6 +9983,11 @@
     ]
   },
   "Remove platform": {
+    "files": [
+      "pages/pill/PillSettings.tsx"
+    ]
+  },
+  "Remove Pressure Controller": {
     "files": [
       "pages/pill/PillSettings.tsx"
     ]
@@ -9884,13 +10317,14 @@
       "pages/brews/profiles.tsx",
       "pages/pill/ControllerSettings.tsx",
       "pages/pill/DataSources.tsx",
-      "pages/pill/KegPanel.tsx",
+      "pages/pill/KegDialog.tsx",
       "pages/pill/PillSettings.tsx",
       "pages/pill/ScalePanel.tsx",
       "pages/screens/ScreenEditor.tsx",
       "pages/settings/BackupSection.tsx",
       "pages/settings/HardwareSection.tsx",
       "pages/settings/HubSection.tsx",
+      "pages/settings/KegTypesSection.tsx",
       "pages/settings/MqttSection.tsx"
     ]
   },
@@ -9935,6 +10369,11 @@
       "pages/brews/profiles.tsx"
     ]
   },
+  "Save type": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
+    ]
+  },
   "Save unit": {
     "files": [
       "pages/pill/VesselSettings.tsx"
@@ -9950,7 +10389,8 @@
       "pages/alerts/ChannelEditor.tsx",
       "pages/pill/ControllerSettings.tsx",
       "pages/pill/DataSources.tsx",
-      "pages/pill/KegPanel.tsx"
+      "pages/pill/KegDialog.tsx",
+      "pages/settings/KegTypesSection.tsx"
     ]
   },
   "Saved \"{name}\"": {
@@ -9971,6 +10411,11 @@
   "Saving the settings for this hub": {
     "files": [
       "pages/devices/ispindelApi.ts"
+    ]
+  },
+  "Saving this ends {name}: it’s kept with the earlier ones.": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Saving…": {
@@ -10368,6 +10813,7 @@
   },
   "Settling…": {
     "files": [
+      "pages/pill/KegContainer.tsx",
       "pages/pill/ScalePanel.tsx"
     ]
   },
@@ -10569,6 +11015,7 @@
       "pages/Dashboard.tsx",
       "pages/dashboard/LaserCard.tsx",
       "pages/dashboard/PillRow.tsx",
+      "pages/dashboard/PressureCard.tsx",
       "pages/dashboard/ScaleCard.tsx",
       "pages/dashboard/ThermometerCard.tsx",
       "pages/kiosk/Kiosk.tsx",
@@ -10919,6 +11366,11 @@
       "pages/pill/StartBrewModal.tsx"
     ]
   },
+  "Started with": {
+    "files": [
+      "pages/pill/KegPanel.tsx"
+    ]
+  },
   "Started: {date}": {
     "files": [
       "pages/brews/brewText.ts"
@@ -10961,6 +11413,7 @@
   },
   "Steady": {
     "files": [
+      "pages/pill/KegContainer.tsx",
       "pages/pill/ScalePanel.tsx",
       "pages/pill/Tiles.tsx"
     ]
@@ -11033,7 +11486,7 @@
   "Style": {
     "files": [
       "pages/brews/EditBrewModal.tsx",
-      "pages/pill/KegPanel.tsx",
+      "pages/pill/KegDialog.tsx",
       "pages/pill/StartBrewModal.tsx"
     ]
   },
@@ -11427,6 +11880,16 @@
       "pages/devices/scalesApi.ts"
     ]
   },
+  "That's lighter than the empty cylinder. Is that its empty weight?": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
+    ]
+  },
+  "That's lighter than the empty keg. Is it the right type?": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
+    ]
+  },
   "That's more than 10 °C out: check the number and that both are in the same liquid.": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
@@ -11440,6 +11903,16 @@
   "That's more than an offset can fix (50 points). Is the pill floating in plain water?": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
+    ]
+  },
+  "That's more than the cylinder holds. Is that its empty weight?": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
+    ]
+  },
+  "That's more than the keg holds. Is it the right type?": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
     ]
   },
   "That's not a BrewHooker screen.": {
@@ -11465,6 +11938,11 @@
   "The backups guide": {
     "files": [
       "pages/settings/BackupSection.tsx"
+    ]
+  },
+  "The beer": {
+    "files": [
+      "pages/pill/KegDialog.tsx"
     ]
   },
   "The beer gets too cold": {
@@ -11910,6 +12388,21 @@
       "pages/pill/ScalePanel.tsx"
     ]
   },
+  "The kegged beer's ABV, %": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
+  "The kegged beer's name": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
+  "The kegged beer's style": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
   "The last 8 weeks are kept.": {
     "files": [
       "pages/settings/BackupSection.tsx"
@@ -11963,6 +12456,11 @@
   "The one it uses now": {
     "files": [
       "pages/devices/IspindelTab.tsx"
+    ]
+  },
+  "The ones you have, to pick from when you keg up on a scale. Changing one here doesn’t change kegs already kegged up.": {
+    "files": [
+      "pages/settings/KegTypesSection.tsx"
     ]
   },
   "The owner also sees the hub's Tailscale address here, if it has one.": {
@@ -12070,9 +12568,24 @@
       "pages/pill/ScalePanel.tsx"
     ]
   },
+  "The scale isn't answering, so this is from {time}.": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
+    ]
+  },
   "The scale isn't answering: {error}": {
     "files": [
       "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "The scale isn't answering.": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
+    ]
+  },
+  "The scale isn't calibrated yet, so this can't be right. Calibrate it first, under Zero and calibrate.": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
     ]
   },
   "The scale isn't getting readings from this platform's load cells. Check its wiring.": {
@@ -12250,6 +12763,11 @@
       "pages/pill/ControllerSettings.tsx"
     ]
   },
+  "Their weights are approximate. Add your own to be exact.": {
+    "files": [
+      "pages/settings/KegTypesSection.tsx"
+    ]
+  },
   "Theme": {
     "files": [
       "components/PictureDesigner.tsx",
@@ -12275,6 +12793,11 @@
   "There’s less on the platform than when it’s empty.": {
     "files": [
       "pages/devices/scale.tsx"
+    ]
+  },
+  "There's nothing on the scale.": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
     ]
   },
   "Thermometer": {
@@ -12464,6 +12987,11 @@
       "pages/screens/strings.ts"
     ]
   },
+  "This keg keeps the size it had. Tick this if that was wrong.": {
+    "files": [
+      "pages/pill/KegDialog.tsx"
+    ]
+  },
   "this page": {
     "files": [
       "components/ImageLink.tsx"
@@ -12548,6 +13076,11 @@
   "This screen belongs to another hub. Reset it from that hub, or add it from Found on your network.": {
     "files": [
       "pages/screens/SetupPanel.tsx"
+    ]
+  },
+  "This takes the place of {name}, which goes with the earlier cylinders.": {
+    "files": [
+      "pages/pill/KegDialog.tsx"
     ]
   },
   "This webhook's interval, seconds": {
@@ -12867,7 +13400,7 @@
   },
   "Under {device}. Everything here is optional: how much is left comes from what {device} measures.": {
     "files": [
-      "pages/pill/KegPanel.tsx"
+      "pages/pill/KegDialog.tsx"
     ]
   },
   "Undo": {
@@ -13143,6 +13676,11 @@
       "units.tsx"
     ]
   },
+  "Use the keg as it’s set up now": {
+    "files": [
+      "pages/pill/KegDialog.tsx"
+    ]
+  },
   "Use the pill's gravity": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
@@ -13151,6 +13689,11 @@
   "Use the pill's values for everything": {
     "files": [
       "pages/pill/DataSources.tsx"
+    ]
+  },
+  "Used": {
+    "files": [
+      "pages/pill/KegPanel.tsx"
     ]
   },
   "Used in notifications, and by every browser that hasn't picked its own units. A browser's own choice (below, or in the top bar) stays with that browser.": {
@@ -13345,6 +13888,11 @@
       "pages/devices/RaptControllerTab.tsx"
     ]
   },
+  "Warmed by its electronics, so it reads warmer than the air around it.": {
+    "files": [
+      "pages/pill/Tiles.tsx"
+    ]
+  },
   "Warnings": {
     "files": [
       "pages/settings/SystemSection.tsx"
@@ -13532,6 +14080,11 @@
       "pages/pill/DataSources.tsx"
     ]
   },
+  "What to call it": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
+    ]
+  },
   "What to do": {
     "files": [
       "pages/alerts/RuleModal.tsx"
@@ -13625,6 +14178,11 @@
       "pages/webhooks/ScheduleFields.tsx"
     ]
   },
+  "When it was kegged up, ISO 8601": {
+    "files": [
+      "pages/webhooks/strings.ts"
+    ]
+  },
   "When the brew started, ISO 8601": {
     "files": [
       "pages/webhooks/strings.ts"
@@ -13673,6 +14231,11 @@
   "Which board is it? The scale firmware is for more than one board with that chip.": {
     "files": [
       "pages/devices/scalesApi.ts"
+    ]
+  },
+  "Which it is": {
+    "files": [
+      "pages/settings/KegTypesSection.tsx"
     ]
   },
   "Which screens work": {
@@ -13762,6 +14325,11 @@
   "Width (px)": {
     "files": [
       "components/ImageLink.tsx"
+    ]
+  },
+  "With its lid and posts on. Weigh it empty if you can.": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
     ]
   },
   "With its setup code (on the label on the scale) the hub takes it over straight away. Without it, you press the BOOT button on the scale to say yes.": {
@@ -13976,6 +14544,12 @@
   "your Wi-Fi": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
+    ]
+  },
+  "Yours": {
+    "files": [
+      "pages/pill/KegContainer.tsx",
+      "pages/settings/KegTypesSection.tsx"
     ]
   },
   "Zero": {

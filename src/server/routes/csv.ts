@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
 import type { FastifyReply } from 'fastify';
-import { cToF, isTemperatureOnly, sgToPlato, type Pill } from '@rapthooker/shared';
+import { cToF, isTemperatureOnly, pressureIn, sgToPlato, type Pill } from '@rapthooker/shared';
 import type { Store } from '../db.js';
 import { calibrate } from '../pills.js';
 
@@ -10,7 +10,8 @@ const fahrenheit = (c: number | null) => (c === null ? null : cToF(c));
 /**
  * A pill's calibrated readings between two times as CSV lines (the header first). The gravity is the one the pill's
  * model uses (unsmoothed), next to the gravity the pill sent. A thermometer only has the temperature and signal
- * columns, a scale's platform the weight and what it makes. Also used by the weekly CSV backups.
+ * columns, a Pressure Controller its pressure too, and a scale's platform the weight and what it makes. Also used by the
+ * weekly CSV backups.
  */
 export function* csvLines(store: Store, pill: Pill, from: number, to: number): Generator<string> {
   const { offsets, model } = pill;
@@ -54,6 +55,25 @@ export function* csvLines(store: Store, pill: Pill, from: number, to: number): G
         csvNumber(r.temperature, 2),
         csvNumber(fahrenheit(r.temperature), 2),
         csvNumber(r.battery, 1),
+        r.rssi ?? '',
+      ].join(',') + '\n';
+    }
+    return;
+  }
+  if (pill.kind === 'pressure-controller') {
+    // Pressure above the air around it, in each unit, and the temperature of the gas it measured it in.
+    yield 'timestamp,unix_ms,pressure_kpa,pressure_psi,pressure_bar,temperature_c,temperature_f,rssi_dbm\n';
+    for (const raw of store.iterateReadings(pill.id, from, to)) {
+      const r = calibrate(raw, offsets);
+      const kPa = r.pressure ?? null;
+      yield [
+        new Date(r.ts).toISOString(),
+        r.ts,
+        csvNumber(kPa, 2),
+        csvNumber(kPa === null ? null : pressureIn(kPa, 'psi'), 2),
+        csvNumber(kPa === null ? null : pressureIn(kPa, 'bar'), 4),
+        csvNumber(r.temperature, 2),
+        csvNumber(fahrenheit(r.temperature), 2),
         r.rssi ?? '',
       ].join(',') + '\n';
     }

@@ -5,11 +5,13 @@ import {
   DEFAULT_MQTT_SETTINGS,
   decimalsFrom,
   NEW_HUB_NAME,
+  pressureUnitFrom,
   type BackupSettings,
   type Decimals,
   type GravityUnit,
   type HubSettings,
   type MqttSettings,
+  type PressureUnit,
   type TemperatureUnit,
 } from '@rapthooker/shared';
 import type { Store } from './db.js';
@@ -42,7 +44,8 @@ export class Settings extends EventEmitter {
     const hub = this.read('hub', DEFAULT_HUB_SETTINGS);
     // Before hub settings existed, the notification units were kept on their own.
     const legacy = this.store.getMeta('units');
-    if (!this.store.getMeta('hub') && legacy) hub.units = JSON.parse(legacy) as NotificationUnits;
+    if (!this.store.getMeta('hub') && legacy) hub.units = { ...hub.units, ...(JSON.parse(legacy) as NotificationUnits) };
+    hub.units.pressure = pressureUnitFrom(hub.units.pressure);
     hub.decimals = decimalsFrom(hub.decimals);
     return hub;
   }
@@ -59,7 +62,7 @@ export class Settings extends EventEmitter {
   }
 
   /** Units for notifications, and for browsers that haven't picked their own. */
-  units(): NotificationUnits {
+  units(): HubSettings['units'] {
     return this.hub().units;
   }
 
@@ -68,8 +71,10 @@ export class Settings extends EventEmitter {
     return this.hub().decimals;
   }
 
-  setUnits(units: NotificationUnits): void {
-    this.setHub({ ...this.hub(), units });
+  /** Changes the default units, keeping any it isn't given (a client from before pressure units doesn't send them). */
+  setUnits(units: NotificationUnits & { pressure?: PressureUnit }): void {
+    const hub = this.hub();
+    this.setHub({ ...hub, units: { ...hub.units, ...units } });
   }
 
   mqtt(): MqttSettings {

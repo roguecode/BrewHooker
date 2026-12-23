@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { isTemperatureOnly, plausibleGravity, type Pill } from '@rapthooker/shared';
+import { isTemperatureOnly, measuresPressure, plausibleGravity, type Pill } from '@rapthooker/shared';
 import { useLive } from '../../live';
 import { useUnits } from '../../units';
 import { href } from '../../router';
@@ -30,6 +30,7 @@ export function PillRow({ pill }: { pill: Pill }) {
   const laser = pill.kind === 'laser-level';
   const scale = pill.kind === 'scale';
   const platform = scale ? platformOf(pill) : null;
+  const pressure = measuresPressure(pill.kind);
   const signal = signalQuality(pill.live.rssi);
   return (
     <li className={`pill-row${pill.live.online ? '' : ' offline'}`} style={{ '--pill': pill.color } as CSSProperties}>
@@ -43,15 +44,17 @@ export function PillRow({ pill }: { pill: Pill }) {
           <span className="sr-only">{status.label}, </span>
           {thermometer
             ? temperatureKindLabel(pill.kind)
-            : laser || scale
-              ? pill.keg
-                ? kegName(pill.keg)
-                : platform
-                  ? t(CONTAINER_LABELS[platform.container])
-                  : t('Keg')
-              : pill.brew
-                ? pill.brew.name
-                : t('No brew')}{' '}
+            : pressure
+              ? t('Pressure Controller')
+              : laser || scale
+                ? pill.keg
+                  ? kegName(pill.keg)
+                  : platform
+                    ? t(CONTAINER_LABELS[platform.container])
+                    : t('Keg')
+                : pill.brew
+                  ? pill.brew.name
+                  : t('No brew')}{' '}
           · {timeAgo(pill.live.lastReadingAt, now)}
         </span>
       </div>
@@ -83,6 +86,20 @@ export function PillRow({ pill }: { pill: Pill }) {
             <span className="k">{t('Signal')}</span>
             <span className={`v signal-quality ${signal?.quality ?? ''}`}>{signal ? signal.label : '–'}</span>
           </div>
+        </>
+      ) : pressure ? (
+        <>
+          <div className="pill-row-val main">
+            <span className="k">{t('Pressure')}</span>
+            <span className="v">{u.pressureText(r?.pressure)}</span>
+          </div>
+          <div className="pill-row-val">
+            <span className="k">{t('Signal')}</span>
+            <span className={`v signal-quality ${signal?.quality ?? ''}`}>{signal ? signal.label : '–'}</span>
+          </div>
+          <div className="pill-row-val wide" aria-hidden="true" />
+          <div className="pill-row-val wide" aria-hidden="true" />
+          <div className="pill-row-val wide" aria-hidden="true" />
         </>
       ) : laser ? (
         <>

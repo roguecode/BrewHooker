@@ -1,6 +1,6 @@
 import type { TemplateContext, TemplateValue } from './template.js';
 import type { Brew, DeviceKind, GravityUnit, Keg, PillInfo, Reading, TemperatureUnit } from './types.js';
-import { cToF, gravityIn, points, round, sgToPlato, temperatureIn } from './units.js';
+import { cToF, gravityIn, points, pressureIn, round, sgToPlato, temperatureIn } from './units.js';
 
 export type VariableGroup = 'Pill' | 'Reading' | 'Brew' | 'Keg' | 'Time' | 'Other' | 'Batch';
 
@@ -23,7 +23,7 @@ export const VARIABLES: VariableDef[] = [
     key: 'device',
     group: 'Pill',
     description:
-      '"pill", "thermometer", "temp-controller", "ferm-chamber", "ispindel", "tilt", "laser-level" or "scale" (thermometers and controllers only send the temperature, a Laser Level how full its keg is, a scale what its platform weighs: the rest is null)',
+      '"pill", "thermometer", "temp-controller", "ferm-chamber", "pressure-controller", "ispindel", "tilt", "laser-level" or "scale" (thermometers and controllers only send the temperature, a Pressure Controller its pressure and its own temperature, a Laser Level how full its keg is, a scale what its platform weighs: the rest is null)',
   },
   { key: 'gravity', group: 'Reading', description: "Gravity in the webhook's unit (SG or °P)" },
   { key: 'gravity_unit', group: 'Reading', description: '"G" for SG or "P" for Plato (Brewfather/Brewer\'s Friend style)' },
@@ -50,6 +50,13 @@ export const VARIABLES: VariableDef[] = [
   { key: 'volume_l', group: 'Reading', description: 'Litres in the keg (RAPT Laser Levels and keg scales; null for other devices)' },
   { key: 'fill_percent', group: 'Reading', description: 'How full the keg or cylinder is, % (RAPT Laser Levels and scales)' },
   { key: 'distance_mm', group: 'Reading', description: 'Distance from the RAPT Laser Level down to the beer, mm' },
+  {
+    key: 'pressure_kpa',
+    group: 'Reading',
+    description: 'Pressure above the air around it, kPa (RAPT Pressure Controllers; null for other devices)',
+  },
+  { key: 'pressure_psi', group: 'Reading', description: 'Pressure, psi (RAPT Pressure Controllers)' },
+  { key: 'pressure_bar', group: 'Reading', description: 'Pressure, bar (RAPT Pressure Controllers)' },
   { key: 'weight_g', group: 'Reading', description: "What's on a scale's platform (the container and its contents), g" },
   { key: 'weight_kg', group: 'Reading', description: "What's on a scale's platform, kg" },
   {
@@ -189,6 +196,9 @@ export function buildContext(input: ContextInput): TemplateContext {
     volume_l: num(reading.volume, 2),
     fill_percent: num(reading.fill, 1),
     distance_mm: num(reading.distance, 0),
+    pressure_kpa: num(reading.pressure, 1),
+    pressure_psi: reading.pressure == null ? null : round(pressureIn(reading.pressure, 'psi'), 2),
+    pressure_bar: reading.pressure == null ? null : round(pressureIn(reading.pressure, 'bar'), 3),
     weight_g: num(reading.weight, 1),
     weight_kg: num(reading.weight === null || reading.weight === undefined ? null : reading.weight / 1000, 3),
     contents_g: num(reading.contents, 1),

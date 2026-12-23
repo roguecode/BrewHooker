@@ -1,4 +1,4 @@
-import type { GravityUnit, TemperatureUnit } from './types.js';
+import type { GravityUnit, PressureUnit, TemperatureUnit } from './types.js';
 import { decimalsOrNull } from './units.js';
 
 /**
@@ -52,6 +52,8 @@ export interface ScreenOptions {
   brewing: boolean;
   /** A warning sign on a device with an alert that went off and hasn't been acknowledged. */
   alerts: boolean;
+  /** A RAPT Pressure Controller's pressure unit: the hub's default (it isn't part of the address). psi if left out. */
+  pressure?: PressureUnit;
 }
 
 export const DEFAULT_SCREEN_ITEMS: readonly ScreenItem[] = ['name', 'status', 'gravity', 'temperature', 'brew', 'chart'];

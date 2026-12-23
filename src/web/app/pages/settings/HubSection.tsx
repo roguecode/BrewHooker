@@ -4,6 +4,9 @@ import {
   decimalsFrom,
   DEFAULT_HUB_SETTINGS,
   hubSettingsSchema,
+  measuresPressure,
+  PRESSURE_UNITS,
+  pressureUnitFrom,
   type Decimals,
   type GravityUnit,
   type HubSettings,
@@ -36,7 +39,8 @@ const DECIMAL_ROWS: { id: keyof Decimals; label: string; unit: string }[] = [
 
 /** The hub's name, default units, ABV formula, update checks and Bluetooth (owner only), plus this browser's own display choices. */
 export function HubSection() {
-  const { hub, ble, loaded, isOwner, toast } = useLive();
+  const { hub, ble, loaded, isOwner, toast, pills } = useLive();
+  const pressures = pills.some((p) => measuresPressure(p.kind));
   const { choice, setLocale } = useI18n();
   // One state, so following the hub (below) sees an edit queued just before it, instead of the value it was scheduled with.
   const [form, setForm] = useState<{ draft: HubSettings; dirty: boolean }>({ draft: hub, dirty: false });
@@ -137,6 +141,22 @@ export function HubSection() {
                 </button>
               ))}
             </div>
+            {pressures && (
+              <div className="segmented" role="group" aria-label={t('Default pressure unit')}>
+                {PRESSURE_UNITS.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    disabled={locked}
+                    className={pressureUnitFrom(draft.units.pressure) === p ? 'on' : ''}
+                    aria-pressed={pressureUnitFrom(draft.units.pressure) === p}
+                    onClick={() => edit({ units: { ...draft.units, pressure: p } })}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <p className="hint">
             {t(

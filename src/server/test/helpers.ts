@@ -121,6 +121,15 @@ export const CAPTURED = {
 };
 
 /**
+ * Real encrypted `PT B1` adverts from a RAPT Pressure Controller in regulator mode (issue #61): 28.1 °C then 28.0 °C,
+ * both at 32.3 psi, by its thingName (which isn't here, and mustn't be). Its address, and the MAC in them, are made up.
+ */
+export const CAPTURED_PRESSURE_CONTROLLER = {
+  address: '68:EE:8F:12:34:86',
+  adverts: ['5054b168ee8f123484f3d5ffca669d83be98fd', '5054b168ee8f1234843c2dcf97a8edcaab0426'],
+};
+
+/**
  * Real posts from an iSpindel on firmware 6.5.1 (HTTP service), lying flat on a table. The first came straight after
  * it was set up (it says its interval is 1 then), the second 2.4 s later. Its User-Agent was ESP8266HTTPClient.
  */

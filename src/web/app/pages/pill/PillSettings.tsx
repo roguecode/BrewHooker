@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { isRaptController, measuresGravity, PILL_COLORS, temperatureDeltaIn, type Pill } from '@rapthooker/shared';
+import { isRaptEncrypted, measuresGravity, PILL_COLORS, temperatureDeltaIn, type Pill } from '@rapthooker/shared';
 import { api, errorText } from '../../api';
 import { useLive } from '../../live';
 import { useUnits } from '../../units';
@@ -19,9 +19,10 @@ export function PillSettings({ pill }: { pill: Pill }) {
   const u = useUnits();
   const { toast, upsertPill } = useLive();
   const tempUnit = u.temperature;
-  // A thermometer or a Laser Level: no gravity to calibrate.
+  // A thermometer, Pressure Controller or Laser Level: no gravity to calibrate.
   const thermometer = !measuresGravity(pill.kind);
-  const controller = isRaptController(pill.kind);
+  const encrypted = isRaptEncrypted(pill.kind);
+  const pressure = pill.kind === 'pressure-controller';
   const laser = pill.kind === 'laser-level';
   const tilt = pill.kind === 'tilt';
   const scale = pill.kind === 'scale';
@@ -66,9 +67,11 @@ export function PillSettings({ pill }: { pill: Pill }) {
                     ? t('Temperature Controller settings')
                     : pill.kind === 'ferm-chamber'
                       ? t('Fermentation Chamber settings')
-                      : thermometer
-                        ? t('Thermometer settings')
-                        : t('Pill settings')}
+                      : pressure
+                        ? t('Pressure Controller settings')
+                        : thermometer
+                          ? t('Thermometer settings')
+                          : t('Pill settings')}
           </>
         }
       >
@@ -180,7 +183,7 @@ export function PillSettings({ pill }: { pill: Pill }) {
             <ServingUnitSettings pill={pill} />
           </>
         )}
-        {controller && (
+        {encrypted && (
           <>
             <hr className="divider" />
             <ControllerSettings pill={pill} />
@@ -221,9 +224,11 @@ export function PillSettings({ pill }: { pill: Pill }) {
                     ? t('Remove Temperature Controller')
                     : pill.kind === 'ferm-chamber'
                       ? t('Remove Fermentation Chamber')
-                      : thermometer
-                        ? t('Remove thermometer')
-                        : t('Remove pill')}
+                      : pressure
+                        ? t('Remove Pressure Controller')
+                        : thermometer
+                          ? t('Remove thermometer')
+                          : t('Remove pill')}
           </button>
         </div>
       </CollapsiblePanel>
@@ -255,7 +260,7 @@ export function PillSettings({ pill }: { pill: Pill }) {
                       ? t(
                           "This deletes {what} and turns the platform off on the scale. This can't be undone. (To keep them, archive it instead.)",
                         )
-                      : laser || controller
+                      : laser || encrypted
                         ? t("This deletes {what}. This can't be undone. (To keep them, archive it instead.)")
                         : t("This deletes {what}. This can't be undone. (To keep them, archive the thermometer instead.)")
                   }

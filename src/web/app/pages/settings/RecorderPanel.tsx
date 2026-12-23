@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   extractRaptThings,
   matchRaptThings,
+  pressureIn,
   RAPT_THING_BOOKMARKLET,
   RAPT_THING_CONSOLE_SNIPPET,
   type BluetoothRecording,
@@ -30,6 +31,7 @@ const DEVICES: Record<DeviceKind, string> = {
   thermometer: 'RAPT Thermometer',
   'temp-controller': 'RAPT Temperature Controller',
   'ferm-chamber': 'RAPT Fermentation Chamber',
+  'pressure-controller': 'RAPT Pressure Controller',
   ispindel: 'iSpindel',
   tilt: 'Tilt',
   'laser-level': 'RAPT Laser Level',
@@ -130,12 +132,17 @@ function ThingNameHelp({ devices }: { devices: readonly RecordedDevice[] }) {
                           {meta && <span>{meta}</span>}
                           {m.verified && m.matchedAddress && (
                             <span className="chip success">
-                              {m.temperatureC !== null
-                                ? t('Matches {address} ({temp})', {
+                              {m.pressureKpa != null
+                                ? t('Matches {address} ({pressure})', {
                                     address: m.matchedAddress,
-                                    temp: `${num(m.temperatureC, 1, 1)} °C`,
+                                    pressure: `${num(pressureIn(m.pressureKpa, 'psi'), 1, 1)} psi`,
                                   })
-                                : t('Matches {address}', { address: m.matchedAddress })}
+                                : m.temperatureC !== null
+                                  ? t('Matches {address} ({temp})', {
+                                      address: m.matchedAddress,
+                                      temp: `${num(m.temperatureC, 1, 1)} °C`,
+                                    })
+                                  : t('Matches {address}', { address: m.matchedAddress })}
                             </span>
                           )}
                         </div>

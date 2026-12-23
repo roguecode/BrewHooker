@@ -1,6 +1,7 @@
 import {
   decimalsFrom,
   DEFAULT_HUB_SETTINGS,
+  pressureUnitFrom,
   type BleStatus,
   type DeviceKind,
   type HubSettings,
@@ -56,7 +57,17 @@ function isScreen(v: unknown): v is ScreenDevice {
 }
 
 /** A saved device's kind: saved before thermometers were supported, everything was a pill. */
-const KINDS: readonly DeviceKind[] = ['pill', 'thermometer', 'temp-controller', 'ferm-chamber', 'ispindel', 'tilt', 'laser-level', 'scale'];
+const KINDS: readonly DeviceKind[] = [
+  'pill',
+  'thermometer',
+  'temp-controller',
+  'ferm-chamber',
+  'pressure-controller',
+  'ispindel',
+  'tilt',
+  'laser-level',
+  'scale',
+];
 const kindOf = (kind: unknown): DeviceKind => (KINDS.includes(kind as DeviceKind) ? (kind as DeviceKind) : 'pill');
 
 function hubFrom(v: unknown): HubSettings {
@@ -67,6 +78,7 @@ function hubFrom(v: unknown): HubSettings {
     units: {
       gravity: units.gravity === 'plato' ? 'plato' : 'sg',
       temperature: units.temperature === 'F' ? 'F' : 'C',
+      pressure: pressureUnitFrom(units.pressure),
     },
     abvFormula: v.abvFormula === 'alternative' ? 'alternative' : 'standard',
     updateCheck: v.updateCheck !== false,

@@ -57,7 +57,9 @@ export const badgeIconFor = (kind: Pill['kind']): IconName =>
         ? 'controller'
         : kind === 'ferm-chamber'
           ? 'chamber'
-          : 'thermometer';
+          : kind === 'pressure-controller'
+            ? 'gauge'
+            : 'thermometer';
 
 /** Chip label for temperature-only devices. */
 export const temperatureKindLabel = (kind: Pill['kind']): string =>

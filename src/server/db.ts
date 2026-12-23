@@ -26,6 +26,8 @@ export interface RawReading {
   voltage?: number | null;
   /** mm from the sensor down to the beer (RAPT Laser Levels). */
   distance?: number | null;
+  /** kPa above the air around it, gauge (RAPT Pressure Controllers). */
+  pressure?: number | null;
   /** g on a scale's platform (RogueBrew Scales). */
   weight?: number | null;
   /** FLAG_* bits. */
@@ -33,7 +35,7 @@ export interface RawReading {
 }
 
 /** The columns a RawReading is read from. */
-const READING_COLUMNS = 'ts, sg, temp, velocity, battery, rssi, x, y, z, tilt, voltage, distance, weight, flags';
+const READING_COLUMNS = 'ts, sg, temp, velocity, battery, rssi, x, y, z, tilt, voltage, distance, pressure, weight, flags';
 
 /**
  * Schema versions, applied in order; the database's user_version says how many have run. People's brewing history is
@@ -496,15 +498,16 @@ export class Store {
       this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = OFF;');
       this.migrate();
       this.insertReadingStmt = this.db.prepare(
-        'INSERT OR IGNORE INTO readings (pill_id, ts, sg, temp, velocity, battery, rssi, x, y, z, tilt, voltage, distance, weight, flags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT OR IGNORE INTO readings (pill_id, ts, sg, temp, velocity, battery, rssi, x, y, z, tilt, voltage, distance, pressure, weight, flags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       );
       // Each measurement is a sum, with a count of the readings that didn't have it (see migration v4), or of those that
-      // did for tilt and voltage (v6), distance (v7) and weight (v15). sg/sg_n only count plausible readings; sg_all
-      // covers every reading with a gravity, for buckets where none were plausible.
+      // did for tilt and voltage (v6), distance (v7), pressure (v14) and weight (v15). sg/sg_n only count plausible
+      // readings; sg_all covers every reading with a gravity, for buckets where none were plausible.
       this.upsertRollupStmt = this.db.prepare(`
       INSERT INTO rollups (pill_id, bucket, n, sg, sg_n, sg_all, sg_missing, temp, temp_missing, velocity, velocity_n, battery,
-        battery_missing, rssi, rssi_n, x, y, z, xyz_missing, tilt, tilt_n, voltage, voltage_n, distance, distance_n, weight, weight_n)
-      VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        battery_missing, rssi, rssi_n, x, y, z, xyz_missing, tilt, tilt_n, voltage, voltage_n, distance, distance_n, pressure, pressure_n,
+        weight, weight_n)
+      VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (pill_id, bucket) DO UPDATE SET
         n = n + 1, sg = sg + excluded.sg, sg_n = sg_n + excluded.sg_n, sg_all = sg_all + excluded.sg_all,
         sg_missing = sg_missing + excluded.sg_missing, temp = temp + excluded.temp, temp_missing = temp_missing + excluded.temp_missing,
@@ -514,6 +517,7 @@ export class Store {
         x = x + excluded.x, y = y + excluded.y, z = z + excluded.z, xyz_missing = xyz_missing + excluded.xyz_missing,
         tilt = tilt + excluded.tilt, tilt_n = tilt_n + excluded.tilt_n, voltage = voltage + excluded.voltage,
         voltage_n = voltage_n + excluded.voltage_n, distance = distance + excluded.distance, distance_n = distance_n + excluded.distance_n,
+        pressure = pressure + excluded.pressure, pressure_n = pressure_n + excluded.pressure_n,
         weight = weight + excluded.weight, weight_n = weight_n + excluded.weight_n`);
     } catch (err) {
       this.db.close();
@@ -687,6 +691,7 @@ export class Store {
         r.tilt ?? null,
         r.voltage ?? null,
         r.distance ?? null,
+        r.pressure ?? null,
         r.weight ?? null,
         r.flags,
       );
@@ -712,6 +717,7 @@ export class Store {
         ...sum(r.tilt),
         ...sum(r.voltage),
         ...sum(r.distance),
+        ...sum(r.pressure),
         ...sum(r.weight),
       );
       return true;
@@ -870,6 +876,7 @@ export class Store {
       z: number | null;
       tilt: number | null;
       distance: number | null;
+      pressure: number | null;
       weight: number | null;
       flags: number;
     };
@@ -886,6 +893,7 @@ export class Store {
       z: null,
       tilt: null,
       distance: null,
+      pressure: null,
       weight: null,
     });
     let rows: P[];
@@ -902,7 +910,8 @@ export class Store {
           `SELECT CAST(${keep ? `COALESCE(${avg('ts')}, AVG(ts))` : 'AVG(ts)'} AS INTEGER) AS ts,
                   COALESCE(AVG(CASE WHEN flags & 1 = 0${keep ? ` AND ${keep}` : ''} THEN sg END), ${avg('sg')}) AS sg, ${avg('temp')} AS temp,
                   ${avg('velocity')} AS velocity, ${avg('battery')} AS battery, ${avg('rssi')} AS rssi, ${avg('x')} AS x, ${avg('y')} AS y,
-                  ${avg('z')} AS z, ${avg('tilt')} AS tilt, ${avg('distance')} AS distance, ${avg('weight')} AS weight, ${keep ? `MIN(CASE WHEN ${keep} THEN flags & 1 END)` : 'MIN(flags & 1)'} AS flags
+                  ${avg('z')} AS z, ${avg('tilt')} AS tilt, ${avg('distance')} AS distance, ${avg('pressure')} AS pressure,
+                  ${avg('weight')} AS weight, ${keep ? `MIN(CASE WHEN ${keep} THEN flags & 1 END)` : 'MIN(flags & 1)'} AS flags
            FROM readings WHERE pill_id = ? AND ts BETWEEN ? AND ? GROUP BY ts / ${Math.floor(bucket)} ORDER BY 1`,
         )
         .all(pillId, qFrom, to) as unknown as P[];
@@ -922,6 +931,7 @@ export class Store {
                   CASE WHEN TOTAL(n) > TOTAL(xyz_missing) THEN TOTAL(z) / (TOTAL(n) - TOTAL(xyz_missing)) END AS z,
                   CASE WHEN TOTAL(tilt_n) > 0 THEN TOTAL(tilt) / TOTAL(tilt_n) END AS tilt,
                   CASE WHEN TOTAL(distance_n) > 0 THEN TOTAL(distance) / TOTAL(distance_n) END AS distance,
+                  CASE WHEN TOTAL(pressure_n) > 0 THEN TOTAL(pressure) / TOTAL(pressure_n) END AS pressure,
                   CASE WHEN TOTAL(weight_n) > 0 THEN TOTAL(weight) / TOTAL(weight_n) END AS weight,
                   CASE WHEN TOTAL(sg_n) > 0 OR TOTAL(n) = TOTAL(sg_missing) THEN 0 ELSE 1 END AS flags
            FROM rollups WHERE pill_id = ? AND bucket BETWEEN ? AND ? GROUP BY bucket / ${Math.floor(bucket)} ORDER BY 1`,
@@ -960,8 +970,10 @@ export class Store {
       gravity = gravity.map((g, i) => (implausible[i] ? g : (smoothed[i] ?? g)));
     }
     const differs = model.gravitySource === 'tilt' || model.smoothing !== 'off';
-    // Only a device that measures it (a Laser Level) gets the distance, and only a scale's platform the weight.
+    // Only a device that measures it (a Laser Level) gets the distance, the pressure only a Pressure Controller, and
+    // the weight only a scale's platform.
     const hasDistance = rows.some((r) => r.distance !== null && r.distance !== undefined);
+    const hasPressure = rows.some((r) => r.pressure !== null && r.pressure !== undefined);
     const hasWeight = rows.some((r) => r.weight !== null && r.weight !== undefined);
 
     const out: History = {
@@ -978,6 +990,7 @@ export class Store {
       tilt: [],
       implausible: [],
       ...(hasDistance ? { distance: [] } : {}),
+      ...(hasPressure ? { pressure: [] } : {}),
       ...(hasWeight ? { weight: [] } : {}),
       ...(differs ? { pillGravity: [] } : {}),
       ...(velocityMs > 0 ? { pillVelocity: [] } : {}),
@@ -994,6 +1007,7 @@ export class Store {
       out.tilt.push(null);
       out.implausible.push(null);
       out.distance?.push(null);
+      out.pressure?.push(null);
       out.weight?.push(null);
       out.pillGravity?.push(null);
       out.pillVelocity?.push(null);
@@ -1011,6 +1025,7 @@ export class Store {
       out.tilt.push(tilt[i]!);
       out.implausible.push(implausible[i]!);
       out.distance?.push(r.distance === null ? null : Math.round(r.distance * 10) / 10);
+      out.pressure?.push(r.pressure === null || r.pressure === undefined ? null : Math.round(r.pressure * 1000) / 1000);
       out.weight?.push(r.weight === null || r.weight === undefined ? null : Math.round(r.weight * 10) / 10);
       out.pillGravity?.push(pillGravity[i]!);
       out.pillVelocity?.push(r.velocity);

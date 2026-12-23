@@ -48,6 +48,20 @@ const pill: Pill = {
 
 const MIN = 60_000;
 
+/** A stored reading with nothing measured. */
+const rawReading = (ts: number) => ({
+  ts,
+  sg: null,
+  temp: null,
+  velocity: null,
+  battery: null,
+  rssi: -50,
+  x: null,
+  y: null,
+  z: null,
+  flags: 0,
+});
+
 function setup(
   opts: {
     pills?: Pill[];
@@ -585,19 +599,7 @@ describe('webhook options', () => {
       measuredBy: () => (ts) => ({ platform: { ...scale, emptyG: ts < start + 65 * MIN ? 5000 : 3000 } }),
     });
     const weigh = (weight: number) => {
-      const raw = {
-        ts: t.now(),
-        sg: null,
-        temp: null,
-        velocity: null,
-        battery: null,
-        rssi: -50,
-        x: null,
-        y: null,
-        z: null,
-        weight,
-        flags: 0,
-      };
+      const raw = { ...rawReading(t.now()), weight };
       t.store.addReading('p1', raw);
       const emptyG = t.now() < start + 65 * MIN ? 5000 : 3000;
       t.setLatest(calibrate(raw, { gravity: 0, temperature: 0 }, undefined, undefined, undefined, { ...scale, emptyG }));
@@ -622,6 +624,30 @@ describe('webhook options', () => {
     expect(t.bodies()[0]).toEqual({ keg: 'Pale', left: 18, poured: 0 });
     expect(sent[0]).toEqual({ keg: 'Pale', left: 15, poured: 3 });
     expect(sent.at(-1)).toEqual({ keg: 'Stout', left: 8, poured: 1 });
+  });
+
+  it("replays a Pressure Controller's missed readings with their pressure", async () => {
+    const t = setup({ pills: [{ ...pill, kind: 'pressure-controller' }] });
+    const press = (pressure: number) => {
+      const raw = { ...rawReading(t.now()), pressure };
+      t.store.addReading('p1', raw);
+      t.setLatest(calibrate(raw, { gravity: 0, temperature: 0 }));
+    };
+    press(100);
+    t.svc.create({ ...custom(), catchUp: true, body: '{"pressure": {{pressure_kpa}}}' });
+    await t.run();
+    t.fetchMock.mockImplementation(async () => new Response('', { status: 500 }));
+    for (const kpa of [110, 120]) {
+      t.advance(15 * MIN);
+      press(kpa);
+      await t.run();
+    }
+    const before = t.fetchMock.mock.calls.length;
+    t.fetchMock.mockImplementation(async () => new Response('', { status: 200 }));
+    t.advance(61 * MIN);
+    press(130);
+    await t.run();
+    expect(t.bodies()[before]).toEqual({ pressure: 110 });
   });
 
   it("replays missed readings with RaptHooker's velocity when the pill uses it", async () => {

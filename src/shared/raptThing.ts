@@ -3,6 +3,8 @@
  * Bluetooth adverts in the browser (including over plain http:// on a local network, where WebCrypto isn't available).
  */
 
+import { raptControllerKindFrom } from './devices.js';
+
 export interface RaptThingCandidate {
   thingName: string;
   name: string | null;
@@ -17,8 +19,10 @@ export interface RaptThingCandidate {
 export interface RaptThingMatch extends RaptThingCandidate {
   /** Address of the recorded Bluetooth device this thingName matched, if any. */
   matchedAddress: string | null;
-  /** Decoded °C when the advert is a RAPT Temperature Controller reading. */
+  /** Decoded °C when the advert is a RAPT Temperature Controller reading, or a Pressure Controller's gas temperature. */
   temperatureC: number | null;
+  /** Decoded kPa (gauge) when the thingName is a RAPT Pressure Controller's. Missing from matches made before them. */
+  pressureKpa?: number | null;
   /** True when the thingName decrypted a heard B1 advert or matched its embedded MAC. */
   verified: boolean;
 }
@@ -238,7 +242,28 @@ export interface DecodedRaptB1 {
   validControllerFormat: boolean;
   /** °C for a valid controller reading, or null (e.g. `fff000` sensor error or non-controller B1). */
   temperatureC: number | null;
+  /**
+   * True when the decrypted payload is six lowercase hex characters, as every RAPT device's has been so far (a
+   * controller's, and a Pressure Controller's): with a wrong key that's next to impossible, so the key is right.
+   */
+  validHexFormat: boolean;
+  /**
+   * A RAPT Pressure Controller's gas temperature, °C: the first 3 hex characters, °C × 10 (as a controller's). Null
+   * when it isn't one of those, or out of range. Only meaningful for a Pressure Controller.
+   */
+  gasTemperatureC: number | null;
+  /**
+   * A RAPT Pressure Controller's pressure above the air around it, kPa: the last 3 hex characters, psi × 10. Null when
+   * it isn't one, or out of range. Only meaningful for a Pressure Controller.
+   */
+  pressureKpa: number | null;
 }
+
+/** The highest raw temperature (°C × 10) taken as a reading: 120 °C. */
+const MAX_RAW_TEMP = 1200;
+/** The highest raw pressure (psi × 10) taken as a reading: 150 psi, past the 115 psi a regulator is rated to. */
+const MAX_RAW_PSI = 1500;
+const KPA_PER_PSI = 6.894757293168361;
 
 /** UTF-8 bytes of a string (pure ES, so `src/shared` needs neither DOM `TextEncoder` nor Node `Buffer`). */
 export function utf8Bytes(str: string): Uint8Array {
@@ -262,6 +287,13 @@ export function utf8Bytes(str: string): Uint8Array {
 /**
  * Decrypts a 19-byte RAPT `PT B1` manufacturer payload (`"PT" B1 mac[6] nonce[4] data[6]`) using `thingName`.
  * Key = `SHA256(thingName)[:16]`; keystream = `AES-128-ECB(key, nonce || 0^12)[:6]`.
+ *
+ * The 6 bytes are ASCII hex. A Temperature Controller or Fermentation Chamber sends 3 characters of °C × 10, then
+ * "000". A Pressure Controller (thingName `SpundingValve-…`) sends 3 of its gas temperature, °C × 10, then 3 of its
+ * pressure above the air around it, psi × 10: "119143" is 28.1 °C and 32.3 psi (worked out from a recording made in
+ * regulator mode, issue #61, where it topped the pressure up each time it fell 1 psi, its default hysteresis, below
+ * the target). How either sends a temperature below 0 °C, or a Pressure Controller a pressure below the air's, hasn't
+ * been seen: those raw values aren't taken as readings.
  */
 export function decryptRaptB1(manufacturerHex: string, thingName: string): DecodedRaptB1 | null {
   if (!thingName || thingName.includes('\0') || manufacturerHex.length !== 38 || !/^5054b1/i.test(manufacturerHex)) return null;
@@ -278,12 +310,20 @@ export function decryptRaptB1(manufacturerHex: string, thingName: string): Decod
   const printable = plain.every((b) => b >= 0x20 && b <= 0x7e);
   const plaintextAscii = printable ? String.fromCharCode(...plain) : null;
   const validControllerFormat = plaintextAscii !== null && /^[0-9a-f]{3}000$/.test(plaintextAscii);
-  let temperatureC: number | null = null;
-  if (validControllerFormat && plaintextAscii) {
-    const raw = parseInt(plaintextAscii.slice(0, 3), 16);
-    if (raw <= 1200) temperatureC = raw / 10;
-  }
-  return { embeddedMac, plaintextHex, plaintextAscii, validControllerFormat, temperatureC };
+  const validHexFormat = plaintextAscii !== null && /^[0-9a-f]{6}$/.test(plaintextAscii);
+  const rawTemp = validHexFormat ? parseInt(plaintextAscii.slice(0, 3), 16) : null;
+  const rawPsi = validHexFormat ? parseInt(plaintextAscii.slice(3), 16) : null;
+  const temp = rawTemp !== null && rawTemp <= MAX_RAW_TEMP ? rawTemp / 10 : null;
+  return {
+    embeddedMac,
+    plaintextHex,
+    plaintextAscii,
+    validControllerFormat,
+    temperatureC: validControllerFormat ? temp : null,
+    validHexFormat,
+    gasTemperatureC: temp,
+    pressureKpa: rawPsi !== null && rawPsi <= MAX_RAW_PSI ? Math.round((rawPsi / 10) * KPA_PER_PSI * 1000) / 1000 : null,
+  };
 }
 
 /** Builds a 19-byte RAPT `PT B1` manufacturer payload in hex (for tests and simulators). */
@@ -432,20 +472,22 @@ export function matchRaptThings(
 
   return candidates
     .map((c): RaptThingMatch => {
+      const pressure = raptControllerKindFrom(c.thingName, c.deviceType) === 'pressure-controller';
       for (const dev of b1Devices) {
         const dec = decryptRaptB1(dev.hex, c.thingName);
         if (!dec) continue;
         const macMatches = c.mac !== null && c.mac === dec.embeddedMac;
-        if (dec.validControllerFormat || macMatches) {
+        if (dec.validHexFormat || macMatches) {
           return {
             ...c,
             matchedAddress: dev.address,
-            temperatureC: dec.temperatureC,
+            temperatureC: pressure ? dec.gasTemperatureC : dec.temperatureC,
+            pressureKpa: pressure ? dec.pressureKpa : null,
             verified: true,
           };
         }
       }
-      return { ...c, matchedAddress: null, temperatureC: null, verified: false };
+      return { ...c, matchedAddress: null, temperatureC: null, pressureKpa: null, verified: false };
     })
     .sort((a, b) => Number(b.verified) - Number(a.verified));
 }

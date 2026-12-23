@@ -7,6 +7,12 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- RAPT Pressure Controller (spunding valve and regulator) support: its pressure, added with its thingName like a
+  Temperature Controller ([#61](https://github.com/roguecode/BrewHooker/issues/61)). Its temperature is the
+  controller's own, not the beer's, so it's only shown on its page and temperature alerts leave it out
+- Pick psi, kPa or bar for pressures, in the top bar and as the hub's default
+- API: readings have `pressure` (kPa above the air around it) for a Pressure Controller, and its history a `pressure`
+  column. Webhooks have `{{pressure_kpa}}`, `{{pressure_psi}}` and `{{pressure_bar}}`, and MQTT a `pressure` sensor
 - RogueBrew Scales, to keep track of what's left in your CO2 cylinders and kegs. Each one can weigh up to four things.
   Set one up from **Add device → RogueBrew Scale**: plug it into the hub's USB (a new board gets its firmware from the
   [firmware's releases](https://github.com/roguecode/RogueBrewScaleFirmware/releases), and the hub keeps a copy for the
@@ -29,10 +35,12 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Readings are stored with a new `pressure` column (empty for every other device). Older versions ignore it and keep
+  the readings, and list a Pressure Controller without recording it
 - A reading's `temperature` can now be `null`, because a scale doesn't measure one. You'll see that in the API, in
   webhooks' `temperature` variables and in MQTT's state, just as a thermometer's gravity is already `null`. Readings
   from every other device are the same as before
-- The database gets a `weight` column on readings and two new tables for scales (migrations 14 and 15). Every earlier version
+- The database gets a `weight` column on readings and two new tables for scales (migrations 15 and 16). Every earlier version
   still runs on it: it lists a scale's platforms but doesn't record anything for them, and shows them at 0 °C (a
   **Temperature below** alert for every device can go off for them). The scale firmware the hub
   downloads is kept in `scale-firmware` in its data folder, which earlier versions ignore
@@ -42,6 +50,7 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 - MQTT and Home Assistant were working out a RAPT Laser Level's volume and fill as if it were on a 19 L keg, whatever
   keg you'd set up. They now use the keg on its page, as its card and webhooks already did
 - Setting a screen up no longer suggests an iSpindel's or a scale's setup network as the Wi-Fi to put it on
+- Webhooks that catch up on missed readings send a Pressure Controller's pressure with them
 
 ## [0.13.0] - 2026-12-21
 

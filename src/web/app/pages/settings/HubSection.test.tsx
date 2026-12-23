@@ -33,7 +33,11 @@ describe('Settings: Hub', () => {
 
     await waitFor(() => expect(toastTexts()).toContain('Hub settings saved'));
     const body = view.calls('PUT /api/settings/hub')[0]!.body as HubSettings;
-    expect(body).toEqual({ ...DEFAULT_HUB_SETTINGS, name: 'Garage brewery', units: { gravity: 'sg', temperature: 'F' } });
+    expect(body).toEqual({
+      ...DEFAULT_HUB_SETTINGS,
+      name: 'Garage brewery',
+      units: { gravity: 'sg', temperature: 'F', pressure: 'psi' },
+    });
     expect(save().disabled).toBe(true);
     // The hub tells every browser about the change.
     await view.push({ type: 'hub', hub: body });

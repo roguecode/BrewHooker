@@ -100,7 +100,7 @@ export const api = {
     address: string,
     name?: string,
     extra?: {
-      kind?: 'temp-controller' | 'ferm-chamber';
+      kind?: 'temp-controller' | 'ferm-chamber' | 'pressure-controller';
       thingName?: string;
       probeOnly?: boolean;
       linkedPillId?: string | null;

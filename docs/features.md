@@ -22,6 +22,11 @@ Everything BrewHooker does, in more detail than the [README](../README.md).
   BrewHooker turns that into litres left and how full the keg is, from the keg's size (set on its page). Its card has a
   bar, its page a chart of the volume, and webhooks, MQTT and Home Assistant get the volume, fill and distance. Not
   tried with a real one yet: its format comes from community projects.
+- **RAPT Pressure Controllers.** KegLand's digital spunding valve and regulator, added with its thingName from
+  brew.rapt.io like a Temperature Controller, and recorded once a minute: its pressure, with charts, CSV export,
+  webhooks, MQTT and Home Assistant. Its temperature is its own, warmed by its electronics, so it's only on its page.
+  Pressures can be shown in psi, kPa or bar, picked next to °C/°F. Its format was worked out from a recording of one
+  regulating a keg.
 - **RogueBrew Scales (new).** A [RogueBrew Scale](./roguebrew-scale.md) weighs your CO2 cylinders and kegs (up to four
   on one scale) so you can see what's left. The hub sets it up for you: plug it into the hub's USB and it downloads the
   firmware for its board and puts it on, or pick it up from its setup hotspot or your network. After that the scale

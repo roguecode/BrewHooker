@@ -12,6 +12,7 @@ import {
   isIspindelAddress,
   isScaleAddress,
   isRaptController,
+  isRaptEncrypted,
   measuresGravity,
   normalizeAddress,
   parseScaleAddress,
@@ -26,6 +27,7 @@ import {
   type Brew,
   type CatchRate,
   type ChartExclusion,
+  type DecodedRaptB1,
   type DeviceKind,
   type Keg,
   type NearbyPill,
@@ -33,6 +35,7 @@ import {
   type Pill,
   type PillInfo,
   type PillModel,
+  type RaptEncryptedKind,
   type Reading,
   type ScaleLive,
   type ScalePlatform,
@@ -63,7 +66,10 @@ interface PillConfig {
   servingUnit?: ServingUnit | null;
   /** What's on a scale's platform and how it's weighed: the hub's copy of the scale's settings (scales only). */
   scale?: ScalePlatform;
-  /** Key for decrypting a RAPT Temperature Controller or Fermentation Chamber's adverts (never exposed in views). */
+  /**
+   * Key for decrypting a RAPT Temperature Controller, Fermentation Chamber or Pressure Controller's adverts (never
+   * exposed in views).
+   */
   thingName?: string;
   /** Record only the controller's built-in probe readings heard during its paired Pill's transmissions. */
   probeOnly?: boolean;
@@ -249,7 +255,7 @@ function takeThermo(t: { thermo: number | null; thermoMono: number | null }, tem
 
 /** What the RAPT app calls a pill or ESP32 controller (Bluetooth address with 2 off the last octet); others use their address. */
 const raptIdOf = (kind: DeviceKind, address: string): string =>
-  kind === 'pill' || isRaptController(kind) ? raptIdFromAddress(address) : address;
+  kind === 'pill' || isRaptEncrypted(kind) ? raptIdFromAddress(address) : address;
 
 /** The kind of device an advert comes from. */
 const kindOfAdvert = (d: DeviceAdvert): DeviceKind =>
@@ -263,17 +269,44 @@ const kindOfAdvert = (d: DeviceAdvert): DeviceKind =>
           ? 'temp-controller'
           : 'pill';
 
-/** Kinds that broadcast all the time and are taken as a reading once a minute (see sampleDue()). */
-const BEACON_KINDS: ReadonlySet<DeviceKind> = new Set<DeviceKind>(['tilt', 'laser-level']);
+/**
+ * Kinds that broadcast all the time and are taken as a reading once a minute (see sampleDue()). A Pressure Controller
+ * broadcasts every couple of seconds: what it last sent is taken, like a Tilt's.
+ */
+const BEACON_KINDS: ReadonlySet<DeviceKind> = new Set<DeviceKind>(['tilt', 'laser-level', 'pressure-controller']);
 
 /** What the log calls a device found nearby. */
 const FOUND: Partial<Record<DeviceKind, string>> = {
   thermometer: 'RAPT Thermometer',
   'temp-controller': 'RAPT controller (encrypted)',
   'ferm-chamber': 'RAPT Fermentation Chamber',
+  'pressure-controller': 'RAPT Pressure Controller',
   tilt: 'Tilt',
   'laser-level': 'RAPT Laser Level',
 };
+
+/** What each kind of encrypted RAPT device is called, as its `deviceType`. */
+const ENCRYPTED_DEVICE_TYPE: Record<RaptEncryptedKind, string> = {
+  'temp-controller': 'RAPT Temperature Controller',
+  'ferm-chamber': 'RAPT Fermentation Chamber',
+  'pressure-controller': 'RAPT Pressure Controller',
+};
+
+/** A RAPT Pressure Controller's reading in a decrypted advert, if it has both its pressure and gas temperature. */
+function pressureBeacon(dec: DecodedRaptB1): Beacon | null {
+  if (dec.pressureKpa === null || dec.gasTemperatureC === null) return null;
+  return {
+    sg: null,
+    temp: dec.gasTemperatureC,
+    velocity: null,
+    battery: null,
+    x: null,
+    y: null,
+    z: null,
+    pressure: dec.pressureKpa,
+    flags: 0,
+  };
+}
 
 /** A Tilt's or Laser Level's reading in an advert, if it has one (a Laser Level needs its distance and temperature). */
 function beaconOf(d: DeviceAdvert): Beacon | null {
@@ -323,6 +356,7 @@ const KNOWN_KINDS: ReadonlySet<string> = new Set<DeviceKind>([
   'thermometer',
   'temp-controller',
   'ferm-chamber',
+  'pressure-controller',
   'ispindel',
   'tilt',
   'laser-level',
@@ -346,7 +380,9 @@ const defaultName = (kind: DeviceKind, address: string): string =>
               ? `RAPT Temp Controller ${shortAddress(raptIdFromAddress(address))}`
               : kind === 'ferm-chamber'
                 ? `RAPT Ferm Chamber ${shortAddress(raptIdFromAddress(address))}`
-                : `RAPT Thermometer ${shortAddress(address)}`;
+                : kind === 'pressure-controller'
+                  ? `RAPT Pressure Controller ${shortAddress(raptIdFromAddress(address))}`
+                  : `RAPT Thermometer ${shortAddress(address)}`;
 
 /** A Bluetooth address, an iSpindel's (ISPINDEL: and its chip id in hex) or a scale platform's (SCALE:, its id and number). */
 const validAddress = (addr: string): boolean =>
@@ -434,6 +470,8 @@ export function calibrate(
     pillVelocity: gravity === null ? null : raw.velocity,
     // A Laser Level's: how far down the beer is, and so how full its keg is.
     ...(raw.distance !== null && raw.distance !== undefined ? laserValues(raw.distance, vessel) : {}),
+    // A Pressure Controller's, kPa above the air around it.
+    ...(raw.pressure !== null && raw.pressure !== undefined ? { pressure: raw.pressure } : {}),
     // A scale's platform: what's on it, and so what's in the container.
     ...(raw.weight !== null && raw.weight !== undefined ? scaleValues(raw.weight, platform) : {}),
   };
@@ -703,9 +741,9 @@ export class PillService extends EventEmitter {
       ...(s.config.vessel ? { vessel: s.config.vessel } : {}),
       ...(s.config.kind === 'laser-level' || s.config.kind === 'scale' ? { servingUnit: s.config.servingUnit ?? null } : {}),
       ...(s.config.scale ? { scale: s.config.scale, scaleLive: s.scaleLive } : {}),
+      ...(isRaptEncrypted(s.config.kind) ? { hasThingName: Boolean(s.config.thingName) } : {}),
       ...(isRaptController(s.config.kind)
         ? {
-            hasThingName: Boolean(s.config.thingName),
             probeOnly: Boolean(s.config.probeOnly),
             linkedPillId: s.config.linkedPillId && this.pills.has(s.config.linkedPillId) ? s.config.linkedPillId : null,
             chamberPillIds: [...new Set(s.config.chamberPillIds ?? [])].filter((id) => this.pills.has(id)),
@@ -795,7 +833,7 @@ export class PillService extends EventEmitter {
     input: {
       name?: string;
       color?: string;
-      kind?: 'temp-controller' | 'ferm-chamber';
+      kind?: RaptEncryptedKind;
       thingName?: string;
       probeOnly?: boolean;
       linkedPillId?: string | null;
@@ -811,13 +849,14 @@ export class PillService extends EventEmitter {
     if (existingId) {
       const s = this.pills.get(existingId)!;
       if (!s.config.archived) throw new PillError('That pill has already been added', 409);
+      const controller = isRaptController(s.config.kind);
       return this.update(existingId, {
         archived: false,
         ...(input.name ? { name: input.name } : {}),
         ...(input.thingName ? { thingName: input.thingName } : {}),
-        ...(input.probeOnly !== undefined ? { probeOnly: input.probeOnly } : {}),
-        ...(input.linkedPillId !== undefined ? { linkedPillId: input.linkedPillId } : {}),
-        ...(input.chamberPillIds !== undefined ? { chamberPillIds: input.chamberPillIds } : {}),
+        ...(controller && input.probeOnly !== undefined ? { probeOnly: input.probeOnly } : {}),
+        ...(controller && input.linkedPillId !== undefined ? { linkedPillId: input.linkedPillId } : {}),
+        ...(controller && input.chamberPillIds !== undefined ? { chamberPillIds: input.chamberPillIds } : {}),
       });
     }
     const id = pillIdFromAddress(addr);
@@ -825,18 +864,22 @@ export class PillService extends EventEmitter {
     const used = new Set([...this.pills.values()].map((p) => p.config.color));
     const thingName = input.thingName?.trim();
     const detectedController = thingName ? raptControllerKindFrom(thingName) : null;
-    // Added by address before it was heard, it's taken to be a pill until it turns out otherwise (see settleKind()).
+    // The kind asked for, unless the thingName says it's another sort of device (a Pressure Controller, not a
+    // Temperature Controller). Added by address before it was heard, it's taken to be a pill until it turns out
+    // otherwise (see settleKind()).
+    const asked =
+      input.kind && detectedController && isRaptController(input.kind) !== isRaptController(detectedController)
+        ? detectedController
+        : input.kind;
     const kind: DeviceKind = isIspindelAddress(addr)
       ? 'ispindel'
       : isScaleAddress(addr)
         ? 'scale'
-        : input.kind
-          ? input.kind
-          : detectedController
-            ? detectedController
-            : (near?.kind ?? 'pill');
-    if (isRaptController(kind) && !thingName) {
-      throw new PillError('A RAPT Temperature Controller or Fermentation Chamber needs its thingName from brew.rapt.io');
+        : (asked ?? detectedController ?? near?.kind ?? 'pill');
+    if (isRaptEncrypted(kind) && !thingName) {
+      throw new PillError(
+        'A RAPT Temperature Controller, Fermentation Chamber or Pressure Controller needs its thingName from brew.rapt.io',
+      );
     }
     if (input.linkedPillId && !this.pills.has(input.linkedPillId)) {
       throw new PillError('Unknown paired pill');
@@ -849,12 +892,8 @@ export class PillService extends EventEmitter {
       : undefined;
     // A Tilt is known by its colour ("Tilt Red"), which it's given in the app too.
     const tiltColor = kind === 'tilt' ? near?.info.deviceType?.split(' ').pop() : undefined;
-    const controllerInfo: PillInfo | null = isRaptController(kind)
-      ? {
-          firmware: near?.info.firmware ?? null,
-          deviceType: kind === 'ferm-chamber' ? 'RAPT Fermentation Chamber' : 'RAPT Temperature Controller',
-          payloadVersion: null,
-        }
+    const controllerInfo: PillInfo | null = isRaptEncrypted(kind)
+      ? { firmware: near?.info.firmware ?? null, deviceType: ENCRYPTED_DEVICE_TYPE[kind], payloadVersion: null }
       : null;
     const config: PillConfig = {
       kind,
@@ -879,10 +918,10 @@ export class PillService extends EventEmitter {
             : NO_INFO),
       exclusions: [],
       ...(kind === 'laser-level' ? { vessel: { ...DEFAULT_VESSEL } } : {}),
+      ...(isRaptEncrypted(kind) ? { thingName } : {}),
       ...(kind === 'scale' ? { scale: upgradePlatform(input.scale, addr) } : {}),
       ...(isRaptController(kind)
         ? {
-            thingName,
             probeOnly: Boolean(input.probeOnly),
             linkedPillId: input.linkedPillId ?? null,
             chamberPillIds: chamberPillIds ?? [],
@@ -922,15 +961,18 @@ export class PillService extends EventEmitter {
     this.save(state);
     // Start recording with what it last sent, so the dashboard isn't empty until its next transmission. Its fingerprint
     // stays in `recent` so the pill re-sending it isn't stored again. Before the clock is trusted it's only shown.
-    const initialControllerReading =
-      isRaptController(kind) && thingName && near?.b1Hex && !config.probeOnly
-        ? (() => {
-            const dec = decryptRaptB1(near.b1Hex, thingName);
-            return dec?.validControllerFormat && dec.temperatureC !== null
-              ? thermometerReading(near.lastHeardAt, dec.temperatureC, near.rssi)
-              : null;
-          })()
-        : null;
+    const heardB1 = isRaptEncrypted(kind) && thingName && near?.b1Hex ? decryptRaptB1(near.b1Hex, thingName) : null;
+    let initialControllerReading: RawReading | null = null;
+    if (heardB1 && near && kind === 'pressure-controller') {
+      const beacon = heardB1.validHexFormat ? pressureBeacon(heardB1) : null;
+      if (beacon) {
+        state.beacon = beacon;
+        state.beaconMono = near.lastHeardMono;
+        initialControllerReading = { ...beacon, ts: near.lastHeardAt, rssi: near.rssi };
+      }
+    } else if (heardB1 && near && !config.probeOnly && heardB1.validControllerFormat && heardB1.temperatureC !== null) {
+      initialControllerReading = thermometerReading(near.lastHeardAt, heardB1.temperatureC, near.rssi);
+    }
     const firstReading = initialControllerReading ?? near?.latest ?? null;
     if (near && firstReading && this.now() - near.lastHeardAt < Math.max(30 * 60_000, near.expiryMs)) {
       if (this.clock.trusted) {
@@ -964,14 +1006,19 @@ export class PillService extends EventEmitter {
     if (patch.vessel !== undefined && s.config.kind !== 'laser-level') throw new PillError('Only a RAPT Laser Level has a keg to set up');
     if (patch.servingUnit !== undefined && s.config.kind !== 'laser-level' && s.config.kind !== 'scale')
       throw new PillError('Only a RAPT Laser Level or a scale has a unit of its own');
+    if (patch.thingName !== undefined && !isRaptEncrypted(s.config.kind)) {
+      throw new PillError('Only a RAPT Temperature Controller, Fermentation Chamber or Pressure Controller has a thingName');
+    }
     if (
-      (patch.thingName !== undefined ||
-        patch.probeOnly !== undefined ||
-        patch.linkedPillId !== undefined ||
-        patch.chamberPillIds !== undefined) &&
+      (patch.probeOnly !== undefined || patch.linkedPillId !== undefined || patch.chamberPillIds !== undefined) &&
       !isRaptController(s.config.kind)
     ) {
       throw new PillError('Only a RAPT Temperature Controller or Fermentation Chamber has controller settings');
+    }
+    // A thingName can tell a controller from a chamber, but not make a Pressure Controller one of those or the other way.
+    const detected = patch.thingName !== undefined ? raptControllerKindFrom(patch.thingName.trim()) : null;
+    if (detected && isRaptController(detected) !== isRaptController(s.config.kind)) {
+      throw new PillError(`That thingName is a ${ENCRYPTED_DEVICE_TYPE[detected]}'s, not this device's`);
     }
     if (patch.linkedPillId && !this.pills.has(patch.linkedPillId)) {
       throw new PillError('Unknown paired pill');
@@ -989,13 +1036,9 @@ export class PillService extends EventEmitter {
     if (patch.servingUnit !== undefined) s.config.servingUnit = patch.servingUnit ? { ...patch.servingUnit } : null;
     if (patch.thingName !== undefined) {
       s.config.thingName = patch.thingName.trim();
-      const detected = raptControllerKindFrom(s.config.thingName);
       if (detected && detected !== s.config.kind) {
         s.config.kind = detected;
-        s.config.info = {
-          ...s.config.info,
-          deviceType: detected === 'ferm-chamber' ? 'RAPT Fermentation Chamber' : 'RAPT Temperature Controller',
-        };
+        s.config.info = { ...s.config.info, deviceType: ENCRYPTED_DEVICE_TYPE[detected] };
       }
     }
     if (patch.probeOnly !== undefined) {
@@ -1123,6 +1166,14 @@ export class PillService extends EventEmitter {
       if (beacon) takeBeacon(s, beacon, a);
       if (decoded.kind === 'thermometer') {
         takeThermo(s, decoded.temp, a);
+      } else if (decoded.kind === 'b1' && s.config.kind === 'pressure-controller' && s.config.thingName) {
+        // Its pressure and gas temperature, taken as a reading once a minute (see BEACON_KINDS).
+        const dec = decryptRaptB1(decoded.rawHex, s.config.thingName);
+        if (dec?.validHexFormat) {
+          if (s.raptId !== dec.embeddedMac) s.raptId = dec.embeddedMac;
+          const reading = pressureBeacon(dec);
+          if (reading) takeBeacon(s, reading, a);
+        }
       } else if (decoded.kind === 'b1' && isRaptController(s.config.kind) && s.config.thingName) {
         const dec = decryptRaptB1(decoded.rawHex, s.config.thingName);
         if (dec?.validControllerFormat) {
@@ -1231,7 +1282,8 @@ export class PillService extends EventEmitter {
    * whatever it turns out to be; otherwise adverts of the other kind are ignored.
    */
   private settleKind(s: PillState, kind: DeviceKind): boolean {
-    if (s.config.kind === kind || (isRaptController(s.config.kind) && isRaptController(kind))) return true;
+    // An encrypted advert is any encrypted RAPT device's: which one, its thingName said when it was added.
+    if (s.config.kind === kind || (isRaptEncrypted(s.config.kind) && isRaptEncrypted(kind))) return true;
     if (s.latest !== null || s.firstReadingAt !== null) return false;
     if (s.config.name === defaultName(s.config.kind, s.address)) s.config.name = defaultName(kind, s.address);
     s.config.kind = kind;

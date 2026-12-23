@@ -140,6 +140,7 @@ KegLand (an iSpindel by _iSpindel_, a Tilt by _Tilt Hydrometer_), and connected 
 | Battery                             | %          |                                                                                                     |
 | Battery voltage                     | V          | Diagnostic, iSpindels only                                                                          |
 | Volume, Fill, Distance to the beer  | L, %, mm   | RAPT Laser Levels (Distance is diagnostic). Scales have Fill, and Volume for a keg                  |
+| Pressure                            | kPa        | RAPT Pressure Controllers only; Home Assistant can show it in psi or bar                            |
 | Contents, Weight on the scale       | g          | Scales only (Weight on the scale is diagnostic)                                                     |
 | Loss rate                           | g/h        | Scales only, diagnostic: how fast it's been getting lighter while it's just sitting there           |
 | Brew                                |            | The running brew's name; unknown when no brew is running                                            |
@@ -171,6 +172,10 @@ A [RAPT Laser Level](laser-level.md) appears as a _RAPT Laser Level_ device with
 `volume_storage` sensor), **Fill** (%), **Distance to the beer** (mm, diagnostic), **Temperature** (the sensor's own),
 **Battery**, **Signal strength** and **Last reading**. Its state has `volume`, `fill` and `distance` (`null` for other
 devices), and its gravity, velocity, tilt and brew fields are `null`. A low-keg automation can trigger on **Fill**.
+
+A RAPT Pressure Controller appears as a _RAPT Pressure Controller_ device with **Pressure** (kPa above the air around
+it), **Signal strength** and **Last reading**, and **Controller temperature** with the diagnostics (its own, warmed by
+its electronics: not the beer's). Its state has `pressure` (`null` for other devices).
 
 A [RogueBrew Scale](roguebrew-scale.md)'s platform appears as a _RogueBrew Scale_ device. Its main sensor is
 **Contents**, what's in the container in grams. It's a `weight` sensor, so Home Assistant can show it in kg or lb for you.
@@ -226,6 +231,7 @@ An example state:
   "distance": null,
   "fill": null,
   "volume": null,
+  "pressure": null,
   "weight": null,
   "contents": null,
   "loss_rate": null,
@@ -249,6 +255,7 @@ An example state:
 | `battery`, `rssi`, `tilt`                        | Battery %, signal strength at the hub (dBm), angle from vertical (°)                                                                                           |
 | `battery_voltage`                                | Battery volts, from iSpindels; `null` for RAPT devices                                                                                                         |
 | `volume`, `fill`, `distance`                     | How much is in a keg in litres, how full it is (%), and mm down to the beer. Laser Levels have all three, scales `fill` and a keg's `volume`; `null` otherwise |
+| `pressure`                                       | A RAPT Pressure Controller's, kPa above the air around it; `null` for other devices                                                                            |
 | `weight`, `contents`, `loss_rate`                | A scale's platform: grams on it, grams in the container, and how many grams an hour it's been losing lately; `null` for other devices                          |
 | `plausible`                                      | `false` when the pill doesn't look like it's floating                                                                                                          |
 | `pill_gravity`, `pill_velocity`                  | What the pill itself sent (they differ from the above if BrewHooker works out gravity or velocity itself)                                                      |
