@@ -24,8 +24,8 @@ const USUAL = { gap: DEFAULT_PLATFORM.purgeGapS, drink: 600, purge: DEFAULT_PLAT
 export function usePourRules(p: ScalePlatform): {
   shown: PourForm;
   usual: PourForm;
-  /** The setting for what's typed in a box. */
-  patch: (key: keyof PourForm, typed: string) => ScalePlatformPatch;
+  /** The setting for what's typed in a box, for a beer of this density. */
+  patch: (key: keyof PourForm, typed: string, density: number) => ScalePlatformPatch;
 } {
   const u = useUnits();
   const { purgeGapS, drinkMaxMl, purgeMaxG, pourMinG, density } = p;
@@ -40,7 +40,7 @@ export function usePourRules(p: ScalePlatform): {
         purge: text(purgeMaxG === USUAL.purge ? USUAL.purge : purgeMaxG / density),
         pour: text(pourMinG === USUAL.pour ? USUAL.pour : pourMinG / density),
       },
-      patch: (key, typed) => {
+      patch: (key, typed, density) => {
         const v = typedNumber(typed);
         const ml = typed === usual[key] ? USUAL[key] : u.pourFromDisplay(v);
         const g = typed === usual[key] ? USUAL[key] : Math.round(ml * density * 10) / 10;

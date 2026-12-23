@@ -54,6 +54,8 @@ export interface FakeKegHost {
   /** Sets a platform up, without changing what it weighs. */
   setUp(index: number, vessel: FakeVessel): void;
   gross(index: number): number;
+  /** Whatever was being poured is over: the keg changes. */
+  finishPours(index: number): void;
   /** What it logged: [t s, g]. */
   records: readonly (readonly [number, number][])[];
   clockValid: boolean;
@@ -279,6 +281,7 @@ export class FakeKegs {
   /** Ends the one on a platform: into the old ones. */
   private retire(index: number, at: number): FakeKeg {
     const k = this.on.get(index)!;
+    this.host.finishPours(index);
     this.findStart(k);
     Object.assign(k, { ended: at, startFinal: true, endGross: this.host.gross(index) });
     this.on.delete(index);
@@ -339,6 +342,7 @@ export class FakeKegs {
       if (o.kegged >= k.kegged) throw after(o);
       o.ended = k.kegged;
     }
+    this.host.finishPours(s);
     const last = before ? this.retire(s, k.kegged) : null;
     this.on.set(s, k);
     this.save(k);

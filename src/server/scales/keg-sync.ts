@@ -93,16 +93,6 @@ export const withDetails = (into: SharedKeg, from: SharedKeg, details: readonly 
   details.reduce((k, what) => take(k, from, what), into);
 
 /**
- * What a scale has for a keg the hub ended while it couldn't say so, if the scale's platform was then set up for the
- * `next` one: the scale took that for a change to this keg, still being on there. It's as it was when they last agreed.
- */
-export function beforeNext(scale: SharedKeg, hub: SharedKeg, base: SharedKeg, next: readonly SharedKeg[]): SharedKeg {
-  if (hub.ended === null || scale.ended !== null || sameDetail('container', scale, base)) return scale;
-  const weighs = (k: SharedKeg) => sameDetail('container', { ...k, type: scale.type }, scale);
-  return next.some(weighs) ? take(scale, base, 'container') : scale;
-}
-
-/**
  * A keg both sides have, put together from what each changed since they agreed (`base`; null if they never have: then
  * the scale's is kept). `send` is what the scale is still to be told.
  */

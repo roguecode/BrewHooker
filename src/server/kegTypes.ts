@@ -57,16 +57,14 @@ export class KegTypeService {
 
   /** Takes what changed on a scale: types to save, with these ids, and ones to delete. Returns whether any did. */
   take(put: ReadonlyMap<string, Omit<KegType, 'id' | 'builtIn'>>, remove: readonly string[]): boolean {
-    if (!put.size && !remove.length) return false;
     const had = this.read();
-    const kept = had
-      .filter((t) => !remove.includes(String(t.id)))
-      .map((t) => {
-        const change = put.get(String(t.id));
-        return change ? { ...t, ...sized(change) } : t;
-      });
-    const added = [...put].filter(([id]) => !had.some((t) => t.id === id)).map(([id, t]) => ({ ...sized(t), id }));
-    this.write([...kept, ...added].slice(0, MAX_TYPES));
+    // Ones the hub couldn't have (too small, say) stay with the scale.
+    const fine = new Map([...put].flatMap(([id, t]) => (parse({ ...sized(t), id }) ? [[id, sized(t)] as const] : [])));
+    const kept = had.filter((t) => !remove.includes(String(t.id))).map((t) => ({ ...t, ...fine.get(String(t.id)) }));
+    const added = [...fine].filter(([id]) => !had.some((t) => t.id === id)).map(([id, t]) => ({ ...t, id }));
+    const next = [...kept, ...added].slice(0, MAX_TYPES);
+    if (JSON.stringify(next) === JSON.stringify(had)) return false;
+    this.write(next);
     return true;
   }
 

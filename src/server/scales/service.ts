@@ -232,6 +232,8 @@ const READY_MS = 10_000;
 const KNOWN_FEATURES = ['kegs', 'keg-types', 'drinks'];
 /** Ended kegs a scale keeps: with this many, the oldest makes room for the next. */
 const SCALE_KEGS = 100;
+/** From this many it may have, though it has fewer now. */
+const NEARLY_ALL = SCALE_KEGS - 10;
 /** How many more events than were asked for there can be, so the last drink has all its pours. */
 const REST_OF_DRINK = 50;
 
@@ -503,7 +505,10 @@ export class ScaleService extends EventEmitter implements KegScales {
     };
   }
 
-  /** What a platform noticed, newest first. A few more than `limit` if the last of them would be part of a drink. */
+  /**
+   * What a platform noticed, newest first. A few more than `limit` if the last of them would be part of a drink, or there
+   * are others from the same moment (the next page is from before that).
+   */
   events(pillId: string, limit = 50, before?: number): ScaleEvent[] {
     const n = Math.max(1, Math.min(500, limit));
     const events = this.deps.store.listScaleEvents(pillId, n + REST_OF_DRINK, before).map((r): ScaleEvent => {
@@ -515,8 +520,9 @@ export class ScaleService extends EventEmitter implements KegScales {
     });
     let end = Math.min(n, events.length);
     for (let i = 0; i < end; i++) {
-      const drink = drinkOf(events[i]!);
-      while (drink !== null && end < events.length && events[end]!.at >= drink * 1000) end++;
+      const { at } = events[i]!;
+      const from = Math.min(at, (drinkOf(events[i]!) ?? Infinity) * 1000);
+      while (end < events.length && events[end]!.at >= from) end++;
     }
     return events.slice(0, end);
   }
@@ -845,6 +851,9 @@ export class ScaleService extends EventEmitter implements KegScales {
           const betas = typeof info.betas === 'boolean' ? info.betas : now.saved.betas;
           const features = featuresOf(info) ?? now.saved.features;
           const learned = features.some((f) => !now.saved.features.includes(f));
+          if (now.saved.features.includes('kegs') && !features.includes('kegs')) {
+            for (const pillId of this.deps.pills.platformsOf(id).values()) this.kegs?.apart(pillId);
+          }
           if (
             now.saved.ip !== host ||
             (info.version && info.version !== now.saved.firmware) ||
@@ -1161,11 +1170,12 @@ export class ScaleService extends EventEmitter implements KegScales {
       const devices = [...this.deps.pills.platformsOf(id)];
       const deleted = new Set(b.saved.deletedKegs);
       const known = followsRev(b.saved.kegsRev, rev);
-      // With more over than it keeps, the ones it hasn't got from before all it has are those it made room by.
+      // With about as many over as it keeps, any it hasn't got from before all it has may be ones it made room by. (Deleting
+      // its oldest there doesn't delete it here, then.)
       const ended = list.flatMap((k) => (k.ended === null ? [] : [k.ended]));
       const ids = new Set(list.map((k) => k.id));
       const gone = devices.reduce((n, [, pillId]) => n + kegs.goneFrom(pillId, ids), 0);
-      const oldest = ended.length + gone > SCALE_KEGS ? Math.min(...ended) : null;
+      const oldest = ended.length && ended.length + gone >= NEARLY_ALL ? Math.min(...ended) : null;
       const plans = devices.map(([index, pillId]) =>
         kegs.takeFromScale(
           pillId,
@@ -1228,8 +1238,15 @@ export class ScaleService extends EventEmitter implements KegScales {
   /** Asks a scale to start or change a keg. Returns why it won't, or null. */
   private async askKeg(id: string, client: ScaleClient, push: KegPush): Promise<string | null> {
     try {
-      await (push.how === 'start' ? client.startKeg(push.body) : client.changeKeg(push.body));
-      return null;
+      if (push.how === 'change') {
+        await client.changeKeg(push.body);
+        return null;
+      }
+      const { keg } = await client.startKeg(push.body);
+      if (keg.kind === push.kind) return null;
+      // Its platform was set to weigh something else just then, so it was started as that.
+      await client.deleteKeg(push.id).catch(ignore(404));
+      return 'Its platform weighs something else now';
     } catch (err) {
       const { status, message } = err as Error & { status?: number | null };
       if (status !== 400 && status !== 404 && status !== 409) throw err;
@@ -1260,8 +1277,10 @@ export class ScaleService extends EventEmitter implements KegScales {
       plan.hub.remove,
     );
     if (took) this.typesChanged(id);
-    // What the next changes are told from: what the scale is known to have, whatever the hub's are by then.
-    const has = new Map(theirs.filter((t) => !t.built_in).map((t) => [t.id, typeOf(t)]));
+    // What the next changes are told from: what the scale is known to have, whatever the hub's are by then. But not ones
+    // the hub couldn't take: they'd look deleted here.
+    const mine = new Set([...types.own().map((t) => t.id), ...plan.scale.remove]);
+    const has = new Map(theirs.filter((t) => !t.built_in && mine.has(t.id)).map((t) => [t.id, typeOf(t)]));
     const save = () => {
       const saved = this.boards.get(id)?.saved;
       if (saved) this.write(id, { ...saved, kegTypes: Object.fromEntries(has) });
@@ -1668,14 +1687,12 @@ export class ScaleService extends EventEmitter implements KegScales {
     if (patch.pourMinG !== undefined) out.pourMin = patch.pourMinG;
     if (patch.purgeMaxG !== undefined) out.purgeMax = patch.purgeMaxG;
     if (patch.purgeGapS !== undefined) out.purgeGap = patch.purgeGapS;
-    if (patch.drinkMaxMl !== undefined) {
-      if (!this.boards.get(board)!.saved.features.includes('drinks')) {
-        throw new ScaleError("This scale's firmware doesn't have a biggest drink: update it first", 409);
-      }
-      out.drinkMax = patch.drinkMaxMl;
-    }
+    if (patch.drinkMaxMl !== undefined) out.drinkMax = patch.drinkMaxMl;
     await this.serial(board, async () => {
       const { client, info } = await this.reach(board);
+      if (patch.drinkMaxMl !== undefined && !featuresOf(info)?.includes('drinks')) {
+        throw new ScaleError("This scale's firmware doesn't have a biggest drink: update it first", 409);
+      }
       // It's about the keg that's on, so the scale has to have that first. And the keg changes with it.
       await this.syncKegs(board, client, weighed(info.scales)).catch((err: Error) => {
         this.fail(board, err);
@@ -1687,6 +1704,7 @@ export class ScaleService extends EventEmitter implements KegScales {
         if (now && hasSettings(now.scales[index], out)) return now;
         throw new ScaleError(`The scale didn't take it: ${err.message}`, 502);
       });
+      this.kegs?.fits(pillId, patch);
       this.kegs?.release(pillId);
       await this.syncKegs(board, client, weighed(settings.scales));
       this.takeSettings(board, settings);

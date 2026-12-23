@@ -380,14 +380,21 @@ describe('Pours from a keg on a scale', () => {
     fireEvent.change(box(/^Ignore anything/), { target: { value: '30' } });
     save();
     await waitFor(() => expect(view.calls('PATCH /api/pills/*/scale')).toHaveLength(1));
-    // The scale keeps the small ones in grams.
+    // The scale keeps the small ones in grams: of the beer it says it is now, if that's changed too.
     expect(view.calls('PATCH /api/pills/*/scale')[0]!.body).toEqual({ pourMinG: 30.3 });
+    const density = screen.getByLabelText('Beer density (g/ml)');
+    fireEvent.change(density, { target: { value: '1.05' } });
+    fireEvent.change(box(/^Ignore anything/), { target: { value: '30' } });
+    save();
+    await waitFor(() => expect(view.calls('PATCH /api/pills/*/scale')).toHaveLength(2));
+    expect(view.calls('PATCH /api/pills/*/scale')[1]!.body).toEqual({ density: 1.05, pourMinG: 31.5 });
+    fireEvent.change(density, { target: { value: '1.01' } });
 
     fireEvent.click(within(section).getByRole('button', { name: 'Back to the usual ones' }));
     expect(shown()).toEqual(['60', '600', '100', '40']);
     save();
-    await waitFor(() => expect(view.calls('PATCH /api/pills/*/scale')).toHaveLength(2));
-    expect(view.calls('PATCH /api/pills/*/scale')[1]!.body).toEqual({ drinkMaxMl: 600, purgeMaxG: 100 });
+    await waitFor(() => expect(view.calls('PATCH /api/pills/*/scale')).toHaveLength(3));
+    expect(view.calls('PATCH /api/pills/*/scale')[2]!.body).toEqual({ drinkMaxMl: 600, purgeMaxG: 100 });
   });
 
   it('have no biggest drink to set on older firmware, and nothing to set for a cylinder', async () => {

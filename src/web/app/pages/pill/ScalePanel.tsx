@@ -156,7 +156,7 @@ function ContainerForm({ pill, canEdit }: { pill: Pill; canEdit: boolean }) {
     take('density', (v) => (patch.density = v));
     take('low', (v) => (patch.lowPct = v));
     take('leak', (v) => (patch.leakGph = Math.round((v / smallPerG) * 10) / 10));
-    for (const k of USUAL_POURS) take(k, () => Object.assign(patch, pours.patch(k, form[k])));
+    for (const k of USUAL_POURS) take(k, () => Object.assign(patch, pours.patch(k, form[k], patch.density ?? p.density)));
     if (bad) {
       toast({ tone: 'error', title: t('Those need to be numbers') });
       return;

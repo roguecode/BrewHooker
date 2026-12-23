@@ -668,6 +668,7 @@ export class FakeScale extends EventEmitter {
         this.cfg++;
       },
       gross: (index) => this.gross(index),
+      finishPours: (index) => this.drinks[index]!.finish(Date.now()),
       now: () => Math.floor(Date.now() / 1000),
       emit: (event, index, at, data) =>
         void this.report(event, index, data, undefined, this.eventIds ? `${this.id}-${index}-${at}-${event}` : undefined),
@@ -687,7 +688,7 @@ export class FakeScale extends EventEmitter {
 
   /**
    * Pours from a platform (a keg), over the 5 s before now unless told when: the contents go down, and it reports a pour.
-   * A small one waits to see what follows (settlePours() if a test won't).
+   * A small one waits to see what follows: until settlePours(), if the test said when.
    */
   pour(index: number, grams: number, when: { start?: number; seconds?: number } = {}): void {
     const p = this.platforms[index]!;
@@ -699,7 +700,8 @@ export class FakeScale extends EventEmitter {
     if (!this.hasDrinks || p.kind !== 'keg') return this.noticed('pour', index, this.pourData(index, pour));
     const drinks = this.drinks[index]!;
     drinks.add(pour);
-    if (drinks.due !== null) setTimeout(() => drinks.settle(Date.now()), Math.max(0, drinks.due - Date.now()) + 50).unref?.();
+    if (drinks.due !== null && when.start === undefined)
+      setTimeout(() => drinks.settle(Date.now()), Math.max(0, drinks.due - Date.now()) + 50).unref?.();
   }
 
   /** Nothing more is poured from a platform for a while: what any small pours waiting were is known. */
