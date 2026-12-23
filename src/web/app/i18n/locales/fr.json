@@ -2992,6 +2992,6 @@
   "Since it was put on": "Depuis sa mise en place",
   "Cylinder taken off: {name}": "Bouteille retirée : {name}",
   "Keg empty: {name}": "Fût vide : {name}",
-  "The scale hasn’t got this yet. It’s sent once the scale answers.": "La balance ne l’a pas encore. Ce sera envoyé dès qu’elle répondra.",
-  "You can still save this: the scale gets it once it answers.": "Vous pouvez quand même enregistrer : la balance le recevra dès qu’elle répondra."
+  "You can still save this: the scale gets it once it answers.": "Vous pouvez quand même enregistrer : la balance le recevra dès qu’elle répondra.",
+  "The scale hasn’t got this yet. It’s sent once the scale can take it.": "La balance ne l’a pas encore. Ce sera envoyé dès qu’elle pourra le recevoir."
 }

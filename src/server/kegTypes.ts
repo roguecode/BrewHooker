@@ -55,9 +55,9 @@ export class KegTypeService {
     this.changed();
   }
 
-  /** Takes what changed on a scale: types to save, with these ids, and ones to delete. */
-  take(put: ReadonlyMap<string, Omit<KegType, 'id' | 'builtIn'>>, remove: readonly string[]): void {
-    if (!put.size && !remove.length) return;
+  /** Takes what changed on a scale: types to save, with these ids, and ones to delete. Returns whether any did. */
+  take(put: ReadonlyMap<string, Omit<KegType, 'id' | 'builtIn'>>, remove: readonly string[]): boolean {
+    if (!put.size && !remove.length) return false;
     const had = this.read();
     const kept = had
       .filter((t) => !remove.includes(String(t.id)))
@@ -67,6 +67,7 @@ export class KegTypeService {
       });
     const added = [...put].filter(([id]) => !had.some((t) => t.id === id)).map(([id, t]) => ({ ...sized(t), id }));
     this.write([...kept, ...added].slice(0, MAX_TYPES));
+    return true;
   }
 
   private missing(id: string): KegError {

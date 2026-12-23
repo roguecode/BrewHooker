@@ -133,7 +133,8 @@ the hub knows which brew a beer came from.
   leaves out from the hub's. Otherwise the one kegged up last is what's on, and the other ended then.
 - **If both were changed while they couldn't reach each other**, each detail changed on one side goes to the other. If
   both changed the same one, the scale's is kept.
-- **If the scale is reset**, the hub keeps its kegs and gives the scale back the one that's on.
+- **If the scale is reset**, the hub keeps its kegs and gives the scale back the one that's on, once its platform is
+  switched on and set to a keg (or CO2) again.
 - The scale keeps its last 100 kegs. The hub keeps them all.
 
 On older firmware the kegs are only in the hub, and the scale has to be on when you change which keg it's weighing.

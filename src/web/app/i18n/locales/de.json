@@ -2937,6 +2937,6 @@
   "Since it was put on": "Seit dem Wechsel",
   "Cylinder taken off: {name}": "Flasche abgenommen: {name}",
   "Keg empty: {name}": "Fass leer: {name}",
-  "The scale hasn’t got this yet. It’s sent once the scale answers.": "Die Waage hat das noch nicht. Es wird gesendet, sobald sie antwortet.",
-  "You can still save this: the scale gets it once it answers.": "Du kannst das trotzdem speichern: Die Waage bekommt es, sobald sie antwortet."
+  "You can still save this: the scale gets it once it answers.": "Du kannst das trotzdem speichern: Die Waage bekommt es, sobald sie antwortet.",
+  "The scale hasn’t got this yet. It’s sent once the scale can take it.": "Die Waage hat das noch nicht. Es wird gesendet, sobald sie es annehmen kann."
 }

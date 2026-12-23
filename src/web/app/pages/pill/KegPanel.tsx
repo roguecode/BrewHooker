@@ -206,7 +206,7 @@ export function KegPanel({ pill }: { pill: Pill }) {
             )}
             {keg.waiting && (
               <p className="hint" role="status" style={{ margin: 0 }}>
-                {t('The scale hasn’t got this yet. It’s sent once the scale answers.')}
+                {t('The scale hasn’t got this yet. It’s sent once the scale can take it.')}
               </p>
             )}
             {settling && !cylinder && (

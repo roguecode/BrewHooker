@@ -135,8 +135,8 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
   so there an earlier keg's litres follow the current keg again.
 - **Kegs a scale keeps too** (its firmware's "kegs" feature) have the scale's id as theirs, and in their JSON `scale`: how
   the scale had it when the two were last level, so each side's changes since can be told apart
-  ([keg-sync.ts](../src/server/scales/keg-sync.ts)). `toScale` marks one the scale is still to be given, and `hubOnly`
-  one it wouldn't have. A version that doesn't know them keeps them, and what it changes goes to the scale later. In
+  ([keg-sync.ts](../src/server/scales/keg-sync.ts)). `toScale` marks one the scale is still to be given. One
+  with neither is only the hub's. A version that doesn't know them keeps them, and what it changes goes to the scale later. In
   `scale_boards`, `kegsRev`, `deletedKegs` and `kegTypes` say how far the scale has been kept level. A keg missing from
   the scale is only deleted here if `kegsRev` shows it's still the same set of kegs: never for one that was reset.
 - **Keg types** people add are JSON in `meta` (`kegTypes`). Older versions ignore them. Kegs copy a type's values, so

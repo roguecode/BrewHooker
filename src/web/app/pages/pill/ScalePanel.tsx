@@ -136,6 +136,8 @@ function ContainerForm({ pill, canEdit }: { pill: Pill; canEdit: boolean }) {
   const active = pill.keg ?? pill.cylinder ?? null;
   const before = shown();
   const other = form.container !== before.container;
+  // Unless that's what it is (the scale was reset, say, and set up for something else).
+  const over = other && form.container !== (pill.keg ? 'keg' : 'co2');
   const measuring = other || (['empty', 'capacity', 'density'] as const).some((k) => form[k] !== before[k]);
 
   const save = async () => {
@@ -164,7 +166,7 @@ function ContainerForm({ pill, canEdit }: { pill: Pill; canEdit: boolean }) {
     }
     if (!Object.keys(patch).length) return;
     // Set up for something else altogether: what was on it can't still be.
-    if (active && (other || (measuring && different))) patch.endKeg = true;
+    if (active && (over || (measuring && different && !other))) patch.endKeg = true;
     setBusy(true);
     try {
       const platform = await scalesApi.patchPlatform(pill.id, patch);
@@ -253,7 +255,7 @@ function ContainerForm({ pill, canEdit }: { pill: Pill; canEdit: boolean }) {
         </p>
       )}
       {canEdit && active && measuring && !other && <DifferentKeg keg={active} checked={different} onChange={setDifferent} />}
-      {canEdit && active && other && (
+      {canEdit && active && over && (
         <p className="hint" style={{ marginTop: 0 }}>
           {t('Saving this ends {name}: it’s kept with the earlier ones.', { name: kegName(active) })}
         </p>

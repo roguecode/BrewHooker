@@ -2938,6 +2938,6 @@
   "Since it was put on": "Desde que se puso",
   "Cylinder taken off: {name}": "Bombona retirada: {name}",
   "Keg empty: {name}": "Barril vacío: {name}",
-  "The scale hasn’t got this yet. It’s sent once the scale answers.": "La báscula aún no tiene esto. Se le envía en cuanto responda.",
-  "You can still save this: the scale gets it once it answers.": "Puedes guardarlo igualmente: la báscula lo recibe en cuanto responda."
+  "You can still save this: the scale gets it once it answers.": "Puedes guardarlo igualmente: la báscula lo recibe en cuanto responda.",
+  "The scale hasn’t got this yet. It’s sent once the scale can take it.": "La báscula aún no tiene esto. Se le envía en cuanto pueda recibirlo."
 }

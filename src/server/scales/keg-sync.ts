@@ -27,20 +27,18 @@ export interface SharedKeg {
 export type KegDetail = 'name' | 'style' | 'abv' | 'kegged' | 'ended' | 'container';
 const DETAILS: readonly KegDetail[] = ['name', 'style', 'abv', 'kegged', 'ended', 'container'];
 
-/** Something to ask of the scale about a keg, and how it has the keg after that. */
+/** Something to ask of the scale about a keg: to start it, or change these details of it to what they are in `value`. */
 export interface KegPush {
   id: string;
   how: 'start' | 'change';
+  kind: KegKind;
+  details: readonly KegDetail[];
   body: Record<string, unknown>;
   value: SharedKeg;
 }
 
-/** Text as the scale keeps it. */
-const text = (s: string): string =>
-  s
-    .replace(/[\n\r\t]/g, ' ')
-    .trim()
-    .slice(0, 60);
+/** Text as the scale keeps it: up to 60 characters. */
+const text = (s: string): string => [...s.replace(/[\n\r\t]/g, ' ').trim()].slice(0, 60).join('');
 const near = (a: number, b: number, by: number): boolean => Math.abs(a - b) <= by;
 
 export const sharedOf = (k: ScaleKeg): SharedKeg => ({
@@ -90,6 +88,20 @@ const take = (into: SharedKeg, from: SharedKeg, what: KegDetail): SharedKeg =>
     ? { ...into, type: from.type, emptyG: from.emptyG, capacityG: from.capacityG, density: from.density }
     : { ...into, [what]: from[what] };
 
+/** A keg with these details as another copy has them. */
+export const withDetails = (into: SharedKeg, from: SharedKeg, details: readonly KegDetail[]): SharedKeg =>
+  details.reduce((k, what) => take(k, from, what), into);
+
+/**
+ * What a scale has for a keg the hub ended while it couldn't say so, if the scale's platform was then set up for the
+ * `next` one: the scale took that for a change to this keg, still being on there. It's as it was when they last agreed.
+ */
+export function beforeNext(scale: SharedKeg, hub: SharedKeg, base: SharedKeg, next: readonly SharedKeg[]): SharedKeg {
+  if (hub.ended === null || scale.ended !== null || sameDetail('container', scale, base)) return scale;
+  const weighs = (k: SharedKeg) => sameDetail('container', { ...k, type: scale.type }, scale);
+  return next.some(weighs) ? take(scale, base, 'container') : scale;
+}
+
 /**
  * A keg both sides have, put together from what each changed since they agreed (`base`; null if they never have: then
  * the scale's is kept). `send` is what the scale is still to be told.
@@ -117,6 +129,8 @@ const container = (k: SharedKeg, kind: KegKind) => ({
 export const startPush = (id: string, scale: number, kind: KegKind, value: SharedKeg): KegPush => ({
   id,
   how: 'start',
+  kind,
+  details: DETAILS,
   body: { id, scale, name: value.name, style: value.style, abv: value.abv, kegged: value.kegged, ...container(value, kind) },
   value: { ...value, ended: null },
 });
@@ -124,12 +138,23 @@ export const startPush = (id: string, scale: number, kind: KegKind, value: Share
 export const changePush = (id: string, kind: KegKind, value: SharedKeg, send: readonly KegDetail[]): KegPush => ({
   id,
   how: 'change',
+  kind,
+  details: send,
   body: Object.assign({ id }, ...send.map((d) => (d === 'container' ? container(value, kind) : { [d]: value[d] }))) as Record<
     string,
     unknown
   >,
   value,
 });
+
+const isTime = (d: KegDetail): boolean => d === 'kegged' || d === 'ended';
+
+/** A change the scale wouldn't have, a detail at a time (its times together), so one of them needn't take the rest with it. */
+export function inParts(push: KegPush): KegPush[] {
+  const { id, kind, value, details } = push;
+  const parts = [details.filter(isTime), ...details.filter((d) => !isTime(d)).map((d) => [d])].filter((p) => p.length);
+  return parts.length > 1 ? parts.map((p) => changePush(id, kind, value, p)) : [push];
+}
 
 const DAY_S = 86_400;
 
@@ -180,7 +205,7 @@ export const sharedType = (t: KegType): SharedType => ({
   holds: Math.round(t.kind === 'keg' ? (t.capacityL ?? 0) * 1000 : (t.capacityG ?? 0)),
 });
 
-const fromScale = (t: ScaleKegType): SharedType => ({
+export const typeOf = (t: ScaleKegType): SharedType => ({
   kind: t.kind,
   name: t.name,
   emptyG: t.empty_g,
@@ -210,7 +235,7 @@ export function planTypes(
   theirs: readonly ScaleKegType[],
 ): TypePlan {
   const plan: TypePlan = { hub: { put: new Map(), remove: [] }, scale: { put: new Map(), remove: [] } };
-  const scale = new Map(theirs.filter((t) => !t.built_in).map((t) => [t.id, fromScale(t)]));
+  const scale = new Map(theirs.filter((t) => !t.built_in).map((t) => [t.id, typeOf(t)]));
   const give = (id: string, t: SharedType) => t.emptyG !== null && plan.scale.put.set(id, t);
   const paired = new Set<string>();
   for (const [id, t] of scale) {

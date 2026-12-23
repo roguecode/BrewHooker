@@ -5,6 +5,7 @@ import {
   containerOn,
   platformLevels,
   vesselFill,
+  type ContainerKind,
   type DeviceKind,
   type Keg,
   type KegContainer,
@@ -19,6 +20,7 @@ import type { MeasuredBy } from './pills.js';
 import type { ScaleKeg } from './scales/client.js';
 import {
   asShared,
+  beforeNext,
   changePush,
   differences,
   fillIn,
@@ -26,6 +28,7 @@ import {
   sameBeer,
   sharedOf,
   startPush,
+  withDetails,
   type KegPush,
   type SharedKeg,
 } from './scales/keg-sync.js';
@@ -64,9 +67,9 @@ export interface KegScales {
   /**
    * Puts a device's kegs level with its scale's. Resolves once that's done, or at once if the scale can't be reached (it's
    * tried again later), with why the scale turned a change down, by the keg's id. `sure`: waits for it to be tried, however
-   * long the scale has been quiet.
+   * long the scale has been quiet. `keg`: the one that was just changed, which the scale takes whole or not at all.
    */
-  levelKegs(pillId: string, sure?: boolean): Promise<ReadonlyMap<string, string>>;
+  levelKegs(pillId: string, opts?: { sure?: boolean; keg?: string }): Promise<ReadonlyMap<string, string>>;
   /** A keg the scale may have was deleted here. */
   kegDeleted(pillId: string, id: string): void;
 }
@@ -96,8 +99,6 @@ interface KegJson extends KegSettings {
   scale?: SharedKeg;
   /** On one of those: the scale is still to be given it. One with neither is only the hub's. */
   toScale?: boolean;
-  /** The scale wouldn't have it: it isn't asked again. */
-  hubOnly?: boolean;
 }
 
 export interface KegInput {
@@ -143,6 +144,11 @@ export class KegService extends EventEmitter {
   changePlatform: ((pillId: string, patch: ScalePlatformPatch) => Promise<unknown>) | null = null;
   /** The scales, once there are any (likewise). */
   scales: KegScales | null = null;
+  /**
+   * Kegs a scale can't be given for now, by id: its platform is off or weighs something else, or it said no. They wait for
+   * that to change (release()), with the platform set up as the scale has it meanwhile.
+   */
+  private readonly held = new Map<string, 'platform' | 'refused'>();
 
   constructor(
     private readonly store: Store,
@@ -333,10 +339,15 @@ export class KegService extends EventEmitter {
     return this.level(this.start(pillId, beer, { kind, name: container.name, was }));
   }
 
-  /** The hub's copy of a platform's settings, for this keg on it. */
-  private setUpFor(pillId: string, c: NewContainer): void {
+  /** The hub's copy of a platform's settings, for this keg on it (`kind`: and what it weighs). */
+  private setUpFor(pillId: string, c: NewContainer, kind?: KegKind): void {
     const { emptyG, capacityG, density } = c;
-    this.pills.setPlatform?.(pillId, { emptyG, capacityG, ...(density !== undefined ? { density } : {}) });
+    this.pills.setPlatform?.(pillId, {
+      ...(kind ? { container: kind } : {}),
+      emptyG,
+      capacityG,
+      ...(density !== undefined ? { density } : {}),
+    });
   }
 
   /**
@@ -345,7 +356,7 @@ export class KegService extends EventEmitter {
    */
   private async level(keg: Keg): Promise<Keg> {
     if (!this.onScale(keg.pillId)) return keg;
-    const refused = await this.scales!.levelKegs(keg.pillId);
+    const refused = await this.scales!.levelKegs(keg.pillId, { keg: keg.id });
     const why = refused.get(keg.id);
     if (why) throw new KegError(`The scale said no: ${why}`, 409);
     // The same beer had been kegged up on the scale too: it goes by the scale's id now.
@@ -513,7 +524,7 @@ export class KegService extends EventEmitter {
   async swap<T>(pillId: string, change: () => T | Promise<T>): Promise<T> {
     const was = this.current(pillId) ?? undefined;
     const row = this.activeRow(pillId);
-    if (row && this.shared(row, jsonOf(row))) return this.swapOnScale(row, was, change);
+    if (row && this.shared(row, jsonOf(row)) && !this.held.has(row.id)) return this.swapOnScale(row, was, change);
     const result = await change();
     if (row && this.store.getKegRow(row.id)?.ended_at === null) this.end(row.id, undefined, was);
     return result;
@@ -523,7 +534,7 @@ export class KegService extends EventEmitter {
   private async swapOnScale<T>(row: KegRow, was: KegSettings | undefined, change: () => T | Promise<T>): Promise<T> {
     this.end(row.id, undefined, was);
     try {
-      const refused = await this.scales!.levelKegs(row.pill_id, true);
+      const refused = await this.scales!.levelKegs(row.pill_id, { sure: true });
       const ended = this.store.getKegRow(row.id);
       if (refused.size || !ended || this.owed(ended, jsonOf(ended))) {
         throw new KegError(`The scale didn't answer: ${[...refused.values()][0] ?? 'try again once it does'}`, 502);
@@ -561,29 +572,41 @@ export class KegService extends EventEmitter {
     return json.toScale === true || (json.scale !== undefined && differences(this.asShared(row, json), json.scale).length > 0);
   }
 
-  /** Whether the scale is still to be given anything about a device's kegs. */
+  /** Whether the scale is still to be given anything about a device's kegs, that it could take. */
   owesScale(pillId: string): boolean {
-    return this.store.listKegRows(pillId).some((row) => this.owed(row, jsonOf(row)));
+    return this.store.listKegRows(pillId).some((row) => !this.held.has(row.id) && this.owed(row, jsonOf(row)));
+  }
+
+  /** Something has changed: a device's kegs the scale said no to can be tried again. */
+  release(pillId: string): void {
+    for (const row of this.store.listKegRows(pillId)) this.held.delete(row.id);
   }
 
   /** The keg that's on is the scale's too, so what the platform is set up for comes with it, not from the settings. */
   setsUp(pillId: string): boolean {
     const row = this.activeRow(pillId);
-    return row !== undefined && this.shared(row, jsonOf(row));
+    return row !== undefined && !this.held.has(row.id) && this.shared(row, jsonOf(row));
+  }
+
+  /** Kegs that were over when a device's scale was last level with the hub, and that it no longer has. */
+  goneFrom(pillId: string, ids: ReadonlySet<string>): number {
+    return this.store.listKegRows(pillId).filter((r) => !ids.has(r.id) && jsonOf(r).scale?.ended != null).length;
   }
 
   /**
    * Takes what a scale has for a device: kegs started, changed or deleted there. Returns what the scale is to be asked
    * for in turn, in order. `known`: they're the ones that have been level before (not a scale that's new to the hub, or
-   * lost them), so one that's gone was deleted there, unless it ended before `oldest` (s): then it made room.
+   * lost them), so one that's gone was deleted there, unless it ended before `oldest` (s): then it made room. `weighs`: what
+   * its platform is set up for on the scale (null: it's off).
    */
   takeFromScale(
     pillId: string,
     index: number,
     theirs: readonly ScaleKeg[],
-    opts: { known: boolean; oldest: number | null; deleted: ReadonlySet<string> },
-  ): KegPush[] {
-    const pushes: KegPush[] = [];
+    opts: { known: boolean; oldest: number | null; deleted: ReadonlySet<string>; weighs: ContainerKind | null },
+  ): { changes: KegPush[]; starts: { start: KegPush; end: KegPush | null }[] } {
+    const changes: KegPush[] = [];
+    const starts: { start: KegPush; end: KegPush | null }[] = [];
     const tell: (() => void)[] = [];
     this.store.transaction(() => {
       const rows = new Map(this.store.listKegRows(pillId).map((r) => [r.id, r]));
@@ -597,6 +620,7 @@ export class KegService extends EventEmitter {
       const drop = (row: KegRow) => {
         const keg = this.view(row);
         rows.delete(row.id);
+        this.held.delete(row.id);
         this.store.deleteKeg(row.id);
         tell.push(() => this.emit('removed', keg));
       };
@@ -609,9 +633,21 @@ export class KegService extends EventEmitter {
         let send: ReturnType<typeof mergeKeg>['send'] = [];
         if (row) {
           const json = jsonOf(row);
+          const mine = this.asShared(row, json);
           // One given to the scale whose answer got lost: what's different has been changed here since.
           const base = json.scale ?? (json.toScale ? scale : null);
-          ({ value, send } = mergeKeg(this.asShared(row, json), base, scale));
+          const { kegged_at } = row;
+          const next = [...rows.values()].filter((r) => !ids.has(r.id) && r.kegged_at >= kegged_at);
+          const theirs = base
+            ? beforeNext(
+                scale,
+                mine,
+                base,
+                next.map((r) => this.asShared(r, jsonOf(r))),
+              )
+            : scale;
+          value = mergeKeg(mine, base, theirs).value;
+          send = differences(value, scale);
         } else {
           // The same beer, kegged up on both before they knew of each other: one keg, the scale's.
           const twin = [...rows.values()].find((r) => {
@@ -657,7 +693,7 @@ export class KegService extends EventEmitter {
           created_at: row?.created_at ?? this.now(),
         };
         save(next, rows.get(k.id));
-        if (send.length) pushes.push(changePush(k.id, k.kind, value, send));
+        if (send.length) changes.push(changePush(k.id, k.kind, value, send));
       }
 
       for (const row of [...rows.values()]) {
@@ -673,56 +709,87 @@ export class KegService extends EventEmitter {
           // It's only the hub's now, apart from the one that's on: the scale gets that one back.
           delete json.scale;
           if (row.ended_at === null) json.toScale = true;
-        } else if (row.ended_at === null && json.container && !json.hubOnly) json.toScale = true;
+        } else if (row.ended_at === null && json.container) json.toScale = true;
         else continue;
         save({ ...row, json: JSON.stringify(json) }, row);
       }
 
-      // Only one is on at a time: the last one kegged up. One that was over before the scale's was on stays with the hub.
-      const on = [...rows.values()].filter((r) => r.ended_at === null).sort((a, b) => a.kegged_at - b.kegged_at);
-      on.slice(0, -1).forEach((row, i) => {
+      // Only one is on at a time: the last one kegged up. A scale can't be given one from before another it has, so that
+      // stays with the hub, and was over by the time the scale's was on.
+      const s = (r: KegRow) => Math.floor(r.kegged_at / 1000);
+      const inOrder = () => [...rows.values()].sort((a, b) => s(a) - s(b) || Number(ids.has(a.id)) - Number(ids.has(b.id)));
+      const order = inOrder();
+      order.forEach((row, i) => {
         const json = jsonOf(row);
-        const next = on[i + 1]!;
-        if (json.toScale && !jsonOf(next).toScale) delete json.toScale;
-        save({ ...row, ended_at: next.kegged_at, json: JSON.stringify(json) }, row);
+        const after = order.slice(i + 1);
+        const theirs = json.scale ? undefined : after.find((r) => ids.has(r.id));
+        const next = theirs ?? after.find((r) => r.ended_at === null);
+        if (theirs) delete json.toScale;
+        const ended = row.ended_at ?? (next ? Math.max(row.kegged_at, next.kegged_at) : null);
+        if (row.ended_at === null || theirs) save({ ...row, ended_at: ended, json: JSON.stringify(json) }, row);
       });
 
-      for (const row of [...rows.values()].sort((a, b) => a.kegged_at - b.kegged_at)) {
+      for (const row of inOrder()) {
         const json = jsonOf(row);
-        if (!json.toScale) continue;
+        if (!json.toScale) {
+          this.held.delete(row.id);
+          continue;
+        }
         const kind = kindOf(json);
+        if (kind !== opts.weighs) {
+          // One that's over has no need to be on the scale.
+          if (row.ended_at !== null) this.keepHere(row, save);
+          else this.held.set(row.id, 'platform');
+          continue;
+        }
+        if (this.held.get(row.id) === 'refused') continue;
+        this.held.delete(row.id);
         const value = this.asShared(row, json);
-        pushes.push(startPush(row.id, index, kind, value));
-        if (value.ended !== null) pushes.push(changePush(row.id, kind, value, ['ended']));
+        starts.push({
+          start: startPush(row.id, index, kind, value),
+          end: value.ended === null ? null : changePush(row.id, kind, value, ['ended']),
+        });
       }
 
       // The platform is set up for the one that's on.
       const active = [...rows.values()].find((r) => r.ended_at === null);
       const c = active && jsonOf(active).container;
-      if (c && this.pills.platform?.(pillId)?.container === c.kind) this.setUpFor(pillId, c);
+      if (c && ids.has(active.id)) this.setUpFor(pillId, c, c.kind);
+      else if (c && !this.held.has(active.id) && this.pills.platform?.(pillId)?.container === c.kind) this.setUpFor(pillId, c);
     });
     for (const t of tell) t();
-    return pushes;
+    return { changes, starts };
   }
 
-  /** The scale took this. */
-  gaveToScale(push: KegPush): void {
-    const row = this.store.getKegRow(push.id);
-    if (!row) return;
-    const json: KegJson = { ...jsonOf(row), scale: push.value };
-    delete json.toScale;
-    this.saveRow({ ...row, json: JSON.stringify(json) });
-  }
-
-  /** The scale turned this down: it stays as the scale has it, or with the hub alone if the scale doesn't have it. */
-  turnedDown(push: KegPush): void {
+  /**
+   * The scale has said yes or no to this. Either way they've agreed on it: if it was no, the scale's is different from
+   * that, which counts as its change.
+   */
+  settled(push: KegPush): void {
     const row = this.store.getKegRow(push.id);
     if (!row) return;
     const json = jsonOf(row);
-    delete json.toScale;
-    if (push.how === 'change') json.scale = this.asShared(row, json);
-    else json.hubOnly = true;
+    if (push.how === 'start') {
+      json.scale = push.value;
+      delete json.toScale;
+      this.held.delete(row.id);
+    } else if (json.scale) json.scale = withDetails(json.scale, push.value, push.details);
     this.saveRow({ ...row, json: JSON.stringify(json) });
+  }
+
+  /** The scale wouldn't start this one: it waits for something to change, or stays with the hub if it's over. */
+  notStarted(id: string): void {
+    const row = this.store.getKegRow(id);
+    if (!row) return;
+    if (row.ended_at !== null) this.keepHere(row, (r) => this.saveRow(r));
+    else this.held.set(id, 'refused');
+  }
+
+  private keepHere(row: KegRow, save: (row: KegRow, was: KegRow) => unknown): void {
+    const json = jsonOf(row);
+    delete json.toScale;
+    this.held.delete(row.id);
+    save({ ...row, json: JSON.stringify(json) }, row);
   }
 
   end(id: string, at?: number, was?: KegSettings): Keg {
@@ -739,6 +806,7 @@ export class KegService extends EventEmitter {
     if (!keg) throw new KegError('Unknown keg', 404);
     const { scale, toScale } = jsonOf(this.store.getKegRow(id)!);
     this.store.deleteKeg(id);
+    this.held.delete(id);
     if (scale || toScale) this.scales?.kegDeleted(keg.pillId, id);
     this.emit('removed', keg);
     return keg;
