@@ -67,8 +67,7 @@ dashboard; everything about the scale is under **Scale**:
    **Zero**, then put on something you know the weight of, type in its weight and press **Calibrate**.
 2. **Tell it what's on it**: a CO2 cylinder, a keg or something else, what the container weighs empty and how much it
    holds when full (or put it on empty and press **It's on, empty**, then full and **It's on, full**).
-3. **Choose when to warn you**: running low (15 % to start with), a cylinder's leak rate, a keg's smallest pour, and how
-   it tells purging the line from a pour.
+3. **Choose when to warn you**: running low (15 % to start with) and a cylinder's leak rate.
 
 The scale keeps these settings itself, and the hub keeps a copy. You can switch the scale's other platforms on and off
 there too, and **Find it** blinks its light.
@@ -116,6 +115,23 @@ Each keg keeps its own empty weight, size and density. So if the next beer goes 
 stays right. If you got the keg wrong, press **Edit** on it, on tap or under **Earlier kegs**. Changing **What's on it**
 under **Scale** changes the keg that's on too, unless you tick **It's a different keg**: then that one is
 marked empty and stays as it was.
+
+### Pours
+
+A glass is often filled in several goes, with a purge first or a top-up after. The scale works out which go together, and
+**What it noticed** lists each drink once: how much it came to, each go, and what was run off to purge the line, which
+isn't counted.
+
+More is the same drink if it starts within 60 seconds of the tap closing and the glass stays within 600 ml. If you pour
+differently, change that under **Scale**, in **How pours are counted**. Most people won't need to, and it only affects
+pours from then on:
+
+- how soon the next pour has to start to be the same drink
+- the biggest drink
+- a small pour (100 ml or less): it tops up a drink, or purges the line before one
+- the smallest amount that counts at all
+
+Scales on older firmware list every go on its own.
 
 ### New cylinder
 

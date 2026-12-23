@@ -5,6 +5,7 @@ import {
   NEW_HUB_NAME,
   SCALE_EVENT_KINDS,
   SCALE_REPORT_PATH,
+  drinkOf,
   isScaleHotspot,
   parseScaleCode,
   scaleAddress,
@@ -226,9 +227,11 @@ const FIRMWARE_LOOK_MS = 4000;
 /** How long kegging up (or changing a keg) waits for the scale to have it too. After that it's done in the background. */
 const LEVEL_MS = 8000;
 /** The features the hub keeps in mind (SavedBoard.features). */
-const KNOWN_FEATURES = ['kegs', 'keg-types'];
+const KNOWN_FEATURES = ['kegs', 'keg-types', 'drinks'];
 /** Ended kegs a scale keeps: with this many, the oldest makes room for the next. */
 const SCALE_KEGS = 100;
+/** How many more events than were asked for there can be, so the last drink has all its pours. */
+const REST_OF_DRINK = 50;
 
 /** What a scale takes for its name and its platforms', and for the hub's (bytes). */
 const NAME_BYTES = 31;
@@ -269,6 +272,7 @@ export function platformFromSettings(p: ScaleSettingsPlatform): Omit<ScalePlatfo
     // Firmware from before these: the defaults it would have had.
     purgeMaxG: typeof p.purgeMax === 'number' ? p.purgeMax : 100,
     purgeGapS: Number(p.purgeGap) || 60,
+    drinkMaxMl: typeof p.drinkMax === 'number' ? p.drinkMax : null,
     calibrated: p.calibrated ?? Number(p.factor) !== 0,
   };
 }
@@ -497,14 +501,22 @@ export class ScaleService extends EventEmitter implements KegScales {
     };
   }
 
+  /** What a platform noticed, newest first. A few more than `limit` if the last of them would be part of a drink. */
   events(pillId: string, limit = 50, before?: number): ScaleEvent[] {
-    return this.deps.store.listScaleEvents(pillId, Math.max(1, Math.min(500, limit)), before).map((r) => {
+    const n = Math.max(1, Math.min(500, limit));
+    const events = this.deps.store.listScaleEvents(pillId, n + REST_OF_DRINK, before).map((r): ScaleEvent => {
       let data: Record<string, unknown> = {};
       try {
         data = JSON.parse(r.json) as Record<string, unknown>;
       } catch {}
       return { id: Number(r.id), pillId: r.pill_id, at: Number(r.at), kind: r.kind as ScaleEventKind, data };
     });
+    let end = Math.min(n, events.length);
+    for (let i = 0; i < end; i++) {
+      const drink = drinkOf(events[i]!);
+      while (drink !== null && end < events.length && events[end]!.at >= drink * 1000) end++;
+    }
+    return events.slice(0, end);
   }
 
   // ---- saving
@@ -838,8 +850,8 @@ export class ScaleService extends EventEmitter implements KegScales {
             features.join() !== now.saved.features.join()
           )
             this.write(id, { ...now.saved, ip: host, firmware: info.version || now.saved.firmware, betas, features });
-          // Updated to firmware that keeps its own kegs: it's given the one that's on.
-          if (learned) this.need(id, 'kegs');
+          // Updated to firmware that keeps its own kegs (it's given the one that's on), or with settings the hub hasn't.
+          if (learned) this.need(id, 'settings');
         }
         return { client, info };
       } catch (err) {
@@ -1039,10 +1051,13 @@ export class ScaleService extends EventEmitter implements KegScales {
       const res = await client.events(index, s, end);
       const list = Array.isArray(res.events) ? res.events : [];
       let last = s;
+      let purged = 0;
       for (const raw of list) {
-        const t = (raw as { t?: unknown } | null)?.t;
+        const { t, event, g } = (raw ?? {}) as { t?: unknown; event?: unknown; g?: unknown };
         if (typeof t === 'number' && Number.isFinite(t)) last = Math.max(last, t);
-        const e = loggedEvent(raw, density);
+        const e = loggedEvent(raw, density, purged);
+        // Kept as events of their own just before the pour they were for, which says how much when it's sent.
+        purged = event === 'purge' ? purged + (numOrNull(g) ?? 0) : 0;
         if (!e || ids.has(e.eventId)) continue;
         const twin = unnamed.findIndex((h) => h.kind === e.kind && Math.abs(h.at - e.at) <= EVENT_MATCH_MS && sameAmount(h.json, e.data));
         if (twin >= 0) {
@@ -1646,6 +1661,12 @@ export class ScaleService extends EventEmitter implements KegScales {
     if (patch.pourMinG !== undefined) out.pourMin = patch.pourMinG;
     if (patch.purgeMaxG !== undefined) out.purgeMax = patch.purgeMaxG;
     if (patch.purgeGapS !== undefined) out.purgeGap = patch.purgeGapS;
+    if (patch.drinkMaxMl !== undefined) {
+      if (!this.boards.get(board)!.saved.features.includes('drinks')) {
+        throw new ScaleError("This scale's firmware doesn't have a biggest drink: update it first", 409);
+      }
+      out.drinkMax = patch.drinkMaxMl;
+    }
     await this.serial(board, async () => {
       const { client, info } = await this.reach(board);
       // It's about the keg that's on, so the scale has to have that first. And the keg changes with it.
@@ -2050,11 +2071,12 @@ const hasEventIds = (info: ScaleInfo): boolean => info.features?.includes('event
 /**
  * An event from a scale's log (/api/events) as it would have come: `t` (s) when it happened (a pour's start), named
  * as the webhooks name it (a top-up is a pour, marked as one), with the numbers it kept. Null for one that's never sent
- * (purge, tare, calibrate) or without an id.
+ * (purge, tare, calibrate) or without an id. `purged`: what was run off just before it, g.
  */
 function loggedEvent(
   raw: unknown,
   density: number | null,
+  purged: number,
 ): { at: number; kind: ScaleEventKind; data: Record<string, unknown>; eventId: string } | null {
   if (!raw || typeof raw !== 'object') return null;
   const { t, event, event_id: eventId, ...rest } = raw as Record<string, unknown>;
@@ -2068,8 +2090,12 @@ function loggedEvent(
   if (kind === 'pour') {
     data.started = t;
     if (event === 'top_up') data.top_up = true;
+    if (purged > 0) data.purged_g = purged;
     // What the scale works out for it when it sends it.
-    if (typeof data.g === 'number' && density && density > 0) data.ml = Math.round(data.g / density);
+    if (density && density > 0) {
+      if (typeof data.g === 'number') data.ml = Math.round(data.g / density);
+      if (purged > 0) data.purged_ml = Math.round(purged / density);
+    }
   }
   return { at: t * 1000, kind: kind as ScaleEventKind, data, eventId };
 }

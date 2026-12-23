@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import {
   CONTAINER_KINDS,
   parseScaleAddress,
@@ -11,15 +11,18 @@ import {
 import { errorText } from '../../api';
 import { useLive, useLiveMessages } from '../../live';
 import { useUnits } from '../../units';
+import { listText } from '../../validation';
 import { dateTime, fixed, signalQuality, timeAgo, useNow } from '../../format';
 import { href } from '../../router';
-import { t } from '../../i18n';
+import { t, tp } from '../../i18n';
 import { Icon } from '../../components/Icon';
 import { CollapsiblePanel, usePanelOpen } from '../../components/CollapsiblePanel';
 import { Confirm, SignalBars, Switch } from '../../components/ui';
 import { scalesApi, type PlatformStatus } from '../devices/scalesApi';
+import { entriesOf } from '../devices/drinks';
 import { DifferentKeg, kegName } from '../devices/keg';
 import { CONTAINER_LABELS, plain, platformOf, rateText, scaleFlags, typedNumber } from '../devices/scale';
+import { PourRules, USUAL_POURS, usePourRules } from './PourRules';
 
 const OZ = 28.349523125;
 /** How often the platform is asked what's on it while it's being zeroed or calibrated (after each answer). */
@@ -103,14 +106,12 @@ function ContainerForm({ pill, canEdit }: { pill: Pill; canEdit: boolean }) {
     density: useId(),
     low: useId(),
     leak: useId(),
-    pour: useId(),
-    purge: useId(),
-    gap: useId(),
   };
   const p = platformOf(pill);
   const lb = u.weight === 'lb';
   const small = lb ? 'oz' : 'g';
   const smallPerG = lb ? 1 / OZ : 1;
+  const pours = usePourRules(p);
   const shown = useCallback(
     () => ({
       container: p.container,
@@ -119,11 +120,9 @@ function ContainerForm({ pill, canEdit }: { pill: Pill; canEdit: boolean }) {
       density: plain(p.density, 3),
       low: String(p.lowPct),
       leak: plain(p.leakGph * smallPerG, lb ? 1 : 0),
-      pour: plain(p.pourMinG * smallPerG, lb ? 1 : 0),
-      purge: plain(p.purgeMaxG * smallPerG, lb ? 1 : 0),
-      gap: String(p.purgeGapS),
+      ...pours.shown,
     }),
-    [p.container, p.emptyG, p.capacityG, p.density, p.lowPct, p.leakGph, p.pourMinG, p.purgeMaxG, p.purgeGapS, u, smallPerG, lb],
+    [p.container, p.emptyG, p.capacityG, p.density, p.lowPct, p.leakGph, pours.shown, u, smallPerG, lb],
   );
   const [form, setForm] = useState(shown);
   const [busy, setBusy] = useState(false);
@@ -157,9 +156,7 @@ function ContainerForm({ pill, canEdit }: { pill: Pill; canEdit: boolean }) {
     take('density', (v) => (patch.density = v));
     take('low', (v) => (patch.lowPct = v));
     take('leak', (v) => (patch.leakGph = Math.round((v / smallPerG) * 10) / 10));
-    take('pour', (v) => (patch.pourMinG = Math.round((v / smallPerG) * 10) / 10));
-    take('purge', (v) => (patch.purgeMaxG = Math.round((v / smallPerG) * 10) / 10));
-    take('gap', (v) => (patch.purgeGapS = Math.round(v)));
+    for (const k of USUAL_POURS) take(k, () => Object.assign(patch, pours.patch(k, form[k])));
     if (bad) {
       toast({ tone: 'error', title: t('Those need to be numbers') });
       return;
@@ -218,24 +215,7 @@ function ContainerForm({ pill, canEdit }: { pill: Pill; canEdit: boolean }) {
           <span>{t('Running low under (%)')}</span>
           <input id={ids.low} className="input num" inputMode="decimal" value={form.low} onChange={set('low')} />
         </label>
-        {keg ? (
-          <>
-            <label className="field" htmlFor={ids.pour}>
-              <span>{t('Smallest pour ({unit})', { unit: small })}</span>
-              <input id={ids.pour} className="input num" inputMode="decimal" value={form.pour} onChange={set('pour')} />
-            </label>
-            <label className="field" htmlFor={ids.purge}>
-              {/* i18n: a keg on a scale: beer run off to purge the line before a pour, up to this much */}
-              <span>{t('Purge up to ({unit})', { unit: small })}</span>
-              <input id={ids.purge} className="input num" inputMode="decimal" value={form.purge} onChange={set('purge')} />
-            </label>
-            <label className="field" htmlFor={ids.gap}>
-              {/* i18n: a keg on a scale: how soon a pour must follow what was run off for that to have been purging the line */}
-              <span>{t('Pour within (s)')}</span>
-              <input id={ids.gap} className="input num" inputMode="numeric" value={form.gap} onChange={set('gap')} />
-            </label>
-          </>
-        ) : (
+        {!keg && (
           <label className="field" htmlFor={ids.leak}>
             <span>{t('Leaking over ({unit}/h, 0 for never)', { unit: small })}</span>
             <input id={ids.leak} className="input num" inputMode="decimal" value={form.leak} onChange={set('leak')} />
@@ -248,11 +228,13 @@ function ContainerForm({ pill, canEdit }: { pill: Pill; canEdit: boolean }) {
           : t('Stamped on the cylinder: its empty (tare) weight, and how much CO2 it holds. Or weigh it empty and full, alongside.')}
       </p>
       {keg && (
-        <p className="hint" style={{ marginTop: 0 }}>
-          {t(
-            'Running off up to that much with a pour that soon after is purging the line: it goes with that pour, not as one of its own (0 for never). On its own, it’s a taster.',
-          )}
-        </p>
+        <PourRules
+          form={form}
+          usual={pours.usual}
+          drinks={p.drinkMaxMl !== null}
+          disabled={!canEdit || busy}
+          onChange={(x) => setForm((f) => ({ ...f, ...x }))}
+        />
       )}
       {canEdit && active && measuring && !other && <DifferentKeg keg={active} checked={different} onChange={setDifferent} />}
       {canEdit && active && over && (
@@ -443,25 +425,31 @@ function Weigh({ pill, offline, updating }: { pill: Pill; offline: boolean; upda
   );
 }
 
-/** What a scale noticed, as a line. */
+/** What a scale noticed, as a line: an event, or a drink's pours (oldest first) added up. */
 function useEventText() {
   const u = useUnits();
-  return (e: ScaleEvent, pill: Pill): string => {
+  return (events: ScaleEvent[], pill: Pill): { text: string; detail?: string } | string => {
+    const e = events[0]!;
     const d = e.data;
     const n = (k: string): number | null => (typeof d[k] === 'number' ? (d[k] as number) : null);
     const g = (k: string) => u.weightText(n(k));
     switch (e.kind) {
       case 'pour': {
-        const vol = (k: string, gk: string) => {
-          const ml = n(k);
-          return ml !== null ? u.volumeText(ml / 1000, pill.servingUnit) : g(gk);
+        const vol = (list: ScaleEvent[], k: string, gk: string) => {
+          const sum = (key: string) => list.reduce((s, x) => s + Number(x.data[key]), 0);
+          return Number.isFinite(sum(k)) ? u.pourText(sum(k)) : u.weightText(sum(gk));
         };
-        const amount = vol('ml', 'g');
-        if (d.top_up === true) return t('Topped up {amount}', { amount });
-        if (n('purged_g') !== null)
-          // i18n: a pour from a keg on a scale, after beer was run off to purge the line first
-          return t('Poured {amount}, after purging {purged}', { amount, purged: vol('purged_ml', 'purged_g') });
-        return t('Poured {amount}', { amount });
+        const amount = vol(events, 'ml', 'g');
+        if (events.length === 1 && d.top_up === true) return t('Topped up {amount}', { amount });
+        const purges = events.filter((x) => typeof x.data.purged_g === 'number');
+        const text = purges.length
+          ? // i18n: a pour from a keg on a scale, after beer was run off to purge the line first
+            t('Poured {amount}, after purging {purged}', { amount, purged: vol(purges, 'purged_ml', 'purged_g') })
+          : t('Poured {amount}', { amount });
+        if (events.length === 1) return text;
+        const list = listText(events.map((x) => vol([x], 'ml', 'g')));
+        // i18n: a glass filled by opening the tap more than once, and how much came out each time ("3 goes: 285 ml, 90 ml, 130 ml")
+        return { text, detail: tp(events.length, '{count} go: {list}', '{count} goes: {list}', { list }) };
       }
       case 'refill':
         return t('Refilled: {amount} more', { amount: g('added_g') });
@@ -513,12 +501,16 @@ const EVENT_ICONS: Record<ScaleEvent['kind'], 'beer' | 'up' | 'down' | 'alert' |
   keg_empty: 'down',
 };
 
+/** How many of what it noticed show at first. A drink can be several events, so more are fetched. */
+const SHOWN = 10;
+const FETCHED = 40;
+
 function EventList({ pill }: { pill: Pill }) {
   const [events, setEvents] = useState<ScaleEvent[] | null>(null);
   const [all, setAll] = useState(false);
   const text = useEventText();
   const now = useNow(30_000);
-  const limit = all ? 200 : 10;
+  const limit = all ? 200 : FETCHED;
 
   useEffect(() => {
     let stop = false;
@@ -533,14 +525,11 @@ function EventList({ pill }: { pill: Pill }) {
 
   useLiveMessages((msg) => {
     if (msg.type === 'scale-event' && msg.event.pillId === pill.id) {
-      // In its place: one found in the scale's log after an outage is older than some the list has.
-      setEvents((cur) =>
-        cur && !cur.some((e) => e.id === msg.event.id)
-          ? [msg.event, ...cur].sort((a, b) => b.at - a.at || b.id - a.id).slice(0, limit)
-          : cur,
-      );
+      setEvents((cur) => (cur && !cur.some((e) => e.id === msg.event.id) ? [msg.event, ...cur] : cur));
     }
   });
+
+  const entries = useMemo(() => entriesOf(events ?? []), [events]);
 
   return (
     <section className="stack" aria-label={t('What it noticed')}>
@@ -551,18 +540,24 @@ function EventList({ pill }: { pill: Pill }) {
         <p className="small muted">{t('Nothing yet: pours, refills and warnings show here.')}</p>
       ) : (
         <ul className="scale-events">
-          {events.map((e) => (
-            <li key={e.id}>
-              <Icon name={EVENT_ICONS[e.kind]} size={14} />
-              <span className="grow">{text(e, pill)}</span>
-              <time className="small muted" dateTime={new Date(e.at).toISOString()} title={dateTime(e.at)}>
-                {timeAgo(e.at, now)}
-              </time>
-            </li>
-          ))}
+          {(all ? entries : entries.slice(0, SHOWN)).map((e) => {
+            const said = text(e.events, pill);
+            return (
+              <li key={e.key}>
+                <Icon name={EVENT_ICONS[e.events[0]!.kind]} size={14} />
+                <span className="grow">
+                  {typeof said === 'string' ? said : said.text}
+                  {typeof said !== 'string' && <span className="small muted scale-goes">{said.detail}</span>}
+                </span>
+                <time className="small muted" dateTime={new Date(e.at).toISOString()} title={dateTime(e.at)}>
+                  {timeAgo(e.at, now)}
+                </time>
+              </li>
+            );
+          })}
         </ul>
       )}
-      {events && events.length >= 10 && !all && (
+      {events && !all && (entries.length > SHOWN || events.length >= FETCHED) && (
         <div className="row">
           <button type="button" className="btn small ghost" onClick={() => setAll(true)}>
             {t('Show more')}

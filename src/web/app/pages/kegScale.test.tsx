@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_PLATFORM, KEG_TYPES, type Keg, type KegType } from '@rapthooker/shared';
+import { DEFAULT_PLATFORM, KEG_TYPES, type Keg, type KegType, type ScaleEvent } from '@rapthooker/shared';
 import { makePill, makeReading, renderWithHub, toastTexts, type PillOverrides } from '../test/render';
 import { KegStrip } from './devices/keg';
 import { KegPanel } from './pill/KegPanel';
@@ -298,6 +298,91 @@ describe("Changing a scale's settings with a beer on tap", () => {
     save();
     await waitFor(() => expect(view.calls('PATCH /api/pills/*/scale')).toHaveLength(3));
     expect(view.calls('PATCH /api/pills/*/scale')[2]!.body).toMatchObject({ container: 'co2', endKeg: true });
+  });
+});
+
+describe('Pours from a keg on a scale', () => {
+  const T = 1_797_000_000;
+  let id = 0;
+  const pour = (at: number, g: number, more: Record<string, unknown> = {}): ScaleEvent => ({
+    id: ++id,
+    pillId: 'scale-3c84279a1b2c-0',
+    at: (T + at) * 1000,
+    kind: 'pour',
+    data: { g, ml: Math.round(g / 1.01), started: T + at, ...more },
+  });
+  const rows = () =>
+    within(screen.getByRole('region', { name: 'What it noticed' }))
+      .getAllByRole('listitem')
+      .map((li) => li.querySelector('.grow')!.textContent);
+
+  it('are listed a drink at a time, with each go and the purge, and as they were before the scale said', async () => {
+    const pill = scale();
+    const drink = { drink: T };
+    // Newest first, as the hub has them.
+    const events = [
+      pour(700, 303, { drink: T + 700 }),
+      pour(45, 131, drink),
+      pour(30, 91, { ...drink, top_up: true }),
+      pour(0, 288, { ...drink, purged_g: 51, purged_ml: 50 }),
+      pour(-900, 91, { top_up: true }),
+      pour(-930, 505),
+    ];
+    const view = await renderWithHub(<ScalePlatformPanel pill={pill} />, {
+      pills: [pill],
+      routes: { 'GET /api/pills/*/scale/events': events },
+    });
+    await waitFor(() =>
+      expect(rows()).toEqual([
+        'Poured 300 ml',
+        'Poured 505 ml, after purging 50 ml3 goes: 285 ml, 90 ml, 130 ml',
+        'Topped up 90 ml',
+        'Poured 500 ml',
+      ]),
+    );
+    // A top-up is only known to be one a minute later: it's added to its drink.
+    await view.push({ type: 'scale-event', event: pour(730, 51, { drink: T + 700, top_up: true }) });
+    await waitFor(() => expect(rows()[0]).toBe('Poured 350 ml2 goes: 300 ml, 50 ml'));
+    expect(rows()).toHaveLength(4);
+  });
+
+  it('are counted by settings kept out of the way, in ml, that can be put back', async () => {
+    const pill = scale({ scale: { ...scale().scale!, drinkMaxMl: 500, purgeMaxG: 202 } });
+    const view = await renderWithHub(<ScalePlatformPanel pill={pill} />, {
+      pills: [pill],
+      routes: { 'GET /api/pills/*/scale/events': [], 'PATCH /api/pills/*/scale': pill.scale! },
+    });
+    const section = screen.getByText('How pours are counted').closest('details')!;
+    expect(section.open).toBe(false);
+    const box = (label: RegExp) => within(section).getByLabelText(label) as HTMLInputElement;
+    const shown = () => [/^Same drink/, /^Biggest drink \(ml\)/, /^Small pour/, /^Ignore anything/].map((l) => box(l).value);
+    expect(shown()).toEqual(['60', '500', '200', '40']);
+    const save = () => fireEvent.submit(section.closest('form')!);
+    fireEvent.change(box(/^Ignore anything/), { target: { value: '30' } });
+    save();
+    await waitFor(() => expect(view.calls('PATCH /api/pills/*/scale')).toHaveLength(1));
+    // The scale keeps the small ones in grams.
+    expect(view.calls('PATCH /api/pills/*/scale')[0]!.body).toEqual({ pourMinG: 30.3 });
+
+    fireEvent.click(within(section).getByRole('button', { name: 'Back to the usual ones' }));
+    expect(shown()).toEqual(['60', '600', '100', '40']);
+    save();
+    await waitFor(() => expect(view.calls('PATCH /api/pills/*/scale')).toHaveLength(2));
+    expect(view.calls('PATCH /api/pills/*/scale')[1]!.body).toEqual({ drinkMaxMl: 600, purgeMaxG: 100 });
+  });
+
+  it('have no biggest drink to set on older firmware, and nothing to set for a cylinder', async () => {
+    const pill = scale();
+    const view = await renderWithHub(<ScalePlatformPanel pill={pill} />, {
+      pills: [pill],
+      routes: { 'GET /api/pills/*/scale/events': [] },
+    });
+    expect(screen.queryByLabelText(/Biggest drink/)).toBeNull();
+    expect(screen.getByLabelText(/^Purge up to/)).toBeTruthy();
+    view.unmount();
+    const co2 = co2Scale();
+    await renderWithHub(<ScalePlatformPanel pill={co2} />, { pills: [co2], routes: { 'GET /api/pills/*/scale/events': [] } });
+    expect(screen.queryByText('How pours are counted')).toBeNull();
   });
 });
 

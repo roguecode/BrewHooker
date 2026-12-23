@@ -2714,7 +2714,6 @@
   "Show more": "Mostra altro",
   "Sign in to set one up": "Accedi per configurarne una",
   "Since {time}": "Da {time}",
-  "Smallest pour ({unit})": "Spillatura minima ({unit})",
   "Something else": "Altro",
   "Something else is using that USB port.": "Qualcos'altro sta usando quella porta USB.",
   "Stamped on the cylinder: its empty (tare) weight, and how much CO2 it holds. Or weigh it empty and full, alongside.": "Stampigliato sulla bombola: il suo peso a vuoto (tara) e quanta CO2 contiene. Oppure pesala vuota e piena, qui accanto.",
@@ -2774,8 +2773,6 @@
   "Zero it with nothing on it, then calibrate it with something you know the weight of. Do it once, when it’s built.": "Azzeralo senza niente sopra, poi calibralo con qualcosa di cui conosci il peso. Va fatto una volta, quando è costruito.",
   "The scale is waiting for the reading to settle: keep it still.": "La bilancia aspetta che la lettura si stabilizzi: tienila ferma.",
   "Purge up to ({unit})": "Spurgo della linea fino a ({unit})",
-  "Pour within (s)": "Spillatura entro (s)",
-  "Running off up to that much with a pour that soon after is purging the line: it goes with that pour, not as one of its own (0 for never). On its own, it’s a taster.": "Fino a questa quantità, con una spillatura subito dopo, è lo spurgo della linea: conta con quella spillatura, non da sola (0 per mai). Da sola, è un assaggio.",
   "Poured {amount}, after purging {purged}": "Spillati: {amount}, dopo uno spurgo di {purged}",
   "Topped up {amount}": "Rabbocco: {amount}",
   "{ssid}, for {minutes} minutes. It shows under In setup mode nearby.": "{ssid}, per {minutes} minuti. Compare sotto «In modalità di configurazione nelle vicinanze».",
@@ -2938,5 +2935,25 @@
   "Cylinder taken off: {name}": "Bombola tolta: {name}",
   "Keg empty: {name}": "Fusto vuoto: {name}",
   "You can still save this: the scale gets it once it answers.": "Puoi salvarlo comunque: la bilancia lo riceve appena risponde.",
-  "The scale hasn’t got this yet. It’s sent once the scale can take it.": "La bilancia non ce l’ha ancora. Verrà inviato appena potrà riceverlo."
+  "The scale hasn’t got this yet. It’s sent once the scale can take it.": "La bilancia non ce l’ha ancora. Verrà inviato appena potrà riceverlo.",
+  "{count} go: {list}|{count} goes: {list}": {
+    "one": "In {count} volta: {list}",
+    "other": "In {count} volte: {list}"
+  },
+  "A small pour just before another purges the line for it. 0 turns that off.": "Una piccola quantità subito prima di un’altra spurga la linea. 0 lo disattiva.",
+  "Back to the usual ones": "Torna ai valori abituali",
+  "Biggest drink ({unit})": "Bicchiere più grande ({unit})",
+  "Each time the tap opens and closes is a pour.": "Ogni volta che il rubinetto si apre e si chiude è una spillatura.",
+  "Each time the tap opens and closes is a pour. Pours close together are counted as one drink.": "Ogni volta che il rubinetto si apre e si chiude è una spillatura. Le spillature ravvicinate contano come un solo bicchiere.",
+  "fl oz": "fl oz",
+  "How pours are counted": "Come si contano le spillature",
+  "Ignore anything under ({unit})": "Ignora tutto ciò che è sotto ({unit})",
+  "It tops up a drink, or purges the line before one. 0 turns that off.": "Rabbocca un bicchiere o spurga la linea prima. 0 lo disattiva.",
+  "It’s a purge if the next pour starts within (seconds)": "È uno spurgo se la spillatura dopo inizia entro (secondi)",
+  "ml": "ml",
+  "More than this starts another.": "Oltre, è un altro bicchiere.",
+  "Most people won’t need to change these, and changes only affect pours from then on.": "Di solito non serve cambiarli, e le modifiche valgono solo per le spillature successive.",
+  "Same drink if the next pour starts within (seconds)": "Stesso bicchiere se la spillatura dopo inizia entro (secondi)",
+  "Small pour, up to ({unit})": "Piccola quantità, fino a ({unit})",
+  "Usually {value}.": "Di solito {value}."
 }

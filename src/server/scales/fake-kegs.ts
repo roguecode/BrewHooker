@@ -168,6 +168,24 @@ export class FakeKegs {
     );
   }
 
+  /** Something was poured from the one that's on (at `at`, s). `another`: not more of the last drink. */
+  poured(index: number, g: number, at: number, another: boolean): void {
+    const k = this.on.get(index);
+    if (!k || at < k.kegged) return;
+    k.pouredG += g;
+    if (another) {
+      k.pours++;
+      k.lastPour = { t: at, g: 0 };
+    }
+    if (k.lastPour) k.lastPour.g += g;
+  }
+
+  /** Some was run off to purge the line. */
+  purged(index: number, g: number): void {
+    const k = this.on.get(index);
+    if (k) k.purgedG += g;
+  }
+
   /** The fullest it read soon after it was kegged up. */
   private findStart(k: FakeKeg): void {
     if (k.startFinal || !this.host.clockValid) return;

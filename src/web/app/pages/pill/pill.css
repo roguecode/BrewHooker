@@ -307,7 +307,7 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
 }
 
-.scale-panel fieldset.form-grid {
+.scale-panel fieldset {
   margin: 0;
   padding: 0;
   border: 0;
@@ -342,8 +342,26 @@
   color: var(--muted);
 }
 
+.scale-events time {
+  flex: none;
+}
+
+.scale-goes {
+  display: block;
+}
+
 .scale-live .gravity-value {
   font-size: 2rem;
+}
+
+.pour-rules summary {
+  cursor: pointer;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.pour-rules[open] summary {
+  margin-bottom: 0.6rem;
 }
 
 /* Kegging up on a scale: the keg it's in, and what's on the scale right now. */

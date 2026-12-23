@@ -15,6 +15,7 @@ import {
   temperatureDeltaIn,
   temperatureFrom,
   VOLUME_UNITS,
+  pourScale,
   volumeScale,
   type Decimals,
   type GravityUnit,
@@ -69,6 +70,13 @@ interface UnitsContext extends Units {
   /** How to show litres for a device: "custom" uses the device's own unit, or litres when it has none. */
   volumeScale: (own?: ServingUnit | null) => VolumeScale;
   volumeText: (litres: number | null | undefined, own?: ServingUnit | null, trim?: boolean) => string;
+  /** Ml as text, for a pour: too small for litres, gallons or pints, so in ml or fluid ounces. */
+  pourText: (ml: number | null | undefined) => string;
+  /** Ml in the unit a pour is shown in. */
+  pourValue: (ml: number) => number;
+  pourFromDisplay: (v: number) => number;
+  pourDecimals: number;
+  pourLabel: string;
   /** What a scale's weights are shown in, in this browser. They're always grams at the hub. */
   weight: WeightUnit;
   setWeight: (w: WeightUnit) => void;
@@ -212,6 +220,9 @@ export function UnitsProvider({ children }: { children: ReactNode }) {
     const td = decimals.temperature;
     const perG = weight === 'lb' ? 1 / G_PER_LB : 1 / 1000;
     const pd = PRESSURE_DECIMALS[pressure];
+    const pour = pourScale(volume);
+    // i18n: fluid ounces and millilitres, after a number ("12 fl oz", "330 ml")
+    const pourLabel = pour.symbol === 'fl oz' ? t('fl oz') : t('ml');
     const gravityParts = (sg: number | null | undefined) => {
       if (sg === null || sg === undefined || !Number.isFinite(sg)) return { main: '–', tail: '', unit: plato ? '°P' : 'SG' };
       if (plato) return { main: fixed(sgToPlato(sg), gd), tail: '', unit: '°P' };
@@ -248,6 +259,12 @@ export function UnitsProvider({ children }: { children: ReactNode }) {
       setVolume,
       volumeScale: (own) => scaleOf(volume, own),
       volumeText: (litres, own, trim) => volumeIn(scaleOf(volume, own), litres, trim),
+      pourText: (ml) =>
+        ml === null || ml === undefined || !Number.isFinite(ml) ? '–' : `${num(ml * pour.perMl, pour.decimals, 0)} ${pourLabel}`,
+      pourValue: (ml) => ml * pour.perMl,
+      pourFromDisplay: (v) => v / pour.perMl,
+      pourDecimals: pour.decimals,
+      pourLabel,
       weight,
       setWeight,
       weightValue: (g) => g * perG,

@@ -121,6 +121,12 @@ test('a beer is kegged up on a scale with a live reading, then in another keg, a
     await expect(page.getByRole('button', { name: 'Since it was kegged' })).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(async () => (await pills()).find((p) => p.id === KEG)?.scale?.emptyG).toBe(4200);
 
+    // How its pours are counted is the scale's to keep, out of the way.
+    await page.getByText('How pours are counted').click();
+    await page.getByLabel('Biggest drink (ml)').fill('500');
+    await page.locator('.scale-panel').getByRole('button', { name: 'Save', exact: true }).first().click();
+    await expect.poll(async () => (await pills()).find((p) => p.id === KEG)?.scale?.drinkMaxMl).toBe(500);
+
     // The next one is in another keg: the first keeps its own. (Not in the same second: a scale won't have two.)
     await page.waitForTimeout(1000);
     await page.getByRole('button', { name: 'Keg up', exact: true }).click();

@@ -178,6 +178,12 @@
       "pages/devices/AddDevice.tsx"
     ]
   },
+  "{count} go: {list}|{count} goes: {list}": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ],
+    "plural": true
+  },
   "{count} h": {
     "files": [
       "pages/webhooks/ScheduleFields.tsx",
@@ -1098,6 +1104,11 @@
   "A setup code is 10 letters and digits, as on the label.": {
     "files": [
       "pages/devices/ScaleTab.tsx"
+    ]
+  },
+  "A small pour just before another purges the line for it. 0 turns that off.": {
+    "files": [
+      "pages/pill/PourRules.tsx"
     ]
   },
   "A Smart weather clock whose update page asks for files named SDC2… is set up from its address instead: connect it to your Wi-Fi from its own page first.": {
@@ -2038,6 +2049,11 @@
       "pages/pill/DataSources.tsx"
     ]
   },
+  "Back to the usual ones": {
+    "files": [
+      "pages/pill/PourRules.tsx"
+    ]
+  },
   "Back to your Wi-Fi": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
@@ -2186,6 +2202,11 @@
     "files": [
       "components/DisplayMenu.tsx",
       "pages/Dashboard.tsx"
+    ]
+  },
+  "Biggest drink ({unit})": {
+    "files": [
+      "pages/pill/PourRules.tsx"
     ]
   },
   "Bluetooth": {
@@ -4247,6 +4268,16 @@
       "pages/alerts/RuleModal.tsx"
     ]
   },
+  "Each time the tap opens and closes is a pour.": {
+    "files": [
+      "pages/pill/PourRules.tsx"
+    ]
+  },
+  "Each time the tap opens and closes is a pour. Pours close together are counted as one drink.": {
+    "files": [
+      "pages/pill/PourRules.tsx"
+    ]
+  },
   "Earlier cylinders": {
     "files": [
       "pages/pill/KegPanel.tsx"
@@ -4983,6 +5014,11 @@
   "Fit it to the keg and switch it on. It sends its reading over Bluetooth all the time.": {
     "files": [
       "pages/devices/AddDevice.tsx"
+    ]
+  },
+  "fl oz": {
+    "files": [
+      "units.tsx"
     ]
   },
   "Float the pill in it at about 20 °C (68 °F) and wait for a reading or two.": {
@@ -5785,6 +5821,11 @@
       "pages/webhooks/strings.ts"
     ]
   },
+  "How pours are counted": {
+    "files": [
+      "pages/pill/PourRules.tsx"
+    ]
+  },
   "How the hub listens for your pills, and how many of their readings it catches.": {
     "files": [
       "pages/settings/BluetoothSection.tsx"
@@ -5965,6 +6006,11 @@
   "Ignore": {
     "files": [
       "pages/dashboard/NearbyCard.tsx"
+    ]
+  },
+  "Ignore anything under ({unit})": {
+    "files": [
+      "pages/pill/PourRules.tsx"
     ]
   },
   "Ignore pills sitting idle.": {
@@ -6432,6 +6478,11 @@
       "pages/webhooks/WebhooksPage.tsx"
     ]
   },
+  "It tops up a drink, or purges the line before one. 0 turns that off.": {
+    "files": [
+      "pages/pill/PourRules.tsx"
+    ]
+  },
   "It was built from source and copied to the hub by hand, not installed from a release, so its version number doesn't say exactly what it runs and it doesn't update itself.": {
     "files": [
       "pages/settings/UpdateSection.tsx"
@@ -6460,6 +6511,11 @@
   "It's a GeekMagic Ultra": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
+    ]
+  },
+  "It’s a purge if the next pour starts within (seconds)": {
+    "files": [
+      "pages/pill/PourRules.tsx"
     ]
   },
   "It's an early version, for trying out what's coming. Your brews, readings and settings stay whichever version the hub is on.": {
@@ -7552,6 +7608,11 @@
       "pages/settings/BluetoothSection.tsx"
     ]
   },
+  "ml": {
+    "files": [
+      "units.tsx"
+    ]
+  },
   "mock": {
     "files": [
       "pages/settings/StatusSection.tsx"
@@ -7588,9 +7649,19 @@
       "validation.tsx"
     ]
   },
+  "More than this starts another.": {
+    "files": [
+      "pages/pill/PourRules.tsx"
+    ]
+  },
   "Most of the drop is in: a fair guess.": {
     "files": [
       "pages/brews/Prediction.tsx"
+    ]
+  },
+  "Most people won’t need to change these, and changes only affect pours from then on.": {
+    "files": [
+      "pages/pill/PourRules.tsx"
     ]
   },
   "Most providers only accept your own address here.": {
@@ -9451,11 +9522,6 @@
       "pages/alerts/strings.ts"
     ]
   },
-  "Pour within (s)": {
-    "files": [
-      "pages/pill/ScalePanel.tsx"
-    ]
-  },
   "Poured": {
     "files": [
       "pages/kiosk/Kiosk.tsx",
@@ -9624,7 +9690,7 @@
   },
   "Purge up to ({unit})": {
     "files": [
-      "pages/pill/ScalePanel.tsx"
+      "pages/pill/PourRules.tsx"
     ]
   },
   "Push notifications need the app opened over {https} (for example through Tailscale), and on iPhone it must be added to the Home Screen first. Alerts still show here while the app is open, and the services under \"Where alerts go\" work without it.": {
@@ -10329,11 +10395,6 @@
       "pages/pill/ScalePanel.tsx"
     ]
   },
-  "Running off up to that much with a pour that soon after is purging the line: it goes with that pour, not as one of its own (0 for never). On its own, it’s a taster.": {
-    "files": [
-      "pages/pill/ScalePanel.tsx"
-    ]
-  },
   "Runs on": {
     "files": [
       "pages/settings/HardwareSection.tsx"
@@ -10342,6 +10403,11 @@
   "Runtime": {
     "files": [
       "pages/settings/StatusSection.tsx"
+    ]
+  },
+  "Same drink if the next pour starts within (seconds)": {
+    "files": [
+      "pages/pill/PourRules.tsx"
     ]
   },
   "Sample reading": {
@@ -11196,6 +11262,11 @@
       "pages/brews/brewText.ts"
     ]
   },
+  "Small pour, up to ({unit})": {
+    "files": [
+      "pages/pill/PourRules.tsx"
+    ]
+  },
   "Small screens often can't look up .local names, so the link uses the hub's IP address. Everything about the picture is in the link: change it there or make a new one here.": {
     "files": [
       "components/ImageLink.tsx"
@@ -11204,11 +11275,6 @@
   "Small TFT screen": {
     "files": [
       "components/imageLinkOptions.ts"
-    ]
-  },
-  "Smallest pour ({unit})": {
-    "files": [
-      "pages/pill/ScalePanel.tsx"
     ]
   },
   "smoothed": {
@@ -13780,6 +13846,11 @@
   "Using the pill's gravity": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
+    ]
+  },
+  "Usually {value}.": {
+    "files": [
+      "pages/pill/PourRules.tsx"
     ]
   },
   "Value": {

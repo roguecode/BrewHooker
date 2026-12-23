@@ -93,12 +93,14 @@ export interface ScalePlatform {
   /** A drop of at least this much from a keg is a pour, g. */
   pourMinG: number;
   /**
-   * Kegs: this much or less (g), with a pour starting within purgeGapS of it, was purging the line before that pour,
-   * not a pour of its own (0: off).
+   * Kegs: a pour of this much or less (g) is a small one. It purged the line for the pour after it, or topped up the
+   * one before (0: off).
    */
   purgeMaxG: number;
-  /** Kegs: how soon (s) a pour must follow for that. */
+  /** Kegs: how soon (s) after a pour the next must start to go with it. */
   purgeGapS: number;
+  /** Kegs: the most one drink can come to, however many pours it takes, ml. Null: its firmware doesn't have it. */
+  drinkMaxMl: number | null;
   /** The load cells have been calibrated (until they are, there's no weight). */
   calibrated: boolean;
 }
@@ -113,6 +115,7 @@ export const DEFAULT_PLATFORM: Omit<ScalePlatform, 'board' | 'index'> = {
   pourMinG: 40,
   purgeMaxG: 100,
   purgeGapS: 60,
+  drinkMaxMl: null,
   calibrated: false,
 };
 
@@ -180,6 +183,12 @@ export interface ScaleEvent {
   kind: ScaleEventKind;
   /** What the scale sent with it (grams, ml...): see the firmware's docs/webhooks.md (SCALE_FIRMWARE_REPO). */
   data: Record<string, unknown>;
+}
+
+/** When the drink a pour was part of began (unix time, s), as the scale says. Null for anything else, or older firmware. */
+export function drinkOf(event: Pick<ScaleEvent, 'kind' | 'data'>): number | null {
+  const at = event.kind === 'pour' ? event.data.drink : null;
+  return typeof at === 'number' && at > 1_600_000_000 ? at : null;
 }
 
 export type ScaleState = 'online' | 'late' | 'offline' | 'unknown';
@@ -406,6 +415,7 @@ export const scalePlatformPatchSchema = z.object({
   pourMinG: z.number().min(5).max(5000).optional(),
   purgeMaxG: z.number().min(0).max(5000).optional(),
   purgeGapS: z.number().int().min(5).max(600).optional(),
+  drinkMaxMl: z.number().min(100).max(5000).optional(),
   /** It's another keg (or cylinder) than the one that was on, which is empty (it keeps the settings it had). */
   endKeg: z.boolean().optional(),
 });

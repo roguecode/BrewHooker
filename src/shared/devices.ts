@@ -131,6 +131,16 @@ export function volumeScale(unit: VolumeUnit, own?: ServingUnit | null): { perLi
   return { perLitre: 1 / LITRES_IN[unit], symbol: SYMBOLS[unit], decimals: unit === 'l' || unit === 'gal' ? 1 : 0 };
 }
 
+/**
+ * How to show a pour, which is small for those units: in ml, or fluid ounces for gallons and pints. Multiply ml by
+ * `perMl`.
+ */
+export function pourScale(unit: VolumeUnit): { perMl: number; symbol: 'ml' | 'fl oz'; decimals: number } {
+  if (unit === 'pint-uk') return { perMl: 20 / (LITRES_IN['pint-uk'] * 1000), symbol: 'fl oz', decimals: 1 };
+  if (unit === 'pint-us' || unit === 'gal') return { perMl: 16 / (LITRES_IN['pint-us'] * 1000), symbol: 'fl oz', decimals: 1 };
+  return { perMl: 1, symbol: 'ml', decimals: 0 };
+}
+
 /** The Tilt's colours, which its UUID says (and which name it in Tilt's apps). */
 export const TILT_COLOR_HEX: Record<string, string> = {
   Red: '#ef4444',

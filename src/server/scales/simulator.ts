@@ -18,6 +18,7 @@ import { request } from '../screens/client.js';
 import { compareVersions, md5 } from '../screens/firmware.js';
 import { UsbError, type FlashRegion, type UsbBoard } from '../screens/usb/types.js';
 import { scaleCodeProof, scaleProof } from './client.js';
+import { FakeDrinks, type FakePour } from './fake-drinks.js';
 import { FakeKegs, type FakeKegHost } from './fake-kegs.js';
 import {
   CHIP_IDS,
@@ -174,6 +175,8 @@ interface FakePlatform {
   pourMin: number;
   purgeMax: number;
   purgeGap: number;
+  /** ml. */
+  drinkMax: number;
   leakGph: number;
   /** What's in it now, g. */
   contents: number;
@@ -202,6 +205,7 @@ const platformDefaults = (index: number, enabled: boolean): FakePlatform => ({
   pourMin: 40,
   purgeMax: 100,
   purgeGap: 60,
+  drinkMax: 600,
   leakGph: 25,
   contents: index === 1 ? 15_000 : 5000 - index * 300,
 });
@@ -227,6 +231,8 @@ export interface FakeScaleOptions {
   eventIds?: boolean;
   /** It keeps its own kegs and types (the "kegs" and "keg-types" features; default true). */
   kegs?: boolean;
+  /** It says which pours were one drink (the "drinks" feature; default true). */
+  drinks?: boolean;
   /** Its firmware's HTTP API level (3: it takes ?RBSCALE-HOTSPOT over USB). */
   api?: number;
   /** Its clock isn't set until the hub sets it. */
@@ -310,6 +316,11 @@ export class FakeScale extends EventEmitter {
   /** It keeps its own kegs (tests can make it firmware from before it did). */
   hasKegs: boolean;
   readonly kegs = new FakeKegs(this.kegHost());
+  /** It says which pours were one drink (tests can make it firmware from before it did). */
+  hasDrinks: boolean;
+  private readonly drinks = Array.from({ length: MAX_PLATFORMS }, (_, i) => this.drinksOn(i));
+  /** Drinks since it started, per platform. */
+  private readonly drinkCount = Array.from({ length: MAX_PLATFORMS }, () => 0);
   /** Its setup code: its hotspot's password, and what lets a hub take it over. */
   code: string;
   /** Firmware with setup codes (tests can make it older firmware: an open hotspot, and only BOOT to say yes). */
@@ -334,7 +345,19 @@ export class FakeScale extends EventEmitter {
   private readonly opts: Required<
     Omit<
       FakeScaleOptions,
-      'mac' | 'firmware' | 'onNetwork' | 'noClock' | 'model' | 'newer' | 'beta' | 'api' | 'eventIds' | 'kegs' | 'code' | 'setupCode'
+      | 'mac'
+      | 'firmware'
+      | 'onNetwork'
+      | 'noClock'
+      | 'model'
+      | 'newer'
+      | 'beta'
+      | 'api'
+      | 'eventIds'
+      | 'kegs'
+      | 'drinks'
+      | 'code'
+      | 'setupCode'
     >
   >;
 
@@ -363,6 +386,7 @@ export class FakeScale extends EventEmitter {
     this.api = opts.api ?? 3;
     this.eventIds = opts.eventIds ?? true;
     this.hasKegs = opts.kegs ?? true;
+    this.hasDrinks = opts.drinks ?? true;
     this.code = parseScaleCode(opts.code ?? '') ?? 'BREWDAY234';
     this.setupCode = opts.setupCode ?? true;
     this.platforms = Array.from({ length: MAX_PLATFORMS }, (_, i) => platformDefaults(i, i < this.opts.platforms));
@@ -655,24 +679,68 @@ export class FakeScale extends EventEmitter {
 
   /** Lifts the container off a platform (to change it, say), or puts it back. */
   lift(index: number, off = true): void {
+    this.drinks[index]!.finish(Date.now());
     if (off) this.lifted.add(index);
     else this.lifted.delete(index);
     this.noticed(off ? 'removed' : 'placed', index, off ? { before_g: this.platforms[index]!.contents } : { change_g: 0, off_seconds: 30 });
   }
 
-  /** Pours from a platform (a keg) over 5 s: the contents go down and it reports a pour. */
-  pour(index: number, grams: number): void {
+  /**
+   * Pours from a platform (a keg), over the 5 s before now unless told when: the contents go down, and it reports a pour.
+   * A small one waits to see what follows (settlePours() if a test won't).
+   */
+  pour(index: number, grams: number, when: { start?: number; seconds?: number } = {}): void {
     const p = this.platforms[index]!;
     const before = p.contents;
     p.contents = Math.max(0, p.contents - grams);
-    const started = Math.floor(Date.now() / 1000) - 5;
-    this.noticed('pour', index, {
-      g: grams,
-      ml: Math.round(grams / p.density),
-      started,
-      seconds: 5,
-      before_g: before,
-      after_g: p.contents,
+    const seconds = when.seconds ?? 5;
+    const start = when.start ?? Date.now() - seconds * 1000;
+    const pour: FakePour = { start, end: start + seconds * 1000, g: grams, before };
+    if (!this.hasDrinks || p.kind !== 'keg') return this.noticed('pour', index, this.pourData(index, pour));
+    const drinks = this.drinks[index]!;
+    drinks.add(pour);
+    if (drinks.due !== null) setTimeout(() => drinks.settle(Date.now()), Math.max(0, drinks.due - Date.now()) + 50).unref?.();
+  }
+
+  /** Nothing more is poured from a platform for a while: what any small pours waiting were is known. */
+  settlePours(index: number): void {
+    const drinks = this.drinks[index]!;
+    if (drinks.due !== null) drinks.settle(drinks.due + 1);
+  }
+
+  private pourData(index: number, p: FakePour): Record<string, unknown> {
+    const { density } = this.platforms[index]!;
+    return {
+      g: p.g,
+      ml: Math.round(p.g / density),
+      started: Math.floor(p.start / 1000),
+      seconds: (p.end - p.start) / 1000,
+      before_g: p.before,
+      after_g: Math.max(0, p.before - p.g),
+    };
+  }
+
+  /** What a platform's pours turn out to be: sent, counted for the keg that's on, and a purge only kept in the log. */
+  private drinksOn(index: number): FakeDrinks {
+    return new FakeDrinks({
+      rules: () => this.platforms[index]!,
+      pour: (p, said, now) => {
+        const { density } = this.platforms[index]!;
+        if (said.another) this.drinkCount[index]!++;
+        this.kegs.poured(index, p.g, Math.floor(p.start / 1000), said.another);
+        const purged = said.purged > 0 ? { purged_g: said.purged, purged_ml: Math.round(said.purged / density) } : {};
+        const drink = Math.floor(said.drink / 1000);
+        this.noticed(
+          'pour',
+          index,
+          { ...this.pourData(index, p), ...purged, ...(said.topUp ? { top_up: true } : {}), drink },
+          Math.floor(now / 1000),
+        );
+      },
+      purge: (p) => {
+        this.kegs.purged(index, p.g);
+        if (this.clockValid && this.log.enabled) this.keep('purge', index, Math.floor(p.start / 1000), this.pourData(index, p));
+      },
     });
   }
 
@@ -680,17 +748,21 @@ export class FakeScale extends EventEmitter {
    * An event about a platform: kept in its log (while it's logging and its clock is set), a pour at when it began, and
    * sent with the id it has there, as the firmware does.
    */
-  private noticed(event: string, index: number, data: Record<string, unknown>): void {
+  private noticed(event: string, index: number, data: Record<string, unknown>, time?: number): void {
     let eventId: string | undefined;
     if (this.clockValid && this.log.enabled) {
       const name = event === 'pour' && data.top_up === true ? 'top_up' : event;
-      let t = typeof data.started === 'number' ? data.started : Math.floor(Date.now() / 1000);
-      // Two of the same never share a second.
-      while (this.eventLog.some((e) => e.index === index && e.name === name && e.t === t)) t++;
-      this.eventLog.push({ index, t, name, data });
+      const t = this.keep(name, index, typeof data.started === 'number' ? data.started : Math.floor(Date.now() / 1000), data);
       if (this.eventIds) eventId = `${this.id}-${index}-${t}-${name}`;
     }
-    void this.report(event, index, data, undefined, eventId);
+    void this.report(event, index, data, time, eventId);
+  }
+
+  /** Keeps an event in its log. Two of the same never share a second. */
+  private keep(name: string, index: number, t: number, data: Record<string, unknown>): number {
+    while (this.eventLog.some((e) => e.index === index && e.name === name && e.t === t)) t++;
+    this.eventLog.push({ index, t, name, data });
+    return t;
   }
 
   /** Logs what every platform weighs now and reports it (as the firmware does every log interval). */
@@ -733,7 +805,11 @@ export class FakeScale extends EventEmitter {
       loss_g_per_h: p.kind === 'keg' ? null : 3,
       ...(p.kind === 'keg' ? { volume_ml: Math.round(contents / p.density), density: p.density } : {}),
       ...(this.hasKegs ? { keg: this.kegs.brief(index) } : {}),
-      day: { since: Math.floor(Date.now() / 1000) - 3600, used_g: 12 },
+      day: {
+        since: Math.floor(Date.now() / 1000) - 3600,
+        used_g: 12,
+        ...(p.kind === 'keg' && this.hasDrinks ? { pours: this.drinkCount[index] } : {}),
+      },
     };
   }
 
@@ -861,6 +937,7 @@ export class FakeScale extends EventEmitter {
           'pourMin',
           'purgeMax',
           'purgeGap',
+          ...(this.hasDrinks ? (['drinkMax'] as const) : []),
           'leakGph',
         ] as const)
           if (s[k] !== undefined) (p as Record<string, unknown>)[k] = s[k];
@@ -884,8 +961,8 @@ export class FakeScale extends EventEmitter {
       claim: { claimed: !!this.token, hub: this.hub },
       update: { ...this.update },
       scales: this.platforms.map((p, index) => {
-        const { contents: _contents, ...rest } = p;
-        return { index, ...rest, calibrated: p.factor !== 0 };
+        const { contents: _contents, drinkMax, ...rest } = p;
+        return { index, ...rest, ...(this.hasDrinks ? { drinkMax } : {}), calibrated: p.factor !== 0 };
       }),
     };
   }
@@ -932,6 +1009,7 @@ export class FakeScale extends EventEmitter {
         ...(this.eventIds ? ['event-id'] : []),
         ...(this.setupCode ? ['setup-code'] : []),
         ...(this.hasKegs ? ['kegs', 'keg-types'] : []),
+        ...(this.hasDrinks ? ['drinks'] : []),
       ],
       ...(this.token && challenge && challenge.length >= 16 && challenge.length <= 64
         ? { proof: scaleProof(this.token, this.id, challenge) }
@@ -1279,8 +1357,9 @@ const randomScaleCode = (): string =>
 
 /** The numbers the firmware keeps with each kind of event in its log (/api/events). */
 const LOGGED_NUMBERS: Record<string, string[]> = {
-  pour: ['g', 'seconds'],
-  top_up: ['g', 'seconds'],
+  pour: ['g', 'seconds', 'drink'],
+  top_up: ['g', 'seconds', 'drink'],
+  purge: ['g', 'seconds'],
   refill: ['added_g', 'after_g'],
   removed: ['before_g'],
   placed: ['change_g', 'off_seconds'],

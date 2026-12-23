@@ -68,7 +68,7 @@ export function checkForm(schema: Schema, value: unknown): FieldErrors {
 }
 
 /** "a, b and c" without the "and" (as in a list of field names), in the language's style. */
-function listText(items: string[]): string {
+export function listText(items: string[]): string {
   try {
     return new Intl.ListFormat(intlLocale(), { type: 'unit', style: 'short' }).format(items);
   } catch {

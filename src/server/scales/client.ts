@@ -81,6 +81,8 @@ export interface ScaleSettingsPlatform {
   purgeMax?: number;
   /** Firmware 1.0.2 on: how soon (s) the pour must follow. */
   purgeGap?: number;
+  /** The "drinks" feature: the biggest drink, however many pours it takes, ml. */
+  drinkMax?: number;
   leakGph: number;
   smoothing?: number;
   stable?: number;

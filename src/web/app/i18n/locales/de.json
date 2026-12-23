@@ -2714,7 +2714,6 @@
   "Show more": "Mehr anzeigen",
   "Sign in to set one up": "Zum Einrichten anmelden",
   "Since {time}": "Seit {time}",
-  "Smallest pour ({unit})": "Kleinste Zapfmenge ({unit})",
   "Something else": "Etwas anderes",
   "Something else is using that USB port.": "Etwas anderes nutzt diesen USB-Port.",
   "Stamped on the cylinder: its empty (tare) weight, and how much CO2 it holds. Or weigh it empty and full, alongside.": "Auf der Flasche eingeprägt: ihr Leergewicht (Tara) und wie viel CO2 sie fasst. Oder wiege sie nebenan leer und voll.",
@@ -2774,8 +2773,6 @@
   "Zero it with nothing on it, then calibrate it with something you know the weight of. Do it once, when it’s built.": "Stell sie ohne etwas darauf auf null und kalibriere sie dann mit etwas, dessen Gewicht du kennst. Einmal, wenn sie fertig gebaut ist.",
   "The scale is waiting for the reading to settle: keep it still.": "Die Waage wartet, bis sich der Wert beruhigt: Halte sie ruhig.",
   "Purge up to ({unit})": "Leitung spülen bis ({unit})",
-  "Pour within (s)": "Zapfen innerhalb (s)",
-  "Running off up to that much with a pour that soon after is purging the line: it goes with that pour, not as one of its own (0 for never). On its own, it’s a taster.": "Bis zu dieser Menge abgelassen und so bald danach gezapft heißt: Die Leitung wurde gespült. Das zählt zu diesem Zapfvorgang, nicht als eigener (0 für nie). Allein ist es eine Kostprobe.",
   "Poured {amount}, after purging {purged}": "{amount} gezapft, nachdem {purged} zum Spülen der Leitung abgelassen wurden",
   "Topped up {amount}": "{amount} nachgezapft",
   "{ssid}, for {minutes} minutes. It shows under In setup mode nearby.": "{ssid}, für {minutes} Minuten. Er erscheint unter „Im Einrichtungsmodus in der Nähe“.",
@@ -2938,5 +2935,25 @@
   "Cylinder taken off: {name}": "Flasche abgenommen: {name}",
   "Keg empty: {name}": "Fass leer: {name}",
   "You can still save this: the scale gets it once it answers.": "Du kannst das trotzdem speichern: Die Waage bekommt es, sobald sie antwortet.",
-  "The scale hasn’t got this yet. It’s sent once the scale can take it.": "Die Waage hat das noch nicht. Es wird gesendet, sobald sie es annehmen kann."
+  "The scale hasn’t got this yet. It’s sent once the scale can take it.": "Die Waage hat das noch nicht. Es wird gesendet, sobald sie es annehmen kann.",
+  "{count} go: {list}|{count} goes: {list}": {
+    "one": "{count}-mal gezapft: {list}",
+    "other": "{count}-mal gezapft: {list}"
+  },
+  "A small pour just before another purges the line for it. 0 turns that off.": "Eine kleine Menge kurz vor der nächsten spült die Leitung dafür. 0 schaltet das aus.",
+  "Back to the usual ones": "Auf die üblichen Werte zurücksetzen",
+  "Biggest drink ({unit})": "Größtes Glas ({unit})",
+  "Each time the tap opens and closes is a pour.": "Jedes Öffnen und Schließen des Hahns zählt als einmal Zapfen.",
+  "Each time the tap opens and closes is a pour. Pours close together are counted as one drink.": "Jedes Öffnen und Schließen des Hahns zählt als einmal Zapfen. Was kurz hintereinander gezapft wird, zählt als ein Glas.",
+  "fl oz": "fl oz",
+  "How pours are counted": "Wie Gezapftes gezählt wird",
+  "Ignore anything under ({unit})": "Alles darunter ignorieren ({unit})",
+  "It tops up a drink, or purges the line before one. 0 turns that off.": "Füllt ein Glas nach oder spült vorher die Leitung. 0 schaltet das aus.",
+  "It’s a purge if the next pour starts within (seconds)": "Leitung spülen, wenn danach gezapft wird innerhalb von (Sekunden)",
+  "ml": "ml",
+  "More than this starts another.": "Mehr als das ist ein neues Glas.",
+  "Most people won’t need to change these, and changes only affect pours from then on.": "Die meisten müssen das nicht ändern, und Änderungen gelten nur für das, was danach gezapft wird.",
+  "Same drink if the next pour starts within (seconds)": "Dasselbe Glas, wenn weitergezapft wird innerhalb von (Sekunden)",
+  "Small pour, up to ({unit})": "Kleine Menge, bis ({unit})",
+  "Usually {value}.": "Üblich: {value}."
 }

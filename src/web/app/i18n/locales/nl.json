@@ -2714,7 +2714,6 @@
   "Show more": "Meer tonen",
   "Sign in to set one up": "Log in om er een in te stellen",
   "Since {time}": "Sinds {time}",
-  "Smallest pour ({unit})": "Kleinste tapbeurt ({unit})",
   "Something else": "Iets anders",
   "Something else is using that USB port.": "Iets anders gebruikt die USB-poort.",
   "Stamped on the cylinder: its empty (tare) weight, and how much CO2 it holds. Or weigh it empty and full, alongside.": "Ingeslagen op de fles: het leeggewicht (tarra) en hoeveel CO2 erin gaat. Of weeg hem hiernaast leeg en vol.",
@@ -2774,8 +2773,6 @@
   "Zero it with nothing on it, then calibrate it with something you know the weight of. Do it once, when it’s built.": "Stel het op nul zonder iets erop en kalibreer het daarna met iets waarvan je het gewicht kent. Doe dit één keer, als het gebouwd is.",
   "The scale is waiting for the reading to settle: keep it still.": "De weegschaal wacht tot de meting stabiel is: houd hem stil.",
   "Purge up to ({unit})": "Leiding spoelen tot ({unit})",
-  "Pour within (s)": "Tappen binnen (s)",
-  "Running off up to that much with a pour that soon after is purging the line: it goes with that pour, not as one of its own (0 for never). On its own, it’s a taster.": "Tot zoveel aftappen, met zo kort daarna een tapbeurt, is de leiding spoelen: het hoort bij die tapbeurt, niet als een eigen (0 voor nooit). Op zichzelf is het een proefje.",
   "Poured {amount}, after purging {purged}": "{amount} getapt, na {purged} leiding spoelen",
   "Topped up {amount}": "{amount} bijgetapt",
   "{ssid}, for {minutes} minutes. It shows under In setup mode nearby.": "{ssid}, voor {minutes} minuten. Hij staat onder ‘In de buurt in instelmodus’.",
@@ -2938,5 +2935,25 @@
   "Cylinder taken off: {name}": "Fles eraf gehaald: {name}",
   "Keg empty: {name}": "Fust leeg: {name}",
   "You can still save this: the scale gets it once it answers.": "Je kunt dit toch opslaan: de weegschaal krijgt het zodra hij antwoordt.",
-  "The scale hasn’t got this yet. It’s sent once the scale can take it.": "De weegschaal heeft dit nog niet. Het wordt verstuurd zodra hij het kan aannemen."
+  "The scale hasn’t got this yet. It’s sent once the scale can take it.": "De weegschaal heeft dit nog niet. Het wordt verstuurd zodra hij het kan aannemen.",
+  "{count} go: {list}|{count} goes: {list}": {
+    "one": "In {count} keer: {list}",
+    "other": "In {count} keer: {list}"
+  },
+  "A small pour just before another purges the line for it. 0 turns that off.": "Een kleine hoeveelheid vlak voor de volgende spoelt de leiding. 0 zet dat uit.",
+  "Back to the usual ones": "Terug naar de gebruikelijke waarden",
+  "Biggest drink ({unit})": "Grootste glas ({unit})",
+  "Each time the tap opens and closes is a pour.": "Elke keer dat de kraan open en dicht gaat, is één keer tappen.",
+  "Each time the tap opens and closes is a pour. Pours close together are counted as one drink.": "Elke keer dat de kraan open en dicht gaat, is één keer tappen. Wat kort na elkaar wordt getapt, telt als één glas.",
+  "fl oz": "fl oz",
+  "How pours are counted": "Hoe tappen wordt geteld",
+  "Ignore anything under ({unit})": "Negeer alles onder ({unit})",
+  "It tops up a drink, or purges the line before one. 0 turns that off.": "Vult een glas bij, of spoelt eerst de leiding. 0 zet dat uit.",
+  "It’s a purge if the next pour starts within (seconds)": "Het is spoelen als daarna wordt getapt binnen (seconden)",
+  "ml": "ml",
+  "More than this starts another.": "Meer dan dat is een nieuw glas.",
+  "Most people won’t need to change these, and changes only affect pours from then on.": "De meeste mensen hoeven dit niet te wijzigen, en wijzigingen gelden alleen voor wat daarna wordt getapt.",
+  "Same drink if the next pour starts within (seconds)": "Hetzelfde glas als er verder wordt getapt binnen (seconden)",
+  "Small pour, up to ({unit})": "Kleine hoeveelheid, tot ({unit})",
+  "Usually {value}.": "Meestal {value}."
 }

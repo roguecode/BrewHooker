@@ -876,7 +876,7 @@ describe('RogueBrew Scales', () => {
       pourMin: 40,
       leakGph: 25,
     };
-    expect(platformFromSettings(older)).toMatchObject({ pourMinG: 40, purgeMaxG: 100, purgeGapS: 60 });
+    expect(platformFromSettings(older)).toMatchObject({ pourMinG: 40, purgeMaxG: 100, purgeGapS: 60, drinkMaxMl: null });
     expect(platformFromSettings({ ...older, purgeMax: 0, purgeGap: 30 })).toMatchObject({ purgeMaxG: 0, purgeGapS: 30 });
   });
 
@@ -940,6 +940,89 @@ describe('RogueBrew Scales', () => {
     expect(scales.events(keg)).toHaveLength(4);
     const listed = await app.inject({ method: 'GET', url: `/api/pills/${keg}/scale/events` });
     expect(listed.json()).toHaveLength(4);
+  });
+
+  it('keeps which pours the scale says were one drink, and never cuts one short', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
+    let later = 0;
+    const { app, pills, scales } = await hub({ fakes: [fake], now: () => Date.now() + later });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const keg = scaleDeviceId(fake.id, 1);
+    await fake.tick();
+    await until(() => pills.get(keg)?.live.latest != null);
+    fake.kegs.start({ scale: 1, name: 'Pale', kegged: Math.floor(Date.now() / 1000) - 3600 });
+    await until(() => scales.events(keg).length === 1);
+
+    // 500 with a 50 purge, then 285, 90 and 130, ten minutes later. The 90 waits to see what follows.
+    const t0 = Date.now() - 20 * 60_000;
+    fake.pour(1, 50, { start: t0 });
+    fake.pour(1, 500, { start: t0 + 10_000 });
+    const t1 = t0 + 600_000;
+    fake.pour(1, 285, { start: t1 });
+    fake.pour(1, 90, { start: t1 + 15_000 });
+    await until(() => scales.events(keg).filter((e) => e.kind === 'pour').length === 2);
+    fake.pour(1, 130, { start: t1 + 30_000 });
+    await until(() => scales.events(keg).filter((e) => e.kind === 'pour').length === 4);
+    const s = (ms: number) => Math.floor(ms / 1000);
+    const pours = async (query = '') =>
+      (await app.inject({ url: `/api/pills/${keg}/scale/events${query}` }))
+        .json<{ kind: string; data: Record<string, unknown> }[]>()
+        .filter((e) => e.kind === 'pour')
+        .map((e) => [e.data.g, e.data.drink, e.data.top_up ?? false, e.data.purged_g ?? 0]);
+    const second = [
+      [130, s(t1), false, 0],
+      [90, s(t1), true, 0],
+      [285, s(t1), false, 0],
+    ];
+    expect(await pours()).toEqual([...second, [500, s(t0 + 10_000), false, 50]]);
+    // Asked for one, all of the drink it's part of come.
+    expect(await pours('?limit=1')).toEqual(second);
+    // Its keg counts drinks, and so does its day.
+    expect(fake.kegs.json(fake.kegs.on.get(1)!)).toMatchObject({ pours: 2, pours_g: 1005, purged_g: 50, last_pour: { t: s(t1), g: 505 } });
+    await fake.tick();
+    await until(() => pills.get(keg)!.scaleLive?.day?.pours === 2);
+
+    // Missed while the hub was away: found in its log, each with its drink and what was purged first.
+    fake.linkCut = true;
+    const t2 = Date.now() - 60_000;
+    fake.pour(1, 60, { start: t2 });
+    fake.pour(1, 400, { start: t2 + 10_000 });
+    fake.pour(1, 80, { start: t2 + 20_000 });
+    fake.settlePours(1);
+    fake.linkCut = false;
+    later = 10 * 60_000;
+    await fake.report('online', undefined, { reason: 'boot' });
+    await until(() => scales.events(keg).filter((e) => e.kind === 'pour').length === 6);
+    expect((await pours()).slice(0, 2)).toEqual([
+      [80, s(t2 + 10_000), true, 0],
+      [400, s(t2 + 10_000), false, 60],
+    ]);
+  });
+
+  it('has the biggest drink of a platform, on firmware that has one', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000, drinks: false });
+    const { app, pills, scales } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const id = scaleDeviceId(fake.id, 1);
+    await until(() => pills.get(id)?.scale?.container === 'keg');
+    const patch = async (payload: object) =>
+      (await app.inject({ method: 'PATCH', url: `/api/pills/${id}/scale`, headers: owner, payload })).statusCode;
+    expect(pills.get(id)!.scale!.drinkMaxMl).toBeNull();
+    expect(await patch({ drinkMaxMl: 500 })).toBe(409);
+    fake.pour(1, 300);
+    await until(() => scales.events(id).length === 1);
+    expect(scales.events(id)[0]!.data).not.toHaveProperty('drink');
+
+    // Updated: its settings are read again, though none have changed.
+    fake.hasDrinks = true;
+    await fake.report('online', undefined, { reason: 'boot' });
+    await until(() => pills.get(id)!.scale!.drinkMaxMl === 600);
+    expect(await patch({ drinkMaxMl: 500 })).toBe(200);
+    expect(fake.platforms[1]!.drinkMax).toBe(500);
+    expect(pills.get(id)!.scale!.drinkMaxMl).toBe(500);
+    expect(await patch({ drinkMaxMl: 50 })).toBe(400);
   });
 
   it("doesn't add again what firmware sent before its events had ids, once they do", async () => {
