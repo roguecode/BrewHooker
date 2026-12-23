@@ -9,6 +9,10 @@ import type {
   HubStatus,
   Keg,
   KegInputBody,
+  KegPatchBody,
+  KegType,
+  KegTypeInput,
+  KegTypePatch,
   NearbyPill,
   Pill,
   PillPatchBody,
@@ -129,10 +133,13 @@ export const api = {
 
   kegs: (pillId?: string) => get<Keg[]>(`/api/kegs${pillId ? `?pill=${encodeURIComponent(pillId)}` : ''}`),
   startKeg: (pillId: string, input: KegInputBody) => post<Keg>('/api/kegs', { pillId, ...input }),
-  updateKeg: (id: string, patch: KegInputBody & { endedAt?: number | null }) =>
-    request<Keg>('PATCH', `/api/kegs/${encodeURIComponent(id)}`, patch),
+  updateKeg: (id: string, patch: KegPatchBody) => request<Keg>('PATCH', `/api/kegs/${encodeURIComponent(id)}`, patch),
   endKeg: (id: string) => post<Keg>(`/api/kegs/${encodeURIComponent(id)}/end`, {}),
   deleteKeg: (id: string) => request<void>('DELETE', `/api/kegs/${encodeURIComponent(id)}`),
+  kegTypes: () => get<KegType[]>('/api/keg-types'),
+  addKegType: (input: KegTypeInput) => post<KegType>('/api/keg-types', input),
+  updateKegType: (id: string, patch: KegTypePatch) => request<KegType>('PATCH', `/api/keg-types/${encodeURIComponent(id)}`, patch),
+  deleteKegType: (id: string) => request<void>('DELETE', `/api/keg-types/${encodeURIComponent(id)}`),
 
   webhooks: () => get<Webhook[]>('/api/webhooks'),
   createWebhook: (input: WebhookInput) => post<Webhook>('/api/webhooks', input),

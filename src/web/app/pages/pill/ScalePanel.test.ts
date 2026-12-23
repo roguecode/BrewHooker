@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { typedNumber } from './ScalePanel';
+import { typedNumber } from '../devices/scale';
 
 describe('a number typed into a scale setting', () => {
   it('reads a decimal point or comma, and grouping, and never takes a blank box for 0', () => {

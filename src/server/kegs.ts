@@ -281,7 +281,7 @@ export class KegService extends EventEmitter {
     const before = rows.find((r) => r.ended_at === null);
     const json: KegJson = clean(kind === 'co2' ? { name: input.name } : input, { name: '', style: '', abv: null, brewId: null });
     const settings = this.current(pillId) ?? {};
-    if (settings.container) settings.container.name = (on.name ?? this.nameFor(rows, settings.container)).trim();
+    if (settings.container) settings.container.name = (on.name || this.nameFor(rows, settings.container)).trim();
     Object.assign(json, settings);
     if (!before) {
       // With nothing on tap, the readings went by the device's settings: they still do.
@@ -420,7 +420,7 @@ export class KegService extends EventEmitter {
     const settings = this.settings(row, json);
     const until = Math.min(row.ended_at ?? Infinity, row.kegged_at + START_WINDOW_MS);
     const scale = this.pills.kind(row.pill_id) === 'scale';
-    let startVolume: number | null = null;
+    let startVolume: number | null;
     let startContents: number | null = null;
     if (scale) {
       // On a scale: the heaviest it was soon after kegging up.

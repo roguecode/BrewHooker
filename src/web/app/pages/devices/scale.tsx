@@ -66,3 +66,18 @@ export function scaleFlags(pill: Pick<Pill, 'scale' | 'scaleLive'>): ScaleFlag[]
   else if (live.low) out.push({ tone: 'warning', label: t('Running low') });
   return out;
 }
+
+/** A number for an input box: no grouping, so it reads back as it is. */
+export const plain = (v: number, decimals: number): string => String(Number(v.toFixed(decimals)));
+
+/** A number typed into a box: a decimal point or comma, spaces and grouping ignored; NaN for none at all. */
+export function typedNumber(s: string): number {
+  let v = s.replace(/[\s\u00a0\u202f']/g, '');
+  if (!v) return NaN;
+  const point = v.lastIndexOf('.');
+  const comma = v.lastIndexOf(',');
+  // Both: the last is the decimal separator, the other groups thousands.
+  if (point >= 0 && comma >= 0) v = point > comma ? v.replace(/,/g, '') : v.replace(/\./g, '').replace(',', '.');
+  else v = v.replace(',', '.');
+  return v.trim() === '' ? NaN : Number(v);
+}

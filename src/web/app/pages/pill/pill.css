@@ -341,3 +341,48 @@
 .scale-live .gravity-value {
   font-size: 2rem;
 }
+
+/* Kegging up on a scale: the keg it's in, and what's on the scale right now. */
+.keg-container {
+  gap: 0.9rem;
+}
+
+.keg-empty {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.keg-empty .input {
+  flex: 1 1 7rem;
+  min-width: 0;
+}
+
+.keg-live {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 12px);
+  background: var(--surface-2, transparent);
+}
+
+.keg-live p {
+  margin: 0;
+}
+
+.keg-live-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.keg-live .gravity-value {
+  font-size: 1.9rem;
+}
+
+.keg-live .notice + .notice {
+  margin-top: 0.5rem;
+}

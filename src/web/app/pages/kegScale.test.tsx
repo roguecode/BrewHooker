@@ -1,0 +1,321 @@
+// @vitest-environment happy-dom
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_PLATFORM, KEG_TYPES, type Keg, type KegType } from '@rapthooker/shared';
+import { makePill, makeReading, renderWithHub, toastTexts, type PillOverrides } from '../test/render';
+import { KegPanel } from './pill/KegPanel';
+import { ScalePlatformPanel } from './pill/ScalePanel';
+import { KegTypesSection } from './settings/KegTypesSection';
+
+vi.mock('../components/Chart', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  Chart: () => null,
+}));
+
+const DAY = 86_400_000;
+const noGravity = { gravity: null, pillGravity: null, velocity: null, pillVelocity: null, tilt: null, x: null, y: null, z: null };
+
+const scale = (over: PillOverrides = {}) =>
+  makePill({
+    id: 'scale-3c84279a1b2c-0',
+    kind: 'scale',
+    name: 'Keezer left',
+    address: 'SCALE:3C84279A1B2C:0',
+    raptId: 'SCALE:3C84279A1B2C:0',
+    scale: { ...DEFAULT_PLATFORM, board: '3c84279a1b2c', index: 0, container: 'keg', emptyG: 4200, capacityG: 19_190, calibrated: true },
+    servingUnit: null,
+    keg: null,
+    cylinder: null,
+    live: { latest: makeReading({ ...noGravity, temperature: null, battery: null, weight: 9000, contents: 4800 }) },
+    ...over,
+  });
+const co2Scale = (over: PillOverrides = {}) =>
+  scale({
+    scale: { ...DEFAULT_PLATFORM, board: '3c84279a1b2c', index: 0, container: 'co2', emptyG: 7000, capacityG: 6000, calibrated: true },
+    live: { latest: makeReading({ ...noGravity, temperature: null, battery: null, weight: 10_000, contents: 3000 }) },
+    ...over,
+  });
+
+const kegged = (over: Partial<Keg> = {}): Keg => ({
+  id: 'keg-1',
+  pillId: 'scale-3c84279a1b2c-0',
+  name: 'Mass Lager',
+  style: '',
+  abv: null,
+  brewId: null,
+  keggedAt: Date.now() - 2 * DAY,
+  endedAt: null,
+  createdAt: 0,
+  startVolume: 18,
+  startContents: 18_180,
+  container: { kind: 'keg', name: 'KegLand 19 L ball lock', emptyG: 4200, capacityG: 19_190, density: 1.01 },
+  ...over,
+});
+
+const mine: KegType = { id: 'mini', kind: 'keg', name: 'Mini', capacityL: 9.5, capacityG: null, emptyG: 3210, builtIn: false };
+
+/** Routes for a dialog, with what the scale says is on it. */
+const routes = (on: { gross?: number | null; stable?: boolean; calibrated?: boolean } | null, more: Record<string, unknown> = {}) => ({
+  'GET /api/kegs': [],
+  'GET /api/brews': [],
+  'GET /api/keg-types': [mine, ...KEG_TYPES],
+  'GET /api/pills/*/scale/status': on ? { platform: { i: 0, stable: true, calibrated: true, ...on } } : new Response('{}', { status: 502 }),
+  'POST /api/kegs': kegged(),
+  ...more,
+});
+
+async function open(pill: ReturnType<typeof scale>, r: ReturnType<typeof routes>, button = 'Keg up') {
+  const view = await renderWithHub(<KegPanel pill={pill} />, { pills: [pill], routes: r });
+  fireEvent.click(screen.getByRole('button', { name: button }));
+  const dialog = within(await screen.findByRole('dialog', { name: button }));
+  return { view, dialog, live: () => dialog.getByRole('group', { name: 'On the scale now' }).textContent };
+}
+
+describe('Kegging up on a scale', () => {
+  it('shows live what the scale reads with the keg picked, and kegs up in it', async () => {
+    const { view, dialog, live } = await open(scale(), routes({ gross: 23_000 }));
+    // As it's set up: 23.0 − 4.2 = 18.8 kg.
+    await waitFor(() => expect(live()).toContain('18.6 L98% full'));
+    const pick = dialog.getByLabelText('Keg type') as HTMLSelectElement;
+    expect(pick.selectedOptions[0]!.textContent).toBe('As it’s set up now · 19 L, 4.20 kg empty');
+    await waitFor(() => expect(pick.querySelectorAll('optgroup')).toHaveLength(2));
+    expect([...pick.querySelectorAll('optgroup')].map((g) => g.label)).toEqual(['Yours', 'Common ones, approximate']);
+    // Kegs only: a cylinder isn't offered for a beer.
+    expect(pick.textContent).not.toContain('CO2');
+
+    fireEvent.change(pick, { target: { value: 'type:kegland-19' } });
+    expect((dialog.getByLabelText('Empty, it weighs (kg)') as HTMLInputElement).value).toBe('4.8');
+    expect(live()).toContain('18.0 L95% full');
+    expect(live()).toContain('Steady');
+    expect(live()).toContain('23.00 kg on the scale − 4.80 kg empty = 18.20 kg of beer. At 1.01 kg a litre, that’s 18.0 L.');
+
+    fireEvent.change(dialog.getByLabelText('Name'), { target: { value: 'Mass Lager' } });
+    fireEvent.submit(dialog.getByLabelText('Name').closest('form')!);
+    await waitFor(() => expect(view.calls('POST /api/kegs')).toHaveLength(1));
+    expect(view.calls('POST /api/kegs')[0]!.body).toEqual({
+      pillId: 'scale-3c84279a1b2c-0',
+      name: 'Mass Lager',
+      style: '',
+      abv: null,
+      brewId: null,
+      container: { kind: 'keg', name: 'KegLand 19 L ball lock', emptyG: 4800, capacityG: 19_190 },
+    });
+    await waitFor(() => expect(toastTexts()).toContain('Mass Lager kegged up: Cheers! 🍻'));
+  });
+
+  it.each([
+    [30_000, "That's more than the keg holds. Is it the right type?"],
+    [4000, "That's lighter than the empty keg. Is it the right type?"],
+    [120, "There's nothing on the scale."],
+  ])('warns when %i g makes no sense, without stopping it', async (gross, warning) => {
+    const { dialog } = await open(scale({ keg: null }), routes({ gross }));
+    expect(await dialog.findByText(warning)).toBeTruthy();
+    expect((dialog.getByRole('button', { name: 'Keg up' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("needs an empty weight for a keg nobody knows it of, and says so when it isn't settled or calibrated", async () => {
+    const { view, dialog, live } = await open(scale(), routes({ gross: 12_000, stable: false, calibrated: false }));
+    await waitFor(() => expect(live()).toContain('Settling…'));
+    expect(live()).toContain("The scale isn't calibrated yet");
+    await waitFor(() => expect(dialog.getByLabelText('Keg type').textContent).toContain('KegLand 9.5 L'));
+    fireEvent.change(dialog.getByLabelText('Keg type'), { target: { value: 'type:kegland-9-5' } });
+    expect((dialog.getByLabelText('Empty, it weighs (kg)') as HTMLInputElement).value).toBe('');
+    expect(live()).toContain('Say what it weighs empty');
+    fireEvent.submit(dialog.getByLabelText('Name').closest('form')!);
+    expect(view.calls('POST /api/kegs')).toHaveLength(0);
+    fireEvent.change(dialog.getByLabelText('Empty, it weighs (kg)'), { target: { value: '3,1' } });
+    fireEvent.submit(dialog.getByLabelText('Name').closest('form')!);
+    await waitFor(() => expect(view.calls('POST /api/kegs')).toHaveLength(1));
+    expect(view.calls('POST /api/kegs')[0]!.body).toMatchObject({ container: { emptyG: 3100, capacityG: 9595 } });
+  });
+
+  it('adds a type there, with its empty weight taken from the scale', async () => {
+    const added: KegType = { id: 'new-1', kind: 'keg', name: 'Shed keg', capacityL: 12, capacityG: null, emptyG: 3870, builtIn: false };
+    const { view, dialog } = await open(scale(), routes({ gross: 3870 }, { 'POST /api/keg-types': added }));
+    fireEvent.change(dialog.getByLabelText('Keg type'), { target: { value: 'new' } });
+    const fromScale = dialog.getByRole('button', { name: 'It’s on there empty' }) as HTMLButtonElement;
+    await waitFor(() => expect(fromScale.disabled).toBe(false));
+    fireEvent.click(fromScale);
+    fireEvent.change(dialog.getByLabelText('What to call it'), { target: { value: 'Shed keg' } });
+    const save = dialog.getByRole('button', { name: 'Save type' }) as HTMLButtonElement;
+    fireEvent.click(save);
+    // It has to hold something.
+    await waitFor(() => expect(save.disabled).toBe(false));
+    expect(view.calls('POST /api/keg-types')).toHaveLength(0);
+    fireEvent.change(dialog.getByLabelText(/^Holds \(litres\)/), { target: { value: '12' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(view.calls('POST /api/keg-types')).toHaveLength(1));
+    expect(view.calls('POST /api/keg-types')[0]!.body).toEqual({
+      kind: 'keg',
+      name: 'Shed keg',
+      capacityL: 12,
+      capacityG: null,
+      emptyG: 3870,
+    });
+    await waitFor(() => expect((dialog.getByLabelText('Keg type') as HTMLSelectElement).value).toBe('type:new-1'));
+    fireEvent.submit(dialog.getByLabelText('Name').closest('form')!);
+    await waitFor(() => expect(view.calls('POST /api/kegs')).toHaveLength(1));
+    // Saved once.
+    expect(view.calls('POST /api/keg-types')).toHaveLength(1);
+    expect(view.calls('POST /api/kegs')[0]!.body).toMatchObject({ container: { name: 'Shed keg', emptyG: 3870, capacityG: 12_120 } });
+  });
+
+  it("uses the last reading when the scale doesn't answer, and can still keg up in the same keg", async () => {
+    const { view, dialog, live } = await open(scale(), routes(null));
+    await waitFor(() => expect(live()).toContain("The scale isn't answering, so this is from"));
+    expect(live()).toContain('4.8 L25% full');
+    expect(live()).not.toContain('It has to be on');
+    expect((dialog.getByRole('button', { name: 'It’s on there empty' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(dialog.getByLabelText('Empty, it weighs (kg)'), { target: { value: '4.8' } });
+    expect(live()).toContain('It has to be on to change what’s on it.');
+    fireEvent.submit(dialog.getByLabelText('Name').closest('form')!);
+    await waitFor(() => expect(view.calls('POST /api/kegs')).toHaveLength(1));
+  });
+});
+
+describe('A CO2 cylinder on a scale', () => {
+  it('is put on with its own dialog, and shows how much of it has been used', async () => {
+    const { view, dialog, live } = await open(co2Scale(), routes({ gross: 12_800 }), 'New cylinder');
+    await waitFor(() => expect(live()).toContain('5.80 kg97% full'));
+    expect(live()).toContain('12.80 kg on the scale − 7.00 kg empty = 5.80 kg of CO2');
+    expect(dialog.queryByLabelText('Style')).toBeNull();
+    expect(dialog.queryByLabelText('ABV (%)')).toBeNull();
+    expect(view.calls('GET /api/brews')).toHaveLength(0);
+    fireEvent.change(dialog.getByLabelText('Empty, it weighs (kg)'), { target: { value: '6.9' } });
+    fireEvent.submit(dialog.getByLabelText('Name (optional)').closest('form')!);
+    await waitFor(() => expect(view.calls('POST /api/kegs')).toHaveLength(1));
+    expect(view.calls('POST /api/kegs')[0]!.body).toEqual({
+      pillId: 'scale-3c84279a1b2c-0',
+      name: '',
+      container: { kind: 'co2', name: '', emptyG: 6900, capacityG: 6000 },
+    });
+    view.unmount();
+
+    const on = kegged({
+      name: '',
+      startVolume: null,
+      startContents: 5900,
+      container: { kind: 'co2', name: 'CO2 6 kg', emptyG: 7000, capacityG: 6000, density: 1.01 },
+    });
+    await renderWithHub(<KegPanel pill={co2Scale({ cylinder: on })} />, {
+      pills: [co2Scale({ cylinder: on })],
+      routes: { 'GET /api/kegs': [on] },
+    });
+    expect(screen.getByRole('button', { name: 'CO2 6 kg' })).toBeTruthy();
+    expect(screen.getByText('In use')).toBeTruthy();
+    expect([...document.querySelectorAll('.stat')].map((s) => s.textContent)).toEqual([
+      'Started with5.90 kg',
+      'Left3.00 kg',
+      'Used2.90 kg',
+      expect.stringMatching(/^On for2/),
+    ]);
+  });
+});
+
+describe('An earlier keg', () => {
+  it('can be put right without anything to do with the scale', async () => {
+    const before = kegged({ id: 'keg-0', name: 'Stout', endedAt: Date.now() - DAY });
+    const pill = scale();
+    const view = await renderWithHub(<KegPanel pill={pill} />, {
+      pills: [pill],
+      routes: { ...routes({ gross: 1 }), 'GET /api/kegs': [before], 'PATCH /api/kegs/*': before },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Stout' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit Stout' }));
+    expect(dialog.queryByRole('group', { name: 'On the scale now' })).toBeNull();
+    expect(view.calls('GET /api/pills/*/scale/status')).toHaveLength(0);
+    const pick = dialog.getByLabelText('Keg type') as HTMLSelectElement;
+    expect(pick.selectedOptions[0]!.textContent).toBe('As it was · KegLand 19 L ball lock · 19 L, 4.20 kg empty');
+    await waitFor(() => expect(pick.textContent).toContain('Mini'));
+    fireEvent.change(pick, { target: { value: 'type:mini' } });
+    fireEvent.submit(dialog.getByLabelText('Name').closest('form')!);
+    await waitFor(() => expect(view.calls('PATCH /api/kegs/*')).toHaveLength(1));
+    expect(view.calls('PATCH /api/kegs/*')[0]!.body).toMatchObject({
+      name: 'Stout',
+      container: { kind: 'keg', name: 'Mini', emptyG: 3210, capacityG: 9595 },
+    });
+  });
+});
+
+describe("Changing a scale's settings with a beer on tap", () => {
+  it('puts them right for it, or ends it when it is a different keg', async () => {
+    const pill = scale({ keg: kegged() });
+    const view = await renderWithHub(<ScalePlatformPanel pill={pill} />, {
+      pills: [pill],
+      routes: { 'GET /api/pills/*/scale/events': [], 'PATCH /api/pills/*/scale': { ...pill.scale, emptyG: 3200 } },
+    });
+    const empty = screen.getByLabelText('Empty, it weighs (kg)');
+    const save = () => fireEvent.submit(empty.closest('form')!);
+    expect(screen.queryByLabelText(/It’s a different keg/)).toBeNull();
+    // Only what says how much is in it asks.
+    fireEvent.change(screen.getByLabelText('Running low under (%)'), { target: { value: '20' } });
+    expect(screen.queryByLabelText(/It’s a different keg/)).toBeNull();
+    fireEvent.change(empty, { target: { value: '3.2' } });
+    expect((screen.getByLabelText(/It’s a different keg/) as HTMLInputElement).checked).toBe(false);
+    save();
+    await waitFor(() => expect(view.calls('PATCH /api/pills/*/scale')).toHaveLength(1));
+    expect(view.calls('PATCH /api/pills/*/scale')[0]!.body).toEqual({ emptyG: 3200, lowPct: 20 });
+
+    fireEvent.change(empty, { target: { value: '3.3' } });
+    fireEvent.click(screen.getByLabelText(/It’s a different keg/));
+    save();
+    await waitFor(() => expect(view.calls('PATCH /api/pills/*/scale')).toHaveLength(2));
+    expect(view.calls('PATCH /api/pills/*/scale')[1]!.body).toMatchObject({ emptyG: 3300, endKeg: true });
+
+    // A cylinder in its place: there's nothing to ask.
+    fireEvent.change(screen.getByLabelText('Container'), { target: { value: 'co2' } });
+    expect(screen.getByText('Saving this ends Mass Lager: it’s kept with the earlier ones.')).toBeTruthy();
+    save();
+    await waitFor(() => expect(view.calls('PATCH /api/pills/*/scale')).toHaveLength(3));
+    expect(view.calls('PATCH /api/pills/*/scale')[2]!.body).toMatchObject({ container: 'co2', endKeg: true });
+  });
+});
+
+describe('Kegs and cylinders in Settings', () => {
+  it('only show once there is a scale, and are added, changed and deleted', async () => {
+    const none = await renderWithHub(<KegTypesSection />, { pills: [makePill()], routes: { 'GET /api/keg-types': [] } });
+    expect(screen.queryByText('Kegs and cylinders')).toBeNull();
+    none.unmount();
+
+    const view = await renderWithHub(<KegTypesSection />, {
+      pills: [scale()],
+      afterLoad: true,
+      routes: {
+        'GET /api/keg-types': [mine, ...KEG_TYPES],
+        'POST /api/keg-types': mine,
+        'PATCH /api/keg-types/*': mine,
+        'DELETE /api/keg-types/*': new Response(null, { status: 204 }),
+      },
+    });
+    const list = within(await screen.findByRole('list', { name: 'Yours' }));
+    expect(list.getByText('Keg · 9.5 L, 3.21 kg empty')).toBeTruthy();
+    // The ones that come with it aren't the owner's to change.
+    expect(screen.queryByRole('button', { name: 'Edit KegLand 19 L ball lock' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Mini' }));
+    let dialog = within(await screen.findByRole('dialog', { name: 'Edit Mini' }));
+    fireEvent.change(dialog.getByLabelText('Empty, it weighs (kg)'), { target: { value: '' } });
+    fireEvent.submit(dialog.getByLabelText('Name').closest('form')!);
+    await waitFor(() => expect(view.calls('PATCH /api/keg-types/*')).toHaveLength(1));
+    expect(view.calls('PATCH /api/keg-types/*')[0]!.body).toEqual({ name: 'Mini', capacityL: 9.5, capacityG: null, emptyG: null });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add one' }));
+    dialog = within(await screen.findByRole('dialog', { name: 'Add a keg or cylinder' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'CO2 cylinder' }));
+    fireEvent.change(dialog.getByLabelText('Name'), { target: { value: 'Big one' } });
+    fireEvent.change(dialog.getByLabelText('It holds (kg)'), { target: { value: '9' } });
+    fireEvent.submit(dialog.getByLabelText('Name').closest('form')!);
+    await waitFor(() => expect(view.calls('POST /api/keg-types')).toHaveLength(1));
+    expect(view.calls('POST /api/keg-types')[0]!.body).toEqual({
+      kind: 'co2',
+      name: 'Big one',
+      capacityL: null,
+      capacityG: 9000,
+      emptyG: null,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Mini' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(view.calls('DELETE /api/keg-types/*')).toHaveLength(1));
+  });
+});

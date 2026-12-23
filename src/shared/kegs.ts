@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { vesselSchema } from './devices.js';
-import type { ScalePlatform } from './scales.js';
+import { platformValues, type ScalePlatform } from './scales.js';
 
 /**
  * Kegs and CO2 cylinders put on a device that measures how much is left in them (a scale's platform, or a Laser Level
@@ -103,6 +103,26 @@ export const asPlatform = (c: KegContainer): Pick<ScalePlatform, 'container' | '
   capacityG: c.capacityG,
   density: c.density,
 });
+
+/** Why what's on the scale can't be this keg: nothing's there, it's lighter than when empty, or it's over-full. */
+export type KegProblem = 'nothing' | 'light' | 'over';
+
+/** Less than this on a platform (g) is nothing. */
+const NOTHING_G = 300;
+/** An empty keg can weigh this much less (g) than its type does. */
+const LIGHT_G = 100;
+/** Fuller than this (%) isn't a full keg. */
+const OVER_PCT = 110;
+
+/** What a weight on the scale (g) would mean with this keg or cylinder on it, before it's kegged up. */
+export function weighKeg(
+  grossG: number,
+  c: Omit<KegContainer, 'name'>,
+): { contents: number; fill: number | null; volume: number | null; problem: KegProblem | null } {
+  const v = platformValues(grossG, { container: c.kind, emptyG: c.emptyG, capacityG: c.capacityG, density: c.density })!;
+  const problem = grossG < NOTHING_G ? 'nothing' : v.contents < -LIGHT_G ? 'light' : v.fill !== null && v.fill > OVER_PCT ? 'over' : null;
+  return { ...v, problem };
+}
 
 export const kegKindSchema = z.enum(['keg', 'co2']);
 

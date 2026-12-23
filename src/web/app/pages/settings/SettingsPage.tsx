@@ -1,6 +1,7 @@
 import { OwnerSection } from './OwnerSection';
 import { HubSection } from './HubSection';
 import { PillsSection } from './PillsSection';
+import { KegTypesSection } from './KegTypesSection';
 import { BluetoothSection } from './BluetoothSection';
 import { MqttSection } from './MqttSection';
 import { TokensSection } from './TokensSection';
@@ -24,6 +25,7 @@ export function SettingsPage() {
       <OwnerSection />
       <HubSection />
       <PillsSection />
+      <KegTypesSection />
       <BluetoothSection />
       <MqttSection />
       <TokensSection />

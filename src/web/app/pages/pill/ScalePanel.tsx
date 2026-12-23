@@ -18,26 +18,12 @@ import { Icon } from '../../components/Icon';
 import { CollapsiblePanel, usePanelOpen } from '../../components/CollapsiblePanel';
 import { Confirm, SignalBars, Switch } from '../../components/ui';
 import { scalesApi, type PlatformStatus } from '../devices/scalesApi';
-import { CONTAINER_LABELS, platformOf, rateText, scaleFlags } from '../devices/scale';
+import { DifferentKeg, kegName } from '../devices/keg';
+import { CONTAINER_LABELS, plain, platformOf, rateText, scaleFlags, typedNumber } from '../devices/scale';
 
 const OZ = 28.349523125;
 /** How often the platform is asked what's on it while it's being zeroed or calibrated (after each answer). */
 const STATUS_EVERY_MS = 1_000;
-
-/** A number for an input box: no grouping, so it reads back as it is. */
-const plain = (v: number, decimals: number): string => String(Number(v.toFixed(decimals)));
-
-/** A number typed into a box: a decimal point or comma, spaces and grouping ignored; NaN for none at all. */
-export function typedNumber(s: string): number {
-  let v = s.replace(/[\s\u00a0\u202f']/g, '');
-  if (!v) return NaN;
-  const point = v.lastIndexOf('.');
-  const comma = v.lastIndexOf(',');
-  // Both: the last is the decimal separator, the other groups thousands.
-  if (point >= 0 && comma >= 0) v = point > comma ? v.replace(/,/g, '') : v.replace(/\./g, '').replace(',', '.');
-  else v = v.replace(',', '.');
-  return v.trim() === '' ? NaN : Number(v);
-}
 
 /**
  * A scale's platform on its page: what's on it and when to warn, zeroing and calibrating it, what it noticed (pours,
@@ -141,10 +127,16 @@ function ContainerForm({ pill, canEdit }: { pill: Pill; canEdit: boolean }) {
   );
   const [form, setForm] = useState(shown);
   const [busy, setBusy] = useState(false);
+  const [different, setDifferent] = useState(false);
   // The scale (or another browser) can change them: an empty or full weighing, say.
   useEffect(() => setForm(shown()), [shown]);
   const set = (k: keyof ReturnType<typeof shown>) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const keg = form.container === 'keg';
+  // Something's on tap (or in use), and what's changed says how much of it there is.
+  const active = pill.keg ?? pill.cylinder ?? null;
+  const before = shown();
+  const other = form.container !== before.container;
+  const measuring = other || (['empty', 'capacity', 'density'] as const).some((k) => form[k] !== before[k]);
 
   const save = async () => {
     // Only what was changed: the boxes show the settings rounded, in the units picked here.
@@ -171,10 +163,13 @@ function ContainerForm({ pill, canEdit }: { pill: Pill; canEdit: boolean }) {
       return;
     }
     if (!Object.keys(patch).length) return;
+    // Set up for something else altogether: what was on it can't still be.
+    if (active && (other || (measuring && different))) patch.endKeg = true;
     setBusy(true);
     try {
       const platform = await scalesApi.patchPlatform(pill.id, patch);
-      upsertPill({ ...pill, scale: platform });
+      upsertPill({ ...pill, scale: platform, ...(patch.endKeg ? { keg: null, cylinder: null } : {}) });
+      setDifferent(false);
       toast({ tone: 'success', title: t('Saved on the scale') });
     } catch (err) {
       toast({ tone: 'error', title: t("Couldn't save"), body: errorText(err) });
@@ -255,6 +250,12 @@ function ContainerForm({ pill, canEdit }: { pill: Pill; canEdit: boolean }) {
           {t(
             'Running off up to that much with a pour that soon after is purging the line: it goes with that pour, not as one of its own (0 for never). On its own, it’s a taster.',
           )}
+        </p>
+      )}
+      {canEdit && active && measuring && !other && <DifferentKeg keg={active} checked={different} onChange={setDifferent} />}
+      {canEdit && active && other && (
+        <p className="hint" style={{ marginTop: 0 }}>
+          {t('Saving this ends {name}: it’s kept with the earlier ones.', { name: kegName(active) })}
         </p>
       )}
       {canEdit && (

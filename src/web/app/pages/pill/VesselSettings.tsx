@@ -6,7 +6,7 @@ import { scaleOf, useUnits, volumeIn } from '../../units';
 import { fixed } from '../../format';
 import { Icon } from '../../components/Icon';
 import { t } from '../../i18n';
-import { vesselOf } from '../devices/keg';
+import { DifferentKeg, vesselOf } from '../devices/keg';
 
 const text = (v: Vessel) => ({ capacity: String(v.capacity), emptyMm: String(v.emptyMm), fullMm: String(v.fullMm) });
 
@@ -19,6 +19,7 @@ export function VesselSettings({ pill }: { pill: Pill }) {
   const saved = vesselOf(pill);
   const [draft, setDraft] = useState(() => text(saved));
   const [busy, setBusy] = useState(false);
+  const [different, setDifferent] = useState(false);
   const distance = pill.live.latest?.distance ?? null;
   const savedKey = `${saved.capacity}|${saved.emptyMm}|${saved.fullMm}`;
   // Another browser may change it.
@@ -31,7 +32,8 @@ export function VesselSettings({ pill }: { pill: Pill }) {
   const save = async (vessel: Vessel) => {
     setBusy(true);
     try {
-      upsertPill(await api.updatePill(pill.id, { vessel }));
+      upsertPill(await api.updatePill(pill.id, { vessel, ...(pill.keg && different ? { endKeg: true } : {}) }));
+      setDifferent(false);
       toast({ tone: 'success', title: t('Keg saved') });
     } catch (err) {
       toast({ tone: 'error', title: t("Couldn't save"), body: errorText(err) });
@@ -53,7 +55,7 @@ export function VesselSettings({ pill }: { pill: Pill }) {
       </h3>
       <p className="hint" style={{ margin: 0 }}>
         {t(
-          'How full the keg is comes from how far down the beer is. A keg with straight sides is assumed. Changing these changes how full it was, everywhere, as nothing but the distance is stored.',
+          'How full the keg is comes from how far down the beer is. A keg with straight sides is assumed. Changing these changes how full it was too, apart from earlier kegs: they keep the keg they were in.',
         )}
       </p>
       <div className="form-grid">
@@ -102,6 +104,7 @@ export function VesselSettings({ pill }: { pill: Pill }) {
         {t("KegLand's figures for a 19 L keg are 560 mm and 26 mm, and 290 mm for a 9.5 L one.")}{' '}
         {distance !== null && t('Right now it reads {mm} mm.', { mm: fixed(distance, 0) })}
       </p>
+      {pill.keg && changed && <DifferentKeg keg={pill.keg} checked={different} onChange={setDifferent} />}
       <div className="row">
         <button type="submit" className="btn" disabled={busy || !changed}>
           {t('Save keg')}

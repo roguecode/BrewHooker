@@ -6,7 +6,8 @@ import { makeBrew, makePill, makeReading, renderWithHub, toastTexts, type PillOv
 import { UnitToggles, VOLUME_KEY } from '../units';
 import { Dashboard } from './Dashboard';
 import { LaserCard } from './dashboard/LaserCard';
-import { KegModal, KegPanel } from './pill/KegPanel';
+import { KegModal } from './pill/KegDialog';
+import { KegPanel } from './pill/KegPanel';
 import { PillPage } from './pill/PillPage';
 import { PillSettings } from './pill/PillSettings';
 

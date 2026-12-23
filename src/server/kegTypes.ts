@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { KEG_TYPES, kegTypeInputSchema, kegTypePatchSchema, type KegType } from '@rapthooker/shared';
+import { KEG_TYPES, kegTypeInputSchema, type kegTypePatchSchema, type KegType } from '@rapthooker/shared';
 import type { z } from 'zod';
 import type { Store } from './db.js';
 import { KegError } from './kegs.js';

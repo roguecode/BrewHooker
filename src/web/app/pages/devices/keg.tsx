@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { DEFAULT_VESSEL, vesselFill, type History, type Keg, type Pill, type Vessel } from '@rapthooker/shared';
+import { DEFAULT_VESSEL, vesselFill, type History, type Keg, type KegKind, type Pill, type Vessel } from '@rapthooker/shared';
 import { useUnits } from '../../units';
 import { fixed } from '../../format';
 import { t } from '../../i18n';
@@ -7,8 +7,12 @@ import { t } from '../../i18n';
 /** The keg under a RAPT Laser Level. */
 export const vesselOf = (pill: Pick<Pill, 'vessel'>): Vessel => pill.vessel ?? DEFAULT_VESSEL;
 
-/** A kegged-up beer's name; it's optional. */
-export const kegName = (keg: Pick<Keg, 'name'>): string => keg.name || t('Unnamed beer');
+/** Whether it's a keg of beer or a CO2 cylinder. */
+export const kegKind = (keg: Pick<Keg, 'container'>): KegKind => keg.container?.kind ?? 'keg';
+
+/** A kegged-up beer's name (or a cylinder's); it's optional. */
+export const kegName = (keg: Pick<Keg, 'name' | 'container'>): string =>
+  keg.name || (kegKind(keg) === 'co2' ? keg.container?.name || t('CO2 cylinder') : t('Unnamed beer'));
 
 /** How much of a kegged-up beer is left and has been poured, in litres (null until there are readings). */
 export function kegLevels(keg: Keg, left: number | null | undefined): { left: number | null; poured: number | null; pct: number | null } {
@@ -84,5 +88,26 @@ export function KegStrip({ keg, pill }: { keg: Keg; pill: Pill }) {
         <span>{t('{amount} poured', { amount: u.volumeText(poured, own) })}</span>
       </div>
     </div>
+  );
+}
+
+/**
+ * Changing the settings of a device with something on it: put right for what's on it, or another keg (or cylinder), in
+ * which case that one is over and keeps the settings it had.
+ */
+export function DifferentKeg({ keg, checked, onChange }: { keg: Keg; checked: boolean; onChange: (on: boolean) => void }) {
+  const cylinder = kegKind(keg) === 'co2';
+  return (
+    <label className="check">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        {cylinder ? t('It’s a different cylinder') : t('It’s a different keg')}
+        <small>
+          {cylinder
+            ? t('{name} goes with the earlier cylinders, as it was. Leave this off to put its settings right.', { name: kegName(keg) })
+            : t('{name} is marked empty and stays as it was. Leave this off to put its settings right.', { name: kegName(keg) })}
+        </small>
+      </span>
+    </label>
   );
 }
