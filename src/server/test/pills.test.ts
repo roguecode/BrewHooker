@@ -267,20 +267,22 @@ describe('history', () => {
     const t = setup();
     const { id } = t.pills.adopt(ADDR, {});
     const start = Math.floor(t.now() / ROLLUP_MS) * ROLLUP_MS;
-    for (let i = 0; i < 30 * 24 * 30; i++) {
-      t.store.addReading(id, {
-        ts: start + i * 120_000,
-        sg: 1.05,
-        temp: 18 + (i % 2),
-        velocity: -1,
-        battery: 80,
-        rssi: -70,
-        x: 0,
-        y: 0,
-        z: 1000,
-        flags: 0,
-      });
-    }
+    t.store.transaction(() => {
+      for (let i = 0; i < 30 * 24 * 30; i++) {
+        t.store.addReading(id, {
+          ts: start + i * 120_000,
+          sg: 1.05,
+          temp: 18 + (i % 2),
+          velocity: -1,
+          battery: 80,
+          rssi: -70,
+          x: 0,
+          y: 0,
+          z: 1000,
+          flags: 0,
+        });
+      }
+    });
     const end = start + 30 * 24 * 30 * 120_000;
     const h = t.store.history(id, start, end, { maxPoints: 500, gapMs: 600_000, offsets: { gravity: 0.001, temperature: 0 } });
     expect(h.bucketMs % ROLLUP_MS).toBe(0);
