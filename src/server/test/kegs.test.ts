@@ -172,6 +172,13 @@ describe('a keg on a scale', () => {
     expect(t.again().get(keg.id)?.startContents).toBe(18_200);
   });
 
+  it('is empty, not less, when it weighs less than its type says', async () => {
+    const t = setup();
+    const id = t.platform();
+    t.weigh(id, 4500);
+    expect(t.pills.get(id)!.live.latest).toMatchObject({ weight: 4500, contents: 0, fill: 0, volume: 0 });
+  });
+
   it('has its chart and CSVs worked out by the keg it was in', async () => {
     const t = setup();
     const id = t.platform();

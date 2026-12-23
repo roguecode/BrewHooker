@@ -7157,6 +7157,7 @@
   },
   "Lifted off": {
     "files": [
+      "pages/devices/keg.tsx",
       "pages/devices/scale.tsx"
     ]
   },

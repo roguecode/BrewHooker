@@ -83,7 +83,13 @@ export function KegStrip({ keg, pill }: { keg: Keg; pill: Pill }) {
       </div>
       <div className="ferment-scale">
         <span>{t('Kegged {amount}', { amount: u.volumeText(keg.startVolume, own, true) })}</span>
-        <span>{pct === null ? t('Waiting for readings') : t('{amount} left', { amount: u.volumeText(left, own) })}</span>
+        <span>
+          {pill.scaleLive?.removed
+            ? t('Lifted off')
+            : pct === null
+              ? t('Waiting for readings')
+              : t('{amount} left', { amount: u.volumeText(left, own) })}
+        </span>
         <span>{t('{amount} poured', { amount: u.volumeText(poured, own) })}</span>
       </div>
     </div>

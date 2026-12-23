@@ -36,7 +36,7 @@ const THERMOMETER_SERIES_KEY = 'rapthooker.series.thermometer';
 /** A Laser Level likewise. */
 const LASER_SERIES: readonly SeriesKey[] = ['volume', 'temperature', 'battery', 'rssi'];
 const LASER_SERIES_KEY = 'rapthooker.series.laser';
-/** A scale likewise (a keg's volume only for a keg). */
+/** A scale likewise (a keg's volume only for a keg, which keeps a choice of its own). */
 const SCALE_SERIES: readonly SeriesKey[] = ['contents', 'volume', 'rssi'];
 const SCALE_SERIES_KEY = 'rapthooker.series.scale';
 /** A Pressure Controller likewise. Its temperature is its own (warmed by its electronics), so it starts hidden. */
@@ -56,7 +56,7 @@ const seriesFor = (
     const keg = container === 'keg';
     return {
       offered: keg ? SCALE_SERIES : SCALE_SERIES.filter((k) => k !== 'volume'),
-      key: SCALE_SERIES_KEY,
+      key: keg ? `${SCALE_SERIES_KEY}.keg` : SCALE_SERIES_KEY,
       fallback: [keg ? 'volume' : 'contents'],
     };
   }
@@ -129,7 +129,8 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
   const shownSeries = useMemo(() => {
     const l = seriesFor(kind, container);
     const s = series.filter((k) => l.offered.includes(k));
-    return s.length ? s : l.fallback;
+    // (All of them turned off is a choice; none that this device has isn't.)
+    return s.length || !series.length ? s : l.fallback;
   }, [series, kind, container]);
   const [exporting, setExporting] = useState(false);
   const chart = useRef<ChartHandle>(null);

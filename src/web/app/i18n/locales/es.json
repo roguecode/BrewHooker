@@ -2778,7 +2778,7 @@
   "Pour within (s)": "Servir antes de (s)",
   "Running off up to that much with a pour that soon after is purging the line: it goes with that pour, not as one of its own (0 for never). On its own, it’s a taster.": "Si se tira hasta esa cantidad y se vuelve a servir así de pronto, era purgar la línea: va con ese servicio, no como uno propio (0 para nunca). Sola, es una cata.",
   "Poured {amount}, after purging {purged}": "Servido: {amount}, tras purgar {purged}",
-  "Topped up {amount}": "Rellenado: {amount}",
+  "Topped up {amount}": "Servido un poco más: {amount}",
   "{ssid}, for {minutes} minutes. It shows under In setup mode nearby.": "{ssid}, durante {minutes} minutos. Aparece en «En modo de configuración cerca».",
   "Another hub (or an admin password) has it: this shows the hub you have it in your hands. Its light blinks while it waits, for 2 minutes.": "Otro hub (o una contraseña de administrador) la protege: así le demuestras al hub que la tienes en tus manos. Su luz parpadea mientras espera, durante 2 minutos.",
   "Couldn't open its setup hotspot": "No se pudo abrir su punto de acceso de configuración",

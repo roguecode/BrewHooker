@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import {
   asPlatform,
   containerOn,
-  platformValues,
+  platformLevels,
   vesselFill,
   type DeviceKind,
   type Keg,
@@ -458,7 +458,7 @@ export class KegService extends EventEmitter {
           this.store.saveKeg({ ...row, json: JSON.stringify({ ...json, startWeight: weight } satisfies KegJson) });
         }
       }
-      const v = settings.container ? platformValues(weight, asPlatform(settings.container)) : null;
+      const v = settings.container ? platformLevels(weight, asPlatform(settings.container)) : null;
       startVolume = v?.volume ?? null;
       startContents = v?.contents ?? null;
     } else {

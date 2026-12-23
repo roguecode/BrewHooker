@@ -71,7 +71,7 @@ export function KegPanel({ pill }: { pill: Pill }) {
   const started = keg?.startContents ?? null;
   const left = pill.live.latest?.contents ?? null;
   const settling = keg !== null && now - keg.keggedAt < START_WINDOW_MS;
-  const earlierTitle = cylinder ? t('Earlier cylinders') : t('Earlier kegs');
+  const earlierTitle = earlier.every((k) => kegKind(k) === 'co2') ? t('Earlier cylinders') : t('Earlier kegs');
   const wentIn = (k: Keg) =>
     kegKind(k) === 'co2'
       ? k.startContents == null

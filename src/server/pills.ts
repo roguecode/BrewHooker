@@ -17,7 +17,7 @@ import {
   normalizeAddress,
   parseScaleAddress,
   pillIdFromAddress,
-  platformValues,
+  platformLevels,
   plausibleGravity,
   raptControllerKindFrom,
   raptIdFromAddress,
@@ -509,7 +509,7 @@ const agrees = (s: PillState, raw: RawReading): boolean =>
   raw.weight == null || s.scaleLive?.grossG == null || Math.abs(raw.weight - s.scaleLive.grossG) <= 200;
 
 const scaleValues = (weight: number, platform: PlatformContents | undefined): Pick<Reading, 'weight' | 'contents' | 'fill' | 'volume'> => {
-  const v = platform && !isOff(weight, platform) ? platformValues(weight, platform) : null;
+  const v = platform && !isOff(weight, platform) ? platformLevels(weight, platform) : null;
   return { weight: Math.round(weight * 10) / 10, contents: v?.contents ?? null, fill: v?.fill ?? null, volume: v?.volume ?? null };
 };
 
@@ -698,7 +698,7 @@ export class PillService extends EventEmitter {
     const values = h.ts.map((ts, i) => {
       const { platform } = at(ts);
       const w = weight![i];
-      return platform && w != null && !isOff(w, platform) ? platformValues(w, platform) : null;
+      return platform && w != null && !isOff(w, platform) ? platformLevels(w, platform) : null;
     });
     return {
       ...h,

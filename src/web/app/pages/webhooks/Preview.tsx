@@ -6,6 +6,7 @@ import {
   renderRequest,
   sampleReading,
   type Brew,
+  type Keg,
   type PillInfo,
   type Reading,
   type WebhookDelivery,
@@ -56,11 +57,12 @@ export function Preview({ draft, webhookId, canSend }: { draft: WebhookInput; we
     const now = Date.now();
     const appVersion = version || '0.3.0';
     const intervalSec = Math.round(draft.intervalMin * 60);
-    const ctx = (pill: typeof SAMPLE_PILL, reading: Reading, brew: Brew | null) =>
+    const ctx = (pill: typeof SAMPLE_PILL, reading: Reading, brew: Brew | null, keg: Keg | null) =>
       buildContext({
         pill,
         reading,
         brew,
+        keg,
         gravityUnit: draft.gravityUnit,
         temperatureUnit: draft.temperatureUnit,
         intervalSec,
@@ -70,12 +72,12 @@ export function Preview({ draft, webhookId, canSend }: { draft: WebhookInput; we
       });
     if (draft.batch) {
       const items = batchPills.length
-        ? batchPills.map((p) => ctx(p, p.live.latest!, p.brew))
-        : [ctx(SAMPLE_PILL, sampleReading(now), null)];
+        ? batchPills.map((p) => ctx(p, p.live.latest!, p.brew, p.keg ?? null))
+        : [ctx(SAMPLE_PILL, sampleReading(now), null, null)];
       return renderBatchRequest(draft, items, buildBatchContext({ count: items.length, now, intervalSec, appVersion, hubName: hub.name }));
     }
     const pill = pills.find((p) => p.id === previewPill);
-    return renderRequest(draft, ctx(pill ?? SAMPLE_PILL, pill?.live.latest ?? sampleReading(now), pill?.brew ?? null));
+    return renderRequest(draft, ctx(pill ?? SAMPLE_PILL, pill?.live.latest ?? sampleReading(now), pill?.brew ?? null, pill?.keg ?? null));
   }, [draft, previewPill, pills, batchPills, version, hub.name]);
 
   const prettyBody = useMemo(() => {

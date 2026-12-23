@@ -1,18 +1,22 @@
 // @vitest-environment happy-dom
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { AlertEvent } from '@rapthooker/shared';
+import { DEFAULT_PLATFORM, type AlertEvent } from '@rapthooker/shared';
 import type { ChartAnnotation } from '../../components/annotations';
 import { makeBrew, makePill, makeReading, renderWithHub } from '../../test/render';
 import { PillPage } from './PillPage';
 
-const chart = vi.hoisted(() => ({ annotations: [] as ChartAnnotation[] }));
+const chart = vi.hoisted(() => ({
+  annotations: [] as ChartAnnotation[],
+  series: [] as string[],
+  onZoom: (() => undefined) as (from: number, to: number) => void,
+}));
 
 // The chart draws on a canvas, which happy-dom doesn't have.
 vi.mock('../../components/Chart', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  Chart: (props: { annotations?: ChartAnnotation[] }) => {
-    chart.annotations = props.annotations ?? [];
+  Chart: (props: { annotations?: ChartAnnotation[]; series: string[]; onZoom: (from: number, to: number) => void }) => {
+    Object.assign(chart, { annotations: props.annotations ?? [], series: props.series, onZoom: props.onZoom });
     return null;
   },
 }));
@@ -105,6 +109,59 @@ describe('pill page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Alerts' }));
     expect(labels()).toEqual([]);
     expect(localStorage.getItem('rapthooker.chart.alerts')).toBe('0');
+  });
+
+  it('lets every line on the chart be turned off', async () => {
+    const pill = makePill();
+    await renderWithHub(<PillPage id={pill.id} />, { pills: [pill] });
+    fireEvent.click(screen.getByRole('button', { name: 'Gravity' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Temperature' }));
+    expect(chart.series).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Temperature' }));
+    expect(chart.series).toEqual(['temperature']);
+  });
+
+  it("keeps the lines picked for a scale's cylinder apart from its keg's", async () => {
+    const platform = (index: number, container: 'co2' | 'keg') =>
+      makePill({
+        id: `scale-3c84279a1b2c-${index}`,
+        kind: 'scale',
+        address: `SCALE:3C84279A1B2C:${index}`,
+        scale: { ...DEFAULT_PLATFORM, board: '3c84279a1b2c', index, container, emptyG: 4000, capacityG: 6000, calibrated: true },
+      });
+    const pills = [platform(0, 'co2'), platform(1, 'keg')];
+    const view = await renderWithHub(<PillPage id={pills[0]!.id} />, { pills });
+    fireEvent.click(screen.getByRole('button', { name: 'Signal' }));
+    expect(chart.series).toEqual(['contents', 'rssi']);
+    view.rerender(<PillPage key="keg" id={pills[1]!.id} />);
+    expect(chart.series).toEqual(['volume']);
+  });
+
+  it("doesn't leave out readings still to come when a range that runs past now is excluded", async () => {
+    const now = Date.now();
+    const keg = {
+      id: 'k',
+      pillId: 'p',
+      name: 'Pale',
+      style: '',
+      abv: null,
+      brewId: null,
+      keggedAt: now - 10 * 60_000,
+      endedAt: null,
+      createdAt: now,
+      startVolume: 18,
+    };
+    const pill = makePill({ kind: 'laser-level', keg });
+    const view = await renderWithHub(<PillPage id={pill.id} />, {
+      pills: [pill],
+      routes: { 'GET /api/kegs': [keg], [`POST /api/pills/${pill.id}/exclusions`]: pill },
+    });
+    act(() => chart.onZoom(now - 5 * 60_000, now + 20 * 60_000));
+    fireEvent.click(screen.getByRole('button', { name: 'Exclude this range' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Exclude range' }));
+    await waitFor(() => expect(view.calls(`POST /api/pills/${pill.id}/exclusions`)).toHaveLength(1));
+    const { to } = view.calls(`POST /api/pills/${pill.id}/exclusions`)[0]!.body as { to: number };
+    expect(to).toBeLessThanOrEqual(Date.now());
   });
 
   it("doesn't offer to mark alerts when there are none", async () => {

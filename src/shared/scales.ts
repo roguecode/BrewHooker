@@ -366,6 +366,19 @@ export function platformValues(
   return { contents, fill, volume };
 }
 
+/**
+ * platformValues as they're shown: never less than empty. A keg that weighs less than its type says would be: their
+ * weights are a few hundred grams out.
+ */
+export function platformLevels(
+  weightG: number | null | undefined,
+  p: Pick<ScalePlatform, 'container' | 'emptyG' | 'capacityG' | 'density'>,
+): ReturnType<typeof platformValues> {
+  const v = platformValues(weightG, p);
+  if (!v || v.contents > 0) return v;
+  return { contents: 0, fill: v.fill === null ? null : 0, volume: v.volume === null ? null : 0 };
+}
+
 export const containerKindSchema = z.enum(['co2', 'keg', 'other']);
 
 /** Changing a platform's settings (sent on to the scale). */

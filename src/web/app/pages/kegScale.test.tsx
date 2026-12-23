@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PLATFORM, KEG_TYPES, type Keg, type KegType } from '@rapthooker/shared';
 import { makePill, makeReading, renderWithHub, toastTexts, type PillOverrides } from '../test/render';
+import { KegStrip } from './devices/keg';
 import { KegPanel } from './pill/KegPanel';
 import { ScalePlatformPanel } from './pill/ScalePanel';
 import { KegTypesSection } from './settings/KegTypesSection';
@@ -70,6 +71,35 @@ async function open(pill: ReturnType<typeof scale>, r: ReturnType<typeof routes>
   const dialog = within(await screen.findByRole('dialog', { name: button }));
   return { view, dialog, live: () => dialog.getByRole('group', { name: 'On the scale now' }).textContent };
 }
+
+describe('A keg on a scale', () => {
+  it("says it's lifted off, not that there are no readings, and calls beers kegs when there's a cylinder on", async () => {
+    const live = {
+      at: Date.now(),
+      ok: true,
+      stable: true,
+      removed: true,
+      fault: false,
+      low: false,
+      empty: false,
+      leak: false,
+      lossRate: null,
+      grossG: 0,
+      day: null,
+    };
+    const off = scale({ keg: kegged(), scaleLive: live, live: { latest: makeReading({ ...noGravity, weight: 0, contents: null }) } });
+    const view = await renderWithHub(<KegStrip keg={off.keg!} pill={off} />, { pills: [off] });
+    expect(document.body.textContent).toContain('Lifted off');
+    expect(document.body.textContent).not.toContain('Waiting for readings');
+    view.unmount();
+
+    await renderWithHub(<KegPanel pill={co2Scale()} />, {
+      pills: [co2Scale()],
+      routes: routes(null, { 'GET /api/kegs': [kegged({ endedAt: Date.now() - DAY })] }),
+    });
+    expect(await screen.findByRole('list', { name: 'Earlier kegs' })).toBeTruthy();
+  });
+});
 
 describe('Kegging up on a scale', () => {
   it('shows live what the scale reads with the keg picked, and kegs up in it', async () => {

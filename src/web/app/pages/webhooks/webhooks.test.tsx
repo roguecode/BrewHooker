@@ -2,7 +2,7 @@
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_WEBHOOK_OPTIONS, PRESETS, type Webhook } from '@rapthooker/shared';
+import { DEFAULT_WEBHOOK_OPTIONS, PRESETS, sampleReading, type Webhook } from '@rapthooker/shared';
 
 const live = vi.hoisted(() => ({ isOwner: true, toast: vi.fn(), pills: [] as object[], hub: { name: 'RaptHooker' } }));
 vi.mock('../../live', () => ({ useLive: () => live, useLiveMessages: () => undefined }));
@@ -128,6 +128,16 @@ describe('webhooks UI', () => {
     expect(screen.getByText(/"name": "Sample Pill"/)).toBeTruthy();
     expect(screen.getByText(/"hub": "RaptHooker"/)).toBeTruthy();
     expect(screen.getByText(/Sends every chosen pill/)).toBeTruthy();
+  });
+
+  it('previews the beer on tap', () => {
+    const keg = { id: 'k', pillId: 'p1', name: 'Mass Lager', style: '', abv: 4.8, keggedAt: 0, endedAt: null, startVolume: 18 };
+    live.pills = [
+      { ...pill('p1', 'Keezer'), address: 'SCALE:3C84279A1B2C:0', info: {}, brew: null, keg, live: { latest: sampleReading(Date.now()) } },
+    ];
+    const draft = { ...webhook(), body: '{"beer": "{{keg_name}}"}' };
+    render(createElement(Preview, { draft, webhookId: null, canSend: () => true }));
+    expect(screen.getByText(/"beer": "Mass Lager"/)).toBeTruthy();
   });
 
   it('gives a service that tells pills apart all of them, and one that cannot a single pill', () => {

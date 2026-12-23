@@ -57,7 +57,12 @@ export function ExcludeRangeButton({
   const [asking, setAsking] = useState<TimeWindow | null>(null);
   return (
     <>
-      <button type="button" className="chip" onClick={() => setAsking({ from: Math.round(range.from), to: Math.round(range.to) })}>
+      <button
+        type="button"
+        className="chip"
+        // A chart can run past now (just after kegging up): readings still to come aren't left out.
+        onClick={() => setAsking({ from: Math.round(range.from), to: Math.round(Math.min(range.to, Date.now())) })}
+      >
         <Icon name="eyeOff" size={12} /> {t('Exclude this range')}
       </button>
       {asking && (
