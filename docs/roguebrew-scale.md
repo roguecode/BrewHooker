@@ -144,6 +144,9 @@ A scale on newer firmware keeps its kegs itself. Keg up here or on the scale's o
 for changing one, marking it empty and deleting it. If the scale is off, the hub gives it the change once it's back. Only
 the hub knows which brew a beer came from.
 
+Once a hub has the scale, its own page only lets you change things with its password. If you want to keg up there, set one
+on its page first, under **Settings → This device → Password**.
+
 - **Adding a scale that has kegs already** brings them in, with the last week of readings for what's on it. If the same
   beer was kegged up on both within a day (the same name, or one without), that's one keg: the scale's, with whatever it
   leaves out from the hub's. Otherwise the one kegged up last is what's on, and the other ended then.
