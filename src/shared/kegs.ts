@@ -62,24 +62,28 @@ const cylinder = (id: string, name: string, capacityG: number): KegType => ({
 });
 
 /**
- * Common kegs and cylinders. An empty weight is only given where someone publishes one, and rounded to 100 g, as they
- * vary with the maker, the lid and the posts. Never change an id.
+ * Common kegs and cylinders, the same ones as a RogueBrew Scale has. An empty weight is only given where someone
+ * publishes one, and rounded to 100 g, as they vary with the maker, the lid and the posts. Never change an id: the scale
+ * knows them by it.
  */
 export const KEG_TYPES: readonly KegType[] = [
   // bahnik.cz's KegLand 19 L ball lock keg: 4.76 kg, and 4.827 kg packed.
-  keg('kegland-19', 'KegLand 19 L ball lock', 19, 4800),
-  // Nobody was found to give a weight for it.
-  keg('kegland-9-5', 'KegLand 9.5 L ball lock', 9.5, null),
+  keg('kegland-19', 'KegLand 19 L', 19, 4800),
+  // Shops list anything from 3.5 to 4.3 kg.
+  keg('kegland-9-5', 'KegLand 9.5 L', 9.5, null),
   // The maker's table (brewmasterwholesale.com, shop.gsdraft.com): 5.0, 6.75 and 9.5 lb.
-  keg('torpedo-1-5', 'Torpedo 1.5 gal', 1.5 * GALLON, 2300),
-  keg('torpedo-2-5', 'Torpedo 2.5 gal', 2.5 * GALLON, 3100),
-  keg('torpedo-5', 'Torpedo 5 gal', 5 * GALLON, 4300),
-  // wholesalebeerparts.com's keg weights: 16.5, 30 and 27 lb.
-  keg('us-sixth', 'US 1/6 barrel (5.16 gal)', 5.16 * GALLON, 7500),
-  keg('us-half', 'US 1/2 barrel (15.5 gal)', 15.5 * GALLON, 13_600),
-  keg('euro-50', 'Euro 50 L', 50, 12_200),
+  keg('torpedo-1-5gal', 'Torpedo 1.5 gal', 1.5 * GALLON, 2300),
+  keg('torpedo-2-5gal', 'Torpedo 2.5 gal', 2.5 * GALLON, 3100),
+  keg('torpedo-5gal', 'Torpedo 5 gal', 5 * GALLON, 4300),
+  // Listed at anything from 5.6 to 7.5 kg.
+  keg('us-sixth', 'US 1/6 barrel', 5.16 * GALLON, null),
+  // wholesalebeerparts.com's keg weights: 30 and 27 lb.
+  keg('us-half', 'US 1/2 barrel', 15.5 * GALLON, 13_600),
+  keg('euro-50', '50 L Euro', 50, 12_200),
+  cylinder('co2-2', 'CO2 2 kg', 2000),
   cylinder('co2-2-6', 'CO2 2.6 kg', 2600),
   cylinder('co2-6', 'CO2 6 kg', 6000),
+  cylinder('co2-6-35', 'CO2 6.35 kg', 6350),
   cylinder('co2-5lb', 'CO2 5 lb', 5 * POUND),
   cylinder('co2-10lb', 'CO2 10 lb', 10 * POUND),
   cylinder('co2-20lb', 'CO2 20 lb', 20 * POUND),

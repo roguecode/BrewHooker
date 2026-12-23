@@ -80,14 +80,14 @@ pours from a keg, refills, a container taken off and put back, running low, empt
 hub was switched off or couldn't reach it for a while, the hub fills in the gap from the scale's own log, and on newer
 firmware adds what the scale noticed then too.
 
-What's stored is the weight on the platform; what's left is worked out from the platform's settings when it's shown, so
-changing them changes the history too. A platform shows what's left in kg or lb (a keg's in litres, pints or a unit of
-your own), how full it is, its chart, what it noticed, how fast it's been losing weight and how much went today, and you
-can keg a beer up on a keg's platform. It works like any other device:
+What's stored is the weight on the platform. What's left is worked out from it when it's shown, with the settings of the
+keg or cylinder that was on then. A platform shows what's left in kg or lb (a keg's in litres, pints or a unit of your
+own), how full it is, its chart, what it noticed, how fast it's been losing weight and how much went today. It works like
+any other device:
 
 - [Alerts](alerts.md): **Running low** and **CO2 leaking**.
-- [Webhooks](webhooks.md): `weight_g`, `contents_g` (and their `_kg` versions), `fill_percent` and a keg's `volume_l`.
-  A scale doesn't measure temperature, so `temperature` is null.
+- [Webhooks](webhooks.md): `weight_g`, `contents_g` (and their `_kg` versions), `fill_percent`, a keg's `volume_l` and
+  the beer in it (`keg_name`, `keg_left_l` and so on). A scale doesn't measure temperature, so `temperature` is null.
 - [MQTT and Home Assistant](home-assistant.md): what's left, the weight, how full it is, the loss rate and a keg's
   volume.
 - [Screens](screens.md), the CSV export and the [API](api.md) (devices of kind `scale`).
@@ -95,6 +95,41 @@ can keg a beer up on a keg's platform. It works like any other device:
 It passes on the Bluetooth adverts it hears from RAPT devices and Tilts too, like an [ESPHome relay](relay.md). It's on
 from the start, and you can switch it off under **Scale**. The hub gives each scale a relay token of its own, listed
 under **Settings → API tokens**.
+
+## Keg up
+
+Put the keg on the platform and press **Keg up** on its page.
+
+1. **Pick the keg you're using.** A live reading shows what's on the scale means with that keg, like **18.0 L, 95% full**,
+   with the sum behind it and whether it has settled. If it doesn't make sense, like 130% full or lighter than the empty
+   keg, it says so. That usually means it's another type.
+2. **Say what the beer is**: its name, style and ABV, or fill them in from a brew. They're all optional. If it was kegged
+   a while ago, tick **It was kegged earlier** and say when.
+3. Press **Keg it up**. The scale is set up for that keg too.
+
+From then on its card and its chart are about that beer, starting from when it was kegged. The chart marks when each beer
+was kegged up. When it runs out, press **Keg empty**, or just keg up the next one.
+
+You can keg up before or after filling the keg: **Went in** is the fullest it reads in the next 6 hours.
+
+Each keg keeps its own empty weight, size and density. So if the next beer goes in a different keg, the last one's chart
+stays right. If you got the keg wrong, change it: for the one that's on, under **Platform settings** or from its menu,
+and for an earlier one from **Earlier kegs**. If you change the platform's settings because it's a **different keg**, tick
+that, and the beer before it is marked empty instead of changed.
+
+### New cylinder
+
+A CO2 cylinder has the same thing, called **New cylinder**. Press it whenever you change the cylinder to see how much gas
+you've used from each one. Its empty weight is stamped on it, often after **TW** or **TARE**.
+
+### Your kegs and cylinders
+
+A type is a name, how much it holds and what it weighs empty. A few common ones are built in, but their weights are
+approximate. Kegs vary by a few hundred grams, so weigh yours empty if you can. A type without an empty weight is one
+nobody gives a reliable figure for: weigh it.
+
+Add your own while kegging up (**Add a keg type…**, which can take the empty weight from the scale) or under **Settings →
+Kegs and cylinders**. Changing or deleting a type doesn't change kegs you've already kegged up.
 
 ## Updates
 

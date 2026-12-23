@@ -2984,5 +2984,10 @@
   "When it was kegged up, ISO 8601": "Quando foi embarrilada, ISO 8601",
   "Which it is": "O que é",
   "With its lid and posts on. Weigh it empty if you can.": "Com a tampa e os conectores. Pese vazio, se puder.",
-  "Yours": "Os seus"
+  "Yours": "Os seus",
+  "Cylinder taken off": "Cilindro retirado",
+  "Kegged up": "Embarrilado",
+  "Kegged up: {name}": "Embarrilado: {name}",
+  "New cylinder: {name}": "Cilindro novo: {name}",
+  "Since it was put on": "Desde que foi colocado"
 }

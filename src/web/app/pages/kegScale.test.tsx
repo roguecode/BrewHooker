@@ -48,7 +48,7 @@ const kegged = (over: Partial<Keg> = {}): Keg => ({
   createdAt: 0,
   startVolume: 18,
   startContents: 18_180,
-  container: { kind: 'keg', name: 'KegLand 19 L ball lock', emptyG: 4200, capacityG: 19_190, density: 1.01 },
+  container: { kind: 'keg', name: 'KegLand 19 L', emptyG: 4200, capacityG: 19_190, density: 1.01 },
   ...over,
 });
 
@@ -98,7 +98,7 @@ describe('Kegging up on a scale', () => {
       style: '',
       abv: null,
       brewId: null,
-      container: { kind: 'keg', name: 'KegLand 19 L ball lock', emptyG: 4800, capacityG: 19_190 },
+      container: { kind: 'keg', name: 'KegLand 19 L', emptyG: 4800, capacityG: 19_190 },
     });
     await waitFor(() => expect(toastTexts()).toContain('Mass Lager kegged up: Cheers! 🍻'));
   });
@@ -225,7 +225,7 @@ describe('An earlier keg', () => {
     expect(dialog.queryByRole('group', { name: 'On the scale now' })).toBeNull();
     expect(view.calls('GET /api/pills/*/scale/status')).toHaveLength(0);
     const pick = dialog.getByLabelText('Keg type') as HTMLSelectElement;
-    expect(pick.selectedOptions[0]!.textContent).toBe('As it was · KegLand 19 L ball lock · 4.2 kg empty');
+    expect(pick.selectedOptions[0]!.textContent).toBe('As it was · KegLand 19 L · 4.2 kg empty');
     await waitFor(() => expect(pick.textContent).toContain('Mini'));
     fireEvent.change(pick, { target: { value: 'type:mini' } });
     fireEvent.submit(dialog.getByLabelText('Name').closest('form')!);
@@ -290,7 +290,7 @@ describe('Kegs and cylinders in Settings', () => {
     const list = within(await screen.findByRole('list', { name: 'Yours' }));
     expect(list.getByText('Keg · 9.5 L, 3.21 kg empty')).toBeTruthy();
     // The ones that come with it aren't the owner's to change.
-    expect(screen.queryByRole('button', { name: 'Edit KegLand 19 L ball lock' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit KegLand 19 L' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Mini' }));
     let dialog = within(await screen.findByRole('dialog', { name: 'Edit Mini' }));

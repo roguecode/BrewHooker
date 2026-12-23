@@ -2984,5 +2984,10 @@
   "When it was kegged up, ISO 8601": "Date de la mise en fût, ISO 8601",
   "Which it is": "Ce que c’est",
   "With its lid and posts on. Weigh it empty if you can.": "Avec son couvercle et ses raccords. Pesez-le à vide si possible.",
-  "Yours": "Les vôtres"
+  "Yours": "Les vôtres",
+  "Cylinder taken off": "Bouteille retirée",
+  "Kegged up": "Mis en fût",
+  "Kegged up: {name}": "Mis en fût : {name}",
+  "New cylinder: {name}": "Nouvelle bouteille : {name}",
+  "Since it was put on": "Depuis sa mise en place"
 }

@@ -166,6 +166,9 @@ as it will be sent.
 | `brew_id`, `brew_name`, `brew_style`, `brew_started` | The pill's running brew (empty when none)                                                                                                                      |
 | `brew_og`, `brew_target_fg`                          | In the webhook's gravity unit                                                                                                                                  |
 | `brew_abv`, `brew_attenuation`, `brew_days`          | So far                                                                                                                                                         |
+| `keg_id`, `keg_name`, `keg_style`, `keg_abv`         | The beer kegged up on a Laser Level or a scale (empty when there's none)                                                                                       |
+| `keg_started`, `keg_days`                            | When it was kegged up (ISO 8601 UTC), and how many days ago                                                                                                    |
+| `keg_start_l`, `keg_left_l`, `keg_poured_l`          | Litres that went in, are left and have been poured                                                                                                             |
 | `hub_name`                                           | This hub's name (Settings)                                                                                                                                     |
 | `app`, `app_version`                                 | `RaptHooker` and its version                                                                                                                                   |
 
@@ -188,6 +191,9 @@ signal, and its own temperature (warmed by its electronics, not the beer's).
 A [RogueBrew Scale](roguebrew-scale.md)'s platform doesn't measure gravity, temperature or battery either. You'll find
 what it weighs in `weight_g` and `contents_g` (or their `_kg` versions), how full it is in `fill_percent`, a keg's
 litres in `volume_l`, and the scale's Wi-Fi signal in `rssi`.
+
+The `keg_…` variables are about the beer that's [kegged up](roguebrew-scale.md#keg-up) on a scale or a Laser Level, not
+a CO2 cylinder. A reading that's sent late has the beer that was on when it was taken.
 
 ## Presets
 

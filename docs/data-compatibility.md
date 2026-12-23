@@ -74,8 +74,8 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
   versions never record it (migrations 6, 7, 14 and 15), written in `Store.addReading` and averaged in `Store.history` and
   `Store.prunedRollups`. Store what the device measured, not what's worked out from it with settings that can change:
   a Laser Level's readings keep the distance, and how full the keg was comes from its `vessel` when shown. A scale's
-  readings work the same way. They keep the weight on the platform, and what's in the container is worked out from the
-  platform's settings when it's shown. Scales are also the first devices with no temperature at all, so their `temp` is
+  readings work the same way: they keep the weight on the platform. The settings used are those of the keg that was on
+  then (`PillService.measuredBy`), or the device's when none was. Scales are also the first devices with no temperature at all, so their `temp` is
   NULL (allowed since migration 4). Any code that reads a reading's temperature has to cope with null
   (`Reading.temperature` is `number | null`).
 - **Size.** Migrations run while the hub starts, and the installer gives an update 60 seconds to answer. Go over
@@ -125,9 +125,16 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
   the hub has just set up, so it adds them when their first reading comes, even after a restart.
 - **Kegs.** A beer kegged up under a Laser Level is a row in `kegs` (migration 8): the device's id, when it was kegged
   and emptied, and the rest (name, style, ABV, the brew it came from) as JSON. How much went in is worked out from the
-  readings and kept in the JSON (`startDistance`, mm) once its 6 hours are up, so it survives the readings being
-  rolled up. Like a reading, it's the distance that's kept, not litres, so it follows the keg's settings. A version
-  from before kegs ignores the table. Deleting a device deletes its kegs, as it does its brews.
+  readings and kept in the JSON (`startDistance`, mm, or `startWeight`, g, on a scale) once its 6 hours are up, so it
+  survives the readings being rolled up. Like a reading, it's the distance that's kept, not litres, so it follows the
+  keg's settings. A version from before kegs ignores the table. Deleting a device deletes its kegs, as it does its brews.
+- **What a keg was in** is in its JSON: `vessel` (Laser Level) or `container` (scale), and `before`, what the device was
+  set up for until then, if that was something else. The keg on tap follows its device's settings, and keeps them once
+  it's empty. Kegs without one, saved by 0.13.0 or older, get the device's settings when the hub starts, which is what
+  they've always been shown with. Older versions keep these fields when they save a keg but go by the device's settings,
+  so there an earlier keg's litres follow the current keg again.
+- **Keg types** people add are JSON in `meta` (`kegTypes`). Older versions ignore them. Kegs copy a type's values, so
+  nothing refers to a type. The ids of the built-in ones never change: scales have the same ones.
 - **A brew's own alerts and profiles** (migration 10). A brew's alerts are rows in `brew_alerts` (the brew's id and an
   alert rule's settings as JSON, without pills), kept apart from `alert_rules` so a version from before them ignores
   them rather than firing them for every brew; their state goes in `alert_state` like a rule's. Deleting a brew deletes

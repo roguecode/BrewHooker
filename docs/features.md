@@ -36,7 +36,8 @@ Everything BrewHooker does, in more detail than the [README](../README.md).
   screens and CSV. It's a Bluetooth relay as well.
 - **Keg up.** Keg a beer up under a Laser Level (or on a scale), with its name, style and ABV (filled in from a brew if
   you like), and its card shows how much of that beer went in, is left and has been poured. Its chart starts from when
-  it was kegged, and earlier kegs are listed on its page. Kegs can be shown in litres, US gallons, UK or US pints, or a
+  it was kegged, and earlier kegs are listed on its page. On a scale you pick the keg you're using and see live what the
+  reading means with it, and CO2 has **New cylinder**. Kegs can be shown in litres, US gallons, UK or US pints, or a
   unit of each device's own (330 ml cans, say), picked next to °C/°F.
 - **Add device.** One dialog for every kind of device, with a tab each: pills, thermometers, Laser Levels and Tilts
   heard nearby, ready to add, iSpindels sending to the hub or in setup mode, and RogueBrew Scales to set up.

@@ -2929,5 +2929,10 @@
   "When it was kegged up, ISO 8601": "Wann es eingefüllt wurde, ISO 8601",
   "Which it is": "Was es ist",
   "With its lid and posts on. Weigh it empty if you can.": "Mit Deckel und Anschlüssen. Wieg es leer, wenn du kannst.",
-  "Yours": "Deine"
+  "Yours": "Deine",
+  "Cylinder taken off": "Flasche abgenommen",
+  "Kegged up": "Eingefüllt",
+  "Kegged up: {name}": "Eingefüllt: {name}",
+  "New cylinder: {name}": "Neue Flasche: {name}",
+  "Since it was put on": "Seit dem Wechsel"
 }

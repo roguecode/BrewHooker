@@ -56,8 +56,9 @@ doesn't measure is `null`.
 `voltage` is only there for iSpindels, `distance` only for Laser Levels and `pressure` only for Pressure Controllers.
 Laser Levels and scales both have `fill` and `volume`, and only scales have `weight` and `contents`. On other readings
 these are missing or `null`. The history has a `distance` column only for a Laser Level, a `pressure` column only for a
-Pressure Controller and a `weight` column only for a scale. Scales don't measure temperature, so their readings have
-`temperature: null`, and code that reads temperatures should be ready for that.
+Pressure Controller and a `weight` and a `contents` column only for a scale. A Laser Level's and a keg scale's also has
+`volume` (litres). `volume` and `contents` go by the keg or cylinder that was on at the time. Scales don't measure
+temperature, so their readings have `temperature: null`, and code that reads temperatures should be ready for that.
 
 A Laser Level's `fill` and `volume` are worked out from `distance` and its `vessel` (`capacity` litres, `emptyMm`,
 `fullMm`), which the owner sets with `PATCH /api/pills/:id` (`{ "vessel": { ... } }`). A Laser Level also has a `keg`:
@@ -77,7 +78,7 @@ and `volume` from that:
 
 `scaleLive` is what the scale last said about the platform, or `null` until it has reported since the hub started:
 `removed`, `fault`, `low`, `empty` and `leak`, `lossRate` (grams an hour) and `day` (with `usedG` and `pours`). A keg on
-a scale also has `keg` and `servingUnit`, just like a Laser Level.
+a scale also has `keg` and `servingUnit`, just like a Laser Level, and a CO2 cylinder that was put on is in `cylinder`.
 
 A device that hasn't been added yet but is heard nearby (`nearby` in `/api/state`) has a `name` if it says its own
 (iSpindels do), and `b1Hex` when it sends encrypted `PT B1` Bluetooth broadcasts. A RAPT Temperature Controller,
@@ -190,20 +191,29 @@ ranges are in each pill's `exclusions` (`id`, `from`, `to`, `createdAt`), oldest
 | `POST /api/pills/:id/exclusions`                | `{ "from": <ms>, "to": <ms> }` leaves that range out (joining any it overlaps); the pill |
 | `DELETE /api/pills/:id/exclusions/:exclusionId` | Puts a range back on the charts; the pill                                                |
 
-A beer kegged up under a [Laser Level](laser-level.md#keg-up) is a keg: `id`, `pillId`, `name`, `style`, `abv` (% or
-`null`), `brewId` (the brew it was filled in from, or `null`), `keggedAt`, `endedAt` (`null` while it's on tap),
-`createdAt` and `startVolume` (litres that went in: the fullest it read in the 6 hours after `keggedAt`, or `null` until
-there's a reading). Listing them works with a token; the rest needs the owner. The live updates send `keg` and
-`keg-removed` messages.
+A beer kegged up under a [Laser Level](laser-level.md#keg-up) or on a [scale](roguebrew-scale.md#keg-up) is a keg: `id`,
+`pillId`, `name`, `style`, `abv` (% or `null`), `brewId` (the brew it was filled in from, or `null`), `keggedAt`,
+`endedAt` (`null` while it's on tap), `createdAt` and `startVolume` (litres that went in: the fullest it read in the 6
+hours after `keggedAt`, or `null` until there's a reading). Listing them works with a token; the rest needs the owner. The
+live updates send `keg` and `keg-removed` messages.
 
-| Endpoint                 | What                                                                                                                                                                   |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/kegs?pill=`    | Kegs, newest first, optionally for one Laser Level                                                                                                                     |
-| `GET /api/kegs/:id`      | One keg                                                                                                                                                                |
-| `POST /api/kegs`         | `{ "pillId": "...", "name": "...", "style": "...", "abv": 5.2, "brewId": null, "keggedAt": <ms> }` (all but `pillId` optional) kegs one up, emptying the one before it |
-| `PATCH /api/kegs/:id`    | Changes any of those, or `endedAt`                                                                                                                                     |
-| `POST /api/kegs/:id/end` | Marks it empty (`{ "at": <ms> }`, or now)                                                                                                                              |
-| `DELETE /api/kegs/:id`   | Deletes it; the readings stay                                                                                                                                          |
+Each keg has what it was in, which its readings are worked out with: `vessel` under a Laser Level, or `container` on a
+scale (`kind`, `name` of its type, `emptyG`, `capacityG` and `density`). A cylinder put on a scale is in the list too, with
+a `container.kind` of `co2`. On a scale there's also `startContents`, the grams that went in.
+
+| Endpoint                                                                       | What                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/kegs?pill=`                                                          | Kegs and cylinders, newest first, optionally for one device                                                                                                                                                                                                                                                                    |
+| `GET /api/kegs/:id`                                                            | One keg                                                                                                                                                                                                                                                                                                                        |
+| `POST /api/kegs`                                                               | `{ "pillId": "...", "name": "...", "style": "...", "abv": 5.2, "brewId": null, "keggedAt": <ms> }` (all but `pillId` optional) kegs one up, emptying the one before it. On a scale, `"container": { "kind": "keg", "name": "...", "emptyG": 4800, "capacityG": 19190 }` says which keg it's in and sets the platform up for it |
+| `PATCH /api/kegs/:id`                                                          | Changes any of those, or `endedAt`. `vessel` changes what an earlier keg under a Laser Level was in                                                                                                                                                                                                                            |
+| `POST /api/kegs/:id/end`                                                       | Marks it empty (`{ "at": <ms> }`, or now)                                                                                                                                                                                                                                                                                      |
+| `DELETE /api/kegs/:id`                                                         | Deletes it; the readings stay                                                                                                                                                                                                                                                                                                  |
+| `GET /api/keg-types`                                                           | The types of keg and cylinder to pick from: your own, then the ones that come with BrewHooker (`builtIn`). `kind`, `name`, `capacityL` (a keg) or `capacityG` (a cylinder), and `emptyG` (`null` if it isn't known)                                                                                                            |
+| `POST /api/keg-types`, `PATCH /api/keg-types/:id`, `DELETE /api/keg-types/:id` | Adds, changes or deletes one of your own                                                                                                                                                                                                                                                                                       |
+
+Changing what a device is set up for (`PATCH /api/pills/:id` with a `vessel`, or `PATCH /api/pills/:id/scale`) changes the
+keg that's on, too. Add `"endKeg": true` if it's a different keg: the one that's on is marked empty and keeps its own.
 
 [Screens](./rapthooker-screens.md) are set up and looked after by the owner:
 

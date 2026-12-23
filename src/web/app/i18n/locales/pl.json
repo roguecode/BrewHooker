@@ -3039,5 +3039,10 @@
   "When it was kegged up, ISO 8601": "Kiedy rozlano je do kega, ISO 8601",
   "Which it is": "Co to jest",
   "With its lid and posts on. Weigh it empty if you can.": "Z pokrywą i złączami. Jeśli możesz, zważ go pustego.",
-  "Yours": "Twoje"
+  "Yours": "Twoje",
+  "Cylinder taken off": "Zdjęto butlę",
+  "Kegged up": "Rozlano do kega",
+  "Kegged up: {name}": "Rozlano do kega: {name}",
+  "New cylinder: {name}": "Nowa butla: {name}",
+  "Since it was put on": "Od założenia"
 }

@@ -31,7 +31,8 @@ The hub records it once a minute.
 
 - **Distance**: mm from the sensor down to the beer. This is the only thing stored about the keg.
 - **In the keg** (litres) and **Full** (%): worked out from the distance and the keg, assuming straight sides. As only
-  the distance is stored, changing the keg's settings changes how full it was everywhere, history included.
+  the distance is stored, changing the keg's settings changes how full it was too, apart from earlier kegs: each keeps
+  the settings it had.
 - **Temperature**: the sensor's own, in the lid (not the beer's).
 - **Battery** and **signal**.
 
@@ -56,6 +57,9 @@ While it's on tap:
 When it runs out, press **Keg empty**. It moves to **Earlier kegs** on the same page, where it can be changed or
 deleted (deleting one only deletes its name, style and ABV: the readings stay). Kegging up another beer marks the one
 before it empty.
+
+If the next beer is in a different size of keg, change **The keg** under **Laser Level settings** and tick **It's a
+different keg**. The one before is marked empty and keeps its own size.
 
 ## Litres, gallons, pints or your own unit
 

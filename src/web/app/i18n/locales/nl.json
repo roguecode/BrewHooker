@@ -2929,5 +2929,10 @@
   "When it was kegged up, ISO 8601": "Wanneer het op fust ging, ISO 8601",
   "Which it is": "Wat het is",
   "With its lid and posts on. Weigh it empty if you can.": "Met deksel en koppelingen erop. Weeg het leeg als dat kan.",
-  "Yours": "Van jou"
+  "Yours": "Van jou",
+  "Cylinder taken off": "Fles eraf gehaald",
+  "Kegged up": "Op fust gezet",
+  "Kegged up: {name}": "Op fust gezet: {name}",
+  "New cylinder: {name}": "Nieuwe fles: {name}",
+  "Since it was put on": "Sinds hij geplaatst is"
 }

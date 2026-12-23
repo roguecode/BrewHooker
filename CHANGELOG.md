@@ -20,8 +20,7 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
   and takes it over from another hub (without it, you press BOOT on it). Each platform
   becomes a device with what's left (in kg or lb, or litres or pints for a keg), how full it is, a chart, and its pours,
   refills, leaks and load cell faults (beer run off to purge the line just before a pint goes with that pint, not as a
-  pour of its own). You zero and calibrate it from its page, and a keg on a scale can have a beer kegged up just like a
-  Laser Level. If the hub was away for a while, it fills the chart in from the scale's own log, and the pours and so on
+  pour of its own). You zero and calibrate it from its page. If the hub was away for a while, it fills the chart in from the scale's own log, and the pours and so on
   it missed too (newer firmware). Scales also act as
   Bluetooth relays, and update themselves: a scale's page says when it has found newer firmware, **Update to …** has it
   install it, **Check for updates** has it look now, and **Include betas** offers it pre-releases too. Webhooks get
@@ -29,6 +28,13 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
   Assistant get Contents, Weight on the scale, Fill, Volume and Loss rate, and the API has `/api/scales`. The guide is
   [docs/roguebrew-scale.md](docs/roguebrew-scale.md); the scale's firmware is
   [RogueBrewScaleFirmware](https://github.com/roguecode/RogueBrewScaleFirmware)
+- **Keg up** on a scale: pick the keg you're using, see live what the reading means with it (18.0 L, 95% full), and say
+  what the beer is. **New cylinder** does the same for CO2. Common kegs and cylinders are built in, and you can add your
+  own there or in Settings
+- Charts mark when a beer was kegged up and when a keg ran out
+- Webhook variables for the beer that's kegged up: `keg_name`, `keg_style`, `keg_abv`, `keg_started`, `keg_days`,
+  `keg_start_l`, `keg_left_l`, `keg_poured_l` and `keg_id`
+- API: `/api/keg-types`, what each keg was in (`vessel` or `container`), and `volume` in a Laser Level's history
 - **Running low** and **CO2 leaking** alerts for a keg or cylinder on a scale (**Running low** works for a Laser Level's
   keg too). They go off whether you're brewing or not
 - A kg/lb choice for weights, picked in each browser next to °C/°F once you have a scale
@@ -44,6 +50,10 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
   still runs on it: it lists a scale's platforms but doesn't record anything for them, and shows them at 0 °C (a
   **Temperature below** alert for every device can go off for them). The scale firmware the hub
   downloads is kept in `scale-firmware` in its data folder, which earlier versions ignore
+
+- Each keg keeps the size it had. Changing a Laser Level's keg settings no longer changes earlier kegs, and **It's a
+  different keg** there marks the one on tap empty instead of changing it. Kegs you already have keep what they show
+  today. If you go back to an older version, it shows earlier kegs by the current settings, as before
 
 ### Fixed
 
