@@ -383,6 +383,19 @@
   font-size: 1.9rem;
 }
 
+.keg-live .gravity-value .unit {
+  margin-left: 0.5rem;
+}
+
 .keg-live .notice + .notice {
   margin-top: 0.5rem;
+}
+
+/* Kept for screen readers, without leaving a gap. */
+.keg-live [role='status']:empty {
+  margin-top: -0.6rem;
+}
+
+.keg-modal form {
+  margin-top: 0.8rem;
 }

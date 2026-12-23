@@ -36,12 +36,15 @@ export function useKegTypes(needed: boolean): {
   return { types, error, add, reload };
 }
 
-/** What a keg (or cylinder) holds and weighs empty, in short: "19 L, 4.8 kg empty". */
-export function kegSizeText(u: Units, kind: KegKind, holds: number | null, emptyG: number | null): string {
-  const size = holds === null || holds <= 0 ? null : kind === 'keg' ? t('{n} L', { n: num(holds, 1, 0) }) : u.weightText(holds, 1);
-  const empty = emptyG === null ? null : t('{weight} empty', { weight: u.weightText(emptyG, u.weight === 'lb' ? 1 : 2) });
-  return [size, empty].filter(Boolean).join(', ');
+/** A weight for a type, without the zeros a reading has: "4.8 kg". */
+const weight = (u: Units, g: number): string => `${num(u.weightValue(g), 2, 0)} ${u.weightLabel}`;
+
+/** What a keg (or cylinder) holds and weighs empty, in short: "19 L, 4.8 kg empty". What its name says is left out. */
+export function kegSizeText(u: Units, kind: KegKind, holds: number | null, emptyG: number | null, name = ''): string {
+  const size = holds === null || holds <= 0 ? null : kind === 'keg' ? t('{n} L', { n: num(holds, 1, 0) }) : weight(u, holds);
+  const empty = emptyG === null ? null : t('{weight} empty', { weight: weight(u, emptyG) });
+  return [size && !name.includes(size) ? size : null, empty].filter(Boolean).join(', ');
 }
 
 export const kegTypeText = (u: Units, type: KegType): string =>
-  kegSizeText(u, type.kind, type.kind === 'keg' ? type.capacityL : type.capacityG, type.emptyG);
+  kegSizeText(u, type.kind, type.kind === 'keg' ? type.capacityL : type.capacityG, type.emptyG, type.name);

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type CSSProperties } from 'react';
 import {
   kegTypeInputSchema,
   typeCapacityG,
@@ -210,7 +210,7 @@ export function ContainerFields({ pill, form, now, error }: { pill: Pill; form: 
       {[x.name, kegTypeText(u, x)].filter(Boolean).join(' · ')}
     </option>
   );
-  const asIsSize = kegSizeText(u, form.kind, cylinder ? asIs.capacityG : asIs.capacityG / asIs.density / 1000, asIs.emptyG);
+  const asIsSize = kegSizeText(u, form.kind, cylinder ? asIs.capacityG : asIs.capacityG / asIs.density / 1000, asIs.emptyG, asIs.name);
   const asIsLabel = form.past ? t('As it was') : t('As it’s set up now');
 
   return (
@@ -278,19 +278,6 @@ export function ContainerFields({ pill, form, now, error }: { pill: Pill; form: 
               <Icon name="scale" size={16} /> {t('It’s on there empty')}
             </button>
           )}
-          {choice === 'new' && (
-            <button
-              type="button"
-              className="btn"
-              disabled={saving}
-              onClick={() => {
-                setSaving(true);
-                void form.saveType().finally(() => setSaving(false));
-              }}
-            >
-              <Icon name="check" size={16} /> {t('Save type')}
-            </button>
-          )}
         </div>
         <FieldError error={error} />
         <span className="hint">
@@ -301,6 +288,21 @@ export function ContainerFields({ pill, form, now, error }: { pill: Pill; form: 
               : t('With its lid and posts on. Weigh it empty if you can.')}
         </span>
       </div>
+      {choice === 'new' && (
+        <div className="row">
+          <button
+            type="button"
+            className="btn small"
+            disabled={saving}
+            onClick={() => {
+              setSaving(true);
+              void form.saveType().finally(() => setSaving(false));
+            }}
+          >
+            <Icon name="check" size={14} /> {t('Save type')}
+          </button>
+        </div>
+      )}
       {!form.past && <LiveWeight pill={pill} form={form} now={now} />}
     </div>
   );
@@ -321,7 +323,7 @@ function LiveWeight({ pill, form, now }: { pill: Pill; form: ContainerForm; now:
       ? t(PROBLEMS[kind][v.problem])
       : null;
   return (
-    <div className="keg-live" role="group" aria-label={t('On the scale now')}>
+    <div className="keg-live" role="group" aria-label={t('On the scale now')} style={{ '--pill': pill.color } as CSSProperties}>
       <div className="keg-live-top">
         <div className="gravity-value">
           {v === null ? '–' : kind === 'keg' ? u.volumeText(volume, pill.servingUnit) : u.weightText(contents)}

@@ -134,6 +134,11 @@ export function KegModal({ pill, keg, onClose }: { pill: Pill; keg: Keg | null; 
       )}
       <form className="stack" onSubmit={submit}>
         {onScale && <ContainerFields pill={pill} form={form} now={now} error={errors['container.emptyG']} />}
+        {onScale && !cylinder && (
+          <h3 className="subhead" style={{ margin: 0 }}>
+            {t('The beer')}
+          </h3>
+        )}
         {choices.length > 0 && (
           <div className="field">
             <label className="label" htmlFor={brewField}>

@@ -81,7 +81,13 @@ export function KegTypesSection() {
           <ul>
             {common.map((x) => (
               <li key={x.id}>
-                {x.name} <span className="muted">· {kegTypeText(u, x)}</span>
+                {x.name}
+                <span className="muted">
+                  {' '}
+                  {[kegTypeText(u, x), x.kind === 'keg' && x.emptyG === null ? t('empty weight not known') : null]
+                    .filter(Boolean)
+                    .join(', ')}
+                </span>
               </li>
             ))}
           </ul>

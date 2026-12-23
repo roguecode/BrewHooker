@@ -77,7 +77,7 @@ describe('Kegging up on a scale', () => {
     // As it's set up: 23.0 − 4.2 = 18.8 kg.
     await waitFor(() => expect(live()).toContain('18.6 L98% full'));
     const pick = dialog.getByLabelText('Keg type') as HTMLSelectElement;
-    expect(pick.selectedOptions[0]!.textContent).toBe('As it’s set up now · 19 L, 4.20 kg empty');
+    expect(pick.selectedOptions[0]!.textContent).toBe('As it’s set up now · 19 L, 4.2 kg empty');
     await waitFor(() => expect(pick.querySelectorAll('optgroup')).toHaveLength(2));
     expect([...pick.querySelectorAll('optgroup')].map((g) => g.label)).toEqual(['Yours', 'Common ones, approximate']);
     // Kegs only: a cylinder isn't offered for a beer.
@@ -225,7 +225,7 @@ describe('An earlier keg', () => {
     expect(dialog.queryByRole('group', { name: 'On the scale now' })).toBeNull();
     expect(view.calls('GET /api/pills/*/scale/status')).toHaveLength(0);
     const pick = dialog.getByLabelText('Keg type') as HTMLSelectElement;
-    expect(pick.selectedOptions[0]!.textContent).toBe('As it was · KegLand 19 L ball lock · 19 L, 4.20 kg empty');
+    expect(pick.selectedOptions[0]!.textContent).toBe('As it was · KegLand 19 L ball lock · 4.2 kg empty');
     await waitFor(() => expect(pick.textContent).toContain('Mini'));
     fireEvent.change(pick, { target: { value: 'type:mini' } });
     fireEvent.submit(dialog.getByLabelText('Name').closest('form')!);
