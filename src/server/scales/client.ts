@@ -246,6 +246,8 @@ export function provesScaleKey(proof: unknown, token: string, id: string, challe
 export { ScreenRequestError as ScaleRequestError };
 
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const CUT_SHORT = 'its answer was cut short';
+
 const isKind = (v: unknown): v is 'keg' | 'co2' => v === 'keg' || v === 'co2';
 
 function isKeg(v: unknown): v is ScaleKeg {
@@ -305,9 +307,9 @@ export class ScaleClient {
       if (typeof retryIn === 'number') Object.assign(err, { retryIn });
       throw err;
     }
-    // Short of memory, it can stop part way: no answer, though it may have done what it was asked.
-    if (data === null && /^\s*[[{]/.test(res.body.toString('utf8'))) {
-      throw new ScreenRequestError('its answer was cut short', null, true);
+    // Short of memory, it can stop part way. It has done what it was asked, but there's nothing to go by.
+    if (method === 'GET' && data === null && /^\s*[[{]/.test(res.body.toString('utf8'))) {
+      throw new ScreenRequestError(CUT_SHORT, null);
     }
     return { status: res.status, data: data as T };
   }
@@ -396,7 +398,7 @@ export class ScaleClient {
   /** Changes settings: only the fields given. */
   async changeSettings(body: Record<string, unknown>): Promise<ScaleSettings> {
     const res = await this.json<{ ok: boolean; settings?: ScaleSettings }>('POST', '/api/settings', body);
-    return res.settings ?? (await this.settings());
+    return res?.settings ?? (await this.settings());
   }
 
   status(): Promise<ScaleStatus> {
@@ -422,8 +424,10 @@ export class ScaleClient {
   }
 
   /** Kegs one up. With an id there already is, nothing changes, so it can be sent again. */
-  startKeg(body: Record<string, unknown>): Promise<{ ok: boolean; rev: string; keg: ScaleKeg }> {
-    return this.json('POST', '/api/kegs', body);
+  async startKeg(body: Record<string, unknown>): Promise<{ ok: boolean; rev: string; keg: ScaleKeg }> {
+    const res = await this.json<{ ok: boolean; rev: string; keg: ScaleKeg } | null>('POST', '/api/kegs', body);
+    if (!res?.keg) throw new ScreenRequestError(CUT_SHORT, null, true);
+    return res;
   }
 
   /** Changes a keg: only what's given. */

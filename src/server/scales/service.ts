@@ -55,7 +55,7 @@ import {
   type ScaleUpdateStatus,
 } from './client.js';
 import type { ScaleFirmwareSource } from './firmware-source.js';
-import { followsRev, inParts, planTypes, sharedType, typeOf, type KegPush, type SharedType } from './keg-sync.js';
+import { followsRev, NO_KEGS_REV, inParts, planTypes, sharedType, typeOf, type KegPush, type SharedType } from './keg-sync.js';
 import { HotspotScaleSetup, LanScaleAdopt, SCALE_NAME, UsbScaleSetup } from './setup.js';
 import { whoisScales, type ScaleUsb } from './usb.js';
 
@@ -1232,7 +1232,8 @@ export class ScaleService extends EventEmitter implements KegScales {
       const changes = plans.flatMap((p) => p.changes);
       const starts = plans.flatMap((p) => p.starts);
       // One that has lost its kegs has lost its types too (or has a backup's): any it hasn't got weren't deleted there.
-      this.write(id, { ...b.saved, kegsRev: rev, kegTypes: known ? b.saved.kegTypes : this.deletedTypes(b.saved.kegTypes) });
+      const kept = known || b.saved.kegsRev === NO_KEGS_REV;
+      this.write(id, { ...b.saved, kegsRev: rev, kegTypes: kept ? b.saved.kegTypes : this.deletedTypes(b.saved.kegTypes) });
       for (const kegId of deleted) {
         if (ids.has(kegId)) await client.deleteKeg(kegId).catch(ignore(404));
         const saved = this.boards.get(id)?.saved;
@@ -1380,12 +1381,12 @@ export class ScaleService extends EventEmitter implements KegScales {
     return !clock.valid || (clock.source !== 'ntp' && Math.abs(clock.epoch * 1000 - this.now()) > CLOCK_OFF_MS);
   }
 
-  /** The time, ms, if the hub's clock can be believed and the scale has the same. */
+  /** The time, ms, if the hub's clock can be believed and the scale has the same (its own, if it's a little behind). */
   private async timeOnBoth(client: ScaleClient): Promise<number | null> {
     if (!this.timeTrusted()) return null;
     const { clock } = await client.info();
     const now = this.now();
-    return clock?.valid && Math.abs(clock.epoch * 1000 - now) <= CLOCK_OFF_MS ? now : null;
+    return clock?.valid && Math.abs(clock.epoch * 1000 - now) <= CLOCK_OFF_MS ? Math.min(now, clock.epoch * 1000) : null;
   }
 
   /** Gives a scale the hub's time, if the hub's clock can be believed (the scale keeps NTP's over it). */

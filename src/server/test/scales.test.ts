@@ -1804,7 +1804,10 @@ describe('kegs a scale keeps too', () => {
     expect((await t.kegs())[0]!.startContents).toBe(10_400);
   });
 
-  it('puts right kegs from when the clock of the scale was ahead, so they can be changed and emptied', async () => {
+  it.each([
+    ['the hub', 0],
+    ['the internet, a little behind', 30],
+  ])('puts right kegs from when the clock of the scale was ahead, once it has the time from %s', async (_from, behind) => {
     const t = await setup();
     await t.scales.levelKegs(t.id, { sure: true });
     t.fake.clockSource = 'browser';
@@ -1815,13 +1818,14 @@ describe('kegs a scale keeps too', () => {
     const { keg } = t.fake.kegs.start({ scale: 1, name: 'Stout' });
     await t.later(60_000);
     expect(keg.kegged).toBeGreaterThan(Date.now() / 1000 + 7000);
+    if (behind) Object.assign(t.fake, { clockSource: 'ntp', clockAhead: -behind });
     t.fake.linkCut = false;
     await t.report();
-    await until(() => Math.abs(t.fake.clockAhead) < 5);
+    await until(() => t.fake.clockAhead <= 0);
     await t.report();
     await t.report();
     const latest = () => Math.max(...t.fake.kegs.list(1).flatMap((k) => [k.kegged, k.ended ?? 0]));
-    expect(latest()).toBeLessThanOrEqual(Date.now() / 1000);
+    expect(latest()).toBeLessThanOrEqual(Date.now() / 1000 - behind);
     for (const k of await t.kegs()) expect(Math.max(k.keggedAt, k.endedAt ?? 0)).toBeLessThanOrEqual(Date.now());
     await t.later(60_000);
     expect((await t.call('PATCH', `/api/kegs/${keg.id as string}`, { name: 'Dry stout' })).status).toBe(200);
@@ -1862,6 +1866,23 @@ describe('kegs a scale keeps too', () => {
     await until(() => t.fake.kegs.types.length === 2);
     const own = (await t.app.inject({ url: '/api/keg-types' })).json<KegType[]>().filter((x) => !x.builtIn);
     expect(own.map((x) => x.name).sort()).toEqual(['Corny', 'Sixtel']);
+  });
+
+  it('takes a type of keg changed or deleted at a scale just before its first keg', async () => {
+    const t = await setup();
+    for (const name of ['Corny', 'Mini']) await t.call('POST', '/api/keg-types', { name, capacityL: 19, emptyG: 4300 });
+    await until(() => t.fake.kegs.types.length === 2);
+    await t.scales.levelKegs(t.id, { sure: true });
+    const [corny, mini] = ['Corny', 'Mini'].map((name) => t.fake.kegs.types.find((x) => x.name === name)!.id);
+    t.fake.kegs.saveType({ id: corny, name: 'Corny', kind: 'keg', empty_g: 4550, capacity_ml: 19_000 });
+    t.fake.kegs.deleteType({ id: mini });
+    t.fake.kegs.start({ scale: 1, name: 'First' });
+    t.fake.cfg++;
+    await t.report();
+    await t.report();
+    const own = (await t.app.inject({ url: '/api/keg-types' })).json<KegType[]>().filter((x) => !x.builtIn);
+    expect(own.map((x) => [x.name, x.emptyG])).toEqual([['Corny', 4550]]);
+    expect(t.fake.kegs.types.map((x) => [x.name, x.empty])).toEqual([['Corny', 4550]]);
   });
 
   it('keeps an old keg the scale made room for', async () => {
@@ -2131,9 +2152,9 @@ describe('kegs a scale keeps too', () => {
     await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
     await finished(scales);
     const id = scaleDeviceId(fake.id, 1);
-    const up = async (name: string) =>
-      app.inject({ method: 'POST', url: '/api/kegs', headers: owner, payload: { pillId: id, name, keggedAt: Date.now() - 60_000 } });
-    expect((await up('Pale')).statusCode).toBe(200);
+    const up = async (name: string, ago: number) =>
+      app.inject({ method: 'POST', url: '/api/kegs', headers: owner, payload: { pillId: id, name, keggedAt: Date.now() - ago } });
+    expect((await up('Pale', 60_000)).statusCode).toBe(200);
     const names = async () => (await app.inject({ url: `/api/kegs?pill=${id}` })).json<{ name: string }[]>().map((k) => k.name);
     await until(() => fake.kegs.list(-1).length === 1);
     await scales.levelKegs(id, { sure: true });
@@ -2151,6 +2172,14 @@ describe('kegs a scale keeps too', () => {
     expect(patch.statusCode).toBe(200);
     expect(fake.platforms[1]!.low).toBe(25);
     expect(pills.get(id)!.scale).toMatchObject({ lowPct: 25 });
+    const tare = await app.inject({ method: 'POST', url: `/api/pills/${id}/scale/op`, headers: owner, payload: { op: 'tare' } });
+    expect(tare.statusCode).toBe(200);
+    expect((await app.inject({ method: 'POST', url: `/api/scales/${fake.id}/identify`, headers: owner })).statusCode).toBeLessThan(300);
+    expect((await up('Next', 0)).statusCode).toBeLessThan(300);
+    fake.cutShort = null;
+    await scales.levelKegs(id, { sure: true });
+    expect(await names()).toEqual(['Next', 'Pale']);
+    expect(fake.kegs.list(1).map((k) => k.name)).toEqual(['Next', 'Pale']);
   });
 
   it('tells a keg the scale made room by from one that was deleted there', async () => {

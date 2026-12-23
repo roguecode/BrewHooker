@@ -185,6 +185,9 @@ export const fillIn = (scale: SharedKeg, hub: SharedKeg): SharedKeg => ({
 /** Changes to a scale's kegs the hub could have missed and still know them for the same ones. */
 const MAX_CHANGES = 1_000_000;
 
+/** The `rev` of a scale that has never had a keg. */
+export const NO_KEGS_REV = '00000000';
+
 /**
  * Whether the scale's kegs are still the ones that had `before` as their `rev`. It goes up by one with each change, and
  * starts somewhere at random (or at 0, with none) on a scale that has lost them all.
