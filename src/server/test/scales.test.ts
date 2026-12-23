@@ -2000,6 +2000,34 @@ describe('kegs a scale keeps too', () => {
       expect(list[0]).toMatchObject({ name: 'Two again', abv: 6.5, kegged: at / 1000 });
   });
 
+  it('loses nothing to a scale short of memory, whose answers stop half way', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
+    const { app, pills, scales } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const id = scaleDeviceId(fake.id, 1);
+    const up = async (name: string) =>
+      app.inject({ method: 'POST', url: '/api/kegs', headers: owner, payload: { pillId: id, name, keggedAt: Date.now() - 60_000 } });
+    expect((await up('Pale')).statusCode).toBe(200);
+    const names = async () => (await app.inject({ url: `/api/kegs?pill=${id}` })).json<{ name: string }[]>().map((k) => k.name);
+    await until(() => fake.kegs.list(-1).length === 1);
+    await scales.levelKegs(id, { sure: true });
+
+    fake.cutShort = /^GET .*(kegs|settings|history)/;
+    fake.cfg++;
+    await fake.report('online', undefined, { reason: 'boot' });
+    await until(() => scales.get(fake.id)?.error === 'its answer was cut short');
+    expect(await names()).toEqual(['Pale']);
+    expect(pills.get(id)!.scale).toMatchObject({ emptyG: 4200 });
+
+    // A change it made, though its answer didn't all come, is no failure.
+    fake.cutShort = /^POST /;
+    const patch = await app.inject({ method: 'PATCH', url: `/api/pills/${id}/scale`, headers: owner, payload: { lowPct: 25 } });
+    expect(patch.statusCode).toBe(200);
+    expect(fake.platforms[1]!.low).toBe(25);
+    expect(pills.get(id)!.scale).toMatchObject({ lowPct: 25 });
+  });
+
   it('tells a keg the scale made room by from one that was deleted there', async () => {
     const t = await setup({
       before: (fake) => {

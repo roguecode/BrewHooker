@@ -337,6 +337,8 @@ export class FakeScale extends EventEmitter {
   loseAnswers = 0;
   /** This many changes never get to it. */
   loseRequests = 0;
+  /** Short of memory: what it answers these with ("GET /api/kegs") stops half way. */
+  cutShort: RegExp | null = null;
   /** What's been read from it (paths), and what it hangs up on instead of answering (paths with their query). */
   readonly reads: string[] = [];
   hangUpOn: RegExp | null = null;
@@ -1110,7 +1112,8 @@ export class FakeScale extends EventEmitter {
         return;
       }
       res.writeHead(status, { 'Content-Type': type });
-      res.end(typeof body === 'string' ? body : JSON.stringify(body));
+      const text = typeof body === 'string' ? body : JSON.stringify(body);
+      res.end(this.cutShort?.test(`${req.method} ${req.url}`) ? text.slice(0, text.length / 2) : text);
     };
     if (this.down) {
       req.socket.destroy();

@@ -305,6 +305,10 @@ export class ScaleClient {
       if (typeof retryIn === 'number') Object.assign(err, { retryIn });
       throw err;
     }
+    // Short of memory, it can stop part way: no answer, though it may have done what it was asked.
+    if (data === null && /^\s*[[{]/.test(res.body.toString('utf8'))) {
+      throw new ScreenRequestError('its answer was cut short', null, true);
+    }
     return { status: res.status, data: data as T };
   }
 
