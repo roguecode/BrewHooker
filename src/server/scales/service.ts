@@ -243,6 +243,8 @@ const REST_OF_DRINK = 50;
 
 /** What a scale takes for its name and its platforms', and for the hub's (bytes). */
 const NAME_BYTES = 31;
+/** What a scale calls its platforms to start with. */
+const UNNAMED = /^(CO2|Scale [1-4])$/;
 const HUB_BYTES = 63;
 
 /** The relay tokens made for set-ups that are still going, to remove if the hub is restarted before they end. */
@@ -628,7 +630,8 @@ export class ScaleService extends EventEmitter implements KegScales {
     b.update = info.update ?? null;
     b.selfUpdating = info.updating === true;
     const on = platforms.filter((p) => p.enabled);
-    for (const p of on) this.ensureDevice(id, p, on.length === 1 ? claim.name : undefined);
+    // The only one on is called what the scale is, unless it was given a name on the scale.
+    for (const p of on) this.ensureDevice(id, p, on.length === 1 && UNNAMED.test(p.name) ? claim.name : undefined);
     this.deps.log.info({ id, ip, platforms: on.length }, 'scale added');
     if (this.foundList.some((f) => f.id === id)) {
       this.foundList = this.foundList.filter((f) => f.id !== id);
@@ -1716,7 +1719,7 @@ export class ScaleService extends EventEmitter implements KegScales {
       name: fitScaleText(name || had?.name || SCALE_NAME, NAME_BYTES),
       link: { url: urls.link, token: old?.linkToken ?? pend!.linkToken },
       relay: { enabled: had?.relay ?? true, url: urls.relay, token: relayToken! },
-      settings: { log: { enabled: true, interval: 60 } },
+      settings: { log: { enabled: true } },
       ...(this.timeTrusted() ? { time: Math.floor(this.now() / 1000) } : {}),
     };
   }

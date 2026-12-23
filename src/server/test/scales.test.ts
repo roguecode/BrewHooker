@@ -1206,6 +1206,28 @@ describe('RogueBrew Scales', () => {
     expect(scales.get(fake.id)!.ip).toBe(fake.address);
   });
 
+  it("leaves a scale that has been in use on its own as it was, but for the hub's part", async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    fake.name = 'Garage';
+    Object.assign(fake.platforms[0]!, { name: 'Mass Lager', kind: 'keg', container: 1004.48, capacity: 8080 });
+    fake.log.interval = 30;
+    fake.kegs.start({ scale: 0, name: 'Mass Lager', type: '8 L keg' });
+    const before = structuredClone(fake.settingsJson());
+    const { pills, scales } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    expect(await finished(scales)).toMatchObject({ state: 'done' });
+    // The device goes by the platform's name, rather than the platform by the scale's.
+    const id = scaleDeviceId(fake.id, 0);
+    expect(pills.get(id)).toMatchObject({
+      name: 'Mass Lager',
+      keg: { name: 'Mass Lager', container: { name: '8 L keg', emptyG: 1004.48 } },
+    });
+    await new Promise((r) => setTimeout(r, 60));
+    const { link: _l, relay: _r, claim: _c, ...after } = fake.settingsJson();
+    const { link: _l0, relay: _r0, claim: _c0, ...was } = before;
+    expect(after).toEqual(was);
+  });
+
   it('cuts names to what a scale takes, which counts an accented letter as two', async () => {
     const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
     const { app, pills, scales } = await hub({ fakes: [fake] });
