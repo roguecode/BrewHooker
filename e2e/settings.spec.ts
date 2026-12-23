@@ -8,6 +8,8 @@ test('the hub gets a name, and this browser a theme, colours and a language', as
   const name = `Brewery ${project.name} ${repeatEachIndex}.${retry}`;
   await page.goto('/#/settings');
   const hub = page.locator('section.panel').filter({ has: page.getByRole('heading', { level: 2, name: 'Hub' }) });
+  // The hub's settings have to be here first: they'd go in the box under what's typed.
+  await page.waitForLoadState('networkidle');
   // RaptHooker, the old default name, shows as BrewHooker.
   await hub.getByRole('textbox', { name: 'Hub name' }).fill('RaptHooker');
   await hub.getByRole('button', { name: 'Save' }).click();

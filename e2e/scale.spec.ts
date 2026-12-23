@@ -101,7 +101,7 @@ test('a beer is kegged up on a scale with a live reading, then in another keg, a
     await page.getByRole('button', { name: 'Keg up', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Keg up' });
     const live = dialog.getByRole('group', { name: 'On the scale now' });
-    await expect(live.getByText(/% full/)).toBeVisible();
+    await expect(live.locator('.gravity-value')).toContainText('% full');
     await expect(live.getByText(/on the scale − .* empty = .* of beer/)).toBeVisible();
     // Another type of keg makes something else of the same weight: this one can't be right.
     await dialog.getByLabel('Keg type').selectOption('type:torpedo-1-5gal');
@@ -111,7 +111,7 @@ test('a beer is kegged up on a scale with a live reading, then in another keg, a
     await dialog.getByLabel('What to call it').fill('E2E keg');
     await dialog.getByLabel('Holds (litres)').fill('20');
     await dialog.getByLabel('Empty, it weighs (kg)').fill('4.2');
-    await expect(live.getByText(/% full/)).toBeVisible();
+    await expect(live.locator('.gravity-value')).toContainText('% full');
     await dialog.getByLabel('Name', { exact: true }).fill('Mass Lager');
     await dialog.getByLabel('ABV (%)').fill('4.8');
     await dialog.getByRole('button', { name: 'Keg up' }).click();
