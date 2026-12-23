@@ -302,7 +302,13 @@ async function addKegs(hub) {
   if (kegs.find((k) => k.id === id)?.vessel?.capacity !== laser.vessel.capacity)
     throw new Error("the Laser Level's first keg lost its size");
 
-  const platforms = (await api(hub, 'GET', '/api/pills')).filter((p) => p.kind === 'scale');
+  // The hub reads a scale's settings just after setting it up.
+  let platforms = [];
+  for (const deadline = Date.now() + RECORD_TIMEOUT_MS; !platforms.length || platforms.some((p) => !p.scale.emptyG);) {
+    if (Date.now() > deadline) throw new Error("the scale's settings never came");
+    await sleep(200);
+    platforms = (await api(hub, 'GET', '/api/pills')).filter((p) => p.kind === 'scale');
+  }
   for (const { id: pillId, scale } of platforms) {
     const { container: kind, emptyG, capacityG } = scale;
     const on = { kind, name: 'Compat', emptyG, capacityG };
