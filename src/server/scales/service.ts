@@ -851,14 +851,7 @@ export class ScaleService extends EventEmitter implements KegScales {
           now.error = null;
           if (typeof info.wifi.rssi === 'number') now.rssi = info.wifi.rssi;
           this.takeClock(now, info);
-          if (info.relay) {
-            now.relayStatus = {
-              enabled: info.relay.enabled,
-              heard: info.relay.heard,
-              sent: info.relay.sent,
-              lastError: info.relay.lastError ?? '',
-            };
-          }
+          this.takeRelay(now, info);
           now.infoAt = this.now();
           if (typeof info.api === 'number') now.api = info.api;
           now.selfUpdating = info.updating === true;
@@ -1372,6 +1365,11 @@ export class ScaleService extends EventEmitter implements KegScales {
     return this.deps.clockTrusted?.() ?? true;
   }
 
+  /** How its relay is doing. */
+  private takeRelay(b: Board, { relay }: ScaleInfo): void {
+    if (relay) b.relayStatus = { enabled: relay.enabled, heard: relay.heard, sent: relay.sent, lastError: relay.lastError ?? '' };
+  }
+
   private takeClock(b: Board, { clock }: ScaleInfo): void {
     if (!clock) return;
     b.clockValid = clock.valid;
@@ -1848,6 +1846,8 @@ export class ScaleService extends EventEmitter implements KegScales {
       // Offered betas or not: it looks again (and says what it found in its next report).
       if (patch.betas !== undefined) await client.update('check').catch(() => undefined);
       const info = await client.info().catch(() => undefined);
+      const now = this.boards.get(id);
+      if (now && info) this.takeRelay(now, info);
       this.takeSettings(id, settings, info);
       if (name !== undefined) this.write(id, { ...this.boards.get(id)!.saved, name });
       for (const p of this.boards.get(id)!.saved.platforms) {

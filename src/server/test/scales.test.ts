@@ -1228,6 +1228,18 @@ describe('RogueBrew Scales', () => {
     expect(after).toEqual(was);
   });
 
+  it('says straight away that its relay was switched on or off', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    const { app, scales } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    for (const relay of [false, true]) {
+      const res = await app.inject({ method: 'PATCH', url: `/api/scales/${fake.id}`, headers: owner, payload: { relay } });
+      expect(res.json<ScaleBoard>().relay?.enabled).toBe(relay);
+      expect(fake.relay.enabled).toBe(relay);
+    }
+  });
+
   it('cuts names to what a scale takes, which counts an accented letter as two', async () => {
     const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
     const { app, pills, scales } = await hub({ fakes: [fake] });
