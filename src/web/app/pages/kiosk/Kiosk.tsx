@@ -286,11 +286,8 @@ function KioskTile({ pill, now, stale }: { pill: Pill; now: number; stale: boole
   const day = useMemo(() => (thermometer ? rangeOf(history?.temperature) : null), [thermometer, history]);
   const vessel = vesselOf(pill);
   const scale = u.volumeScale(pill.servingUnit);
-  const volume = useMemo(() => (laser && history ? volumeSeries(history, vessel) : null), [laser, history, vessel]);
-  const weighed = useMemo(
-    () => (platform && history ? scaleSeries(history, platform, litres !== null) : null),
-    [platform, history, litres],
-  );
+  const volume = useMemo(() => (laser && history ? volumeSeries(history) : null), [laser, history]);
+  const weighed = useMemo(() => (platform && history ? scaleSeries(history, litres !== null) : null), [platform, history, litres]);
   const left = weightParts(u, r?.contents);
   const signal = signalQuality(pill.live.rssi);
 

@@ -368,6 +368,7 @@ export function demoDevices(now: number): DemoDevice[] {
     endedAt: null,
     createdAt: filled,
     startVolume: vesselFill(laserDistance(filled), DEFAULT_VESSEL)?.volume ?? null,
+    vessel: DEFAULT_VESSEL,
   };
   Object.assign(kegerator.pill, { vessel: DEFAULT_VESSEL, servingUnit: null, keg });
 
@@ -490,7 +491,10 @@ export function demoHistory(d: DemoDevice, from: number, to: number, now: number
     if (s.distance !== undefined) distance.push(s.distance);
     if (s.pressure !== undefined) pressure.push(Math.round(s.pressure * 1000) / 1000);
   }
-  if (d.pill.kind === 'laser-level') h.distance = distance;
+  if (d.pill.kind === 'laser-level') {
+    h.distance = distance;
+    h.volume = distance.map((mm) => vesselFill(mm, DEFAULT_VESSEL)?.volume ?? null);
+  }
   if (d.pill.kind === 'pressure-controller') h.pressure = pressure;
   return h;
 }

@@ -1,9 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { KEG_TYPES, scaleAddress, typeCapacityG, type ScalePlatformPatch } from '@rapthooker/shared';
+import { writeWeeklyCsv } from '../backup/csv.js';
 import { ClockGuard } from '../clock.js';
 import { KegService } from '../kegs.js';
 import { KEG_TYPES_KEY, KegTypeService } from '../kegTypes.js';
 import { PillService } from '../pills.js';
+import { csvLines } from '../routes/csv.js';
 import { encodeRaptLaser, RAPT_COMPANY_ID } from '../ble/rapt.js';
 import { silent, tempStore } from './helpers.js';
 
@@ -150,6 +154,33 @@ describe('a keg on a scale', () => {
     await t.kegs.kegUp(id, { container: BIG });
     at.second = t.now();
     expect([empty('start'), empty('first'), empty('between'), empty('second')]).toEqual([4800, 3200, 5000, 4800]);
+  });
+
+  it('has its chart and CSVs worked out by the keg it was in', async () => {
+    const t = setup();
+    const id = t.platform();
+    const from = t.now();
+    await t.kegs.kegUp(id, { name: 'Pale', container: BIG });
+    t.weigh(id, 14_900);
+    t.advance(DAY);
+    await t.kegs.kegUp(id, { name: 'Stout', container: SMALL });
+    t.weigh(id, 8250);
+    const to = t.now() + 1;
+
+    const history = t.pills.withContents(
+      t.store.history(id, from, to, { maxPoints: 500, gapMs: DAY * 2, offsets: { gravity: 0, temperature: 0 } }),
+    );
+    expect(history.weight).toEqual([14_900, 8250]);
+    expect(history.contents).toEqual([10_100, 5050]);
+    expect(history.volume).toEqual([10, 5]);
+
+    const pill = t.pills.get(id)!;
+    const measuredBy = t.pills.measuredBy.bind(t.pills);
+    const litres = (csv: string[]) => csv.slice(1).map((l) => l.trim().split(',').at(-1));
+    expect(litres([...csvLines(t.store, pill, from, to, measuredBy(id))])).toEqual(['10.000', '5.000']);
+    const dir = join(t.dir, 'csv');
+    const [file] = await writeWeeklyCsv(t.store, [pill], [], dir, to, measuredBy);
+    expect(litres(readFileSync(join(dir, file!), 'utf8').trim().split('\n'))).toEqual(['10.000', '5.000']);
   });
 
   it('can be put right later, on its own', async () => {

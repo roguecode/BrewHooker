@@ -393,6 +393,10 @@ export interface History {
   pressure?: (number | null)[];
   /** g on a scale's platform (missing for other devices). */
   weight?: (number | null)[];
+  /** Litres in the keg under a Laser Level or on a scale, by the keg that was there then (missing without one). */
+  volume?: (number | null)[];
+  /** g in the container on a scale's platform, by the one that was there then (missing for other devices). */
+  contents?: (number | null)[];
   /** True where the pill didn't look like it was floating (for a bucket: every reading in it). */
   implausible: (boolean | null)[];
   /** The pill's own gravity, when the gravity above is RaptHooker's or smoothed. */

@@ -28,7 +28,7 @@ export function LaserCard({ pill }: { pill: Pill }) {
   const scale = u.volumeScale(pill.servingUnit);
   const signal = signalQuality(pill.live.rssi);
   const status = pillStatus(pill, cachedAt);
-  const volume = useMemo(() => (history ? volumeSeries(history, vessel) : null), [history, vessel]);
+  const volume = useMemo(() => (history ? volumeSeries(history) : null), [history]);
 
   return (
     <article className={`panel pill-card${pill.live.online ? '' : ' offline'}`} style={{ '--pill': pill.color } as CSSProperties}>

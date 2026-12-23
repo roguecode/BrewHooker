@@ -16,8 +16,6 @@ import {
   DEFAULT_VESSEL,
   excludeColumn,
   mergeWindows,
-  platformValues,
-  vesselFill,
   type Bridge,
   type ChartExclusion,
   type History,
@@ -112,12 +110,12 @@ export interface ChartProps {
   onRemoveExclusion?: (exclusion: ChartExclusion) => void;
   /** For screen readers, e.g. "History of Pill 1". */
   label?: string;
-  /** The keg under a RAPT Laser Level, to chart how much is in it (the volume series). */
+  /** The keg under a RAPT Laser Level, for how much it holds (the volume series). */
   vessel?: Vessel;
   /** The unit the volume is shown in (litres by default). */
   volumeScale?: VolumeScale;
-  /** What's on a scale's platform, to chart what's in it from its weight (the contents series, and a keg's volume). */
-  platform?: Pick<ScalePlatform, 'container' | 'emptyG' | 'capacityG' | 'density'>;
+  /** What's on a scale's platform, for how much it holds (the contents series, and a keg's volume). */
+  platform?: Pick<ScalePlatform, 'capacityG' | 'density'>;
   /** The temperature line's name when it isn't just "Temperature" (a Pressure Controller's own). */
   temperatureLabel?: string;
   ref?: Ref<ChartHandle>;
@@ -267,10 +265,8 @@ export function Chart({
   /** A volume (already in the unit shown) as text with its unit. */
   const volumeText = (v: number, decimals: number) => vScale.amount(Number(v.toFixed(decimals)), fixed(v, decimals));
   // A scale's platform, as plain values, so a new pill object with the same settings doesn't rebuild the chart.
-  const pEmpty = platform?.emptyG ?? 0;
   const pCapacity = platform?.capacityG ?? 0;
   const pDensity = platform?.density ?? 1;
-  const pContainer = platform?.container ?? 'other';
   const onScale = platform !== undefined;
   /** How much the container holds, in litres (a keg on a scale, or the Laser Level's keg). */
   const capacityL = onScale ? (pDensity > 0 ? pCapacity / pDensity / 1000 : 0) : vessel.capacity;
@@ -299,24 +295,12 @@ export function Chart({
         case 'temperature':
           out.push({ key, values: h.temperature.map((v) => (v === null ? null : u.tempValue(v))) });
           break;
-        case 'volume': {
-          if (onScale) {
-            const p = { container: pContainer, emptyG: pEmpty, capacityG: pCapacity, density: pDensity };
-            out.push({
-              key,
-              values: (h.weight ?? h.ts.map(() => null)).map((w) => {
-                const v = platformValues(w, p)?.volume;
-                return v == null ? null : v * perLitre;
-              }),
-            });
-            break;
-          }
-          const fill = (d: number | null) => vesselFill(d, vessel)?.volume;
-          out.push({ key, values: (h.distance ?? h.ts.map(() => null)).map((d) => (fill(d) == null ? null : fill(d)! * perLitre)) });
+        case 'volume':
+          // By the keg that was there then, as the hub worked it out.
+          out.push({ key, values: (h.volume ?? h.ts.map(() => null)).map((v) => (v === null ? null : v * perLitre)) });
           break;
-        }
         case 'contents':
-          out.push({ key, values: (h.weight ?? h.ts.map(() => null)).map((w) => (w === null ? null : u.weightValue(w - pEmpty))) });
+          out.push({ key, values: (h.contents ?? h.ts.map(() => null)).map((g) => (g === null ? null : u.weightValue(g))) });
           break;
         case 'pressure':
           out.push({ key, values: (h.pressure ?? h.ts.map(() => null)).map((v) => (v === null ? null : u.pressureValue(v))) });
@@ -348,7 +332,7 @@ export function Chart({
       const bridges = windows.length && BRIDGED.has(c.key) ? excludeColumn(h.ts, values, windows).bridges : [];
       return { ...c, values, raw, actual, bridges: bridges.length ? bridges : undefined };
     });
-  }, [history, active, u, excluded, smoothMs, vessel, perLitre, onScale, pEmpty, pCapacity, pDensity, pContainer]);
+  }, [history, active, u, excluded, smoothMs, perLitre]);
 
   const data = useMemo<AlignedData>(
     () => [history ? history.ts.map((t) => t / 1000) : [], ...cols.map((c) => c.values)] as AlignedData,
@@ -401,7 +385,7 @@ export function Chart({
 
   // Colours come from CSS variables, so a theme or palette change rebuilds the chart too.
   const { look } = useTheme();
-  const key = `${cols.map((c) => c.key).join(',')}|${fadedAuto}|${u.gravity}|${u.temperature}|${u.gravityDecimals}|${u.tempDecimals}|${gravityColor ?? ''}|${compact}|${zoomable}|${look}|${capacityL}|${perLitre}|${vScale.symbol}|${vScale.decimals}|${u.weight}|${pCapacity}|${pEmpty}|${u.pressure}|${temperatureLabel ?? ''}`;
+  const key = `${cols.map((c) => c.key).join(',')}|${fadedAuto}|${u.gravity}|${u.temperature}|${u.gravityDecimals}|${u.tempDecimals}|${gravityColor ?? ''}|${compact}|${zoomable}|${look}|${capacityL}|${perLitre}|${vScale.symbol}|${vScale.decimals}|${u.weight}|${pCapacity}|${u.pressure}|${temperatureLabel ?? ''}`;
 
   useEffect(() => {
     const el = box.current;

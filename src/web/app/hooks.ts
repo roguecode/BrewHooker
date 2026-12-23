@@ -38,6 +38,8 @@ export function appendReading(h: History, r: Reading, gapMs: number): History {
     ...(h.distance ? { distance: add(h.distance, r.distance ?? null, null) } : {}),
     ...(h.pressure ? { pressure: add(h.pressure, r.pressure ?? null, null) } : {}),
     ...(h.weight ? { weight: add(h.weight, r.weight ?? null, null) } : {}),
+    ...(h.volume ? { volume: add(h.volume, r.volume ?? null, null) } : {}),
+    ...(h.contents ? { contents: add(h.contents, r.contents ?? null, null) } : {}),
   };
 }
 
@@ -173,15 +175,39 @@ export function useCardRange(pill: Pick<Pill, 'brew' | 'keg' | 'live' | 'created
 }
 
 /**
+ * What a device's readings are measured by: when it changes, the hub works out what was in the keg or container again,
+ * so its history is fetched again.
+ */
+export function measuredByKey(pill: Pick<Pill, 'vessel' | 'scale' | 'keg' | 'cylinder'>): string {
+  const { vessel: v, scale: s } = pill;
+  const on = pill.keg ?? pill.cylinder;
+  return [
+    v ? `${v.capacity},${v.emptyMm},${v.fullMm}` : '',
+    s ? `${s.container},${s.emptyG},${s.capacityG},${s.density}` : '',
+    on ? `${on.id},${on.keggedAt}` : '',
+  ].join('|');
+}
+
+/**
  * The history for a device's small chart (the dashboard's cards and TV mode), with its excluded ranges filled in from
  * the curves the pill's own charts draw, unless they're switched off in this browser.
  */
-export function useCardHistory(pill: Pick<Pill, 'id' | 'exclusions' | 'live'>, range: HistoryRange) {
+export function useCardHistory(
+  pill: Pick<Pill, 'id' | 'exclusions' | 'live' | 'vessel' | 'scale' | 'keg' | 'cylinder'>,
+  range: HistoryRange,
+) {
   const [showExclusions] = useShowExclusions();
   const exclusions = showExclusions ? (pill.exclusions ?? []) : [];
   const exclusionKey = exclusions.map((e) => `${e.from}-${e.to}`).join(',');
   const leaveOut = exclusions.length > 0;
-  const { history, ...rest } = useHistory(pill.id, range, 160, historyGapMs(pill.live.intervalSec), exclusionKey, leaveOut);
+  const { history, ...rest } = useHistory(
+    pill.id,
+    range,
+    160,
+    historyGapMs(pill.live.intervalSec),
+    `${exclusionKey}|${measuredByKey(pill)}`,
+    leaveOut,
+  );
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const shown = useMemo(() => (leaveOut ? fillHistory(history, exclusions) : history), [history, exclusionKey]);
   return { ...rest, history: shown };

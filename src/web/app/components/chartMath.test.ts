@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AlertEvent, History } from '@rapthooker/shared';
+import type { AlertEvent, History, Keg, KegKind } from '@rapthooker/shared';
 import {
   axisIncrs,
   checkCustomRange,
@@ -24,7 +24,7 @@ import {
   windowFromSelection,
   zoomWindow,
 } from './chartMath';
-import { alertAnnotations, brewAnnotations } from './annotations';
+import { alertAnnotations, brewAnnotations, kegAnnotations } from './annotations';
 
 const MIN = 60_000;
 const H = 60 * MIN;
@@ -389,6 +389,21 @@ describe('exported image', () => {
     expect(pngFileName('Pale Ale #2 (Fermenter)', at)).toBe('pale-ale-2-fermenter-2026-10-04.png');
     expect(pngFileName('Bière', at)).toBe('biere-2026-10-04.png');
     expect(pngFileName('***', at)).toBe('chart-2026-10-04.png');
+  });
+});
+
+describe('kegAnnotations', () => {
+  it('marks each keg and cylinder going on, and coming off if nothing took its place', () => {
+    const keg = (name: string, keggedAt: number, endedAt: number | null, kind: KegKind = 'keg') =>
+      ({ id: name, name, keggedAt, endedAt, container: { kind } }) as unknown as Keg;
+    const marks = kegAnnotations([keg('', 4000, null, 'co2'), keg('Stout', 2000, 3000), keg('Pale', 1000, 2000)]);
+    expect(marks.map((m) => [m.ts, m.label])).toEqual([
+      [1000, 'Kegged up: Pale'],
+      [2000, 'Kegged up: Stout'],
+      [3000, 'Keg empty'],
+      [4000, 'New cylinder'],
+    ]);
+    expect(kegAnnotations(null)).toEqual([]);
   });
 });
 

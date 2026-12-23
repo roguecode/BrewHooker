@@ -1,17 +1,14 @@
 import {
   cToF,
   DEFAULT_DECIMALS,
-  DEFAULT_VESSEL,
   gravityDecimals,
   measuresGravity,
   measuresPressure,
   plausibleGravity,
-  platformValues,
   PRESSURE_DECIMALS,
   pressureIn,
   SG_STEADY_DECIMALS,
   sgToPlato,
-  vesselFill,
   type Brew,
   type History,
   type Pill,
@@ -272,64 +269,58 @@ function describe(d: ScreenDevice, opts: ScreenOptions, s: ScreenStrings, c: Scr
       minSpan: fahrenheit ? minSpan * 1.8 : minSpan,
       format: (v: number) => `${num(v, 0)}°`,
     });
-    const vessel = pill.vessel ?? DEFAULT_VESSEL;
-    const platform = pill.scale;
-    chartInput =
-      scale && platform
+    chartInput = scale
+      ? {
+          ts: h.ts,
+          from: d.from,
+          to: d.to,
+          main: {
+            // What was in the container: litres in a keg, kg of gas in a cylinder.
+            values: kegScale ? (h.volume ?? []) : (h.contents ?? []).map((g) => (g === null ? null : g / 1000)),
+            color: pill.color,
+            minSpan: 1,
+            format: (v: number) => num(v, kegScale ? 0 : 1),
+          },
+        }
+      : laser
         ? {
             ts: h.ts,
             from: d.from,
             to: d.to,
             main: {
-              // What was in the container: litres in a keg, kg of gas in a cylinder.
-              values: (h.weight ?? []).map((w) => {
-                const v = platformValues(w, platform);
-                return v === null ? null : kegScale ? v.volume : v.contents / 1000;
-              }),
+              values: h.volume ?? [],
               color: pill.color,
               minSpan: 1,
-              format: (v: number) => num(v, kegScale ? 0 : 1),
+              format: (v: number) => num(v, 0),
             },
           }
-        : laser
+        : pressure
           ? {
               ts: h.ts,
               from: d.from,
               to: d.to,
               main: {
-                values: (h.distance ?? []).map((v) => vesselFill(v, vessel)?.volume ?? null),
+                values: (h.pressure ?? []).map((v) => (v === null ? null : pressureIn(v, pUnit))),
                 color: pill.color,
-                minSpan: 1,
-                format: (v: number) => num(v, 0),
+                minSpan: pressureIn(7, pUnit),
+                format: (v: number) => num(v, Math.max(0, pd - 1)),
               },
             }
-          : pressure
-            ? {
+          : thermometer
+            ? { ts: h.ts, from: d.from, to: d.to, main: tempSeries(pill.color, 2) }
+            : {
                 ts: h.ts,
                 from: d.from,
                 to: d.to,
                 main: {
-                  values: (h.pressure ?? []).map((v) => (v === null ? null : pressureIn(v, pUnit))),
+                  values: plato ? h.gravity.map((v) => (v === null ? null : sgToPlato(v))) : h.gravity,
+                  skip: h.implausible,
                   color: pill.color,
-                  minSpan: pressureIn(7, pUnit),
-                  format: (v: number) => num(v, Math.max(0, pd - 1)),
+                  minSpan: plato ? 1 : 0.004,
+                  format: (v: number) => num(v, gd),
                 },
-              }
-            : thermometer
-              ? { ts: h.ts, from: d.from, to: d.to, main: tempSeries(pill.color, 2) }
-              : {
-                  ts: h.ts,
-                  from: d.from,
-                  to: d.to,
-                  main: {
-                    values: plato ? h.gravity.map((v) => (v === null ? null : sgToPlato(v))) : h.gravity,
-                    skip: h.implausible,
-                    color: pill.color,
-                    minSpan: plato ? 1 : 0.004,
-                    format: (v: number) => num(v, gd),
-                  },
-                  second: tempSeries(c.seriesTemp, 3),
-                };
+                second: tempSeries(c.seriesTemp, 3),
+              };
   }
 
   return {

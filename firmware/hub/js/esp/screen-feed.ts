@@ -20,7 +20,6 @@ import {
   pressureUnitFrom,
   shownHubName,
   temperatureIn,
-  vesselFill,
   volumeScale,
   type BleStatus,
   type History,
@@ -198,11 +197,7 @@ function card(pill: Pill, hub: HubSettings, h: History | null, range: Range, now
         lastSeen,
       ],
       chart: {
-        main: series(
-          (h?.distance ?? []).map((x) => vesselFill(x, vessel)?.volume ?? null),
-          PAD_MAIN,
-          1,
-        ),
+        main: series(h?.volume, PAD_MAIN, 1),
         second: series(h?.temperature, PAD_SECOND, 3),
       },
     };

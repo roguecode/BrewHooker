@@ -2,7 +2,7 @@ import { Readable } from 'node:stream';
 import type { FastifyReply } from 'fastify';
 import { cToF, isTemperatureOnly, pressureIn, sgToPlato, type Pill } from '@rapthooker/shared';
 import type { Store } from '../db.js';
-import { calibrate } from '../pills.js';
+import { calibrate, type MeasuredBy } from '../pills.js';
 
 const csvNumber = (v: number | null, d: number) => (v === null || !Number.isFinite(v) ? '' : v.toFixed(d));
 const fahrenheit = (c: number | null) => (c === null ? null : cToF(c));
@@ -10,16 +10,23 @@ const fahrenheit = (c: number | null) => (c === null ? null : cToF(c));
 /**
  * A pill's calibrated readings between two times as CSV lines (the header first). The gravity is the one the pill's
  * model uses (unsmoothed), next to the gravity the pill sent. A thermometer only has the temperature and signal
- * columns, a Pressure Controller its pressure too, and a scale's platform the weight and what it makes. Also used by the
- * weekly CSV backups.
+ * columns, a Pressure Controller its pressure too, and a scale's platform the weight and what it makes. What was in a
+ * keg goes by the one that was there then (`measuredBy`, PillService's), or the device's as it's set up now. Also used
+ * by the weekly CSV backups.
  */
-export function* csvLines(store: Store, pill: Pill, from: number, to: number): Generator<string> {
+export function* csvLines(
+  store: Store,
+  pill: Pill,
+  from: number,
+  to: number,
+  measuredBy: (ts: number) => MeasuredBy = () => ({ vessel: pill.vessel, platform: pill.scale }),
+): Generator<string> {
   const { offsets, model } = pill;
   if (pill.kind === 'scale') {
-    // What was in the container, from the weight and the platform as it's set up now.
+    // What was in the container, from the weight and what was on the platform then.
     yield 'timestamp,unix_ms,weight_g,contents_g,fill_percent,volume_litres\n';
     for (const raw of store.iterateReadings(pill.id, from, to)) {
-      const r = calibrate(raw, offsets, undefined, undefined, undefined, pill.scale);
+      const r = calibrate(raw, offsets, undefined, undefined, undefined, measuredBy(raw.ts).platform);
       yield [
         new Date(r.ts).toISOString(),
         r.ts,
@@ -42,10 +49,10 @@ export function* csvLines(store: Store, pill: Pill, from: number, to: number): G
     return;
   }
   if (pill.kind === 'laser-level') {
-    // How full the keg was, from the distance and the keg as it's set up now.
+    // How full the keg was, from the distance and the keg it was then.
     yield 'timestamp,unix_ms,distance_mm,fill_percent,volume_litres,temperature_c,temperature_f,battery_percent,rssi_dbm\n';
     for (const raw of store.iterateReadings(pill.id, from, to)) {
-      const r = calibrate(raw, offsets, undefined, undefined, pill.vessel);
+      const r = calibrate(raw, offsets, undefined, undefined, measuredBy(raw.ts).vessel);
       yield [
         new Date(r.ts).toISOString(),
         r.ts,
@@ -124,10 +131,18 @@ export function* csvLines(store: Store, pill: Pill, from: number, to: number): G
 }
 
 /** Streams a pill's readings between two times as a CSV download. */
-export function sendCsv(store: Store, reply: FastifyReply, pill: Pill, from: number, to: number, filename: string) {
+export function sendCsv(
+  store: Store,
+  reply: FastifyReply,
+  pill: Pill,
+  from: number,
+  to: number,
+  filename: string,
+  measuredBy?: (ts: number) => MeasuredBy,
+) {
   const safe = filename.replace(/[^\w.-]+/g, '-').replace(/-+/g, '-');
   return reply
     .header('Content-Type', 'text/csv; charset=utf-8')
     .header('Content-Disposition', `attachment; filename="${safe}"`)
-    .send(Readable.from(csvLines(store, pill, from, to)));
+    .send(Readable.from(csvLines(store, pill, from, to, measuredBy)));
 }

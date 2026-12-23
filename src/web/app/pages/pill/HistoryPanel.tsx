@@ -9,7 +9,7 @@ import {
   type Pill,
 } from '@rapthooker/shared';
 import { api, errorText } from '../../api';
-import { historyGapMs, useHistoryRange, useZoomableHistory } from '../../hooks';
+import { historyGapMs, measuredByKey, useHistoryRange, useZoomableHistory } from '../../hooks';
 import { useLive } from '../../live';
 import { useUnits } from '../../units';
 import { dateTime } from '../../format';
@@ -19,13 +19,14 @@ import { t } from '../../i18n';
 import { Chart, SERIES, type ChartHandle, type SeriesKey } from '../../components/Chart';
 import { OverviewStrip } from '../../components/OverviewStrip';
 import { RangePicker } from '../../components/RangePicker';
-import { alertAnnotations, brewAnnotations } from '../../components/annotations';
+import { alertAnnotations, brewAnnotations, kegAnnotations } from '../../components/annotations';
 import { AlertsToggle, useAlertEvents, useShowAlerts } from '../../components/ChartAlerts';
 import { clampWindow, contextWindow, isZoomed, pngFileName, SMOOTHING_STEPS_MS, type TimeWindow } from '../../components/chartMath';
 import { ExcludeRangeButton, ExclusionsToggle, useRemoveExclusion, useShowExclusions } from '../../components/ExclusionControls';
 import { SmoothingStepper, useChartSmoothing } from '../../components/ChartSmoothing';
 import { kegName } from '../devices/keg';
 import { ChamberHistoryChart, type ChamberMetric } from './ChamberHistory';
+import { useKegs } from './KegPanel';
 import './pill.css';
 
 const SERIES_KEY = 'rapthooker.series';
@@ -103,7 +104,9 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
   const showCombined = linkedPills.length > 0 && combinedMode;
 
   const brew = pill.brew;
-  const keg = pill.keg ?? null;
+  // The beer on tap, or the cylinder that was put on.
+  const keg = pill.keg ?? pill.cylinder ?? null;
+  const kegs = useKegs(open && (pill.kind === 'laser-level' || pill.kind === 'scale') ? pill.id : null);
   const thermometer = isTemperatureOnly(pill.kind);
   const pressure = measuresPressure(pill.kind);
   const container = pill.scale?.container;
@@ -164,6 +167,9 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
     m.velocityHours,
     m.smoothing,
     leaveOut ? (pill.exclusions ?? []).map((e) => `${e.from}-${e.to}`).join(',') : '',
+    measuredByKey(pill),
+    // Kegs that are over, which may have been put right.
+    (kegs ?? []).map((k) => (k.endedAt === null ? '' : `${k.keggedAt}-${k.endedAt}:${JSON.stringify(k.container ?? k.vessel)}`)).join(','),
   ].join('|');
   const { overview, history, bounds, loading, error } = useZoomableHistory(open ? pill.id : null, range, view, {
     points: 1500,
@@ -178,8 +184,8 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
   const alertEvents = useAlertEvents(open ? pill.id : null);
   const alertsHere = alertEvents.some((e) => !e.hidden && e.at >= bounds.from && e.at <= bounds.to);
   const annotations = useMemo(
-    () => [...brewAnnotations(brew, alertEvents), ...(showAlerts ? alertAnnotations(alertEvents) : [])],
-    [brew, showAlerts, alertEvents],
+    () => [...brewAnnotations(brew, alertEvents), ...kegAnnotations(kegs), ...(showAlerts ? alertAnnotations(alertEvents) : [])],
+    [brew, kegs, showAlerts, alertEvents],
   );
   const [smoothing, setSmoothing] = useChartSmoothing();
 
@@ -256,7 +262,7 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
           preset={preset}
           custom={custom}
           hasBrew={!!brew || (showCombined && linkedBrewStart !== null)}
-          hasKeg={!!keg}
+          hasKeg={pill.cylinder && !pill.keg ? 'co2' : !!keg}
           onPreset={(p) => {
             setView(null);
             setPreset(p);
@@ -372,7 +378,7 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
                 view={view}
                 color={pill.color}
                 tempOnly={thermometer || pill.kind === 'laser-level'}
-                values={pill.kind === 'scale' ? overviewShown?.weight : undefined}
+                values={pill.kind === 'scale' ? overviewShown?.contents : undefined}
                 pressure={pressure}
                 onChange={(w) => onZoom(w.from, w.to)}
               />

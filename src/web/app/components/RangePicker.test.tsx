@@ -49,6 +49,14 @@ describe('RangePicker', () => {
     expect(onPreset).toHaveBeenCalledWith('all');
   });
 
+  it('offers the time since a beer was kegged up, or a cylinder put on', () => {
+    const { view } = setup({ hasKeg: true });
+    expect(button('Since it was kegged').textContent).toBe('Kegged');
+    view.unmount();
+    setup({ hasKeg: 'co2' });
+    expect(button('Since it was put on').textContent).toBe('Cylinder');
+  });
+
   it('picks a custom range, and says what is wrong with one', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-15T09:30:00') });
     const { onCustom } = setup();

@@ -282,6 +282,8 @@ const NUMBER_COLUMNS = Object.keys({
   distance: 1,
   pressure: 1,
   weight: 1,
+  volume: 1,
+  contents: 1,
   pillGravity: 1,
   pillVelocity: 1,
 } satisfies Record<NumberColumn, 1>) as NumberColumn[];

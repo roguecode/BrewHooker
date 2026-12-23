@@ -141,7 +141,7 @@ export class ScreenService {
       rawFrom: config.rawRetentionDays > 0 ? Date.now() - config.rawRetentionDays * DAY : undefined,
       exclude: exclusions.length ? exclusions : undefined,
     });
-    return fillHistory(h, exclusions);
+    return fillHistory(pills.withContents(h), exclusions);
   }
 
   private device(pill: Pill, opts: ScreenOptions, now: number): ScreenDevice {

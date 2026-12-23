@@ -193,6 +193,8 @@ const COLUMNS = Object.keys({
   distance: 1,
   pressure: 1,
   weight: 1,
+  volume: 1,
+  contents: 1,
   implausible: 1,
   pillGravity: 1,
   pillVelocity: 1,

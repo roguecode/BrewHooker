@@ -17,6 +17,7 @@ import {
 import { USB_DIR, usbErrorText, usbMounted, type UsbCheck } from './backup/usb.js';
 import { S3Client, normalizePrefix, pruneS3Backups, pruneS3Csv } from './backup/s3.js';
 import { writeWeeklyCsv } from './backup/csv.js';
+import type { PillService } from './pills.js';
 import { checkDatabase, type DbCheck } from './backup/check.js';
 import { restartForRestore } from './restore.js';
 import { markForRepair } from './repair.js';
@@ -39,7 +40,7 @@ export interface MaintenanceOptions {
   /** USB, S3 and weekly CSV settings. Without them only the backups on the hub are made. */
   settings?: { backups(): BackupSettings };
   /** For the weekly CSV export. */
-  pills?: { list(): Pill[] };
+  pills?: { list(): Pill[] } & Partial<Pick<PillService, 'measuredBy'>>;
   brews?: { list(): Brew[] };
   /** Where the USB stick is mounted (/mnt/rapthooker), and how to tell whether it is. */
   usbDir?: string;
@@ -394,11 +395,13 @@ export class Maintenance {
   /** Writes recent brews and each pill's last week as CSV into <backups>/csv/YYYY-MM-DD and copies them off the hub. */
   async weeklyCsv(today = localDate(this.now())): Promise<string | null> {
     if (!this.opts.pills || !this.opts.brews) return null;
+    const { pills, brews } = this.opts;
     const root = join(this.dir, 'csv');
     const folder = join(root, today);
     let files: string[];
     try {
-      files = await writeWeeklyCsv(this.store, this.opts.pills.list(), this.opts.brews.list(), folder, this.now().getTime());
+      const by = pills.measuredBy?.bind(pills);
+      files = await writeWeeklyCsv(this.store, pills.list(), brews.list(), folder, this.now().getTime(), by);
       await pruneFiles(root, WEEK_RE, CSV_KEEP_WEEKS, true);
       this.log.info({ folder, files: files.length }, 'weekly CSV export done');
     } catch (err) {

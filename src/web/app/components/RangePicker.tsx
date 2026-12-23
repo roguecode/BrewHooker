@@ -2,8 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { toLocalInput } from '../format';
 import { Icon } from './Icon';
 import { checkCustomRange, RANGE_PRESETS, type RangePreset, type TimeWindow } from './chartMath';
-import { t } from '../i18n';
+import { t, tk } from '../i18n';
 import './Chart.css';
+
+/** What the time since a keg was kegged up is called for a CO2 cylinder. */
+const CYLINDER = { label: tk('Cylinder'), title: tk('Since it was put on') };
 
 /** Preset ranges (6 hours to everything, or the running brew or keg) and a custom from–to. */
 export function RangePicker({
@@ -17,8 +20,8 @@ export function RangePicker({
   preset: RangePreset;
   custom: TimeWindow | null;
   hasBrew: boolean;
-  /** A beer is kegged up under this Laser Level. */
-  hasKeg?: boolean;
+  /** A beer is kegged up on this device, or it's a CO2 cylinder that was put on. */
+  hasKeg?: boolean | 'co2';
   onPreset: (preset: Exclude<RangePreset, 'custom'>) => void;
   onCustom: (win: TimeWindow) => void;
 }) {
@@ -48,22 +51,24 @@ export function RangePicker({
   return (
     <div className="range-picker">
       <div className="segmented range-presets" role="group" aria-label={t('Time range')}>
-        {RANGE_PRESETS.filter((p) => (p.id !== 'brew' || hasBrew) && (p.id !== 'keg' || hasKeg)).map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className={preset === p.id ? 'on' : ''}
-            aria-pressed={preset === p.id}
-            title={t(p.title)}
-            aria-label={t(p.title)}
-            onClick={() => {
-              setOpen(false);
-              onPreset(p.id);
-            }}
-          >
-            {t(p.label)}
-          </button>
-        ))}
+        {RANGE_PRESETS.filter((p) => (p.id !== 'brew' || hasBrew) && (p.id !== 'keg' || hasKeg))
+          .map((preset) => (preset.id === 'keg' && hasKeg === 'co2' ? { ...preset, ...CYLINDER } : preset))
+          .map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              className={preset === p.id ? 'on' : ''}
+              aria-pressed={preset === p.id}
+              title={t(p.title)}
+              aria-label={t(p.title)}
+              onClick={() => {
+                setOpen(false);
+                onPreset(p.id);
+              }}
+            >
+              {t(p.label)}
+            </button>
+          ))}
         <button
           type="button"
           className={preset === 'custom' ? 'on' : ''}

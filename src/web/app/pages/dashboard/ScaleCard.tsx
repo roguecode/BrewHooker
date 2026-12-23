@@ -33,7 +33,7 @@ export function ScaleCard({ pill }: { pill: Pill }) {
   const status = pillStatus(pill, cachedAt);
   const signal = signalQuality(pill.live.rssi);
   const flags = scaleFlags(pill);
-  const line = useMemo(() => (history ? scaleSeries(history, p, keg && litres !== null) : null), [history, p, keg, litres]);
+  const line = useMemo(() => (history ? scaleSeries(history, keg && litres !== null) : null), [history, keg, litres]);
   const left = weightParts(u, r?.contents);
 
   return (

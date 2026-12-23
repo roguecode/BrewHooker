@@ -59,11 +59,13 @@ describe('appendReading', () => {
 
   it("adds a scale's weight and a Laser Level's distance to the histories that have them", () => {
     const scale = appendReading(
-      history({ temperature: [null], weight: [13150] }),
-      reading(2000, { gravity: null, temperature: null, weight: 13100 }),
+      history({ temperature: [null], weight: [13150], contents: [6350], volume: [6.2] }),
+      reading(2000, { gravity: null, temperature: null, weight: 13100, contents: 6300, volume: 6.1 }),
       60_000,
     );
     expect(scale.weight).toEqual([13150, 13100]);
+    expect(scale.contents).toEqual([6350, 6300]);
+    expect(scale.volume).toEqual([6.2, 6.1]);
     expect(scale.temperature).toEqual([null, null]);
     const laser = appendReading(history({ distance: [120] }), reading(2000, { distance: 130 }), 60_000);
     expect(laser.distance).toEqual([120, 130]);

@@ -68,7 +68,7 @@ export function pillRoutes({ app, s, owner }: RouteContext): void {
     if (!pills.has(id)) throw new PillError('Unknown pill', 404);
     const q = historyQuerySchema.parse(req.query);
     if (q.to < q.from) throw new PillError('"to" must be after "from"');
-    return store.history(id, q.from, q.to, {
+    const history = store.history(id, q.from, q.to, {
       maxPoints: q.points,
       gapMs: pills.gapMs(id),
       offsets: pills.offsets(id),
@@ -76,6 +76,7 @@ export function pillRoutes({ app, s, owner }: RouteContext): void {
       rawFrom: config.rawRetentionDays > 0 ? Date.now() - config.rawRetentionDays * 86_400_000 : undefined,
       exclude: q.exclude === '1' ? pills.exclusions(id) : undefined,
     });
+    return pills.withContents(history);
   });
 
   app.get('/api/pills/:id/export.csv', async (req, reply) => {
@@ -83,6 +84,6 @@ export function pillRoutes({ app, s, owner }: RouteContext): void {
     const pill = pills.get(id);
     if (!pill) throw new PillError('Unknown pill', 404);
     const q = csvExportQuerySchema.parse(req.query);
-    return sendCsv(store, reply, pill, q.from, q.to ?? Date.now(), `${pill.name}-readings.csv`);
+    return sendCsv(store, reply, pill, q.from, q.to ?? Date.now(), `${pill.name}-readings.csv`, pills.measuredBy(id));
   });
 }

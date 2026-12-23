@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { Brew, Pill } from '@rapthooker/shared';
 import type { Store } from '../db.js';
+import type { MeasuredBy } from '../pills.js';
 import { csvLines } from '../routes/csv.js';
 import { localDate } from './files.js';
 
@@ -26,9 +27,16 @@ const safeName = (s: string) =>
 /**
  * Writes the weekly CSV backup into `dir` (replacing it): every brew from the last 60 days
  * (brew-YYYY-MM-DD-name.csv, dated by its start) and each pill's readings from the last 7 days
- * (pill-name-last-7-days.csv). Returns the file names.
+ * (pill-name-last-7-days.csv). `measuredBy` says which keg was on a device at each time. Returns the file names.
  */
-export async function writeWeeklyCsv(store: Store, pills: Pill[], brews: Brew[], dir: string, now: number): Promise<string[]> {
+export async function writeWeeklyCsv(
+  store: Store,
+  pills: Pill[],
+  brews: Brew[],
+  dir: string,
+  now: number,
+  measuredBy?: (pillId: string) => (ts: number) => MeasuredBy,
+): Promise<string[]> {
   const tmp = `${dir}.partial`;
   await rm(tmp, { recursive: true, force: true });
   await mkdir(tmp, { recursive: true });
@@ -42,7 +50,7 @@ export async function writeWeeklyCsv(store: Store, pills: Pill[], brews: Brew[],
     return name;
   };
   const write = (name: string, pill: Pill, from: number, to: number) =>
-    pipeline(Readable.from(csvLines(store, pill, from, to)), createWriteStream(join(tmp, name)));
+    pipeline(Readable.from(csvLines(store, pill, from, to, measuredBy?.(pill.id))), createWriteStream(join(tmp, name)));
   try {
     const byId = new Map(pills.map((p) => [p.id, p]));
     for (const brew of [...brews].sort((a, b) => a.startedAt - b.startedAt)) {

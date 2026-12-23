@@ -3708,8 +3708,14 @@
   },
   "Cylinder": {
     "files": [
+      "components/RangePicker.tsx",
       "pages/pill/KegContainer.tsx",
       "pages/pill/KegPanel.tsx"
+    ]
+  },
+  "Cylinder taken off": {
+    "files": [
+      "components/annotations.ts"
     ]
   },
   "Daily backups go by it.": {
@@ -6649,6 +6655,7 @@
   },
   "Keg empty": {
     "files": [
+      "components/annotations.ts",
       "pages/pill/KegPanel.tsx"
     ]
   },
@@ -6689,9 +6696,19 @@
       "pages/pill/KegPanel.tsx"
     ]
   },
+  "Kegged up": {
+    "files": [
+      "components/annotations.ts"
+    ]
+  },
   "Kegged up at": {
     "files": [
       "pages/pill/KegDialog.tsx"
+    ]
+  },
+  "Kegged up: {name}": {
+    "files": [
+      "components/annotations.ts"
     ]
   },
   "KegLand's Bluetooth hydrometer and thermometer. The hub hears it directly, or through a Bluetooth relay.": {
@@ -7783,6 +7800,7 @@
   },
   "New cylinder": {
     "files": [
+      "components/annotations.ts",
       "pages/pill/KegDialog.tsx",
       "pages/pill/KegPanel.tsx"
     ]
@@ -7790,6 +7808,11 @@
   "New cylinder put on": {
     "files": [
       "pages/pill/KegDialog.tsx"
+    ]
+  },
+  "New cylinder: {name}": {
+    "files": [
+      "components/annotations.ts"
     ]
   },
   "New offset": {
@@ -11114,6 +11137,11 @@
   "Since it was kegged": {
     "files": [
       "components/chartMath.ts"
+    ]
+  },
+  "Since it was put on": {
+    "files": [
+      "components/RangePicker.tsx"
     ]
   },
   "Since the brew started": {

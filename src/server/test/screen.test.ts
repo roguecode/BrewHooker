@@ -191,7 +191,12 @@ function service(
 ) {
   const deps = {
     store,
-    pills: { list: () => devices, get: (id: string) => devices.find((p) => p.id === id) ?? null, gapMs: () => 3_600_000 },
+    pills: {
+      list: () => devices,
+      get: (id: string) => devices.find((p) => p.id === id) ?? null,
+      gapMs: () => 3_600_000,
+      withContents: (h: History) => h,
+    },
     settings: { units: () => units, hub: () => ({ ...DEFAULT_HUB_SETTINGS, name: hubName, units, decimals }) },
     config: { rawRetentionDays: 0 },
     alerts: alerting ? { pillsWithUnacked: () => alerting } : undefined,

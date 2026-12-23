@@ -1,4 +1,4 @@
-import { DEFAULT_PLATFORM, platformValues, type ContainerKind, type History, type Pill, type ScalePlatform } from '@rapthooker/shared';
+import { DEFAULT_PLATFORM, type ContainerKind, type History, type Pill, type ScalePlatform } from '@rapthooker/shared';
 import { fixed } from '../../format';
 import { t, tk } from '../../i18n';
 import type { useUnits } from '../../units';
@@ -19,14 +19,8 @@ export const platformOf = (pill: Pick<Pill, 'scale'>): ScalePlatform => pill.sca
 export const capacityLitres = (p: Pick<ScalePlatform, 'container' | 'capacityG' | 'density'>): number | null =>
   p.container === 'keg' && p.capacityG > 0 && p.density > 0 ? p.capacityG / p.density / 1000 : null;
 
-/** What's in the container at each point of a scale's history: g (or litres for a keg, with `volume`). */
-export function scaleSeries(h: History, p: ScalePlatform, volume: boolean): (number | null)[] {
-  const weights = h.weight ?? h.ts.map(() => null);
-  return weights.map((w) => {
-    const v = platformValues(w, p);
-    return v === null ? null : volume ? v.volume : v.contents;
-  });
-}
+/** What was in the container at each point of a scale's history: g (or litres for a keg, with `volume`). */
+export const scaleSeries = (h: History, volume: boolean): (number | null)[] => (volume ? h.volume : h.contents) ?? h.ts.map(() => null);
 
 /** A weight in grams, in the unit in use, split for a big figure. */
 export const weightParts = (u: Units, g: number | null | undefined): { value: string; unit: string } => ({

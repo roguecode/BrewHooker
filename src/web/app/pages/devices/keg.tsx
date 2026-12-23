@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { DEFAULT_VESSEL, vesselFill, type History, type Keg, type KegKind, type Pill, type Vessel } from '@rapthooker/shared';
+import { DEFAULT_VESSEL, type History, type Keg, type KegKind, type Pill, type Vessel } from '@rapthooker/shared';
 import { useUnits } from '../../units';
 import { fixed } from '../../format';
 import { t } from '../../i18n';
@@ -22,9 +22,8 @@ export function kegLevels(keg: Keg, left: number | null | undefined): { left: nu
   return { left: now, poured: Math.max(0, start - now), pct: start > 0 ? Math.max(0, Math.min(100, (now / start) * 100)) : null };
 }
 
-/** Litres in the keg at each point of a Laser Level's history. */
-export const volumeSeries = (h: History, vessel: Vessel): (number | null)[] =>
-  (h.distance ?? h.ts.map(() => null)).map((d) => vesselFill(d, vessel)?.volume ?? null);
+/** Litres in the keg at each point of a Laser Level's (or a scale's) history: the hub goes by the keg it was then. */
+export const volumeSeries = (h: History): (number | null)[] => h.volume ?? h.ts.map(() => null);
 
 /** Below this the bar shows the keg is nearly empty. */
 export const LOW_FILL = 15;

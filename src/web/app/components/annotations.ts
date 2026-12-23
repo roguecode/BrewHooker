@@ -1,4 +1,4 @@
-import { alertOfNote, type AlertEvent, type Brew, type BrewEventKind } from '@rapthooker/shared';
+import { alertOfNote, type AlertEvent, type Brew, type BrewEventKind, type Keg } from '@rapthooker/shared';
 import { t, tk } from '../i18n';
 
 /** A moment marked on a chart: a dashed vertical line with a small label at the top. */
@@ -55,6 +55,31 @@ export function brewAnnotations(
     });
   }
   if (brew.endedAt) out.push({ ts: brew.endedAt, label: t('Brew ended'), color: 'var(--violet-2)' });
+  return out.sort((a, b) => a.ts - b.ts);
+}
+
+/**
+ * When each beer was kegged up and its keg emptied (or each cylinder put on and taken off), for `<Chart annotations>`.
+ * One that ended because the next took its place is only marked by the next.
+ */
+export function kegAnnotations(kegs: readonly Keg[] | null | undefined): ChartAnnotation[] {
+  if (!kegs) return [];
+  const starts = new Set(kegs.map((k) => k.keggedAt));
+  const out: ChartAnnotation[] = [];
+  for (const k of kegs) {
+    const cylinder = k.container?.kind === 'co2';
+    const { name } = k;
+    const label = cylinder
+      ? name
+        ? t('New cylinder: {name}', { name })
+        : t('New cylinder')
+      : name
+        ? t('Kegged up: {name}', { name })
+        : t('Kegged up');
+    out.push({ ts: k.keggedAt, label: short(label), color: 'var(--violet-2)' });
+    if (k.endedAt !== null && !starts.has(k.endedAt))
+      out.push({ ts: k.endedAt, label: cylinder ? t('Cylinder taken off') : t('Keg empty') });
+  }
   return out.sort((a, b) => a.ts - b.ts);
 }
 

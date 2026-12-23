@@ -29,6 +29,7 @@ import {
   type ChartExclusion,
   type DecodedRaptB1,
   type DeviceKind,
+  type History,
   type Keg,
   type NearbyPill,
   type Offsets,
@@ -666,6 +667,25 @@ export class PillService extends EventEmitter {
     const now: MeasuredBy = { vessel: c?.vessel, platform: c?.scale };
     const kegs = now.vessel || now.platform ? this.measuredByKeg(id) : null;
     return (ts) => kegs?.(ts) ?? now;
+  }
+
+  /** A device's history with what was in the keg or container at each point, by what was there then. */
+  withContents(h: History): History {
+    const { distance, weight } = h;
+    if (!distance && !weight) return h;
+    const at = this.measuredBy(h.pillId);
+    if (distance) {
+      return { ...h, volume: h.ts.map((ts, i) => vesselFill(distance[i], at(ts).vessel ?? DEFAULT_VESSEL)?.volume ?? null) };
+    }
+    const values = h.ts.map((ts, i) => {
+      const { platform } = at(ts);
+      return platform ? platformValues(weight![i], platform) : null;
+    });
+    return {
+      ...h,
+      ...(values.some((v) => v !== null && v.volume !== null) ? { volume: values.map((v) => v?.volume ?? null) } : {}),
+      contents: values.map((v) => v?.contents ?? null),
+    };
   }
 
   /** Ranges left out of the pill's charts. */
