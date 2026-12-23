@@ -42,6 +42,7 @@ import type { WifiController } from '../screens/wifi/types.js';
 import type { Settings } from '../settings.js';
 import type { TokenService } from '../tokens.js';
 import {
+  fitScaleText,
   ScaleClient,
   ScaleRequestError,
   type ScaleClaim,
@@ -89,12 +90,19 @@ export interface ScaleServiceDeps {
   now?: () => number;
   /** Shorter waits (tests). */
   fast?: boolean;
-  /** How long the hub keeps raw readings: an older gap isn't filled from a scale's log. */
+  /** How many days the hub keeps raw readings (0: for ever). An older gap isn't filled from a scale's log. */
   rawRetentionDays?: number;
 }
 
 /** A scale's platform as the hub keeps it with the scale. */
 type SavedPlatform = Omit<ScaleBoardPlatform, 'pillId'>;
+
+/** A stretch a platform has no readings for (between two it has, ms), still to be filled from the scale's log. */
+interface Gap {
+  index: number;
+  from: number;
+  to: number;
+}
 
 /** What the hub keeps about a scale it has set up (scale_boards.json). Saved over what was there, so fields added later stay. */
 interface SavedBoard {
@@ -119,6 +127,8 @@ interface SavedBoard {
   platforms: SavedPlatform[];
   /** Platforms whose device was removed, that the scale is still to be told to switch off (it was away). */
   turnOff: number[];
+  /** Gaps in its platforms' readings that the hub hasn't been able to fill from its log yet. */
+  gaps: Gap[];
   /**
    * Its setup code, once the hub has known it to be right (from the scale's USB, or it got the hub on its hotspot or
    * took it over): so the hub can set it up from its hotspot again, or take it back, without asking. A secret, like the
@@ -134,6 +144,10 @@ interface Board {
   lastSeenAt: number | null;
   rssi: number | null;
   clockValid: boolean | null;
+  /** Its clock is right as far as anyone knows: it has the internet's time. */
+  clockNtp: boolean | null;
+  /** The ids of the last events it sent, to know one it sends again. */
+  heardIds: string[];
   relayStatus: ScaleBoard['relay'];
   error: string | null;
   /** The hub has asked it to update itself, and is waiting for it to come back. */
@@ -181,6 +195,12 @@ const GAP_INTERVALS = 2.5;
 const BACKFILL_MAX_MS = 7 * 86_400_000;
 /** Events missed in a gap are looked for from this long before it. */
 const EVENT_SLACK_MS = 5 * MINUTE;
+/** A scale's clock is wrong if it's this far from the hub's, and it wasn't set from the internet. */
+const CLOCK_OFF_MS = 2 * MINUTE;
+/** What it logs further ahead than this isn't kept: it would be the newest until that time came. */
+const FUTURE_MS = 5 * MINUTE;
+/** Gaps kept to fill, at most. */
+const MAX_GAPS = 50;
 /** One from the scale's log is one the hub had without an id if it's the same kind, this close and (a pour) as much. */
 const EVENT_MATCH_MS = 2 * MINUTE;
 const ENDED_KEEP_MS = 15 * MINUTE;
@@ -190,6 +210,10 @@ const UPDATE_MS = 6 * MINUTE;
 const CHECK_MS = 30_000;
 /** How long the Add device dialog waits for a look at the firmware's releases, when one is due. */
 const FIRMWARE_LOOK_MS = 4000;
+
+/** What a scale takes for its name and its platforms', and for the hub's (bytes). */
+const NAME_BYTES = 31;
+const HUB_BYTES = 63;
 
 /** A key a scale takes: 16-64 of A-Z a-z 0-9 - _. */
 const newKey = () => randomBytes(24).toString('base64url');
@@ -284,6 +308,8 @@ export class ScaleService extends EventEmitter {
         lastSeenAt: null,
         rssi: null,
         clockValid: null,
+        clockNtp: null,
+        heardIds: [],
         relayStatus: null,
         error: null,
         updating: false,
@@ -448,6 +474,8 @@ export class ScaleService extends EventEmitter {
         lastSeenAt: null,
         rssi: null,
         clockValid: null,
+        clockNtp: null,
+        heardIds: [],
         relayStatus: null,
         error: null,
         updating: false,
@@ -494,6 +522,7 @@ export class ScaleService extends EventEmitter {
       cfg: null,
       platforms,
       turnOff: [],
+      gaps: old?.gaps ?? [],
       code: code ?? old?.code ?? null,
     };
     // Given new keys (it hadn't proved it had the old ones): the old relay token goes.
@@ -502,7 +531,7 @@ export class ScaleService extends EventEmitter {
     const b = this.boards.get(id)!;
     b.lastSeenAt = this.now();
     b.error = null;
-    b.clockValid = info.clock?.valid ?? null;
+    this.takeClock(b, info);
     b.api = typeof info.api === 'number' ? info.api : b.api;
     b.update = info.update ?? null;
     b.selfUpdating = info.updating === true;
@@ -577,7 +606,10 @@ export class ScaleService extends EventEmitter {
     // The scale's clock isn't set (it says 0): it logs nothing until it is.
     const clockOk = r.time > 1_700_000_000;
     b.clockValid = clockOk;
-    if (!clockOk) this.need(id, 'time');
+    // Or it's ahead (set from a phone's that was wrong, say). One that may have the internet's time is believed.
+    const ahead = clockOk && b.clockNtp !== true && this.timeTrusted() && r.time * 1000 > now + FUTURE_MS;
+    if (!clockOk || ahead) this.need(id, 'time');
+    const wrong = !clockOk || (ahead && b.clockNtp === false);
     const devices = this.deps.pills.platformsOf(id);
     for (const p of r.scales ?? []) {
       const pillId = devices.get(p.index);
@@ -586,16 +618,23 @@ export class ScaleService extends EventEmitter {
 
     if (r.event === 'log') {
       const records = scaleLogRecordsSchema.safeParse(r.data ?? {});
-      if (records.success) this.logged(id, records.data.records, records.data.interval ?? 60);
+      if (records.success && !wrong) this.logged(id, records.data.records, records.data.interval ?? 60);
     } else if (r.event === 'online') {
       this.need(id, 'settings');
       this.need(id, 'gaps');
     } else if ((SCALE_EVENT_KINDS as readonly string[]).includes(r.event) && r.scale !== undefined) {
       const pillId = devices.get(r.scale);
-      const at = clockOk ? r.time * 1000 : now;
+      const at = wrong ? now : r.time * 1000;
+      // Its answer can get lost, and then it comes again.
+      const again = r.id !== undefined && b.heardIds.includes(r.id);
+      if (r.id !== undefined && !again) b.heardIds = [...b.heardIds, r.id].slice(-50);
       // One with an id is known by it (it may have been found in the scale's log first, at the time it keeps for it).
       const eventId = r.event_id ?? null;
-      if (pillId && !(eventId ? this.deps.store.hasScaleEventId(pillId, eventId) : this.deps.store.hasScaleEvent(pillId, at, r.event))) {
+      if (
+        pillId &&
+        !again &&
+        !(eventId ? this.deps.store.hasScaleEventId(pillId, eventId) : this.deps.store.hasScaleEvent(pillId, at, r.event))
+      ) {
         const data = r.data ?? {};
         const rowId = this.deps.store.addScaleEvent(pillId, at, r.event, data, eventId);
         this.emit('event', { id: rowId, pillId, at, kind: r.event as ScaleEventKind, data } satisfies ScaleEvent);
@@ -611,10 +650,11 @@ export class ScaleService extends EventEmitter {
 
   /** Records what a scale logged, and fills any gap before it from its own log. */
   private logged(id: string, records: { index: number; t: number; g: number }[], interval: number): void {
-    const devices = this.deps.pills.platformsOf(id);
+    const devices = this.recording(id);
     const b = this.boards.get(id);
-    const rssi = b?.rssi ?? null;
-    if (b) b.logInterval = interval;
+    if (!b) return;
+    b.logInterval = interval;
+    const gaps: Gap[] = [];
     const byIndex = new Map<number, { ts: number; weight: number }[]>();
     for (const r of records) byIndex.set(r.index, [...(byIndex.get(r.index) ?? []), { ts: r.t * 1000, weight: r.g }]);
     for (const [index, points] of byIndex) {
@@ -622,13 +662,25 @@ export class ScaleService extends EventEmitter {
       if (!pillId) continue;
       const first = Math.min(...points.map((p) => p.ts));
       const last = this.deps.pills.lastReadingAt(pillId);
-      if (last !== null && first - last > GAP_INTERVALS * interval * 1000) void this.fillGap(id, index, last, first);
-      this.deps.pills.scaleReadings(pillId, points, rssi);
+      if (last !== null && first - last > GAP_INTERVALS * interval * 1000) gaps.push({ index, from: last, to: first });
+    }
+    if (gaps.length) {
+      this.noteGaps(id, gaps);
+      this.need(id, 'missing');
+    }
+    for (const [index, points] of byIndex) {
+      const pillId = devices.get(index);
+      if (pillId) this.deps.pills.scaleReadings(pillId, points, b.rssi);
     }
   }
 
+  /** A scale's platforms with readings to keep, by their number: not the archived ones. */
+  private recording(id: string): Map<number, string> {
+    return new Map([...this.deps.pills.platformsOf(id)].filter(([, pillId]) => this.deps.pills.get(pillId)?.archived === false));
+  }
+
   /** Asks for a job to be done for a scale soon (once, however many reports ask for it). */
-  private need(id: string, what: 'settings' | 'time' | 'gaps'): void {
+  private need(id: string, what: 'settings' | 'time' | 'gaps' | 'missing'): void {
     const set = this.todo.get(id) ?? new Set<string>();
     const first = set.size === 0;
     set.add(what);
@@ -644,9 +696,10 @@ export class ScaleService extends EventEmitter {
     await this.serial(id, async () => {
       try {
         const { client, info } = await this.trusted(id);
-        if (set.has('time') && info.clock && !info.clock.valid) await this.setTime(client);
+        if (this.clockWrong(info)) await this.setTime(client);
         if (set.has('settings')) await this.sync(id, client, info);
         if (set.has('gaps')) await this.fillGaps(id, client, info);
+        else if (set.has('missing')) await this.fillMissing(id, client, info);
       } catch (err) {
         this.fail(id, err);
       }
@@ -686,7 +739,7 @@ export class ScaleService extends EventEmitter {
           now.lastSeenAt = Math.max(now.lastSeenAt ?? 0, this.now());
           now.error = null;
           if (typeof info.wifi.rssi === 'number') now.rssi = info.wifi.rssi;
-          now.clockValid = info.clock?.valid ?? now.clockValid;
+          this.takeClock(now, info);
           if (info.relay) {
             now.relayStatus = {
               enabled: info.relay.enabled,
@@ -804,24 +857,33 @@ export class ScaleService extends EventEmitter {
 
   /** Fills every platform's gap since its last reading from the scale's log (after the scale or the hub was away). */
   private async fillGaps(id: string, client: ScaleClient, info: ScaleInfo): Promise<void> {
-    for (const [index, pillId] of this.deps.pills.platformsOf(id)) {
+    const now = this.now();
+    const least = Math.max(2 * MINUTE, 1.5 * (this.boards.get(id)?.logInterval ?? 60) * 1000);
+    const gaps = [...this.recording(id)].flatMap(([index, pillId]): Gap[] => {
       const last = this.deps.pills.lastReadingAt(pillId);
-      if (last === null) continue;
-      await this.backfill(id, client, pillId, index, last, this.now(), hasEventIds(info));
-    }
+      return last !== null && now - last >= least ? [{ index, from: last, to: now }] : [];
+    });
+    if (gaps.length) this.noteGaps(id, gaps);
+    await this.fillMissing(id, client, info);
   }
 
-  private fillGap(id: string, index: number, from: number, to: number): Promise<void> {
-    return this.serial(id, async () => {
-      const pillId = this.deps.pills.platformsOf(id).get(index);
-      if (!pillId) return;
-      try {
-        const { client, info } = await this.trusted(id);
-        await this.backfill(id, client, pillId, index, from, to, hasEventIds(info));
-      } catch (err) {
-        this.fail(id, err);
-      }
-    });
+  /** Keeps gaps until they're filled: once newer readings are in, nothing else says they're there. */
+  private noteGaps(id: string, gaps: Gap[]): void {
+    const b = this.boards.get(id);
+    if (b) this.write(id, { ...b.saved, gaps: [...b.saved.gaps, ...gaps].slice(-MAX_GAPS) });
+  }
+
+  /** Fills the gaps noted, and forgets each once it's done. */
+  private async fillMissing(id: string, client: ScaleClient, info: ScaleInfo): Promise<void> {
+    for (const gap of this.boards.get(id)?.saved.gaps ?? []) {
+      const pillId = this.recording(id).get(gap.index);
+      // An archived platform's waits until it's back (or until it's too old to fill).
+      if (!pillId && this.deps.pills.platformsOf(id).has(gap.index) && gap.to > this.now() - BACKFILL_MAX_MS) continue;
+      if (pillId) await this.backfill(id, client, pillId, gap.index, gap.from, gap.to, hasEventIds(info));
+      const now = this.boards.get(id);
+      if (!now) return;
+      this.write(id, { ...now.saved, gaps: now.saved.gaps.filter((g) => g !== gap) });
+    }
   }
 
   /**
@@ -837,26 +899,31 @@ export class ScaleService extends EventEmitter {
     to: number,
     events = false,
   ): Promise<number> {
-    const keep = Math.min(BACKFILL_MAX_MS, (this.deps.rawRetentionDays ?? 365) * 86_400_000);
+    // (0 days: the hub keeps them all.)
+    const days = this.deps.rawRetentionDays || Infinity;
+    const keep = Math.min(BACKFILL_MAX_MS, days * 86_400_000);
     const start = Math.max(from, this.now() - keep);
-    if (to - start < 2 * MINUTE) return 0;
     let added = 0;
     // 2000 points of its log interval each per request: the scale averages its log over buckets of at least that, so
     // these are its records as it logged them.
     const interval = this.boards.get(id)?.logInterval ?? 60;
     const span = 2000 * interval;
+    // Each lot goes in once the next has something newer, so only the newest of them all is news.
+    let lot: { ts: number; weight: number }[] = [];
+    const put = (more: boolean) => {
+      if (lot.length) added += this.deps.pills.scaleReadings(pillId, lot, null, { quiet: true, more });
+    };
     for (let s = Math.floor(start / 1000) + 1; s < Math.floor(to / 1000); s += span) {
       const e = Math.min(s + span, Math.floor(to / 1000));
       const h = await client.history(index, s, e, 2000);
       const points = h.p.map(([t, g]) => ({ ts: t * 1000, weight: g })).filter((p) => p.ts > from && p.ts < to);
-      added += this.deps.pills.scaleReadings(pillId, points, null, { quiet: true });
+      if (!points.length) continue;
+      put(true);
+      lot = points;
     }
+    put(false);
     if (added) this.deps.log.info({ pillId, added, from: new Date(from).toISOString() }, "filled a gap from a scale's log");
-    if (events) {
-      await this.missedEvents(client, pillId, index, start, to).catch((err: Error) =>
-        this.deps.log.debug({ pillId, err: err.message }, "couldn't look for events a scale sent while the hub was away"),
-      );
-    }
+    if (events) await this.missedEvents(client, pillId, index, start, to);
     return added;
   }
 
@@ -907,6 +974,18 @@ export class ScaleService extends EventEmitter {
     return this.deps.clockTrusted?.() ?? true;
   }
 
+  private takeClock(b: Board, { clock }: ScaleInfo): void {
+    if (!clock) return;
+    b.clockValid = clock.valid;
+    b.clockNtp = clock.valid && clock.source === 'ntp';
+  }
+
+  /** A scale has no time, or one that didn't come from the internet and isn't the hub's. */
+  private clockWrong({ clock }: ScaleInfo): boolean {
+    if (!clock) return false;
+    return !clock.valid || (clock.source !== 'ntp' && Math.abs(clock.epoch * 1000 - this.now()) > CLOCK_OFF_MS);
+  }
+
   /** Gives a scale the hub's time, if the hub's clock can be believed (the scale keeps NTP's over it). */
   private async setTime(client: ScaleClient): Promise<void> {
     if (this.timeTrusted()) await client.time(this.now()).catch(() => undefined);
@@ -934,16 +1013,16 @@ export class ScaleService extends EventEmitter {
     for (const [id, b] of this.boards) {
       if (this.states.get(id) !== this.state(b)) this.changed(id);
       const quiet = b.lastSeenAt === null || now - b.lastSeenAt > QUIET_MS;
-      if ((quiet || now - b.infoAt > INFO_MS) && !this.locks.has(id) && !b.updating) {
+      if ((quiet || b.saved.gaps.length || now - b.infoAt > INFO_MS) && !this.locks.has(id) && !b.updating) {
         void this.serial(id, async () => {
           try {
             const { client, info } = await this.trusted(id);
+            if (this.clockWrong(info)) await this.setTime(client);
             // Heard from again (it may not have known where to report): put its settings right and fill the gap.
             if (quiet) {
               await this.sync(id, client, info);
               await this.fillGaps(id, client, info);
-            }
-            if (info.clock && !info.clock.valid) await this.setTime(client);
+            } else await this.fillMissing(id, client, info);
             this.changed(id);
           } catch (err) {
             this.fail(id, err);
@@ -1216,8 +1295,8 @@ export class ScaleService extends EventEmitter {
     }
     return {
       token: old?.token ?? pend!.token,
-      hub: shownHubName(this.deps.settings.hub().name) || NEW_HUB_NAME,
-      name: (name || had?.name || SCALE_NAME).slice(0, 31),
+      hub: fitScaleText(shownHubName(this.deps.settings.hub().name) || NEW_HUB_NAME, HUB_BYTES),
+      name: fitScaleText(name || had?.name || SCALE_NAME, NAME_BYTES),
       link: { url: urls.link, token: old?.linkToken ?? pend!.linkToken },
       relay: { enabled: had?.relay ?? true, url: urls.relay, token: relayToken! },
       settings: { log: { enabled: true, interval: 60 } },
@@ -1300,7 +1379,8 @@ export class ScaleService extends EventEmitter {
       const client = await this.reach(id);
       const b = this.boards.get(id)!;
       const body: Record<string, unknown> = {};
-      if (patch.name !== undefined) body.name = patch.name;
+      const name = patch.name === undefined ? undefined : fitScaleText(patch.name, NAME_BYTES);
+      if (name !== undefined) body.name = name;
       if (patch.relay !== undefined) {
         const urls = await this.urls(client.host);
         let relayToken = b.saved.relayToken;
@@ -1318,7 +1398,7 @@ export class ScaleService extends EventEmitter {
         body.scales = patch.platforms.map((p) => ({
           index: p.index,
           enabled: p.enabled,
-          ...(p.name ? { name: p.name } : {}),
+          ...(p.name ? { name: fitScaleText(p.name, NAME_BYTES) } : {}),
           ...(p.dt !== undefined ? { dt: p.dt } : {}),
           ...(p.sck !== undefined ? { sck: p.sck } : {}),
         }));
@@ -1334,7 +1414,7 @@ export class ScaleService extends EventEmitter {
       if (patch.betas !== undefined) await client.update('check').catch(() => undefined);
       const info = await client.info().catch(() => undefined);
       this.takeSettings(id, settings, info);
-      if (patch.name !== undefined) this.write(id, { ...this.boards.get(id)!.saved, name: patch.name });
+      if (name !== undefined) this.write(id, { ...this.boards.get(id)!.saved, name });
       for (const p of this.boards.get(id)!.saved.platforms) {
         if (p.enabled && patch.platforms?.some((x) => x.index === p.index && x.enabled)) {
           this.ensureDevice(id, p);
@@ -1418,7 +1498,7 @@ export class ScaleService extends EventEmitter {
   private nameChanged(id: string, index: number, name: string): void {
     const b = this.boards.get(id);
     const p = b?.saved.platforms.find((x) => x.index === index);
-    const want = name.trim().slice(0, 31);
+    const want = fitScaleText(name, NAME_BYTES);
     if (!b || !p || !want || p.name === want) return;
     const key = `${id}:${index}`;
     clearTimeout(this.nameTimers.get(key));
@@ -1562,6 +1642,9 @@ function upgradeBoard(raw: Record<string, unknown>, id: string): SavedBoard {
     betas: raw.betas === true,
     cfg: str('cfg'),
     turnOff: Array.isArray(raw.turnOff) ? raw.turnOff.filter((i): i is number => Number.isInteger(i) && i >= 0 && i < MAX_PLATFORMS) : [],
+    gaps: (Array.isArray(raw.gaps) ? (raw.gaps as Partial<Gap>[]) : []).flatMap((g) =>
+      Number.isInteger(g?.index) && Number.isFinite(g.from) && Number.isFinite(g.to) ? [{ index: g.index!, from: g.from!, to: g.to! }] : [],
+    ),
     code: parseScaleCode(str('code') ?? ''),
     platforms: Array.from({ length: MAX_PLATFORMS }, (_, index) => {
       const p = list.find((x) => x?.index === index) ?? {};

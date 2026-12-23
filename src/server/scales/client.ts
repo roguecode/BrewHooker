@@ -167,6 +167,18 @@ export interface ScaleStatus {
   [key: string]: unknown;
 }
 
+/** A name cut to what a scale takes: it counts UTF-8 bytes, so letters with accents count twice. */
+export function fitScaleText(text: string, bytes: number): string {
+  let out = '';
+  let n = 0;
+  for (const c of text.trim()) {
+    n += Buffer.byteLength(c);
+    if (n > bytes) break;
+    out += c;
+  }
+  return out.trim();
+}
+
 /** What a scale with key `token` answers to `challenge` (the firmware's /api/info). */
 export function scaleProof(token: string, id: string, challenge: string): string {
   return createHmac('sha256', token).update(`rbscale-proof:${id}:${challenge}`).digest('hex');

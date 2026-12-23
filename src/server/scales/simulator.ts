@@ -318,6 +318,11 @@ export class FakeScale extends EventEmitter {
   linkCut = false;
   /** Its answers to this many changes get lost, though it makes them. */
   loseAnswers = 0;
+  /** What's been read from it (paths), and what it hangs up on instead of answering. */
+  readonly reads: string[] = [];
+  hangUpOn: RegExp | null = null;
+  /** How far its clock is ahead of the right time, s. */
+  clockAhead = 0;
   /** The events it kept in its log (/api/events), as the firmware keeps them. */
   readonly eventLog: { index: number; t: number; name: string; data: Record<string, unknown> }[] = [];
   private readonly opts: Required<
@@ -657,7 +662,7 @@ export class FakeScale extends EventEmitter {
   /** Logs what every platform weighs now and reports it (as the firmware does every log interval). */
   async tick(): Promise<void> {
     if (!this.online || !this.clockValid || !this.log.enabled) return;
-    const t = Math.floor(Date.now() / 1000);
+    const t = this.clock();
     const records: { index: number; t: number; g: number }[] = [];
     this.platforms.forEach((p, index) => {
       if (!p.enabled) return;
@@ -710,7 +715,7 @@ export class FakeScale extends EventEmitter {
       event,
       id: `${this.id}-1-${this.sent.length + 1}`,
       ...(eventId ? { event_id: eventId } : {}),
-      time: this.clockValid ? (time ?? Math.floor(Date.now() / 1000)) : 0,
+      time: this.clockValid ? (time ?? this.clock()) : 0,
       device: {
         id: this.id,
         name: this.name,
@@ -767,16 +772,25 @@ export class FakeScale extends EventEmitter {
     this.cfg++;
   }
 
+  /** The time it has, s. */
+  private clock(): number {
+    return Math.floor(Date.now() / 1000) + this.clockAhead;
+  }
+
   /** A hub's time, taken as the firmware does: not over NTP's. */
   private setClock(epoch: number): boolean {
     if (epoch < 1_700_000_000 || (this.clockValid && this.clockSource === 'ntp')) return false;
     this.clockValid = true;
     this.clockSource = 'browser';
+    this.clockAhead = epoch - Math.floor(Date.now() / 1000);
     this.timesSet.push(epoch);
     return true;
   }
 
   private applySettings(b: Record<string, unknown>): string | null {
+    const names = [b, ...(Array.isArray(b.scales) ? (b.scales as Record<string, unknown>[]) : [])].map((x) => x.name);
+    // It counts bytes.
+    if (names.some((n) => typeof n === 'string' && Buffer.byteLength(n) > 31)) return 'name is too long';
     if (typeof b.name === 'string') this.name = b.name;
     const log = b.log as { enabled?: boolean; interval?: number } | undefined;
     if (log) this.log = { enabled: log.enabled ?? this.log.enabled, interval: log.interval ?? this.log.interval };
@@ -904,7 +918,7 @@ export class FakeScale extends EventEmitter {
       clock: {
         valid: this.clockValid,
         source: this.clockValid ? this.clockSource : 'none',
-        epoch: this.clockValid ? Math.floor(Date.now() / 1000) : 0,
+        epoch: this.clockValid ? this.clock() : 0,
       },
       scales: this.platforms.flatMap((p, index) =>
         p.enabled ? [{ index, id: `${this.id}-${index}`, name: p.name, kind: p.kind, ok: true, calibrated: p.factor !== 0 }] : [],
@@ -935,6 +949,8 @@ export class FakeScale extends EventEmitter {
     const token = String(b.token ?? '');
     if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return 'token: 16-64 letters, digits, - or _';
     if (wifi && (!b.ssid || String(b.ssid).length > 32)) return 'ssid: the network to join (1-32 characters)';
+    if (Buffer.byteLength(String(b.hub ?? '')) > 63) return 'hub: up to 63 characters';
+    if (Buffer.byteLength(String(b.name ?? '')) > 31) return 'name: up to 31 characters';
     return null;
   }
 
@@ -982,6 +998,11 @@ export class FakeScale extends EventEmitter {
     const raw = Buffer.concat(chunks);
     const url = new URL(req.url ?? '/', 'http://scale');
     const path = url.pathname;
+    if (req.method === 'GET') this.reads.push(path);
+    if (this.hangUpOn?.test(path)) {
+      req.socket.destroy();
+      return;
+    }
     let b: Record<string, unknown> = {};
     if (raw.length && (req.headers['content-type'] ?? '').includes('json')) {
       try {
@@ -1006,7 +1027,7 @@ export class FakeScale extends EventEmitter {
     if (get && path === '/api/status') {
       return send(200, {
         time: {
-          epoch: this.clockValid ? Math.floor(Date.now() / 1000) : 0,
+          epoch: this.clockValid ? this.clock() : 0,
           valid: this.clockValid,
           source: this.clockValid ? this.clockSource : 'none',
         },

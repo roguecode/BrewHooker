@@ -1414,13 +1414,14 @@ export class PillService extends EventEmitter {
    * Readings a scale logged for a platform: the weight on it (g) at times on the scale's own clock. Ones newer than
    * anything kept are recorded as they come (and go to webhooks, alerts and MQTT); older ones go in their place quietly.
    * `quiet` (a gap filled from the scale's log after the hub was away): all of them do, apart from the newest, which
-   * is what it weighs now as far as the hub knows. A reading kept already is skipped. Returns how many were new.
+   * is what it weighs now as far as the hub knows, unless there are `more` to come. A reading kept already is skipped.
+   * Returns how many were new.
    */
   scaleReadings(
     id: string,
     points: readonly { ts: number; weight: number }[],
     rssi: number | null,
-    opts: { quiet?: boolean } = {},
+    opts: { quiet?: boolean; more?: boolean } = {},
   ): number {
     const s = this.pills.get(id);
     if (!s?.config.scale || s.config.archived) return 0;
@@ -1441,7 +1442,7 @@ export class PillService extends EventEmitter {
         weight: Math.round(p.weight * 10) / 10,
         flags: 0,
       };
-      if ((s.lastReadingAt === null || raw.ts > s.lastReadingAt) && (!opts.quiet || p === newest)) {
+      if ((s.lastReadingAt === null || raw.ts > s.lastReadingAt) && (!opts.quiet || (p === newest && !opts.more))) {
         this.commit(s, raw, { learnGap: !opts.quiet });
         added++;
       } else if (this.store.addReading(s.id, { ...raw, rssi: null })) {

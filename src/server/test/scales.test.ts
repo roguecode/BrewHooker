@@ -143,6 +143,7 @@ async function hub(
       fast: true,
       clockTrusted: opts.clockTrusted,
       now: opts.now,
+      rawRetentionDays: config.rawRetentionDays,
     });
   const scales = service();
   scales.load();
@@ -996,6 +997,26 @@ describe('RogueBrew Scales', () => {
     expect(scales.get(fake.id)!.platforms).toHaveLength(MAX_PLATFORMS);
   });
 
+  it('cuts names to what a scale takes, which counts an accented letter as two', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
+    const { app, pills, scales } = await hub({ fakes: [fake] });
+    const patch = (url: string, payload: object) => app.inject({ method: 'PATCH', url, headers: owner, payload });
+    const named = await app.inject({
+      method: 'PUT',
+      url: '/api/settings/hub',
+      headers: owner,
+      payload: { ...(await app.inject({ url: '/api/settings/hub' })).json<object>(), name: 'ビール醸造所のハブ・地下室の冷蔵庫のとなり' },
+    });
+    expect(named.statusCode).toBe(200);
+    await scales.startSetup({ via: 'lan', address: fake.address, name: 'Kühlschrank für Fässer, Keller' });
+    expect(await finished(scales)).toMatchObject({ state: 'done' });
+    expect(fake.name).toBe('Kühlschrank für Fässer, Kell');
+    const id = scaleDeviceId(fake.id, 1);
+    pills.update(id, { name: 'Weißbier-Fass überm Kühlschrank' });
+    await until(() => fake.platforms[1]!.name === 'Weißbier-Fass überm Kühlschr');
+    expect((await patch(`/api/scales/${fake.id}`, { name: 'Fässer für Kühlschrank, Keller' })).statusCode).toBe(200);
+  });
+
   it("gives a scale the hub's time only once the hub's clock can be believed, and never over NTP's", async () => {
     let trusted = false;
     const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000, noClock: true });
@@ -1021,6 +1042,126 @@ describe('RogueBrew Scales', () => {
     expect(ntp.clockSource).toBe('ntp');
   });
 
+  it("fetches a gap again if the scale didn't answer, even after the hub has started again", async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    const { scales, store, service } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const id = scaleDeviceId(fake.id, 0);
+    const t0 = Math.floor(Date.now() / 1000) - 3600;
+    const log = (t: number) => fake.report('log', undefined, { interval: 60, records: [{ index: 0, t, g: 13_000 }] }, t);
+    await log(t0);
+    for (let i = 1; i <= 5; i++) fake.records[0]!.push([t0 + i * 60, 13_000 - i]);
+    fake.eventLog.push({ index: 0, t: t0 + 120, name: 'leak', data: { rate_g_per_h: 60 } });
+    fake.hangUpOn = /history/;
+    await log(t0 + 360);
+    await until(() => fake.reads.includes('/api/history'));
+    await log(t0 + 420);
+    expect(store.countReadings(id)).toBe(3);
+
+    scales.stop();
+    fake.hangUpOn = /events/;
+    const again = service();
+    again.load();
+    again.start();
+    cleanups.push(() => again.stop());
+    await until(() => store.countReadings(id) === 8);
+    expect(again.events(id)).toEqual([]);
+    fake.hangUpOn = null;
+    await until(() => again.events(id).length === 1);
+    // Done: it isn't asked for again.
+    await until(() => JSON.parse(store.listScaleBoardRows()[0]!.json).gaps.length === 0);
+  });
+
+  it('fills a short gap in a log kept every 10 seconds', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 10_000 });
+    const { scales, store } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const id = scaleDeviceId(fake.id, 0);
+    const t0 = Math.floor(Date.now() / 1000) - 3600;
+    const log = (t: number) => fake.report('log', undefined, { interval: 10, records: [{ index: 0, t, g: 13_000 }] }, t);
+    await log(t0);
+    for (let i = 1; i <= 5; i++) fake.records[0]!.push([t0 + i * 10, 13_000 - i]);
+    await log(t0 + 60);
+    await until(() => store.countReadings(id) >= 7);
+  });
+
+  it("doesn't fetch an archived platform's log over and over, and fills it in once it's back", async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    const { pills, scales, store } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const id = scaleDeviceId(fake.id, 0);
+    const t0 = Math.floor(Date.now() / 1000) - 3600;
+    const log = async (t: number) => {
+      fake.records[0]!.push([t, 13_000]);
+      await fake.report('log', undefined, { interval: 60, records: [{ index: 0, t, g: 13_000 }] }, t);
+    };
+    await log(t0);
+    pills.update(id, { archived: true });
+    for (let i = 1; i <= 6; i++) await log(t0 + i * 60);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(fake.reads.filter((p) => p === '/api/history')).toEqual([]);
+    expect(store.countReadings(id)).toBe(1);
+
+    pills.update(id, { archived: false });
+    await log(t0 + 420);
+    await until(() => store.countReadings(id) === 8);
+  });
+
+  it('only says what the newest reading was after a gap that takes several goes to fill', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    const { pills, scales, store } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const id = scaleDeviceId(fake.id, 0);
+    const t0 = Math.floor(Date.now() / 1000) - 5 * 86_400;
+    await fake.report('log', undefined, { interval: 60, records: [{ index: 0, t: t0, g: 13_000 }] }, t0);
+    const said: number[] = [];
+    pills.on('reading', (pillId: string, r: { ts: number }) => pillId === id && said.push(r.ts));
+    for (let h = 1; h < 5 * 24; h++) fake.records[0]!.push([t0 + h * 3600, 13_000 - h]);
+    await fake.report('online', undefined, { reason: 'boot' });
+    await until(() => store.countReadings(id) === 5 * 24);
+    expect(said).toEqual([(t0 + (5 * 24 - 1) * 3600) * 1000]);
+  });
+
+  it("puts a scale's clock right when it's wrong, and leaves out what it logged in the future", async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    const { pills, scales } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const id = scaleDeviceId(fake.id, 0);
+    // Set from a phone whose clock is two days ahead, with no internet for it to get the time from.
+    fake.clockSource = 'browser';
+    await fake.report('online', undefined, { reason: 'boot' });
+    await until(() => fake.reads.includes('/api/settings'));
+    await new Promise((r) => setTimeout(r, 100));
+    fake.clockAhead = 2 * 86_400;
+    await fake.tick();
+    await until(() => Math.abs(fake.clockAhead) < 5);
+    await fake.tick();
+    await until(() => pills.get(id)?.live.latest != null);
+    expect(pills.get(id)!.live.latest!.ts).toBeLessThan(Date.now() + 5000);
+  });
+
+  it('keeps an event it is sent twice once, even with no time on it', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000, noClock: true });
+    const { app, scales } = await hub({ fakes: [fake], clockTrusted: () => false });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const report = {
+      method: 'POST' as const,
+      url: '/api/scales/report',
+      headers: { authorization: `Bearer ${fake.link.token}` },
+      payload: { schema: 1, event: 'refill', id: `${fake.id}-3-7`, time: 0, device: { id: fake.id }, scale: 0, data: { added_g: 6000 } },
+    };
+    expect((await app.inject(report)).statusCode).toBe(200);
+    await new Promise((r) => setTimeout(r, 20));
+    // The answer got lost on the way, so it's sent again.
+    expect((await app.inject(report)).statusCode).toBe(200);
+    expect(scales.events(scaleDeviceId(fake.id, 0))).toHaveLength(1);
+  });
   it('lets go of a scale when it is removed, with its platforms and its relay token', async () => {
     const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
     const { app, pills, scales, tokens } = await hub({ fakes: [fake] });
