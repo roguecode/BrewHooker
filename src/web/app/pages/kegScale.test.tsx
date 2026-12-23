@@ -159,6 +159,20 @@ describe('Kegging up on a scale', () => {
     expect(view.calls('POST /api/kegs')[0]!.body).toMatchObject({ container: { emptyG: 3100, capacityG: 9595 } });
   });
 
+  it('goes by how the platform is set up now, though that changed while the dialog was open', async () => {
+    const pill = scale();
+    const { view, dialog } = await open(pill, routes({ gross: 23_000 }));
+    const empty = dialog.getByLabelText('Empty, it weighs (kg)') as HTMLInputElement;
+    expect(empty.value).toBe('4.2');
+    // Someone weighs it empty from another browser.
+    const now = { ...pill, scale: { ...pill.scale!, emptyG: 4350 } };
+    view.rerender(<KegPanel pill={now} />);
+    expect(empty.value).toBe('4.35');
+    fireEvent.submit(dialog.getByLabelText('Name').closest('form')!);
+    await waitFor(() => expect(view.calls('POST /api/kegs')).toHaveLength(1));
+    expect(view.calls('POST /api/kegs')[0]!.body).toMatchObject({ container: { emptyG: 4350 } });
+  });
+
   it('asks what it weighs empty when the platform was never set up, and takes nothing on it for no keg', async () => {
     const pill = scale({ scale: { ...scale().scale!, emptyG: 0, capacityG: 0 } });
     const { view, dialog } = await open(pill, routes({ gross: -12 }));
@@ -317,6 +331,27 @@ describe("Changing a scale's settings with a beer on tap", () => {
     save();
     await waitFor(() => expect(view.calls('PATCH /api/pills/*/scale')).toHaveLength(3));
     expect(view.calls('PATCH /api/pills/*/scale')[2]!.body).toMatchObject({ container: 'co2', endKeg: true });
+  });
+});
+
+describe("What's on a scale", () => {
+  it("keeps what's been typed when something else about it changes", async () => {
+    const pill = co2Scale();
+    const view = await renderWithHub(<ScalePlatformPanel pill={pill} />, {
+      pills: [pill],
+      routes: { 'GET /api/pills/*/scale/events': [], 'PATCH /api/pills/*/scale': pill.scale! },
+    });
+    const box = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+    fireEvent.change(box('Container'), { target: { value: 'keg' } });
+    fireEvent.change(box('It holds (kg)'), { target: { value: '19.19' } });
+    // Weighed empty, alongside.
+    view.rerender(<ScalePlatformPanel pill={{ ...pill, scale: { ...pill.scale!, emptyG: 4310 } }} />);
+    expect([box('Container').value, box('It holds (kg)').value, box('Empty, it weighs (kg)').value]).toEqual(['keg', '19.19', '4.31']);
+    fireEvent.submit(box('Container').closest('form')!);
+    await waitFor(() => expect(view.calls('PATCH /api/pills/*/scale')).toHaveLength(1));
+    expect(view.calls('PATCH /api/pills/*/scale')[0]!.body).toEqual({ container: 'keg', capacityG: 19_190 });
+    // Saved: they show what the scale has.
+    await waitFor(() => expect(box('It holds (kg)').value).toBe('6'));
   });
 });
 

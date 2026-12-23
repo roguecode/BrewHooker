@@ -188,7 +188,7 @@ export function KegModal({ pill, keg, onClose }: { pill: Pill; keg: Keg | null; 
                 inputMode="decimal"
                 min={0}
                 max={30}
-                step={0.1}
+                step={0.01}
                 value={abv}
                 onChange={(e) => setAbv(e.target.value)}
                 placeholder="5.2"

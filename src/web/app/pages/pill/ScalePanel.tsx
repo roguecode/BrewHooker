@@ -124,12 +124,14 @@ function ContainerForm({ pill, canEdit }: { pill: Pill; canEdit: boolean }) {
     }),
     [p.container, p.emptyG, p.capacityG, p.density, p.lowPct, p.leakGph, pours.shown, u, smallPerG, lb],
   );
-  const [form, setForm] = useState(shown);
+  // Only what's been typed: the scale (or another browser) can change the rest meanwhile, weighing it empty, say.
+  const [typed, setTyped] = useState<Partial<ReturnType<typeof shown>>>({});
+  const form = { ...shown(), ...typed };
   const [busy, setBusy] = useState(false);
   const [different, setDifferent] = useState(false);
-  // The scale (or another browser) can change them: an empty or full weighing, say.
-  useEffect(() => setForm(shown()), [shown]);
-  const set = (k: keyof ReturnType<typeof shown>) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  // In another unit, what was typed means something else.
+  useEffect(() => setTyped({}), [u.weight, u.pourLabel]);
+  const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setTyped((f) => ({ ...f, [k]: e.target.value }));
   const keg = form.container === 'keg';
   // Something's on tap (or in use), and what's changed says how much of it there is.
   const active = pill.keg ?? pill.cylinder ?? null;
@@ -169,6 +171,7 @@ function ContainerForm({ pill, canEdit }: { pill: Pill; canEdit: boolean }) {
       const platform = await scalesApi.patchPlatform(pill.id, patch);
       upsertPill({ ...pill, scale: platform, ...(patch.endKeg ? { keg: null, cylinder: null } : {}) });
       setDifferent(false);
+      setTyped({});
       toast({ tone: 'success', title: t('Saved on the scale') });
     } catch (err) {
       toast({ tone: 'error', title: t("Couldn't save"), body: errorText(err) });
@@ -233,7 +236,7 @@ function ContainerForm({ pill, canEdit }: { pill: Pill; canEdit: boolean }) {
           usual={pours.usual}
           drinks={p.drinkMaxMl !== null}
           disabled={!canEdit || busy}
-          onChange={(x) => setForm((f) => ({ ...f, ...x }))}
+          onChange={(x) => setTyped((f) => ({ ...f, ...x }))}
         />
       )}
       {canEdit && active && measuring && !other && <DifferentKeg keg={active} checked={different} onChange={setDifferent} />}

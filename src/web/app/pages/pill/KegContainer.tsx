@@ -113,23 +113,30 @@ export function useContainerForm(pill: Pill, keg: Keg | null, kind: KegKind, on:
   const p = platformOf(pill);
   const past = keg !== null && keg.endedAt !== null;
   const { types, add } = useKegTypes(on);
-  const [asIs] = useState<KegContainer>(() => {
-    const had = (keg ?? pill.keg ?? pill.cylinder)?.container;
-    return past && had ? had : { kind, name: had?.name ?? '', emptyG: p.emptyG, capacityG: p.capacityG, density: p.density };
-  });
+  const had = (keg ?? pill.keg ?? pill.cylinder)?.container;
+  const [before] = useState(past ? had : undefined);
+  // As the platform is set up now, which can change while this is open. An earlier keg is as it was.
+  const asIs: KegContainer = before ?? {
+    kind,
+    name: had?.name ?? '',
+    emptyG: p.emptyG,
+    capacityG: p.capacityG,
+    density: p.density,
+  };
   // A platform nobody has set up yet: what the keg weighs empty has to be given.
   const unset = asIs.emptyG === 0 && asIs.capacityG === 0;
   const asIsEmpty = unset ? null : asIs.emptyG;
-  const shown = (g: number | null) => (g === null ? '' : plain(u.weightValue(g), 2));
   const [choice, setChoice] = useState<Choice>('as-is');
-  // The weight picked, kept as it is until the box is changed: the box shows it rounded.
-  const [picked, setPicked] = useState<number | null>(asIsEmpty);
-  const [empty, setEmpty] = useState(() => shown(asIsEmpty));
+  /** What's typed for its empty weight: until then it's what's picked, exactly (the box shows it rounded). */
+  const [typed, setTyped] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [holds, setHolds] = useState('');
 
   const type = choice.startsWith('type:') ? types?.find((x) => `type:${x.id}` === choice) : undefined;
-  const typedEmpty = empty === shown(picked) ? picked : u.weightFromDisplay(typedNumber(empty));
+  const picked = choice === 'as-is' ? asIsEmpty : (type?.emptyG ?? null);
+  const shown = picked === null ? '' : plain(u.weightValue(picked), 2);
+  const empty = typed ?? shown;
+  const typedEmpty = empty === shown ? picked : u.weightFromDisplay(typedNumber(empty));
   const emptyG = typedEmpty === null || !Number.isFinite(typedEmpty) ? NaN : Math.round(typedEmpty * 10) / 10;
   const size = typedNumber(holds);
   const newType = {
@@ -149,7 +156,7 @@ export function useContainerForm(pill: Pill, keg: Keg | null, kind: KegKind, on:
     capacityG,
     density: asIs.density,
   };
-  const changed = choice !== 'as-is' || empty !== shown(asIsEmpty);
+  const changed = choice !== 'as-is' || empty !== shown;
 
   return {
     kind,
@@ -160,12 +167,10 @@ export function useContainerForm(pill: Pill, keg: Keg | null, kind: KegKind, on:
     choice,
     pick: (next) => {
       setChoice(next);
-      const g = next === 'as-is' ? asIsEmpty : next === 'new' ? null : (types?.find((x) => `type:${x.id}` === next)?.emptyG ?? null);
-      setPicked(g);
-      setEmpty(shown(g));
+      setTyped(null);
     },
     empty,
-    setEmpty,
+    setEmpty: setTyped,
     name,
     setName,
     holds,
@@ -175,8 +180,7 @@ export function useContainerForm(pill: Pill, keg: Keg | null, kind: KegKind, on:
       try {
         const saved = await add(newType);
         setChoice(`type:${saved.id}`);
-        setPicked(saved.emptyG);
-        setEmpty(shown(saved.emptyG));
+        setTyped(null);
         toast({ tone: 'success', title: t('{name} added to your types', { name: saved.name }) });
         return true;
       } catch (err) {

@@ -815,6 +815,9 @@ export class FakeScale extends EventEmitter {
     };
   }
 
+  /** How many reports it has made: each has its number in its id, also when two go at once. */
+  private reports = 0;
+
   /** Pushes something to the hub it reports to. */
   async report(event: string, scale: number | undefined, data: Record<string, unknown>, time?: number, eventId?: string): Promise<number> {
     if (!this.link.url || !this.online) return 0;
@@ -826,7 +829,7 @@ export class FakeScale extends EventEmitter {
     const body = {
       schema: 1,
       event,
-      id: `${this.id}-1-${this.sent.length + 1}`,
+      id: `${this.id}-1-${++this.reports}`,
       ...(eventId ? { event_id: eventId } : {}),
       time: this.clockValid ? (time ?? this.clock()) : 0,
       device: {
