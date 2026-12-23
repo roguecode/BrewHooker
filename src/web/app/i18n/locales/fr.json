@@ -2989,5 +2989,9 @@
   "Kegged up": "Mis en fût",
   "Kegged up: {name}": "Mis en fût : {name}",
   "New cylinder: {name}": "Nouvelle bouteille : {name}",
-  "Since it was put on": "Depuis sa mise en place"
+  "Since it was put on": "Depuis sa mise en place",
+  "Cylinder taken off: {name}": "Bouteille retirée : {name}",
+  "Keg empty: {name}": "Fût vide : {name}",
+  "The scale hasn’t got this yet. It’s sent once the scale answers.": "La balance ne l’a pas encore. Ce sera envoyé dès qu’elle répondra.",
+  "You can still save this: the scale gets it once it answers.": "Vous pouvez quand même enregistrer : la balance le recevra dès qu’elle répondra."
 }

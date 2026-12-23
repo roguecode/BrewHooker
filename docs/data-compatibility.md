@@ -133,6 +133,12 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
   it's empty. Kegs without one, saved by 0.13.0 or older, get the device's settings when the hub starts, which is what
   they've always been shown with. Older versions keep these fields when they save a keg but go by the device's settings,
   so there an earlier keg's litres follow the current keg again.
+- **Kegs a scale keeps too** (its firmware's "kegs" feature) have the scale's id as theirs, and in their JSON `scale`: how
+  the scale had it when the two were last level, so each side's changes since can be told apart
+  ([keg-sync.ts](../src/server/scales/keg-sync.ts)). `toScale` marks one the scale is still to be given, and `hubOnly`
+  one it wouldn't have. A version that doesn't know them keeps them, and what it changes goes to the scale later. In
+  `scale_boards`, `kegsRev`, `deletedKegs` and `kegTypes` say how far the scale has been kept level. A keg missing from
+  the scale is only deleted here if `kegsRev` shows it's still the same set of kegs: never for one that was reset.
 - **Keg types** people add are JSON in `meta` (`kegTypes`). Older versions ignore them. Kegs copy a type's values, so
   nothing refers to a type. The ids of the built-in ones never change: scales have the same ones.
 - **A brew's own alerts and profiles** (migration 10). A brew's alerts are rows in `brew_alerts` (the brew's id and an

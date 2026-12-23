@@ -381,7 +381,9 @@ function LiveWeight({ pill, form, now }: { pill: Pill; form: ContainerForm; now:
               {now.gross === null || now.since === null
                 ? t("The scale isn't answering.")
                 : t("The scale isn't answering, so this is from {time}.", { time: timeAgo(now.since, at) })}{' '}
-              {form.changed && t('It has to be on to change what’s on it.')}
+              {pill.keepsKegs
+                ? t('You can still save this: the scale gets it once it answers.')
+                : form.changed && t('It has to be on to change what’s on it.')}
             </p>
           </div>
         )}

@@ -142,7 +142,19 @@ export interface ScaleLive {
 
 /** What a scale noticed, kept by the hub and shown on the platform's page. */
 export type ScaleEventKind =
-  'pour' | 'refill' | 'removed' | 'placed' | 'low' | 'low_cleared' | 'empty' | 'leak' | 'leak_cleared' | 'fault' | 'fault_cleared';
+  | 'pour'
+  | 'refill'
+  | 'removed'
+  | 'placed'
+  | 'low'
+  | 'low_cleared'
+  | 'empty'
+  | 'leak'
+  | 'leak_cleared'
+  | 'fault'
+  | 'fault_cleared'
+  | 'keg_up'
+  | 'keg_empty';
 
 export const SCALE_EVENT_KINDS: readonly ScaleEventKind[] = [
   'pour',
@@ -156,6 +168,8 @@ export const SCALE_EVENT_KINDS: readonly ScaleEventKind[] = [
   'leak_cleared',
   'fault',
   'fault_cleared',
+  'keg_up',
+  'keg_empty',
 ];
 
 export interface ScaleEvent {
@@ -544,6 +558,8 @@ export const scaleReportSchema = z
         uptime_s: z.number().optional(),
         hub: z.string().max(80).optional(),
         cfg: z.string().max(16).optional(),
+        /** Changes whenever one of its kegs does (firmware with the "kegs" feature): the `rev` of its /api/kegs. */
+        kegs: z.string().max(16).optional(),
         /** Newer firmware it can update itself to (firmware api 2 on), or null. */
         update: z.string().max(32).nullable().optional(),
       })

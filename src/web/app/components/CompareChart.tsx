@@ -7,7 +7,7 @@ import { fixed, num } from '../format';
 import { t } from '../i18n';
 import { ChartTip, type ChartTipHandle, type ChartTipRow } from './ChartTip';
 import { Icon } from './Icon';
-import { axisIncrs, plotHeight } from './chartMath';
+import { axisIncrs, plotHeight, stepDecimals } from './chartMath';
 import { keepTappedValues } from './tapCursor';
 import { currentPageWidth } from '../pageWidth';
 import './CompareChart.css';
@@ -196,7 +196,8 @@ export function CompareChart({ lines, showTemp }: { lines: CompareLine[]; showTe
                 side: 1,
                 size: 44,
                 grid: { show: false },
-                values: (_p: uPlot, vals: number[]) => vals.map((v) => `${fixed(v, 0)}°`),
+                values: (_p: uPlot, vals: number[], _a: number, _s: number, incr: number) =>
+                  vals.map((v) => `${fixed(v, stepDecimals(incr))}°`),
               },
             ]
           : []),

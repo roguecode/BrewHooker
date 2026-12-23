@@ -3044,5 +3044,9 @@
   "Kegged up": "Rozlano do kega",
   "Kegged up: {name}": "Rozlano do kega: {name}",
   "New cylinder: {name}": "Nowa butla: {name}",
-  "Since it was put on": "Od założenia"
+  "Since it was put on": "Od założenia",
+  "Cylinder taken off: {name}": "Zdjęto butlę: {name}",
+  "Keg empty: {name}": "Keg pusty: {name}",
+  "The scale hasn’t got this yet. It’s sent once the scale answers.": "Waga jeszcze tego nie ma. Dostanie to, gdy tylko odpowie.",
+  "You can still save this: the scale gets it once it answers.": "Możesz to mimo wszystko zapisać: waga dostanie to, gdy tylko odpowie."
 }

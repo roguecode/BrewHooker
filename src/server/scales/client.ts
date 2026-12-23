@@ -119,6 +119,42 @@ export interface ScaleUpdateStatus {
   available: { version: string; tag: string; beta: boolean; size: number; url: string } | null;
 }
 
+/** A keg or cylinder as the scale has it (GET /api/kegs, firmware with the "kegs" feature; its docs/kegs.md). */
+export interface ScaleKeg {
+  id: string;
+  /** The platform it's on, 0-3. */
+  scale: number;
+  kind: 'keg' | 'co2';
+  name: string;
+  style: string;
+  abv: number | null;
+  /** Epoch s; `ended` is null while it's on. */
+  kegged: number;
+  ended: number | null;
+  type?: string;
+  type_id?: string;
+  empty_g: number;
+  capacity_g: number;
+  density?: number;
+  /** What went in, g; null until it has read something. It can still change until `start_final`. */
+  start_g: number | null;
+  start_final?: boolean;
+  /** The platform's settings before it. */
+  before?: { empty_g: number; capacity_g: number; density: number };
+  [key: string]: unknown;
+}
+
+/** A type of keg or cylinder on the scale (GET /api/keg-types, the "keg-types" feature). */
+export interface ScaleKegType {
+  id: string;
+  name: string;
+  kind: 'keg' | 'co2';
+  empty_g: number | null;
+  capacity_ml?: number | null;
+  capacity_g?: number | null;
+  built_in?: boolean;
+}
+
 /** What the hub hands a scale when it sets it up or takes it over. */
 export interface ScaleClaim {
   token: string;
@@ -206,6 +242,26 @@ export function provesScaleKey(proof: unknown, token: string, id: string, challe
 }
 
 export { ScreenRequestError as ScaleRequestError };
+
+const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isKind = (v: unknown): v is 'keg' | 'co2' => v === 'keg' || v === 'co2';
+
+function isKeg(v: unknown): v is ScaleKeg {
+  const k = v as Partial<ScaleKeg> | null;
+  return (
+    !!k &&
+    typeof k.id === 'string' &&
+    /^[\w-]{1,40}$/.test(k.id) &&
+    isKind(k.kind) &&
+    [k.scale, k.kegged, k.empty_g, k.capacity_g].every(isNumber) &&
+    (k.ended === null || isNumber(k.ended))
+  );
+}
+
+function isKegType(v: unknown): v is ScaleKegType {
+  const t = v as Partial<ScaleKegType> | null;
+  return !!t && typeof t.id === 'string' && typeof t.name === 'string' && isKind(t.kind) && (t.empty_g === null || isNumber(t.empty_g));
+}
 
 /** A RogueBrew Scale (its firmware's web API is the other side). */
 export class ScaleClient {
@@ -349,6 +405,43 @@ export class ScaleClient {
   /** What a platform noticed between two times (s), from its log: 5000 at most, and `more` if there were more. */
   events(scale: number, from: number, to: number): Promise<{ events?: unknown[]; more?: boolean }> {
     return this.json('GET', `/api/events?scale=${scale}&from=${from}&to=${to}`, undefined, 20_000, false);
+  }
+
+  /** Every keg and cylinder it has: what's on, then the earlier ones. `rev` changes whenever one does. */
+  async kegs(): Promise<{ rev: string; kegs: ScaleKeg[] }> {
+    const res = await this.json<{ rev?: unknown; kegs?: unknown }>('GET', '/api/kegs', undefined, 20_000, false);
+    const kegs = Array.isArray(res?.kegs) ? res.kegs : null;
+    if (!kegs) throw new ScreenRequestError("the scale's kegs didn't read", null);
+    return { rev: String(res.rev ?? ''), kegs: kegs.filter(isKeg) };
+  }
+
+  /** Kegs one up. With an id there already is, nothing changes, so it can be sent again. */
+  startKeg(body: Record<string, unknown>): Promise<{ ok: boolean; rev: string; keg: ScaleKeg }> {
+    return this.json('POST', '/api/kegs', body);
+  }
+
+  /** Changes a keg: only what's given. */
+  changeKeg(body: Record<string, unknown>): Promise<{ ok: boolean; rev: string; keg: ScaleKeg }> {
+    return this.json('POST', '/api/kegs/change', body);
+  }
+
+  deleteKeg(id: string): Promise<unknown> {
+    return this.json('POST', '/api/kegs/delete', { id });
+  }
+
+  async kegTypes(): Promise<ScaleKegType[]> {
+    const res = await this.json<{ types?: unknown }>('GET', '/api/keg-types', undefined, undefined, false);
+    if (!Array.isArray(res?.types)) throw new ScreenRequestError("the scale's keg types didn't read", null);
+    return res.types.filter(isKegType);
+  }
+
+  /** Adds a type, or changes the one with its id. */
+  saveKegType(body: Record<string, unknown>): Promise<unknown> {
+    return this.json('POST', '/api/keg-types', body);
+  }
+
+  deleteKegType(id: string): Promise<unknown> {
+    return this.json('POST', '/api/keg-types/delete', { id });
   }
 
   /** Zeroing or calibrating a platform: done by the scale over a couple of seconds of readings. */

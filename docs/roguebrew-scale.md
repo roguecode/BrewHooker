@@ -122,6 +122,22 @@ marked empty and stays as it was.
 A CO2 cylinder has the same thing, called **New cylinder**. Press it whenever you change the cylinder to see how much gas
 you've used from each one. Its empty weight is stamped on it, often after **TW** or **TARE**.
 
+### On the scale as well
+
+A scale on newer firmware keeps its kegs itself. Keg up here or on the scale's own page, and it's in both. The same goes
+for changing one, marking it empty and deleting it. If the scale is off, the hub gives it the change once it's back. Only
+the hub knows which brew a beer came from.
+
+- **Adding a scale that has kegs already** brings them in, with the last week of readings for what's on it. If the same
+  beer was kegged up on both within a day (the same name, or one without), that's one keg: the scale's, with whatever it
+  leaves out from the hub's. Otherwise the one kegged up last is what's on, and the other ended then.
+- **If both were changed while they couldn't reach each other**, each detail changed on one side goes to the other. If
+  both changed the same one, the scale's is kept.
+- **If the scale is reset**, the hub keeps its kegs and gives the scale back the one that's on.
+- The scale keeps its last 100 kegs. The hub keeps them all.
+
+On older firmware the kegs are only in the hub, and the scale has to be on when you change which keg it's weighing.
+
 ### Your kegs and cylinders
 
 A type is a name, how much it holds and what it weighs empty. A few common ones are built in, but their weights are
@@ -130,6 +146,9 @@ nobody gives a reliable figure for: weigh it.
 
 Add your own while kegging up (**Add a keg type…**, which can take the empty weight from the scale) or under **Settings →
 Kegs and cylinders**. Changing or deleting a type doesn't change kegs you've already kegged up.
+
+Scales on newer firmware have your types too, so you can pick them on the scale's page. A scale keeps 12, each with an
+empty weight; the rest stay in the hub. If you add a scale with a type of the same name, the hub's is kept.
 
 ## Updates
 

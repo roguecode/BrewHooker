@@ -2934,5 +2934,9 @@
   "Kegged up": "Op fust gezet",
   "Kegged up: {name}": "Op fust gezet: {name}",
   "New cylinder: {name}": "Nieuwe fles: {name}",
-  "Since it was put on": "Sinds hij geplaatst is"
+  "Since it was put on": "Sinds hij geplaatst is",
+  "Cylinder taken off: {name}": "Fles eraf gehaald: {name}",
+  "Keg empty: {name}": "Fust leeg: {name}",
+  "The scale hasn’t got this yet. It’s sent once the scale answers.": "De weegschaal heeft dit nog niet. Het wordt verstuurd zodra hij antwoordt.",
+  "You can still save this: the scale gets it once it answers.": "Je kunt dit toch opslaan: de weegschaal krijgt het zodra hij antwoordt."
 }

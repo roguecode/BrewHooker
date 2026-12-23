@@ -564,6 +564,8 @@ export class PillService extends EventEmitter {
   measuredByKeg: (pillId: string) => ((ts: number) => MeasuredBy | null) | null = () => null;
   /** A Laser Level's keg or a platform's settings have just changed (set by KegService). */
   containerChanged: (pillId: string) => void = () => undefined;
+  /** Whether a platform's scale keeps its own kegs. */
+  keepsKegs: (pillId: string) => boolean = () => false;
   /** Readings from before the newest one were filled in, between two times. */
   filledIn: (pillId: string, from: number, to: number) => void = () => undefined;
 
@@ -801,7 +803,7 @@ export class PillService extends EventEmitter {
       },
       brew: this.brewOf(s.id),
       ...(s.config.kind === 'laser-level' || s.config.kind === 'scale' ? { keg: this.kegOf(s.id) } : {}),
-      ...(s.config.kind === 'scale' ? { cylinder: this.cylinderOf(s.id) } : {}),
+      ...(s.config.kind === 'scale' ? { cylinder: this.cylinderOf(s.id), keepsKegs: this.keepsKegs(s.id) } : {}),
     };
   }
 

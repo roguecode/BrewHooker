@@ -18,6 +18,9 @@ const MAX_TYPES = 200;
  * people's own. A keg keeps the values it was kegged up with, so changing or deleting a type changes no keg.
  */
 export class KegTypeService {
+  /** Told when one of people's own is added, changed or deleted here (not by a scale). */
+  changed: () => void = () => undefined;
+
   constructor(private readonly store: Store) {}
 
   list(): KegType[] {
@@ -29,6 +32,7 @@ export class KegTypeService {
     if (all.length >= MAX_TYPES) throw new KegError('That’s as many types as the hub keeps: delete one first', 409);
     const type = { ...sized(input), id: randomUUID() };
     this.write([...all, type]);
+    this.changed();
     return parse(type)!;
   }
 
@@ -40,6 +44,7 @@ export class KegTypeService {
     // Over what's saved, so what a newer version added to it stays.
     const next = { ...all[i], ...sized({ ...old, ...patch }) };
     this.write(all.with(i, next));
+    this.changed();
     return parse(next)!;
   }
 
@@ -47,6 +52,21 @@ export class KegTypeService {
     const all = this.read();
     if (!all.some((t) => t.id === id)) throw this.missing(id);
     this.write(all.filter((t) => t.id !== id));
+    this.changed();
+  }
+
+  /** Takes what changed on a scale: types to save, with these ids, and ones to delete. */
+  take(put: ReadonlyMap<string, Omit<KegType, 'id' | 'builtIn'>>, remove: readonly string[]): void {
+    if (!put.size && !remove.length) return;
+    const had = this.read();
+    const kept = had
+      .filter((t) => !remove.includes(String(t.id)))
+      .map((t) => {
+        const change = put.get(String(t.id));
+        return change ? { ...t, ...sized(change) } : t;
+      });
+    const added = [...put].filter(([id]) => !had.some((t) => t.id === id)).map(([id, t]) => ({ ...sized(t), id }));
+    this.write([...kept, ...added].slice(0, MAX_TYPES));
   }
 
   private missing(id: string): KegError {
@@ -55,7 +75,8 @@ export class KegTypeService {
       : new KegError('Unknown type of keg', 404);
   }
 
-  private own(): KegType[] {
+  /** People's own. */
+  own(): KegType[] {
     return this.read()
       .flatMap((t) => parse(t) ?? [])
       .sort((a, b) => a.name.localeCompare(b.name));

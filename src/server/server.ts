@@ -27,6 +27,7 @@ import type { TokenService } from './tokens.js';
 import { ScreenError, type ScreenManager } from './screens/index.js';
 import { IspindelError, type IspindelService } from './ispindel/service.js';
 import { KegError, KegService } from './kegs.js';
+import { KegTypeService } from './kegTypes.js';
 import { ProfileError, ProfileService } from './profiles.js';
 import { NoScaleUsb, ScaleError, ScaleService } from './scales/index.js';
 import { NoScaleFirmware } from './scales/firmware-source.js';
@@ -81,6 +82,7 @@ export interface Services {
   ispindel: IspindelService;
   /** Kegs under Laser Levels: made by buildServer when not given (tests). */
   kegs?: KegService;
+  kegTypes?: KegTypeService;
   /** Brew profiles: made by buildServer when not given (tests). */
   profiles?: ProfileService;
   /** RogueBrew Scales: one that has none and can't set any up is made by buildServer when not given (tests). */
@@ -173,6 +175,10 @@ export async function buildServer(s: Services, opts: { logger?: FastifyBaseLogge
   });
   const { scales } = s;
   s.kegs.changePlatform = (pillId, patch) => scales.patchPlatform(pillId, patch);
+  s.kegTypes ??= new KegTypeService(store);
+  s.kegs.scales = scales;
+  s.pills.keepsKegs = (pillId) => scales.keepsKegs(pillId);
+  scales.useKegs(s.kegs, s.kegTypes);
   s.recorder ??= new BluetoothRecorder({
     listen: () => "This hub can't record with its own Bluetooth",
     scanner: s.scanner,

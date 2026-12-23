@@ -2,13 +2,15 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MAX_PLATFORMS,
   parseScaleCode,
   scaleDeviceId,
   scaleHostname,
   scaleHotspot,
+  type Keg,
+  type KegType,
   type ScaleBoard,
   type ScaleSetupProgress,
   type UsbPort,
@@ -797,8 +799,8 @@ describe('RogueBrew Scales', () => {
     expect((await app.inject({ method: 'POST', url: `/api/pills/${id}/scale/op`, payload: { op: 'tare' } })).statusCode).toBe(403);
   });
 
-  it('kegs a beer up in another keg on the scale too, and leaves everything as it was when the scale is off', async () => {
-    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
+  it('kegs a beer up in another keg on firmware that keeps none, and leaves everything as it was when the scale is off', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000, kegs: false });
     const { app, pills, scales } = await hub({ fakes: [fake] });
     await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
     await finished(scales);
@@ -832,7 +834,7 @@ describe('RogueBrew Scales', () => {
   });
 
   it("weighs the next keg empty without changing the beer that's still on, and copes with an answer that gets lost", async () => {
-    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000, kegs: false });
     const { app, scales, pills } = await hub({ fakes: [fake] });
     await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
     await finished(scales);
@@ -1279,6 +1281,397 @@ describe('RogueBrew Scales', () => {
     expect(tokens.list()).toEqual([]);
     expect(scales.list()).toEqual([]);
   });
+});
+
+describe('kegs a scale keeps too', () => {
+  const KEG = { kind: 'keg', name: 'KegLand 19 L', emptyG: 4800, capacityG: 19_190 };
+  const MINI = { kind: 'keg', name: 'Mini', emptyG: 3200, capacityG: 9595 };
+
+  /** A hub with a scale that has a keg on its second platform, and what the tests ask of both. */
+  async function setup(opts: { before?: (fake: FakeScale) => void; kegs?: boolean } = {}) {
+    // The time is the test's: two kegs can't start in the same second.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 1, 18) });
+    cleanups.push(() => void vi.useRealTimers());
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000, kegs: opts.kegs });
+    opts.before?.(fake);
+    const h = await hub({ fakes: [fake] });
+    const id = scaleDeviceId(fake.id, 1);
+    const adopt = async () => {
+      await h.scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+      expect((await finished(h.scales)).state).toBe('done');
+      await until(() => h.pills.platform(id)?.emptyG === fake.platforms[1]!.container);
+    };
+    await adopt();
+    const call = async (method: 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object) => {
+      const res = await h.app.inject({ method, url, headers: owner, ...(payload ? { payload } : {}) });
+      return { status: res.statusCode, body: res.body ? (res.json() as Keg & { error?: string }) : null };
+    };
+    const kegs = async (pillId = id) => (await h.app.inject({ url: `/api/kegs?pill=${pillId}` })).json<Keg[]>();
+    return {
+      ...h,
+      fake,
+      id,
+      adopt,
+      call,
+      kegs,
+      /** Some time later: the scale has reported since, if it could. */
+      later: async (ms: number) => {
+        vi.setSystemTime(Date.now() + ms);
+        await fake.tick();
+      },
+      kegUp: (payload: object) => call('POST', '/api/kegs', { pillId: id, ...payload }),
+      /** The scale reports (as it does every minute), and the hub sees to whatever that says. */
+      report: async () => {
+        await fake.tick();
+        await new Promise((r) => setTimeout(r, 20));
+        await h.scales.levelKegs(id);
+      },
+      /** Each keg as the hub and the scale have it, by name. */
+      both: async () => ({
+        hub: (await kegs()).map((k) => [k.name, k.container?.emptyG, k.endedAt === null ? 'on' : 'over']),
+        scale: fake.kegs.list(1).map((k) => [k.name, k.vessel.container, k.ended === null ? 'on' : 'over']),
+      }),
+    };
+  }
+  const HOUR = 3_600_000;
+
+  it('has a beer kegged up in either place in both, and what is changed, ended or deleted', async () => {
+    const t = await setup();
+    const pale = await t.kegUp({ name: 'Pale', style: 'APA', abv: 5.2, brewId: 'brew-1', container: KEG });
+    expect(pale).toMatchObject({ status: 200, body: { name: 'Pale', container: KEG } });
+    expect(pale.body).not.toHaveProperty('waiting');
+    expect(t.fake.kegs.list(1)).toMatchObject([{ id: pale.body!.id, name: 'Pale', style: 'APA', abv: 5.2, type: 'KegLand 19 L' }]);
+    // The scale is set up for it, and weighs what it did.
+    expect(t.fake.platforms[1]).toMatchObject({ container: 4800, capacity: 19_190 });
+    expect(t.fake.gross(1)).toBe(19_200);
+    expect(pale.body!.startContents).toBe(14_400);
+
+    // Another, on the scale's own page: it's on here too, and the first is over.
+    await t.later(HOUR);
+    const stout = t.fake.kegs.start({ scale: 1, name: 'Stout', empty_g: 3200, capacity_ml: 9500 }).keg;
+    await t.report();
+    expect((await t.both()).hub).toEqual([
+      ['Stout', 3200, 'on'],
+      ['Pale', 4800, 'over'],
+    ]);
+    expect(t.pills.get(t.id)).toMatchObject({ keg: { id: stout.id, name: 'Stout' }, scale: { emptyG: 3200 } });
+    // The brew is only the hub's to know.
+    expect((await t.kegs())[1]).toMatchObject({ brewId: 'brew-1' });
+
+    // Changed there and here.
+    t.fake.kegs.change({ id: stout.id, abv: 6 });
+    await t.call('PATCH', `/api/kegs/${stout.id as string}`, { name: 'Dry stout' });
+    expect((await t.kegs())[0]).toMatchObject({ name: 'Dry stout', abv: 6 });
+    expect(t.fake.kegs.list(1)[0]).toMatchObject({ name: 'Dry stout', abv: 6 });
+    // The keg on the platform is set up on the scale: that's the keg's too.
+    expect((await t.call('PATCH', `/api/pills/${t.id}/scale`, { emptyG: 3300 })).status).toBe(200);
+    expect((await t.kegs())[0]!.container).toMatchObject({ emptyG: 3300 });
+
+    await t.later(HOUR);
+    await t.call('POST', `/api/kegs/${stout.id as string}/end`, {});
+    expect(t.fake.kegs.on.size).toBe(0);
+    await t.call('DELETE', `/api/kegs/${pale.body!.id}`);
+    expect(await t.both()).toEqual({ hub: [['Dry stout', 3300, 'over']], scale: [['Dry stout', 3300, 'over']] });
+    t.fake.kegs.delete({ id: stout.id });
+    await t.report();
+    expect(await t.kegs()).toEqual([]);
+
+    // Each was noticed once, when it happened.
+    const events = t.scales.events(t.id).filter((e) => e.kind.startsWith('keg_'));
+    expect(events.map((e) => [e.kind, e.data.name])).toEqual([
+      ['keg_empty', 'Dry stout'],
+      ['keg_up', 'Stout'],
+      ['keg_empty', 'Pale'],
+      ['keg_up', 'Pale'],
+    ]);
+  });
+
+  it("gives the scale a beer kegged up while it was off once it's back, once", async () => {
+    const t = await setup();
+    await t.kegUp({ name: 'Pale', container: KEG });
+    await t.later(HOUR);
+    t.fake.down = true;
+    const stout = await t.kegUp({ name: 'Stout', container: MINI });
+    expect(stout).toMatchObject({ status: 200, body: { name: 'Stout', waiting: true, container: { emptyG: 3200 } } });
+    expect(t.pills.get(t.id)).toMatchObject({ keg: { name: 'Stout' }, scale: { emptyG: 3200 }, keepsKegs: true });
+    await t.later(HOUR);
+    await t.call('PATCH', `/api/kegs/${stout.body!.id}`, { abv: 7 });
+    expect(t.fake.kegs.list(1).map((k) => k.name)).toEqual(['Pale']);
+
+    // It takes it, but its answer gets lost: asked again, there's still one.
+    t.fake.down = false;
+    t.fake.loseAnswers = 1;
+    await t.report();
+    await t.report();
+    expect(t.fake.kegs.list(1).map((k) => [k.name, k.abv, k.ended === null])).toEqual([
+      ['Stout', 7, true],
+      ['Pale', null, false],
+    ]);
+    expect(t.fake.platforms[1]!.container).toBe(3200);
+    const [now, before] = await t.kegs();
+    expect(now).toMatchObject({ id: stout.body!.id, container: { emptyG: 3200 } });
+    expect(now).not.toHaveProperty('waiting');
+    expect(before).toMatchObject({ name: 'Pale', endedAt: stout.body!.keggedAt, container: { emptyG: 4800 } });
+  });
+
+  it("takes in the kegs a scale that's new to the hub has, with its readings since", async () => {
+    let first = 0;
+    const t = await setup({
+      before: (fake) => {
+        const day = 86_400;
+        const now = Math.floor(Date.now() / 1000);
+        fake.kegs.start({ scale: 1, name: 'Old ale', kegged: now - 9 * day });
+        fake.kegs.start({ scale: 1, name: 'Bitter', style: 'Best', abv: 4, kegged: now - 2 * day, empty_g: 4300 });
+        for (let h = 47; h > 0; h--) fake.records[1]!.push([now - h * 3600, 4300 + 10_000 + h * 10]);
+        first = now - 47 * 3600;
+      },
+    });
+    await until(() => t.pills.lastReadingAt(t.id) !== null);
+    expect(await t.both()).toEqual({
+      hub: [
+        ['Bitter', 4300, 'on'],
+        ['Old ale', 4200, 'over'],
+      ],
+      scale: [
+        ['Bitter', 4300, 'on'],
+        ['Old ale', 4200, 'over'],
+      ],
+    });
+    expect(t.pills.get(t.id)).toMatchObject({ keg: { name: 'Bitter', style: 'Best', abv: 4 }, live: { firstReadingAt: first * 1000 } });
+    // Taking it over again doesn't add them again.
+    await t.adopt();
+    await t.report();
+    expect(await t.kegs()).toHaveLength(2);
+  });
+
+  it('counts a beer kegged up on both within a day as one, and keeps its brew', async () => {
+    // The hub's from when the scale's firmware kept none, and the scale's since.
+    const t = await setup({ kegs: false });
+    const mine = await t.kegUp({ name: 'pale ale', style: 'APA', abv: 5.2, brewId: 'brew-1' });
+    await t.later(HOUR);
+    t.fake.hasKegs = true;
+    const theirs = t.fake.kegs.start({ scale: 1, name: 'Pale Ale' }).keg;
+    await t.report();
+    await t.report();
+    expect(await t.kegs()).toMatchObject([{ id: theirs.id, name: 'Pale Ale', style: 'APA', abv: 5.2, brewId: 'brew-1', endedAt: null }]);
+    expect(t.fake.kegs.list(1)).toMatchObject([{ id: theirs.id, style: 'APA', abv: 5.2 }]);
+    expect((await t.app.inject({ url: `/api/kegs/${mine.body!.id}` })).statusCode).toBe(404);
+  });
+
+  it('has the last one kegged up on, if they were different beers', async () => {
+    const t = await setup({ kegs: false });
+    await t.kegUp({ name: 'Mine' });
+    await t.later(2 * HOUR);
+    t.fake.hasKegs = true;
+    t.fake.kegs.start({ scale: 1, name: 'Theirs', empty_g: 3000 });
+    await t.report();
+    await t.report();
+    // The hub keeps the one the scale never had.
+    expect(await t.both()).toEqual({
+      hub: [
+        ['Theirs', 3000, 'on'],
+        ['Mine', 4200, 'over'],
+      ],
+      scale: [['Theirs', 3000, 'on']],
+    });
+    const [on, over] = await t.kegs();
+    expect(over!.endedAt).toBe(on!.keggedAt);
+
+    // The other way round, the scale's is over.
+    t.fake.linkCut = true;
+    await t.later(HOUR);
+    t.fake.kegs.start({ scale: 1, name: 'Theirs again' });
+    await t.later(HOUR);
+    await t.kegUp({ name: 'Mine again' });
+    await t.scales.levelKegs(t.id, true);
+    expect((await t.both()).scale.map(([name, , on]) => [name, on])).toEqual([
+      ['Mine again', 'on'],
+      ['Theirs again', 'over'],
+      ['Theirs', 'over'],
+    ]);
+    expect((await t.kegs()).map((k) => k.name)).toEqual(['Mine again', 'Theirs again', 'Theirs', 'Mine']);
+  });
+
+  it("keeps what each side changed while they were apart, and the scale's where both changed the same", async () => {
+    const t = await setup();
+    const { body } = await t.kegUp({ name: 'Pale', style: 'APA', container: KEG });
+    const { id } = body!;
+    await t.later(HOUR);
+    t.fake.down = true;
+    await t.call('PATCH', `/api/kegs/${id}`, { style: 'Hub style', name: 'Hub name' });
+    t.fake.kegs.change({ id, name: 'Scale name', abv: 4.5 });
+    t.fake.down = false;
+    await t.report();
+    for (const k of [(await t.kegs())[0], t.fake.kegs.list(1)[0]])
+      expect(k).toMatchObject({ name: 'Scale name', style: 'Hub style', abv: 4.5 });
+  });
+
+  it("keeps its kegs when the scale loses them, and gives it back the one that's on", async () => {
+    const t = await setup();
+    await t.kegUp({ name: 'Pale', container: KEG });
+    await t.later(HOUR);
+    const { body } = await t.kegUp({ name: 'Stout', container: MINI });
+    await t.later(HOUR);
+    t.fake.kegs.forget();
+    await t.report();
+    expect(await t.both()).toEqual({
+      hub: [
+        ['Stout', 3200, 'on'],
+        ['Pale', 4800, 'over'],
+      ],
+      scale: [['Stout', 3200, 'on']],
+    });
+    expect(t.fake.kegs.list(1)[0]!.id).toBe(body!.id);
+  });
+
+  it('keeps an old keg the scale made room for', async () => {
+    const t = await setup({
+      before: (fake) => {
+        const now = Math.floor(Date.now() / 1000);
+        for (let i = 101; i > 0; i--) fake.kegs.start({ scale: 1, name: `Beer ${102 - i}`, kegged: now - i * 86_400 });
+      },
+    });
+    expect(await t.kegs()).toHaveLength(101);
+    const { body } = await t.kegUp({ name: 'One more' });
+    expect(body).toMatchObject({ name: 'One more' });
+    expect(t.fake.kegs.list(1)).toHaveLength(101);
+    const kegs = await t.kegs();
+    expect([kegs.length, kegs.at(-1)!.name]).toEqual([102, 'Beer 1']);
+  });
+
+  it('ends a beer on the scale before it is set up for another keg, so both keep what it was in', async () => {
+    const t = await setup();
+    await t.kegUp({ name: 'Pale', container: KEG });
+    await t.later(HOUR);
+    expect((await t.call('PATCH', `/api/pills/${t.id}/scale`, { emptyG: 3200, endKeg: true })).status).toBe(200);
+    expect(await t.both()).toEqual({ hub: [['Pale', 4800, 'over']], scale: [['Pale', 4800, 'over']] });
+    expect(t.fake.platforms[1]!.container).toBe(3200);
+    expect(t.pills.platform(t.id)?.emptyG).toBe(3200);
+
+    // If the scale can't be told, nothing has changed.
+    await t.kegUp({ name: 'Stout' });
+    await t.later(HOUR);
+    t.fake.down = true;
+    expect((await t.call('PATCH', `/api/pills/${t.id}/scale`, { emptyG: 5000, endKeg: true })).status).toBe(502);
+    expect(t.pills.get(t.id)).toMatchObject({ keg: { name: 'Stout' }, scale: { emptyG: 3200 } });
+  });
+
+  it("says when the scale won't have a change, and goes by the scale", async () => {
+    const t = await setup();
+    const { body: pale } = await t.kegUp({ name: 'Pale' });
+    await t.later(HOUR);
+    const { body: stout } = await t.kegUp({ name: 'Stout' });
+    await t.later(HOUR);
+    const res = await t.call('PATCH', `/api/kegs/${stout!.id}`, { name: 'Dry stout', keggedAt: pale!.keggedAt + 60_000 });
+    expect(res).toMatchObject({ status: 409, body: { error: expect.stringContaining('Pale was on the platform then') } });
+    expect((await t.kegs())[0]).toMatchObject({ name: 'Stout', keggedAt: stout!.keggedAt });
+  });
+
+  it('shares types of keg, and the hub keeps the ones the scale has no room or weight for', async () => {
+    const t = await setup({
+      before: (fake) => {
+        fake.kegs.saveType({ name: 'Corny', kind: 'keg', empty_g: 4300, capacity_ml: 19_000 });
+        fake.kegs.saveType({ name: 'mini', kind: 'keg', empty_g: 900, capacity_ml: 5000 });
+      },
+    });
+    const own = async () =>
+      (await t.app.inject({ url: '/api/keg-types' }))
+        .json<KegType[]>()
+        .filter((x) => !x.builtIn)
+        .map((x) => [x.name, x.capacityL ?? x.capacityG, x.emptyG]);
+    const theirs = () => t.fake.kegs.types.map((x) => [x.name, x.holds, x.empty]).sort();
+    await until(() => theirs().length === 2);
+    await until(() => t.scales.get(t.fake.id) !== null);
+    expect(await own()).toEqual([
+      ['Corny', 19, 4300],
+      ['mini', 5, 900],
+    ]);
+    await t.call('POST', '/api/keg-types', { name: 'Sixtel', capacityL: 19.5, emptyG: 6000 });
+    await t.call('POST', '/api/keg-types', { name: 'Not weighed', capacityL: 10 });
+    await until(() => theirs().length === 3);
+    expect(theirs()).toEqual([
+      ['Corny', 19_000, 4300],
+      ['Sixtel', 19_500, 6000],
+      ['mini', 5000, 900],
+    ]);
+    // Deleted there, it's gone here.
+    t.fake.kegs.deleteType({ id: t.fake.kegs.types.find((x) => x.name === 'mini')!.id });
+    t.fake.cfg++;
+    await t.fake.tick();
+    for (let i = 0; i < 100 && (await own()).length !== 3; i++) await new Promise((r) => setTimeout(r, 20));
+    expect((await own()).map(([name]) => name)).toEqual(['Corny', 'Not weighed', 'Sixtel']);
+  });
+
+  it('always ends up with the same kegs on both, whatever happened on each while they were apart', async () => {
+    const t = await setup();
+    let seed = 20261223;
+    const rnd = (n: number) => (seed = (seed * 48_271) % 2_147_483_647) % n;
+    const pick = <T>(list: readonly T[]): T | undefined => list[rnd(Math.max(1, list.length))];
+    const names = ['Pale', 'Stout', 'IPA', 'Bitter', 'Porter', 'Saison'];
+    const quiet = (run: () => unknown) => {
+      try {
+        run();
+      } catch {
+        // The scale turned it down, as it would someone at its page.
+      }
+    };
+    let n = 0;
+    for (let round = 0; round < 40; round++) {
+      t.fake.down = rnd(3) > 0;
+      for (let i = rnd(5); i >= 0; i--) {
+        await t.later((1 + rnd(40)) * HOUR);
+        const name = `${pick(names)!} ${++n}`;
+        const empty = 3000 + rnd(5) * 400;
+        const mine = pick(await t.kegs());
+        const theirs = pick(t.fake.kegs.list(1));
+        const s = Math.floor(Date.now() / 1000);
+        switch (rnd(9)) {
+          case 0:
+          case 1:
+            await t.kegUp({ name, container: { ...KEG, emptyG: empty } });
+            break;
+          case 2:
+          case 3:
+            quiet(() => t.fake.kegs.start({ scale: 1, name, empty_g: empty, kegged: s - rnd(20) * 3600 }));
+            break;
+          case 4:
+            if (mine)
+              await t.call('PATCH', `/api/kegs/${mine.id}`, rnd(2) ? { name } : { abv: rnd(9), container: { ...KEG, emptyG: empty } });
+            break;
+          case 5:
+            if (theirs) quiet(() => t.fake.kegs.change(rnd(2) ? { id: theirs.id, name } : { id: theirs.id, abv: rnd(9), empty_g: empty }));
+            break;
+          case 6:
+            if (mine && mine.endedAt === null) await t.call('POST', `/api/kegs/${mine.id}/end`, {});
+            break;
+          case 7:
+            quiet(() => t.fake.kegs.end({ id: theirs?.id }));
+            break;
+          default:
+            if (rnd(2) && mine) await t.call('DELETE', `/api/kegs/${mine.id}`);
+            else quiet(() => t.fake.kegs.delete({ id: theirs?.id }));
+        }
+      }
+      t.fake.down = false;
+      await t.report();
+      await t.report();
+      const hubs = new Map((await t.kegs()).map((k) => [k.id, k]));
+      const say = `round ${round}`;
+      for (const k of t.fake.kegs.list(1)) {
+        const mine = hubs.get(k.id)!;
+        expect(mine, `${say}: ${k.name}`).toMatchObject({ name: k.name, abv: k.abv, container: { emptyG: k.vessel.container } });
+        expect([Math.floor(mine.keggedAt / 1000), mine.endedAt && Math.floor(mine.endedAt / 1000)], `${say}: ${k.name}`).toEqual([
+          k.kegged,
+          k.ended,
+        ]);
+        expect(mine, say).not.toHaveProperty('waiting');
+      }
+      const on = [...hubs.values()].filter((k) => k.endedAt === null).map((k) => k.id);
+      expect(on, say).toEqual([...t.fake.kegs.on.values()].filter((k) => k.scale === 1).map((k) => k.id));
+      if (on.length) expect(t.pills.platform(t.id)?.emptyG, say).toBe(t.fake.platforms[1]!.container);
+      expect(t.fake.gross(1), say).toBe(19_200);
+    }
+  }, 60_000);
 });
 
 describe('RogueBrew Scale firmware', () => {

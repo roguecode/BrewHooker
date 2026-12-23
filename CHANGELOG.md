@@ -31,6 +31,8 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 - **Keg up** on a scale: pick the keg you're using, see live what the reading means with it (18.0 L, 95% full), and say
   what the beer is. **New cylinder** does the same for CO2. Common kegs and cylinders are built in, and you can add your
   own there or in Settings
+- Scales on newer firmware keep their kegs and your types too: keg up here or on the scale's page, and it's in both, even
+  if one was off at the time
 - Charts mark when a beer was kegged up and when a keg ran out
 - Webhook variables for the beer that's kegged up: `keg_name`, `keg_style`, `keg_abv`, `keg_started`, `keg_days`,
   `keg_start_l`, `keg_left_l`, `keg_poured_l` and `keg_id`

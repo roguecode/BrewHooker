@@ -2934,5 +2934,9 @@
   "Kegged up": "Infustata",
   "Kegged up: {name}": "Infustata: {name}",
   "New cylinder: {name}": "Nuova bombola: {name}",
-  "Since it was put on": "Da quando è stata messa"
+  "Since it was put on": "Da quando è stata messa",
+  "Cylinder taken off: {name}": "Bombola tolta: {name}",
+  "Keg empty: {name}": "Fusto vuoto: {name}",
+  "The scale hasn’t got this yet. It’s sent once the scale answers.": "La bilancia non ce l’ha ancora. Verrà inviato appena risponde.",
+  "You can still save this: the scale gets it once it answers.": "Puoi salvarlo comunque: la bilancia lo riceve appena risponde."
 }

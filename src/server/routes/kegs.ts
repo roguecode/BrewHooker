@@ -1,7 +1,6 @@
 import { kegEndSchema, kegPatchSchema, kegStartSchema, kegTypeInputSchema, kegTypePatchSchema } from '@rapthooker/shared';
 import { z } from 'zod';
 import { KegError } from '../kegs.js';
-import { KegTypeService } from '../kegTypes.js';
 import type { RouteContext } from './context.js';
 
 /**
@@ -30,15 +29,17 @@ export function kegRoutes({ app, s, owner, broadcast }: RouteContext): void {
 
   app.patch('/api/kegs/:id', owner, async (req) => kegs.change((req.params as { id: string }).id, kegPatchSchema.parse(req.body)));
 
-  app.post('/api/kegs/:id/end', owner, async (req) => kegs.end((req.params as { id: string }).id, kegEndSchema.parse(req.body ?? {}).at));
+  app.post('/api/kegs/:id/end', owner, async (req) =>
+    kegs.finish((req.params as { id: string }).id, kegEndSchema.parse(req.body ?? {}).at),
+  );
 
   app.delete('/api/kegs/:id', owner, async (req, reply) => {
-    kegs.delete((req.params as { id: string }).id);
+    await kegs.remove((req.params as { id: string }).id);
     return reply.code(204).send();
   });
 
   // Types of keg and cylinder to pick from: the common ones, and the owner's own.
-  const types = new KegTypeService(s.store);
+  const types = s.kegTypes!;
 
   app.get('/api/keg-types', async () => types.list());
 

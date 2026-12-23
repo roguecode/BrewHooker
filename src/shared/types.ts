@@ -206,6 +206,8 @@ export interface Pill {
   keg?: Keg | null;
   /** The CO2 cylinder put on a scale's platform, if it was (scales only). */
   cylinder?: Keg | null;
+  /** Its scale keeps its own kegs: one kegged up while the scale's off is given to it once it answers. */
+  keepsKegs?: boolean;
 }
 
 /** A RAPT Pill or Thermometer heard nearby, or an iSpindel posting to the hub, that hasn't been added. */
@@ -251,6 +253,8 @@ export interface Keg {
   container?: KegContainer | null;
   /** Under a Laser Level: the keg it's in. */
   vessel?: Vessel;
+  /** The scale it's on keeps its own kegs, and hasn't been told of this one (or a change to it) yet. */
+  waiting?: boolean;
 }
 
 export interface BrewStats {

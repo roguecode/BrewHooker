@@ -204,6 +204,11 @@ export function KegPanel({ pill }: { pill: Pill }) {
                 <Stat k={t('On for')} v={days(now - keg.keggedAt)} />
               </div>
             )}
+            {keg.waiting && (
+              <p className="hint" role="status" style={{ margin: 0 }}>
+                {t('The scale hasn’t got this yet. It’s sent once the scale answers.')}
+              </p>
+            )}
             {settling && !cylinder && (
               <p className="hint" style={{ margin: 0 }}>
                 {t('How much went in is the fullest the keg reads in the 6 hours after kegging up, so fill it before or after.')}

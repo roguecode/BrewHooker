@@ -463,6 +463,16 @@ function useEventText() {
       }
       case 'refill':
         return t('Refilled: {amount} more', { amount: g('added_g') });
+      case 'keg_up':
+      case 'keg_empty': {
+        const name = typeof d.name === 'string' ? d.name : '';
+        if (pill.scale?.container === 'co2') {
+          if (e.kind === 'keg_empty') return name ? t('Cylinder taken off: {name}', { name }) : t('Cylinder taken off');
+          return name ? t('New cylinder: {name}', { name }) : t('New cylinder');
+        }
+        if (e.kind === 'keg_empty') return name ? t('Keg empty: {name}', { name }) : t('Keg empty');
+        return name ? t('Kegged up: {name}', { name }) : t('Kegged up');
+      }
       case 'removed':
         return t('Taken off');
       case 'placed':
@@ -497,6 +507,8 @@ const EVENT_ICONS: Record<ScaleEvent['kind'], 'beer' | 'up' | 'down' | 'alert' |
   leak_cleared: 'circleCheck',
   fault: 'alert',
   fault_cleared: 'circleCheck',
+  keg_up: 'beer',
+  keg_empty: 'down',
 };
 
 function EventList({ pill }: { pill: Pill }) {

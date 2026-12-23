@@ -3715,7 +3715,13 @@
   },
   "Cylinder taken off": {
     "files": [
-      "components/annotations.ts"
+      "components/annotations.ts",
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "Cylinder taken off: {name}": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Daily backups go by it.": {
@@ -6656,7 +6662,13 @@
   "Keg empty": {
     "files": [
       "components/annotations.ts",
-      "pages/pill/KegPanel.tsx"
+      "pages/pill/KegPanel.tsx",
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
+  "Keg empty: {name}": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Keg level · Bluetooth": {
@@ -6698,7 +6710,8 @@
   },
   "Kegged up": {
     "files": [
-      "components/annotations.ts"
+      "components/annotations.ts",
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Kegged up at": {
@@ -6708,7 +6721,8 @@
   },
   "Kegged up: {name}": {
     "files": [
-      "components/annotations.ts"
+      "components/annotations.ts",
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "KegLand's Bluetooth hydrometer and thermometer. The hub hears it directly, or through a Bluetooth relay.": {
@@ -7803,7 +7817,8 @@
     "files": [
       "components/annotations.ts",
       "pages/pill/KegDialog.tsx",
-      "pages/pill/KegPanel.tsx"
+      "pages/pill/KegPanel.tsx",
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "New cylinder put on": {
@@ -7813,7 +7828,8 @@
   },
   "New cylinder: {name}": {
     "files": [
-      "components/annotations.ts"
+      "components/annotations.ts",
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "New offset": {
@@ -12582,6 +12598,11 @@
       "pages/devices/ScaleTab.tsx"
     ]
   },
+  "The scale hasn’t got this yet. It’s sent once the scale answers.": {
+    "files": [
+      "pages/pill/KegPanel.tsx"
+    ]
+  },
   "The scale is offline: it's zeroed and calibrated when it's back.": {
     "files": [
       "pages/pill/ScalePanel.tsx"
@@ -14477,6 +14498,11 @@
   "You can set the screen up from this device instead: it needs Wi-Fi and to stay on this page.": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
+    ]
+  },
+  "You can still save this: the scale gets it once it answers.": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
     ]
   },
   "You have {version}.": {

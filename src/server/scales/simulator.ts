@@ -18,6 +18,7 @@ import { request } from '../screens/client.js';
 import { compareVersions, md5 } from '../screens/firmware.js';
 import { UsbError, type FlashRegion, type UsbBoard } from '../screens/usb/types.js';
 import { scaleCodeProof, scaleProof } from './client.js';
+import { FakeKegs, type FakeKegHost } from './fake-kegs.js';
 import {
   CHIP_IDS,
   SCALE_APP_AT,
@@ -224,6 +225,8 @@ export interface FakeScaleOptions {
   startHotspotMs?: number;
   /** Its events have ids, the same in what it sends and in its log (the "event-id" feature; default true). */
   eventIds?: boolean;
+  /** It keeps its own kegs and types (the "kegs" and "keg-types" features; default true). */
+  kegs?: boolean;
   /** Its firmware's HTTP API level (3: it takes ?RBSCALE-HOTSPOT over USB). */
   api?: number;
   /** Its clock isn't set until the hub sets it. */
@@ -304,6 +307,9 @@ export class FakeScale extends EventEmitter {
   api: number;
   /** Its events have ids (tests can make it firmware from before they did). */
   eventIds: boolean;
+  /** It keeps its own kegs (tests can make it firmware from before it did). */
+  hasKegs: boolean;
+  readonly kegs = new FakeKegs(this.kegHost());
   /** Its setup code: its hotspot's password, and what lets a hub take it over. */
   code: string;
   /** Firmware with setup codes (tests can make it older firmware: an open hotspot, and only BOOT to say yes). */
@@ -328,7 +334,7 @@ export class FakeScale extends EventEmitter {
   private readonly opts: Required<
     Omit<
       FakeScaleOptions,
-      'mac' | 'firmware' | 'onNetwork' | 'noClock' | 'model' | 'newer' | 'beta' | 'api' | 'eventIds' | 'code' | 'setupCode'
+      'mac' | 'firmware' | 'onNetwork' | 'noClock' | 'model' | 'newer' | 'beta' | 'api' | 'eventIds' | 'kegs' | 'code' | 'setupCode'
     >
   >;
 
@@ -356,6 +362,7 @@ export class FakeScale extends EventEmitter {
     };
     this.api = opts.api ?? 3;
     this.eventIds = opts.eventIds ?? true;
+    this.hasKegs = opts.kegs ?? true;
     this.code = parseScaleCode(opts.code ?? '') ?? 'BREWDAY234';
     this.setupCode = opts.setupCode ?? true;
     this.platforms = Array.from({ length: MAX_PLATFORMS }, (_, i) => platformDefaults(i, i < this.opts.platforms));
@@ -605,6 +612,7 @@ export class FakeScale extends EventEmitter {
     this.platforms = Array.from({ length: MAX_PLATFORMS }, (_, i) => platformDefaults(i, i === 0));
     for (const r of this.records) r.length = 0;
     this.eventLog.length = 0;
+    this.kegs.forget();
     this.events.push('factory reset');
     this.restart();
   }
@@ -614,6 +622,32 @@ export class FakeScale extends EventEmitter {
     const p = this.platforms[index]!;
     if (this.lifted.has(index)) return 0;
     return Math.round((p.container + p.contents) * 10) / 10;
+  }
+
+  /** What its kegs need of it. A keg up is an event of its own, that's not in the log but comes with the kegs. */
+  private kegHost(): FakeKegHost {
+    const scale = () => this;
+    return {
+      get platforms() {
+        return scale().platforms;
+      },
+      get records() {
+        return scale().records;
+      },
+      get clockValid() {
+        return scale().clockValid;
+      },
+      setUp: (index, vessel) => {
+        const p = this.platforms[index]!;
+        const gross = p.container + p.contents;
+        Object.assign(p, vessel, { contents: Math.round((gross - vessel.container) * 10) / 10 });
+        this.cfg++;
+      },
+      gross: (index) => this.gross(index),
+      now: () => Math.floor(Date.now() / 1000),
+      emit: (event, index, at, data) =>
+        void this.report(event, index, data, undefined, this.eventIds ? `${this.id}-${index}-${at}-${event}` : undefined),
+    };
   }
 
   /** Platforms whose container has been lifted off (it weighs an empty platform, and says so). */
@@ -698,6 +732,7 @@ export class FakeScale extends EventEmitter {
       leak: false,
       loss_g_per_h: p.kind === 'keg' ? null : 3,
       ...(p.kind === 'keg' ? { volume_ml: Math.round(contents / p.density), density: p.density } : {}),
+      ...(this.hasKegs ? { keg: this.kegs.brief(index) } : {}),
       day: { since: Math.floor(Date.now() / 1000) - 3600, used_g: 12 },
     };
   }
@@ -729,6 +764,7 @@ export class FakeScale extends EventEmitter {
         uptime_s: 100,
         hub: this.hub,
         cfg: this.cfg.toString(16).padStart(8, '0'),
+        ...(this.hasKegs ? { kegs: this.kegs.rev } : {}),
         update: this.available?.version ?? null,
       },
       ...(scale !== undefined ? { scale } : {}),
@@ -832,6 +868,7 @@ export class FakeScale extends EventEmitter {
         p.contents = Math.round((gross - p.container) * 10) / 10;
       }
     }
+    this.kegs.settingsChanged();
     this.cfg++;
     return null;
   }
@@ -894,6 +931,7 @@ export class FakeScale extends EventEmitter {
         'serial-setup',
         ...(this.eventIds ? ['event-id'] : []),
         ...(this.setupCode ? ['setup-code'] : []),
+        ...(this.hasKegs ? ['kegs', 'keg-types'] : []),
       ],
       ...(this.token && challenge && challenge.length >= 16 && challenge.length <= 64
         ? { proof: scaleProof(this.token, this.id, challenge) }
@@ -1058,17 +1096,29 @@ export class FakeScale extends EventEmitter {
       const i = Number(url.searchParams.get('scale') ?? 0);
       const from = Number(url.searchParams.get('from') ?? 0);
       const to = Number(url.searchParams.get('to') ?? Infinity);
+      const id = (t: number, name: string) => (this.eventIds ? { event_id: `${this.id}-${i}-${t}-${name}` } : {});
+      const logged = this.eventLog
+        .filter((e) => e.index === i)
+        .map((e) => ({
+          t: e.t,
+          event: e.name,
+          ...id(e.t, e.name),
+          ...Object.fromEntries((LOGGED_NUMBERS[e.name] ?? []).flatMap((k) => (typeof e.data[k] === 'number' ? [[k, e.data[k]]] : []))),
+        }));
+      // As the kegs are now, so changing or deleting one changes these.
+      const kegs = (this.hasKegs ? this.kegs.list(i) : []).flatMap((k) => [
+        { t: k.kegged, event: 'keg_up', ...id(k.kegged, 'keg_up'), keg: k.id, name: k.name },
+        ...(k.ended === null ? [] : [{ t: k.ended, event: 'keg_empty', ...id(k.ended, 'keg_empty'), keg: k.id, name: k.name }]),
+      ]);
+      return send(200, { events: [...logged, ...kegs].filter((e) => e.t >= from && e.t < to).sort((a, b) => a.t - b.t) });
+    }
+    if (get && this.hasKegs && path === '/api/kegs') {
       return send(200, {
-        events: this.eventLog
-          .filter((e) => e.index === i && e.t >= from && e.t < to)
-          .map((e) => ({
-            t: e.t,
-            event: e.name,
-            ...(this.eventIds ? { event_id: `${this.id}-${i}-${e.t}-${e.name}` } : {}),
-            ...Object.fromEntries((LOGGED_NUMBERS[e.name] ?? []).flatMap((k) => (typeof e.data[k] === 'number' ? [[k, e.data[k]]] : []))),
-          })),
+        rev: this.kegs.rev,
+        kegs: this.kegs.list(Number(url.searchParams.get('scale') ?? -1)).map((k) => this.kegs.json(k)),
       });
     }
+    if (get && this.hasKegs && path === '/api/keg-types') return send(200, this.kegs.typeList());
     if (get && path === '/api/log') return this.authorized(req) ? send(200, this.events.join('\n'), 'text/plain') : deny();
     if (get && path === '/api/update') return this.authorized(req) ? send(200, this.updateJson()) : deny();
     if (req.method !== 'POST') return send(404, { ok: false, error: 'No such API' });
@@ -1125,6 +1175,22 @@ export class FakeScale extends EventEmitter {
       if (problem) return send(400, { ok: false, error: problem });
       return send(200, { ok: true, settings: this.settingsJson() });
     }
+    if (this.hasKegs) {
+      const calls: Record<string, () => unknown> = {
+        '/api/kegs': () => this.kegs.start(b),
+        '/api/kegs/change': () => this.kegs.change(b),
+        '/api/kegs/end': () => this.kegs.end(b),
+        '/api/kegs/delete': () => this.kegs.delete(b),
+        '/api/keg-types': () => this.kegs.saveType(b),
+        '/api/keg-types/delete': () => this.kegs.deleteType(b),
+      };
+      const call = calls[path];
+      if (call) {
+        const { status, body } = this.kegs.answer(call);
+        if (status === 200 && path.startsWith('/api/keg-types')) this.cfg++;
+        return send(status, body);
+      }
+    }
     if (path === '/api/scale') {
       const i = Number(b.i ?? -1);
       const p = this.platforms[i];
@@ -1140,6 +1206,7 @@ export class FakeScale extends EventEmitter {
       } else if (op === 'full') p.capacity = p.contents;
       else if (op !== 'cancel') return send(400, { ok: false, error: 'op should be tare, calibrate, empty, full or cancel' });
       this.lastOp[i] = { ok: true, msg: op, ago: 0, id: Date.now() };
+      this.kegs.settingsChanged();
       // Kept in its log too, though never sent.
       if ((op === 'tare' || op === 'calibrate') && this.clockValid && this.log.enabled) {
         this.eventLog.push({

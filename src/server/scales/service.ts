@@ -36,6 +36,8 @@ import {
 } from '@rapthooker/shared';
 import type { Store } from '../db.js';
 import type { Logger } from '../log.js';
+import type { KegScales, KegService } from '../kegs.js';
+import type { KegTypeService } from '../kegTypes.js';
 import { PillError, type PillService } from '../pills.js';
 import { UsbError } from '../screens/usb/types.js';
 import type { WifiController } from '../screens/wifi/types.js';
@@ -52,6 +54,7 @@ import {
   type ScaleUpdateStatus,
 } from './client.js';
 import type { ScaleFirmwareSource } from './firmware-source.js';
+import { followsRev, planTypes, sharedType, type SharedType } from './keg-sync.js';
 import { HotspotScaleSetup, LanScaleAdopt, SCALE_NAME, UsbScaleSetup } from './setup.js';
 import { whoisScales, type ScaleUsb } from './usb.js';
 
@@ -135,6 +138,14 @@ interface SavedBoard {
    * keys: it's the hotspot's password. Never sent out but to the owner, during a set-up over USB.
    */
   code: string | null;
+  /** What its firmware can do, of what the hub needs to know when it isn't there: "kegs", "keg-types". */
+  features: string[];
+  /** Its kegs' `rev` when the hub's were last level with them. */
+  kegsRev: string | null;
+  /** Kegs deleted here that it's still to be told of. */
+  deletedKegs: string[];
+  /** Its own types of keg as they were when the hub's were last level with them, by id. */
+  kegTypes: Record<string, SharedType> | null;
 }
 
 interface Board {
@@ -164,6 +175,8 @@ interface Board {
   logInterval: number | null;
   /** Its firmware's HTTP API level, as it last said. */
   api: number | null;
+  /** Its types of keg may not be the hub's: one was changed here. */
+  typesDue?: boolean;
 }
 
 /** Keys and tokens a set-up made for a scale before it was saved (dropped if the set-up fails). */
@@ -210,6 +223,12 @@ const UPDATE_MS = 6 * MINUTE;
 const CHECK_MS = 30_000;
 /** How long the Add device dialog waits for a look at the firmware's releases, when one is due. */
 const FIRMWARE_LOOK_MS = 4000;
+/** How long kegging up (or changing a keg) waits for the scale to have it too. After that it's done in the background. */
+const LEVEL_MS = 8000;
+/** The features the hub keeps in mind (SavedBoard.features). */
+const KNOWN_FEATURES = ['kegs', 'keg-types'];
+/** Ended kegs a scale keeps: with this many, the oldest makes room for the next. */
+const SCALE_KEGS = 100;
 
 /** What a scale takes for its name and its platforms', and for the hub's (bytes). */
 const NAME_BYTES = 31;
@@ -227,6 +246,7 @@ const sameKey = (a: string, b: string): boolean => {
   return x.length === y.length && timingSafeEqual(x, y);
 };
 
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 const containerOf = (kind: string): ContainerKind => (kind === 'keg' || kind === 'co2' ? kind : 'other');
 /** Whether a platform has these settings (numbers as near as the scale keeps them). */
 const hasSettings = (p: ScaleSettingsPlatform | undefined, want: Record<string, unknown>): boolean =>
@@ -261,7 +281,7 @@ export function platformFromSettings(p: ScaleSettingsPlatform): Omit<ScalePlatfo
  * Emits 'scale' (ScaleBoard), 'removed' (id), 'setup' (ScaleSetupProgress), 'found' (FoundScale[], ScaleHotspot[],
  * scannedAt) and 'event' (ScaleEvent).
  */
-export class ScaleService extends EventEmitter {
+export class ScaleService extends EventEmitter implements KegScales {
   private readonly boards = new Map<string, Board>();
   private readonly now: () => number;
   private timer: NodeJS.Timeout | undefined;
@@ -289,6 +309,10 @@ export class ScaleService extends EventEmitter {
   private readonly nameTimers = new Map<string, NodeJS.Timeout>();
   /** Things to do once for a scale after a report (read its settings, set its clock, fill gaps), so a burst does them once. */
   private readonly todo = new Map<string, Set<string>>();
+  private kegs: KegService | null = null;
+  private types: KegTypeService | null = null;
+  /** Why scales turned changes to kegs down lately, by the keg's id. */
+  private readonly refused = new Map<string, { why: string; at: number }>();
 
   constructor(private readonly deps: ScaleServiceDeps) {
     super();
@@ -347,6 +371,19 @@ export class ScaleService extends EventEmitter {
     for (const t of [...this.emitTimers.values(), ...this.nameTimers.values()]) clearTimeout(t);
     this.emitTimers.clear();
     this.nameTimers.clear();
+  }
+
+  /** The hub's kegs and types of keg, which are kept level with those of scales that keep their own. */
+  useKegs(kegs: KegService, types: KegTypeService): void {
+    this.kegs = kegs;
+    this.types = types;
+    types.changed = () => {
+      for (const [id, b] of this.boards) {
+        if (!b.saved.features.includes('keg-types')) continue;
+        b.typesDue = true;
+        this.need(id, 'kegs');
+      }
+    };
   }
 
   /** One thing at a time for each scale. */
@@ -537,6 +574,11 @@ export class ScaleService extends EventEmitter {
       turnOff: [],
       gaps: old?.gaps ?? [],
       code: code ?? old?.code ?? null,
+      features: featuresOf(info) ?? old?.features ?? [],
+      // New to the hub (or back after who knows what): both sides' kegs and types are put together afresh.
+      kegsRev: null,
+      deletedKegs: [],
+      kegTypes: null,
     };
     // Given new keys (it hadn't proved it had the old ones): the old relay token goes.
     if (old?.relayTokenId && pending && old.relayTokenId !== pending.relayTokenId) this.deps.tokens.remove(old.relayTokenId);
@@ -560,6 +602,7 @@ export class ScaleService extends EventEmitter {
     this.changed(id, true);
     this.need(id, 'settings');
     this.need(id, 'time');
+    this.need(id, 'gaps');
     return id;
   }
 
@@ -638,7 +681,9 @@ export class ScaleService extends EventEmitter {
       this.need(id, 'gaps');
     } else if ((SCALE_EVENT_KINDS as readonly string[]).includes(r.event) && r.scale !== undefined) {
       const pillId = devices.get(r.scale);
-      const at = wrong ? now : r.time * 1000;
+      const keg = r.event === 'keg_up' || r.event === 'keg_empty' ? kegOfEvent(r.data?.keg) : null;
+      // A keg's is when it was kegged up or emptied, which can be a while ago.
+      const at = (keg && !wrong ? (r.event === 'keg_up' ? keg.kegged : keg.ended) : null) ?? (wrong ? now : r.time * 1000);
       // Its answer can get lost, and then it comes again.
       const again = r.id !== undefined && b.heardIds.includes(r.id);
       if (r.id !== undefined && !again) b.heardIds = [...b.heardIds, r.id].slice(-50);
@@ -649,7 +694,7 @@ export class ScaleService extends EventEmitter {
         !again &&
         !(eventId ? this.deps.store.hasScaleEventId(pillId, eventId) : this.deps.store.hasScaleEvent(pillId, at, r.event))
       ) {
-        const data = r.data ?? {};
+        const data = keg ? keg.data : (r.data ?? {});
         const rowId = this.deps.store.addScaleEvent(pillId, at, r.event, data, eventId);
         this.emit('event', { id: rowId, pillId, at, kind: r.event as ScaleEventKind, data } satisfies ScaleEvent);
       }
@@ -657,6 +702,9 @@ export class ScaleService extends EventEmitter {
     if (r.device.cfg && r.device.cfg !== b.saved.cfg) {
       b.reportedCfg = r.device.cfg;
       this.need(id, 'settings');
+    }
+    if (r.device.kegs !== undefined && b.saved.features.includes('kegs') && (r.device.kegs !== b.saved.kegsRev || this.owes(id))) {
+      this.need(id, 'kegs');
     }
     if (this.states.get(id) !== this.state(b)) this.changed(id);
     return { status: 200, body: { ok: true } };
@@ -694,7 +742,7 @@ export class ScaleService extends EventEmitter {
   }
 
   /** Asks for a job to be done for a scale soon (once, however many reports ask for it). */
-  private need(id: string, what: 'settings' | 'time' | 'gaps' | 'missing'): void {
+  private need(id: string, what: 'settings' | 'time' | 'gaps' | 'missing' | 'kegs'): void {
     const set = this.todo.get(id) ?? new Set<string>();
     const first = set.size === 0;
     set.add(what);
@@ -712,6 +760,7 @@ export class ScaleService extends EventEmitter {
         const { client, info } = await this.trusted(id);
         if (this.clockWrong(info)) await this.setTime(client);
         if (set.has('settings')) await this.sync(id, client, info);
+        else if (set.has('kegs')) await this.levelAll(id, client);
         if (set.has('gaps')) await this.fillGaps(id, client, info);
         else if (set.has('missing')) await this.fillMissing(id, client, info);
       } catch (err) {
@@ -767,8 +816,17 @@ export class ScaleService extends EventEmitter {
           now.selfUpdating = info.updating === true;
           if (info.update !== undefined) now.update = info.update;
           const betas = typeof info.betas === 'boolean' ? info.betas : now.saved.betas;
-          if (now.saved.ip !== host || (info.version && info.version !== now.saved.firmware) || betas !== now.saved.betas)
-            this.write(id, { ...now.saved, ip: host, firmware: info.version || now.saved.firmware, betas });
+          const features = featuresOf(info) ?? now.saved.features;
+          const learned = features.some((f) => !now.saved.features.includes(f));
+          if (
+            now.saved.ip !== host ||
+            (info.version && info.version !== now.saved.firmware) ||
+            betas !== now.saved.betas ||
+            features.join() !== now.saved.features.join()
+          )
+            this.write(id, { ...now.saved, ip: host, firmware: info.version || now.saved.firmware, betas, features });
+          // Updated to firmware that keeps its own kegs: it's given the one that's on.
+          if (learned) this.need(id, 'kegs');
         }
         return { client, info };
       } catch (err) {
@@ -810,6 +868,7 @@ export class ScaleService extends EventEmitter {
    * needs of them: where it reports and relays to (the hub's address can change), and its log being on.
    */
   private async sync(id: string, client: ScaleClient, info: ScaleInfo): Promise<void> {
+    await this.levelAll(id, client);
     const b = this.boards.get(id);
     if (!b) return;
     let settings = await client.settings();
@@ -864,7 +923,11 @@ export class ScaleService extends EventEmitter {
     const devices = this.deps.pills.platformsOf(id);
     for (const [index, pillId] of devices) {
       const p = settings.scales[index];
-      if (p) this.deps.pills.setPlatform(pillId, platformFromSettings(p), info?.version || b.saved.firmware);
+      if (!p) continue;
+      const platform: Partial<ScalePlatform> = platformFromSettings(p);
+      // The keg that's on says what it's in, and these settings may be from before it was put on.
+      if (this.kegs?.setsUp(pillId)) for (const k of ['container', 'emptyG', 'capacityG', 'density'] as const) delete platform[k];
+      this.deps.pills.setPlatform(pillId, platform, info?.version || b.saved.firmware);
     }
     this.changed(id);
   }
@@ -874,7 +937,8 @@ export class ScaleService extends EventEmitter {
     const now = this.now();
     const least = Math.max(2 * MINUTE, 1.5 * (this.boards.get(id)?.logInterval ?? 60) * 1000);
     const gaps = [...this.recording(id)].flatMap(([index, pillId]): Gap[] => {
-      const last = this.deps.pills.lastReadingAt(pillId);
+      // On a platform that's new to the hub, from when what's on it was kegged up.
+      const last = this.deps.pills.lastReadingAt(pillId) ?? this.kegs?.activeFor(pillId)?.keggedAt ?? null;
       return last !== null && now - last >= least ? [{ index, from: last, to: now }] : [];
     });
     if (gaps.length) this.noteGaps(id, gaps);
@@ -982,6 +1046,162 @@ export class ScaleService extends EventEmitter {
     return added;
   }
 
+  // ---- kegs, on scales that keep their own
+
+  /** Whether the scale under a device keeps its own kegs. */
+  keepsKegs(pillId: string): boolean {
+    const p = this.deps.pills.platform(pillId);
+    return p !== undefined && this.boards.get(p.board)?.saved.features.includes('kegs') === true;
+  }
+
+  /** Puts a device's kegs level with its scale's, in the background if the scale can't be reached or takes its time. */
+  async levelKegs(pillId: string, sure = false): Promise<ReadonlyMap<string, string>> {
+    const none = new Map<string, string>();
+    const id = this.deps.pills.platform(pillId)?.board;
+    const b = id === undefined ? undefined : this.boards.get(id);
+    if (!id || !b) return none;
+    const from = this.now();
+    const job = this.serial(id, async () => {
+      const { client, info } = await this.trusted(id);
+      if (info.clock && !info.clock.valid) await this.setTime(client);
+      await this.syncKegs(id, client);
+    })
+      // Tried again when it next reports, or is asked how it is.
+      .catch((err: unknown) => this.fail(id, err))
+      // Whichever job got to it: one that was under way may have.
+      .then(() => new Map([...this.refused].flatMap(([kegId, r]) => (r.at >= from ? [[kegId, r.why] as const] : []))));
+    if (sure) return job;
+    if (this.state(b) !== 'online') return none;
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<typeof none>((r) => (timer = setTimeout(() => r(none), LEVEL_MS)));
+    try {
+      return await Promise.race([job, late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  kegDeleted(pillId: string, kegId: string): void {
+    const id = this.deps.pills.platform(pillId)?.board;
+    const b = id === undefined ? undefined : this.boards.get(id);
+    if (id && b) this.write(id, { ...b.saved, deletedKegs: [...new Set([...b.saved.deletedKegs, kegId])] });
+  }
+
+  /** A scale that's still to be given something about its kegs or types. */
+  private owes(id: string): boolean {
+    const b = this.boards.get(id);
+    if (!b?.saved.features.includes('kegs')) return false;
+    return (
+      b.typesDue === true ||
+      b.saved.deletedKegs.length > 0 ||
+      [...this.deps.pills.platformsOf(id).values()].some((pillId) => this.kegs?.owesScale(pillId))
+    );
+  }
+
+  private async levelAll(id: string, client: ScaleClient): Promise<void> {
+    try {
+      await this.syncKegs(id, client);
+      await this.syncTypes(id, client);
+    } catch (err) {
+      // It answered, but not as it should: the rest of what the hub does for it goes on.
+      const { status, message } = err as Error & { status?: number | null };
+      if (status == null) throw err;
+      this.deps.log.warn({ id, err: message }, "couldn't put a scale's kegs level with the hub's");
+    }
+  }
+
+  /**
+   * Puts the hub's kegs and the scale's level: what changed there is taken, what changed here is sent, until there's
+   * nothing left to say.
+   */
+  private async syncKegs(id: string, client: ScaleClient): Promise<void> {
+    const kegs = this.kegs;
+    if (!kegs) return;
+    for (let round = 0; round < 5; round++) {
+      let b = this.boards.get(id);
+      if (!b?.saved.features.includes('kegs')) break;
+      const { rev, kegs: list } = await client.kegs();
+      b = this.boards.get(id);
+      if (!b) break;
+      const ended = list.flatMap((k) => (k.ended === null ? [] : [k.ended]));
+      const deleted = new Set(b.saved.deletedKegs);
+      const known = followsRev(b.saved.kegsRev, rev);
+      const pushes = [...this.deps.pills.platformsOf(id)].flatMap(([index, pillId]) =>
+        kegs.takeFromScale(
+          pillId,
+          index,
+          list.filter((k) => k.scale === index),
+          { known, oldest: ended.length >= SCALE_KEGS ? Math.min(...ended) : null, deleted },
+        ),
+      );
+      this.write(id, { ...b.saved, kegsRev: rev });
+      for (const kegId of deleted) {
+        if (list.some((k) => k.id === kegId)) await client.deleteKeg(kegId).catch(ignore(404));
+        const saved = this.boards.get(id)?.saved;
+        if (saved) this.write(id, { ...saved, deletedKegs: saved.deletedKegs.filter((x) => x !== kegId) });
+      }
+      // Without the time it can't take any: once it has.
+      if ((!pushes.length && !deleted.size) || this.boards.get(id)?.clockValid === false) break;
+      for (const push of pushes) {
+        try {
+          await (push.how === 'start' ? client.startKeg(push.body) : client.changeKeg(push.body));
+          kegs.gaveToScale(push);
+        } catch (err) {
+          const { status, message } = err as Error & { status?: number | null };
+          if (status !== 400 && status !== 404 && status !== 409) throw err;
+          this.deps.log.warn({ id, keg: push.id, how: push.how, err: message }, "a scale wouldn't take a keg");
+          for (const [kegId, r] of this.refused) if (r.at < this.now() - MINUTE) this.refused.delete(kegId);
+          if (push.how === 'change') this.refused.set(push.id, { why: message, at: this.now() });
+          kegs.turnedDown(push);
+        }
+      }
+    }
+  }
+
+  /** The same for people's own types of keg and cylinder. */
+  private async syncTypes(id: string, client: ScaleClient): Promise<void> {
+    const types = this.types;
+    if (!types || !this.boards.get(id)?.saved.features.includes('keg-types')) return;
+    const theirs = await client.kegTypes();
+    const b = this.boards.get(id);
+    if (!b) return;
+    const own = () => new Map(types.own().map((t) => [t.id, sharedType(t)]));
+    const base = b.saved.kegTypes ? new Map(Object.entries(b.saved.kegTypes)) : null;
+    const plan = planTypes(own(), base, theirs);
+    types.take(
+      new Map(
+        [...plan.hub.put].map(([typeId, { holds, ...t }]) => [
+          typeId,
+          { ...t, capacityL: t.kind === 'keg' ? holds / 1000 : null, capacityG: t.kind === 'co2' ? holds : null },
+        ]),
+      ),
+      plan.hub.remove,
+    );
+    const left = new Map(theirs.filter((t) => !t.built_in && !plan.scale.remove.includes(t.id)).map((t) => [t.id, true]));
+    for (const typeId of plan.scale.remove) await client.deleteKegType(typeId).catch(ignore(404));
+    for (const [typeId, t] of plan.scale.put) {
+      try {
+        await client.saveKegType({
+          id: typeId,
+          kind: t.kind,
+          name: t.name,
+          empty_g: t.emptyG,
+          [t.kind === 'keg' ? 'capacity_ml' : 'capacity_g']: t.holds,
+        });
+        left.set(typeId, true);
+      } catch (err) {
+        // It has as many as it keeps (or one by that name): that one stays with the hub.
+        const { status, message } = err as Error & { status?: number | null };
+        if (status !== 400 && status !== 409) throw err;
+        this.deps.log.info({ id, type: t.name, err: message }, "a scale wouldn't take a type of keg");
+      }
+    }
+    const now = this.boards.get(id);
+    if (!now) return;
+    now.typesDue = false;
+    this.write(id, { ...now.saved, kegTypes: Object.fromEntries([...own()].filter(([typeId]) => left.has(typeId))) });
+  }
+
   // ---- keeping an eye on them
 
   private timeTrusted(): boolean {
@@ -1027,7 +1247,8 @@ export class ScaleService extends EventEmitter {
     for (const [id, b] of this.boards) {
       if (this.states.get(id) !== this.state(b)) this.changed(id);
       const quiet = b.lastSeenAt === null || now - b.lastSeenAt > QUIET_MS;
-      if ((quiet || b.saved.gaps.length || now - b.infoAt > INFO_MS) && !this.locks.has(id) && !b.updating) {
+      const due = quiet || b.saved.gaps.length > 0 || now - b.infoAt > INFO_MS || this.owes(id);
+      if (due && !this.locks.has(id) && !b.updating) {
         void this.serial(id, async () => {
           try {
             const { client, info } = await this.trusted(id);
@@ -1036,7 +1257,10 @@ export class ScaleService extends EventEmitter {
             if (quiet) {
               await this.sync(id, client, info);
               await this.fillGaps(id, client, info);
-            } else await this.fillMissing(id, client, info);
+            } else {
+              if (this.owes(id)) await this.levelAll(id, client);
+              await this.fillMissing(id, client, info);
+            }
             this.changed(id);
           } catch (err) {
             this.fail(id, err);
@@ -1346,12 +1570,18 @@ export class ScaleService extends EventEmitter {
     if (patch.purgeGapS !== undefined) out.purgeGap = patch.purgeGapS;
     await this.serial(board, async () => {
       const client = await this.reach(board);
+      // It's about the keg that's on, so the scale has to have that first. And the keg changes with it.
+      await this.syncKegs(board, client).catch((err: Error) => {
+        this.fail(board, err);
+        throw new ScaleError(`The scale didn't answer: ${err.message}`, 502);
+      });
       const settings = await client.changeSettings({ scales: [out] }).catch(async (err: Error & { status?: number | null }) => {
         // It may have taken them and only its answer got lost: what it has now says.
         const now = err.status == null ? await client.settings().catch(() => null) : null;
         if (now && hasSettings(now.scales[index], out)) return now;
         throw new ScaleError(`The scale didn't take it: ${err.message}`, 502);
       });
+      await this.syncKegs(board, client);
       this.takeSettings(board, settings);
     });
     return this.deps.pills.platform(pillId)!;
@@ -1379,7 +1609,10 @@ export class ScaleService extends EventEmitter {
       const seen = this.lastOp.get(pillId);
       if (seen !== p.last.id) {
         this.lastOp.set(pillId, p.last.id);
-        await this.serial(board, async () => this.takeSettings(board, await client.settings())).catch(() => undefined);
+        await this.serial(board, async () => {
+          await this.syncKegs(board, client);
+          this.takeSettings(board, await client.settings());
+        }).catch(() => undefined);
       }
     }
     return { platform: p, clock: status.time ?? null };
@@ -1642,6 +1875,30 @@ export class ScaleService extends EventEmitter {
   }
 }
 
+/** Lets an answer with this status go by. */
+const ignore =
+  (status: number) =>
+  (err: Error & { status?: number | null }): void => {
+    if (err.status !== status) throw err;
+  };
+
+/** What its firmware can do, of what the hub keeps in mind. Undefined if it doesn't say. */
+const featuresOf = (info: ScaleInfo): string[] | undefined =>
+  Array.isArray(info.features) ? KNOWN_FEATURES.filter((f) => info.features!.includes(f)) : undefined;
+
+/** The keg in a keg_up or keg_empty: when it was, and what the hub keeps with the event. */
+function kegOfEvent(keg: unknown): { kegged: number | null; ended: number | null; data: Record<string, unknown> } | null {
+  if (!keg || typeof keg !== 'object') return null;
+  const k = keg as Record<string, unknown>;
+  const ms = (v: unknown) => (typeof v === 'number' && v > 1_600_000_000 ? Math.floor(v) * 1000 : null);
+  return { kegged: ms(k.kegged), ended: ms(k.ended), data: kegData(k.id, k.name) };
+}
+
+const kegData = (id: unknown, name: unknown): Record<string, unknown> => ({
+  ...(typeof id === 'string' ? { keg: id.slice(0, 40) } : {}),
+  ...(typeof name === 'string' ? { name: name.slice(0, 60) } : {}),
+});
+
 /** A saved scale with what older saves don't have filled in. */
 function upgradeBoard(raw: Record<string, unknown>, id: string): SavedBoard {
   const str = (k: string) => (typeof raw[k] === 'string' ? (raw[k] as string) : null);
@@ -1664,6 +1921,10 @@ function upgradeBoard(raw: Record<string, unknown>, id: string): SavedBoard {
       Number.isInteger(g?.index) && Number.isFinite(g.from) && Number.isFinite(g.to) ? [{ index: g.index!, from: g.from!, to: g.to! }] : [],
     ),
     code: parseScaleCode(str('code') ?? ''),
+    features: strings(raw.features),
+    kegsRev: str('kegsRev'),
+    deletedKegs: strings(raw.deletedKegs),
+    kegTypes: raw.kegTypes && typeof raw.kegTypes === 'object' ? (raw.kegTypes as Record<string, SharedType>) : null,
     platforms: Array.from({ length: MAX_PLATFORMS }, (_, index) => {
       const p = list.find((x) => x?.index === index) ?? {};
       return {
@@ -1719,6 +1980,7 @@ function loggedEvent(
   if (!(SCALE_EVENT_KINDS as readonly unknown[]).includes(kind)) return null;
   const data: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(rest)) if (/^[a-z_]{1,32}$/.test(k) && numOrNull(v) !== null) data[k] = v;
+  if (kind === 'keg_up' || kind === 'keg_empty') Object.assign(data, kegData(rest.keg, rest.name));
   if (kind === 'pour') {
     data.started = t;
     if (event === 'top_up') data.top_up = true;

@@ -199,7 +199,9 @@ live updates send `keg` and `keg-removed` messages.
 
 Each keg has what it was in, which its readings are worked out with: `vessel` under a Laser Level, or `container` on a
 scale (`kind`, `name` of its type, `emptyG`, `capacityG` and `density`). A cylinder put on a scale is in the list too, with
-a `container.kind` of `co2`. On a scale there's also `startContents`, the grams that went in.
+a `container.kind` of `co2`. On a scale there's also `startContents`, the grams that went in, and `waiting: true` while
+the scale hasn't been given it (or a change to it) yet: scales on newer firmware [keep their kegs
+too](roguebrew-scale.md#on-the-scale-as-well), and their platforms have `keepsKegs: true`.
 
 | Endpoint                                                                       | What                                                                                                                                                                                                                                                                                                                           |
 | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
