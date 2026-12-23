@@ -215,6 +215,9 @@ const FIRMWARE_LOOK_MS = 4000;
 const NAME_BYTES = 31;
 const HUB_BYTES = 63;
 
+/** The relay tokens made for set-ups that are still going, to remove if the hub is restarted before they end. */
+const PENDING_TOKENS_KEY = 'scalePendingTokens';
+
 /** A key a scale takes: 16-64 of A-Z a-z 0-9 - _. */
 const newKey = () => randomBytes(24).toString('base64url');
 
@@ -265,6 +268,8 @@ export class ScaleService extends EventEmitter {
   private job: HotspotScaleSetup | LanScaleAdopt | UsbScaleSetup | null = null;
   private lastSetup: ScaleSetupProgress | null = null;
   private readonly pending = new Map<string, PendingClaim>();
+  /** Setup hotspots opened over USB, and until when. */
+  private readonly opened = new Map<string, number>();
   private readonly locks = new Map<string, Promise<unknown>>();
   private foundList: FoundScale[] = [];
   /** Every scale's setup hotspot in the last scan; hotspotList is those of scales new to the hub. */
@@ -321,6 +326,14 @@ export class ScaleService extends EventEmitter {
         api: null,
       });
     }
+    const left = JSON.parse(this.deps.store.getMeta(PENDING_TOKENS_KEY) ?? '[]') as string[];
+    const kept = new Set([...this.boards.values()].map((b) => b.saved.relayTokenId));
+    for (const token of left) if (!kept.has(token)) this.deps.tokens.remove(token);
+    if (left.length) this.notePending();
+  }
+
+  private notePending(): void {
+    this.deps.store.setMeta(PENDING_TOKENS_KEY, JSON.stringify([...this.pending.values()].map((p) => p.relayTokenId)));
   }
 
   start(): void {
@@ -528,6 +541,7 @@ export class ScaleService extends EventEmitter {
     // Given new keys (it hadn't proved it had the old ones): the old relay token goes.
     if (old?.relayTokenId && pending && old.relayTokenId !== pending.relayTokenId) this.deps.tokens.remove(old.relayTokenId);
     this.write(id, saved);
+    if (pending) this.notePending();
     const b = this.boards.get(id)!;
     b.lastSeenAt = this.now();
     b.error = null;
@@ -1076,6 +1090,7 @@ export class ScaleService extends EventEmitter {
    * isn't new. Unless the hub hasn't heard from it in a while: it may have been reset.
    */
   private newScaleHotspot(ssid: string): boolean {
+    if ((this.opened.get(ssid) ?? 0) > this.now()) return true;
     const tail = ssid.slice(-6).toLowerCase();
     for (const id of this.onNetwork) if (id.endsWith(tail)) return false;
     for (const [id, b] of this.boards) {
@@ -1194,6 +1209,7 @@ export class ScaleService extends EventEmitter {
     if (!talked || !said) throw new ScaleError("The scale didn't answer over USB", 502);
     if (said.ok !== true) throw new ScaleError(typeof said.error === 'string' && said.error ? said.error : 'The scale said no', 409);
     this.deps.log.info({ port: input.port, id: who.id, command: input.command }, 'scale over USB');
+    if (input.command === 'hotspot') this.opened.set(scaleHotspot(who.id), this.now() + 15 * MINUTE);
     return input.command === 'hotspot'
       ? {
           ok: true,
@@ -1263,6 +1279,7 @@ export class ScaleService extends EventEmitter {
             if (pend && this.boards.get(boardId)?.saved.relayTokenId !== pend.relayTokenId) this.deps.tokens.remove(pend.relayTokenId);
             this.pending.delete(boardId);
           }
+          if (made.length) this.notePending();
         }
         if (input.via === 'wifi') void this.scan(true);
       }
@@ -1284,6 +1301,7 @@ export class ScaleService extends EventEmitter {
       const relay = this.deps.tokens.create(`${SCALE_NAME} ${name || had?.name || boardId.slice(-6)}`.slice(0, 60), 'relay', this.now());
       pend = { token: newKey(), linkToken: newKey(), relayTokenId: relay.id, relayToken: relay.token };
       this.pending.set(boardId, pend);
+      this.notePending();
       made.push(boardId);
     }
     let relayToken = old ? old.relayToken : (pend?.relayToken ?? null);

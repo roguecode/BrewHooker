@@ -14,7 +14,7 @@ import {
 import type { Logger } from '../log.js';
 import { UsbError, type FlashRegion, type UsbBoard } from '../screens/usb/types.js';
 import type { HotspotLink, WifiController } from '../screens/wifi/types.js';
-import { retryInOf, ScaleClient, type ScaleClaim, type ScaleInfo } from './client.js';
+import { retryInOf, ScaleClient, ScaleRequestError, type ScaleClaim, type ScaleInfo } from './client.js';
 import type { ScaleBoardFirmware, ScaleFirmwareImage } from './firmware.js';
 import type { ScaleFirmwareSource } from './firmware-source.js';
 import { whoisScales, type ScaleUsb } from './usb.js';
@@ -83,6 +83,9 @@ export function scaleTrialError(error: string): ScaleSetupError {
   if (/address|dhcp/i.test(error)) return 'no-address';
   return 'wifi-failed';
 }
+
+/** The name a scale was given, or '' if it only has the one every scale starts with (after a factory reset, say). */
+const ownName = (name: string | undefined): string => (name && name !== SCALE_NAME ? name : '');
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -309,13 +312,16 @@ export class HotspotScaleSetup extends ScaleJob {
     if (!proved && (info.claimed || info.auth === true) && !code) throw new ScaleSetupFailure('need-code', info.hub || null);
 
     this.step('wifi');
-    const claim = this.deps.claim(info.id, input.name || info.name, !proved);
+    const claim = this.deps.claim(info.id, input.name || ownName(info.name), !proved);
     await this.client(proved ? known : null)
       .setup({ ...claim, ssid: input.ssid, password, channel }, proved ? undefined : (code ?? undefined))
       .catch((err: Error & { status?: number | null }) => {
+        // Only its answer got lost: how the trial goes says whether it took it.
+        if (err instanceof ScaleRequestError && err.status === null && err.sent) return;
         throw codeFailure(err) ?? new ScaleSetupFailure(err.status === 401 ? 'need-code' : 'unreachable', err.message);
       });
-    let ip: string | null;
+    let ip: string | null = null;
+    let away = false;
     const until = this.now() + this.ms(80_000);
     for (;;) {
       await this.wait(1500);
@@ -331,7 +337,12 @@ export class HotspotScaleSetup extends ScaleJob {
       } else if (s.trial === 'failed') {
         throw new ScaleSetupFailure(scaleTrialError(s.error), s.error);
       }
-      if (this.now() > until) throw new ScaleSetupFailure('wifi-failed', 'The scale took too long to join the network');
+      if (this.now() > until) {
+        // Its hotspot closes soon after it joins: gone for good, it's likely on the network.
+        away = !s;
+        if (away) break;
+        throw new ScaleSetupFailure('wifi-failed', 'The scale took too long to join the network');
+      }
     }
     await this.client(claim.token)
       .finish()
@@ -340,7 +351,9 @@ export class HotspotScaleSetup extends ScaleJob {
     this.step('back');
     await this.leave();
     this.step('find');
-    const found = await this.find(info.id, info.hostname || scaleHostname(info.id), claim.token, ip, 90_000);
+    const found = await this.find(info.id, info.hostname || scaleHostname(info.id), claim.token, ip, 90_000).catch((err: Error) => {
+      throw away ? new ScaleSetupFailure('wifi-failed', 'The scale took too long to join the network') : err;
+    });
     // The code is kept once it's known to be right: it got the hub on the hotspot, or the scale checked it.
     const checked = secure || (!proved && (info.claimed || info.auth === true));
     this.progress.boardId = this.deps.save({ info: found.info, claim, ip: found.host, code: code && checked ? code : null });
@@ -391,19 +404,22 @@ export class LanScaleAdopt extends ScaleJob {
           () => false,
         )
       : false;
-    const claim = this.deps.claim(info.id, this.input.name || info.name, !proved);
+    const claim = this.deps.claim(info.id, this.input.name || ownName(info.name), !proved);
     const typed = typedCode(this.input.code);
     let code = proved ? null : (typed ?? this.deps.codeOf(info.id));
     // A key it has makes the request its own, and so does its setup code: the scale then takes it at once.
     const adopt = (c: string | null) =>
       new ScaleClient(this.input.address, proved ? known : claim.token)
         .adopt(claim, c ?? undefined)
-        .catch((err: Error & { status?: number | null }) => {
+        .catch(async (err: Error & { status?: number | null }) => {
+          // Only its answer got lost: it has the key.
+          const look = err.status == null ? await new ScaleClient(this.input.address, claim.token).look(info.id).catch(() => null) : null;
+          if (look?.proved) return { done: true, confirm: [] };
           throw codeFailure(err) ?? new ScaleSetupFailure(err.status === 401 ? 'claimed' : 'unreachable', err.message);
         });
     const asked = await adopt(code).catch((err: unknown) => {
       // The code the hub kept isn't the scale's any more: someone at it can still say yes.
-      if (!code || typed || !(err instanceof ScaleSetupFailure) || err.code !== 'wrong-code') throw err;
+      if (!code || typed || !(err instanceof ScaleSetupFailure) || (err.code !== 'wrong-code' && err.code !== 'code-wait')) throw err;
       code = null;
       return adopt(null);
     });
@@ -503,7 +519,7 @@ export class UsbScaleSetup extends ScaleJob {
 
     this.step('wifi');
     // No name given: the one it has (a scale set up before keeps it), else the hub's for it, else SCALE_NAME (claim()).
-    const claim = this.deps.claim(id, input.name || answer?.name || '');
+    const claim = this.deps.claim(id, input.name || ownName(answer?.name));
     const seen: SerialSetup = {};
     const line = `?RBSCALE-SETUP ${JSON.stringify({ ...claim, ssid: input.ssid, password, channel })}`;
     const talked = await this.usb(() =>
@@ -538,6 +554,8 @@ export class UsbScaleSetup extends ScaleJob {
     if (board.flashMb !== null && board.flashMb < target.flashMb)
       throw new ScaleSetupFailure('wrong-board', `${board.description}, ${board.flashMb} MB flash (${target.name}: ${target.flashMb} MB)`);
     const id = board.mac.replace(/:/g, '');
+    // It may just not have answered: the hub knows the code of one it has.
+    code ??= this.deps.codeOf(id);
 
     this.step('download');
     const fw: ScaleFirmwareImage = await firmware.get(target.model).catch((err: Error) => {

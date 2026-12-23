@@ -536,7 +536,7 @@ function HotspotSection({
             key={target.ssid}
             info={info}
             label={t('Set it up')}
-            askCode={target.secure && !target.codeKnown}
+            askCode={!target.secure ? false : target.codeKnown ? 'optional' : 'required'}
             onStart={(w) => onStart({ via: 'wifi', hotspot: target.ssid, ...w })}
           />
         </>
@@ -595,8 +595,8 @@ function WifiForm({
 }: {
   info: ScalesInfo;
   label: string;
-  /** The scale's setup code is needed too: its hotspot's password. */
-  askCode?: boolean;
+  /** The scale's setup code, its hotspot's password: optional if the hub has one for it (which may be wrong by now). */
+  askCode?: false | 'optional' | 'required';
   onStart: (w: { ssid: string; password: string; name: string; code?: string }) => Promise<void>;
 }) {
   const ids = { ssid: useId(), password: useId(), name: useId() };
@@ -608,7 +608,7 @@ function WifiForm({
   const [busy, setBusy] = useState(false);
   const hubsOwn = ssid !== '' && ssid === hubSsid;
   const setupCode = askCode ? parseScaleCode(code) : null;
-  const ready = ssid.trim() !== '' && (!askCode || setupCode !== null);
+  const ready = ssid.trim() !== '' && (!askCode || setupCode !== null || (askCode === 'optional' && code.trim() === ''));
   return (
     <form
       className="stack device-setup-form"
@@ -622,7 +622,7 @@ function WifiForm({
     >
       {askCode && (
         <>
-          <CodeField value={code} onChange={setCode} required />
+          <CodeField value={code} onChange={setCode} required={askCode === 'required'} />
           <p className="hint">{t("Its setup network's password is the setup code on the scale's label.")}</p>
         </>
       )}

@@ -79,6 +79,7 @@ async function hub(
     now?: () => number;
     /** How long a look on the network takes, ms. */
     browseMs?: number;
+    wifi?: MockWifi;
   } = {},
 ) {
   const t = tempStore();
@@ -103,7 +104,7 @@ async function hub(
   const tokens = new TokenService(t.store);
   const fakes: FakeScale[] = [...(opts.fakes ?? [])];
   for (const f of fakes) await f.start();
-  const wifi = new MockWifi(() => fakes);
+  const wifi = opts.wifi ?? new MockWifi(() => fakes);
   const usb = new MockScaleUsb(
     async (fake) => {
       await fake.start();
@@ -1040,6 +1041,108 @@ describe('RogueBrew Scales', () => {
     // One with NTP's time keeps it.
     expect(ntp.timesSet).toEqual([]);
     expect(ntp.clockSource).toBe('ntp');
+  });
+
+  it('adds a scale whose hotspot closed before it could say it had joined, or whose answer got lost', async () => {
+    // Moving its hotspot to the network's channel drops the hub, which is only back once the scale has closed it.
+    const fake = new FakeScale({ networks: NETWORKS, logEveryMs: 3_600_000 });
+    const wifi = new MockWifi(() => [fake]);
+    const join = wifi.join.bind(wifi);
+    wifi.join = async (ssid, ms, password) => {
+      const link = await join(ssid, ms, password);
+      void until(() => fake.trial.state === 'testing').then(() => {
+        fake.hangUpOn = /^\/api\/setup/;
+        wifi.join = async () => {
+          await until(() => fake.wifi.ssid !== '');
+          throw new Error('no such network');
+        };
+      });
+      return link;
+    };
+    const { scales } = await hub({ fakes: [fake], wifi });
+    await scales.startSetup({ via: 'wifi', hotspot: fake.hotspot!, ssid: 'Brewery', password: '', name: '', code: fake.code });
+    expect(await finished(scales)).toMatchObject({ state: 'done', boardId: fake.id });
+
+    const other = new FakeScale({ mac: '02:42:48:00:00:44', networks: NETWORKS, logEveryMs: 3_600_000 });
+    const lan = new FakeScale({ mac: '02:42:48:00:00:45', onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    const second = await hub({ fakes: [other, lan] });
+    for (const input of [
+      { via: 'wifi' as const, hotspot: other.hotspot!, ssid: 'Brewery', password: '', name: '', code: other.code },
+      { via: 'lan' as const, address: lan.address, name: '' },
+    ]) {
+      (input.via === 'wifi' ? other : lan).loseAnswers = 1;
+      await second.scales.startSetup(input);
+      expect(await finished(second.scales)).toMatchObject({ state: 'done' });
+      second.scales.forget(second.scales.setupProgress()!.id);
+    }
+  }, 15_000);
+
+  it("keeps a scale's setup code when it's flashed again without having answered, and its name when it's been reset", async () => {
+    const { scales, usb, fakes } = await hub();
+    const again = async (input: typeof usbSetup) => {
+      await scales.startSetup(input);
+      expect(await finished(scales)).toMatchObject({ state: 'done' });
+      scales.forget(scales.setupProgress()!.id);
+    };
+    await again({ ...usbSetup, name: 'Cellar' });
+    const { code } = fakes[0]!;
+    const ask = usb.ask.bind(usb);
+    usb.ask = async () => {
+      usb.ask = ask;
+      return new Map<string, string>();
+    };
+    await again(usbSetup);
+    expect(fakes[0]!.code).toBe(code);
+    fakes[0]!.factoryReset();
+    await until(() => !fakes[0]!.down);
+    await again(usbSetup);
+    expect(scales.get(fakes[0]!.id)).toMatchObject({ name: 'Cellar' });
+  });
+
+  it("isn't stuck with a setup code that's no longer the scale's", async () => {
+    const fake = new FakeScale({ networks: NETWORKS, logEveryMs: 3_600_000, autoPressMs: 100 });
+    const { scales } = await hub({ fakes: [fake] });
+    const viaWifi = { via: 'wifi' as const, hotspot: fake.hotspot!, ssid: 'Brewery', password: '', name: '' };
+    const run = async (input: Parameters<ScaleService['startSetup']>[0]) => {
+      await scales.startSetup(input);
+      const p = await finished(scales);
+      scales.forget(p.id);
+      return p;
+    };
+    expect(await run({ ...viaWifi, code: fake.code })).toMatchObject({ state: 'done' });
+    fake.factoryReset();
+    fake.code = 'K7MPX2QRTA';
+    await until(() => !fake.down);
+    expect(await run(viaWifi)).toMatchObject({ state: 'failed', error: 'hotspot-failed' });
+    expect(await run({ ...viaWifi, code: fake.code })).toMatchObject({ state: 'done' });
+
+    // Another hub has it, with the scale slowed down by wrong codes: BOOT still works for someone who typed none.
+    fake.token = 'another-hubs-key-0123456789';
+    for (let i = 0; i < 3; i++) await run({ via: 'lan', address: fake.address, name: '', code: 'AAAAAAAAAA' });
+    expect(await run({ via: 'lan', address: fake.address, name: '' })).toMatchObject({ state: 'done' });
+  });
+
+  it('leaves no relay token behind when the hub is restarted during a set-up', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000, autoPressMs: null });
+    fake.token = 'another-hubs-key-0123456789';
+    const { scales, tokens, service } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await until(() => fake.waiting !== null);
+    expect(tokens.list()).toHaveLength(1);
+    service().load();
+    expect(tokens.list()).toEqual([]);
+  });
+
+  it('lists a setup hotspot opened over USB, even of a scale it has', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    const { scales, usb } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    await scales.discover();
+    usb.plug(fake);
+    const { ssid } = await scales.usbCommand({ command: 'hotspot', port: MockScaleUsb.PORT });
+    await scales.scan(true);
+    expect(scales.hotspots()).toMatchObject([{ ssid }]);
   });
 
   it("fetches a gap again if the scale didn't answer, even after the hub has started again", async () => {

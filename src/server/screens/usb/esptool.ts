@@ -136,7 +136,8 @@ export const ASK = [
   '        i = buf.find(prefix)',
   "        j = buf.find(b'\\n', i) if i >= 0 else -1",
   '        if j >= 0:',
-  "            print(p + '\\t' + buf[i + len(prefix):j].decode('utf-8', 'replace').strip(), flush=True)",
+  "            sys.stdout.buffer.write((p + '\\t').encode() + buf[i + len(prefix):j].strip() + b'\\n')",
+  '            sys.stdout.buffer.flush()',
   '            s.close()',
   '            del ports[p]',
   '    if not again and time.time() - start > ms / 2:',
@@ -450,13 +451,14 @@ export class EsptoolFlasher implements UsbFlasher {
     if (this.asking) return this.asking;
     // Which ports, decided now: a job that takes one after this waits for it.
     const free = this.free(ports);
-    const ask = async () => {
+    const ask = this.probing.then(async () => {
       const found = await this.find();
       if ('reason' in found || !free.length) return new Map<string, UsbBoardId>();
       const r = await run(found.python, ['-c', WHOIS, '1.5', ...free], 15_000);
       return parseWhois(r.out);
-    };
-    this.asking = ask().finally(() => {
+    });
+    this.probing = ask.catch(() => undefined);
+    this.asking = ask.finally(() => {
       this.asking = null;
     });
     return this.asking;
@@ -483,7 +485,6 @@ export class EsptoolFlasher implements UsbFlasher {
     // Which ports, decided now: a job that takes one after this waits for it.
     const free = this.free(ports);
     const go = this.probing.then(async () => {
-      await this.asking?.catch(() => undefined);
       const found = await this.find();
       const out = new Map<string, string>();
       if ('reason' in found || !free.length) return out;

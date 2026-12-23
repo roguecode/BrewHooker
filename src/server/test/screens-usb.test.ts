@@ -181,7 +181,7 @@ else if (mode === '-c' && code.includes('prefix = sys.argv[3]')) {
 } else if (mode === '-m') {
   const port = process.argv[process.argv.indexOf('--port') + 1];
   note('write ' + port);
-  later(400, () => note('write done'));
+  later(1200, () => note('write done'));
 }
 `,
     );
@@ -205,6 +205,11 @@ else if (mode === '-c' && code.includes('prefix = sys.argv[3]')) {
     expect([...(await asking)].map(([p]) => p)).toEqual(['COM7']);
     await second;
     expect(lines()).toEqual(['ask COM7', 'ask done', 'write COM7', 'write done']);
+
+    // Nor do two probes have it open at once.
+    rmSync(log);
+    await Promise.all([usb.ask(['COM7'], '?RBSCALE', 'RBSCALE-ID '), usb.whois(['COM7'])]);
+    expect(lines()).toEqual(['ask COM7', 'ask done', 'whois COM7']);
   });
 });
 

@@ -169,6 +169,12 @@ g.clearImmediate = clear;
 if (typeof g.queueMicrotask !== 'function') g.queueMicrotask = (fn: () => void) => void Promise.resolve().then(fn);
 const timeOrigin = Date.now() - __rh.now();
 g.performance = { now: () => __rh.now(), timeOrigin };
+// The buffer package has no base64url, which keys and tokens are made with.
+const bufferText = Buffer.prototype.toString;
+Buffer.prototype.toString = function (this: Buffer, encoding?: string, start?: number, end?: number): string {
+  if (encoding !== 'base64url') return bufferText.call(this, encoding as BufferEncoding, start, end);
+  return bufferText.call(this, 'base64', start, end).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
 g.Buffer = Buffer;
 
 const hrtime = (prev?: [number, number]): [number, number] => {
