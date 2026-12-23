@@ -513,7 +513,7 @@ describe('upgrading the database', () => {
         voltage: null,
         // Added by v7 (Laser Levels): NULL too.
         distance: null,
-        // Added by v14 (scales): NULL too.
+        // Added by v15 (scales): NULL too.
         weight: null,
         flags: 0,
       });
@@ -1231,7 +1231,105 @@ describe('upgrading a database from 0.12.1 (schema 12)', () => {
   });
 });
 
-describe("RogueBrew Scales' weights and tables (v14), on a database 0.12.1 left", () => {
+/** What 0.13.1-pressure.1 and .2 run to store a reading with a pressure, and to add it to its 15-minute bucket (from their tags). */
+const ADD_READING_PRESSURE =
+  'INSERT OR IGNORE INTO readings (pill_id, ts, sg, temp, velocity, battery, rssi, x, y, z, tilt, voltage, distance, pressure, flags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+const ADD_ROLLUP_PRESSURE = `
+  INSERT INTO rollups (pill_id, bucket, n, sg, sg_n, sg_all, sg_missing, temp, temp_missing, velocity, velocity_n, battery,
+    battery_missing, rssi, rssi_n, x, y, z, xyz_missing, tilt, tilt_n, voltage, voltage_n, distance, distance_n, pressure, pressure_n)
+  VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT (pill_id, bucket) DO UPDATE SET
+    n = n + 1, sg = sg + excluded.sg, sg_n = sg_n + excluded.sg_n, sg_all = sg_all + excluded.sg_all,
+    sg_missing = sg_missing + excluded.sg_missing, temp = temp + excluded.temp, temp_missing = temp_missing + excluded.temp_missing,
+    velocity = velocity + excluded.velocity, velocity_n = velocity_n + excluded.velocity_n,
+    battery = battery + excluded.battery, battery_missing = battery_missing + excluded.battery_missing,
+    rssi = rssi + excluded.rssi, rssi_n = rssi_n + excluded.rssi_n,
+    x = x + excluded.x, y = y + excluded.y, z = z + excluded.z, xyz_missing = xyz_missing + excluded.xyz_missing,
+    tilt = tilt + excluded.tilt, tilt_n = tilt_n + excluded.tilt_n, voltage = voltage + excluded.voltage,
+    voltage_n = voltage_n + excluded.voltage_n, distance = distance + excluded.distance, distance_n = distance_n + excluded.distance_n,
+    pressure = pressure + excluded.pressure, pressure_n = pressure_n + excluded.pressure_n`;
+
+describe('a database from the 0.13.1 pressure betas (schema 14)', () => {
+  const PRESSURE = '68ee8f123486';
+  const SCALE = 'scale-3c84279a1b2c-0';
+  const addPressure = (db: DatabaseSync, ts: number, kPa: number) => {
+    db.prepare(ADD_READING_PRESSURE).run(PRESSURE, ts, null, 28.1, null, null, -76, null, null, null, null, null, null, kPa, 0);
+    db.prepare(ADD_ROLLUP_PRESSURE).run(PRESSURE, T0, 0, 0, 0, 1, 28.1, 0, 0, 0, 0, 1, -76, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, kPa, 1);
+  };
+
+  it('keeps every row and value, the pressures too, and stays right when the beta is put back and records into it', () => {
+    const file = join(tempDir(), 'rapthooker.db');
+    schema12Database(file);
+    const db = new DatabaseSync(file);
+    const ran = MIGRATIONS.slice(12, 14);
+    for (const sql of ran) db.exec(sql);
+    db.exec('PRAGMA user_version = 14');
+    db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run(
+      MIGRATION_HASHES_KEY,
+      JSON.stringify([...Array.from({ length: 12 }, () => null), ...ran.map(migrationHash)]),
+    );
+    addPressure(db, T0 + 1000, 222.701);
+    const before = dump(db);
+    db.close();
+
+    const store = new Store(file);
+    try {
+      expect(store.schemaVersion).toBe(MIGRATIONS.length);
+      const after = dump(store.db, before.columns);
+      for (const table of Object.keys(before.rows)) {
+        const same = (rows: Record<string, unknown>[]) =>
+          rows.filter((r) => r.key !== MIGRATION_HASHES_KEY && r.key !== COMPACT_AFTER_UPGRADE_KEY);
+        expect(same(after.rows[table]!), table).toEqual(same(before.rows[table]!));
+      }
+      store.addReading(SCALE, {
+        ts: T0 + 1000,
+        sg: null,
+        temp: null,
+        velocity: null,
+        battery: null,
+        rssi: -58,
+        x: null,
+        y: null,
+        z: null,
+        weight: 13_000,
+        flags: 0,
+      });
+    } finally {
+      store.close();
+    }
+
+    // The beta put back: its migrations are the first 14 here, and its own SQL still works.
+    const beta = new DatabaseSync(file);
+    const noted = JSON.parse((beta.prepare('SELECT value FROM meta WHERE key = ?').get(MIGRATION_HASHES_KEY) as { value: string }).value);
+    expect(noted[13]).toBe(migrationHash(MIGRATIONS[13]!));
+    addPressure(beta, T0 + 61_000, 230.285);
+    beta.close();
+
+    const again = new Store(file);
+    try {
+      expect(again.db.prepare('SELECT ts, pressure, weight FROM readings WHERE pill_id = ? ORDER BY ts').all(PRESSURE)).toEqual([
+        { ts: T0 + 1000, pressure: 222.701, weight: null },
+        { ts: T0 + 61_000, pressure: 230.285, weight: null },
+      ]);
+      expect(again.db.prepare('SELECT n, pressure_n, weight, weight_n FROM rollups WHERE pill_id = ?').get(PRESSURE)).toEqual({
+        n: 2,
+        pressure_n: 2,
+        weight: 0,
+        weight_n: 0,
+      });
+      expect(again.db.prepare('SELECT pressure, pressure_n, weight, weight_n FROM rollups WHERE pill_id = ?').get(SCALE)).toEqual({
+        pressure: 0,
+        pressure_n: 0,
+        weight: 13_000,
+        weight_n: 1,
+      });
+    } finally {
+      again.close();
+    }
+  });
+});
+
+describe("RogueBrew Scales' weights and tables (v15), on a database 0.12.1 left", () => {
   const SCALE = 'scale-3c84279a1b2c-0';
 
   it('keeps every row and value, and adds an empty weight column and empty tables for scales', () => {
@@ -1250,7 +1348,7 @@ describe("RogueBrew Scales' weights and tables (v14), on a database 0.12.1 left"
         const rows = table === 'meta' ? after.rows[table]!.filter((r) => !addedBookkeeping(r, before.rows.meta!)) : after.rows[table];
         expect(rows, table).toEqual(before.rows[table]);
       }
-      // v14: no reading had a weight, and no 15-minute average counts one.
+      // v15: no reading had a weight, and no 15-minute average counts one.
       expect(store.db.prepare('SELECT COUNT(*) AS n FROM readings').get()).not.toEqual({ n: 0 });
       expect(store.db.prepare('SELECT COUNT(*) AS n FROM readings WHERE weight IS NOT NULL').get()).toEqual({ n: 0 });
       expect(store.db.prepare('SELECT COUNT(*) AS n FROM rollups WHERE weight != 0 OR weight_n != 0').get()).toEqual({ n: 0 });
@@ -1349,28 +1447,93 @@ describe("RogueBrew Scales' weights and tables (v14), on a database 0.12.1 left"
     }
   });
 
-  it('adds the ids scales give their events (v15) to a database with events from before them, and finds events by them', () => {
-    const file = join(tempDir(), 'rapthooker.db');
-    schema12Database(file);
-    const db = new DatabaseSync(file);
-    for (const sql of MIGRATIONS.slice(12, 14)) db.exec(sql);
-    db.exec('PRAGMA user_version = 14');
-    // An event as this version kept it before v15.
-    db.prepare('INSERT INTO scale_events (pill_id, at, kind, json) VALUES (?, ?, ?, ?)').run(SCALE, T0, 'pour', '{"g":573}');
-    db.close();
-
-    const store = new Store(file);
+  it('finds events by the ids scales give them (v16), and those from before them by what and when', () => {
+    const store = new Store(join(tempDir(), 'rapthooker.db'));
     try {
-      expect(store.schemaVersion).toBe(MIGRATIONS.length);
-      expect(store.scaleEventsBetween(SCALE, T0, T0 + 1)).toEqual([{ at: T0, kind: 'pour', json: '{"g":573}', event_id: null }]);
+      store.addScaleEvent(SCALE, T0, 'pour', { g: 573 });
       const id = '3c84279a1b2c-0-1795129344-pour';
       store.addScaleEvent(SCALE, T0 + 60_000, 'pour', { g: 300 }, id);
+      expect(store.scaleEventsBetween(SCALE, T0, T0 + 1)).toEqual([{ at: T0, kind: 'pour', json: '{"g":573}', event_id: null }]);
       expect(store.hasScaleEventId(SCALE, id)).toBe(true);
       expect(store.hasScaleEventId('scale-3c84279a1b2c-1', id)).toBe(false);
       expect(store.listScaleEvents(SCALE, 10).map((e) => e.json)).toEqual(['{"g":300}', '{"g":573}']);
     } finally {
       store.close();
     }
+  });
+});
+
+describe("a database a development build with scales left (the scales' migrations as 14 and 15, without the 0.13.1 betas' 14)", () => {
+  const SCALE = 'scale-3c84279a1b2c-0';
+
+  /** 0.12.1's database, upgraded by such a build to `schema` (14 or 15), with a scale's reading, event and board in it. */
+  function scaleBuildDatabase(file: string, schema: 14 | 15): void {
+    schema12Database(file);
+    const db = new DatabaseSync(file);
+    const ran = [MIGRATIONS[12]!, ...MIGRATIONS.slice(14, schema + 1)];
+    for (const sql of ran) db.exec(sql);
+    db.exec(`PRAGMA user_version = ${schema}`);
+    db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run(
+      MIGRATION_HASHES_KEY,
+      JSON.stringify([...Array.from({ length: 12 }, () => null), ...ran.map(migrationHash)]),
+    );
+    db.prepare('INSERT INTO readings (pill_id, ts, rssi, weight, flags) VALUES (?, ?, ?, ?, 0)').run(SCALE, T0, -58, 13_150.2);
+    db.prepare(
+      `INSERT INTO rollups (pill_id, bucket, n, sg, temp, velocity, velocity_n, battery, rssi, rssi_n, x, y, z, sg_missing, temp_missing,
+         battery_missing, xyz_missing, weight, weight_n) VALUES (?, ?, 1, 0, 0, 0, 0, 0, -58, 1, 0, 0, 0, 1, 1, 1, 1, ?, 1)`,
+    ).run(SCALE, T0, 13_150.2);
+    db.prepare('INSERT INTO scale_boards (id, json, created_at) VALUES (?, ?, ?)').run('3c84279a1b2c', '{"name":"Keezer"}', T0);
+    db.prepare('INSERT INTO scale_events (pill_id, at, kind, json) VALUES (?, ?, ?, ?)').run(SCALE, T0, 'pour', '{"g":573}');
+    db.close();
+  }
+
+  it.each([14, 15] as const)('at schema %i: keeps every row and value, and puts its migrations in order', (schema) => {
+    const file = join(tempDir(), 'rapthooker.db');
+    scaleBuildDatabase(file, schema);
+    const raw = new DatabaseSync(file);
+    const before = dump(raw);
+    raw.close();
+
+    const copies: number[] = [];
+    const store = new Store(file, { beforeUpgrade: (_copyTo, from) => void copies.push(from) });
+    try {
+      expect(copies).toEqual([schema]);
+      expect(store.schemaVersion).toBe(MIGRATIONS.length);
+      const after = dump(store.db, before.columns);
+      for (const table of Object.keys(before.rows)) {
+        const same = (rows: Record<string, unknown>[]) =>
+          rows.filter((r) => r.key !== MIGRATION_HASHES_KEY && r.key !== COMPACT_AFTER_UPGRADE_KEY);
+        expect(same(after.rows[table]!), table).toEqual(same(before.rows[table]!));
+      }
+      expect(JSON.parse(store.getMeta(MIGRATION_HASHES_KEY)!)).toEqual([
+        ...Array.from({ length: 12 }, () => null),
+        ...MIGRATIONS.slice(12).map(migrationHash),
+      ]);
+      // It has the columns and tables a new database does.
+      const tables = (db: DatabaseSync) =>
+        Object.fromEntries(Object.entries(dump(db).columns).map(([table, columns]) => [table, [...columns].sort()]));
+      const fresh = new Store(join(dir, 'fresh.db'));
+      expect(tables(store.db)).toEqual(tables(fresh.db));
+      fresh.close();
+      expect(store.latestReadings(SCALE, 1)[0]).toMatchObject({ weight: 13_150.2 });
+    } finally {
+      store.close();
+    }
+    // Opened again, there's nothing left to do.
+    const again = new Store(file, { beforeUpgrade: () => expect.unreachable() });
+    expect(again.schemaVersion).toBe(MIGRATIONS.length);
+    again.close();
+  });
+
+  it('is still refused if one of its migrations was different', () => {
+    const file = join(tempDir(), 'rapthooker.db');
+    scaleBuildDatabase(file, 15);
+    const db = new DatabaseSync(file);
+    const noted = JSON.parse((db.prepare('SELECT value FROM meta WHERE key = ?').get(MIGRATION_HASHES_KEY) as { value: string }).value);
+    noted[14] = migrationHash('ALTER TABLE scale_events ADD COLUMN something_else TEXT');
+    db.prepare('UPDATE meta SET value = ? WHERE key = ?').run(JSON.stringify(noted), MIGRATION_HASHES_KEY);
+    db.close();
+    expect(() => new Store(file)).toThrow(IncompatibleDatabaseError);
   });
 });
 

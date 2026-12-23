@@ -4,7 +4,7 @@ import { copyFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { MIGRATIONS } from './db.js';
+import { migrationsHad } from './db.js';
 import type { Logger } from './log.js';
 import { applyPendingRestore, DB_NAME, PENDING_NAME } from './restore.js';
 import { BACKUP_RE, localStamp, PRE_UPDATE_RE } from './backup/files.js';
@@ -134,13 +134,12 @@ export function rescue(sqlite3: string, file: string, out: string, timeoutMs = R
 export function finishRescue(file: string): { unplaced: number; added: string[] } {
   const db = new DatabaseSync(file);
   try {
-    const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
     const rows = db.prepare('SELECT name FROM sqlite_master').all() as { name: string }[];
     const have = new Set(rows.map((r) => r.name));
     const added: string[] = [];
     const reference = new DatabaseSync(':memory:');
     try {
-      for (let v = 0; v < Math.min(version, MIGRATIONS.length); v++) reference.exec(MIGRATIONS[v]!);
+      for (const sql of migrationsHad(db)) reference.exec(sql);
       const wanted = reference
         .prepare("SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY type = 'index'")
         .all() as { name: string; sql: string }[];

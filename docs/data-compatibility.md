@@ -45,6 +45,9 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
   `meta`, by number). A version whose migration of that number is different (a development build's, before it was
   changed and released) refuses the database instead of taking the migration as done (`checkCompatible`), so it never
   runs on a schema it doesn't understand; the installer then puts the previous version back.
+  The one exception is a database from a development build with scales, from before the 0.13.1 betas: it ran the scales'
+  migrations as 14 and 15 and never the betas' 14. The hub gives it that one and puts the record in order
+  (`scaleBuildOrder`).
 - **A copy first.** Before upgrading an existing database the hub keeps a copy of it (`pre-update-<time>.db` in the
   data folder, the last 3, listed under Settings → Backups as **From before an update**). If the copy can't be made,
   the database isn't upgraded and the hub doesn't start. If the upgrade fails, the copy is deleted again, as the
@@ -67,7 +70,7 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
   go back. Versions still honour it, in case a build ever did, and refuse rather than damage the data.
 - **What a device doesn't measure is NULL**, never a made-up 0. A new kind of measurement is a new nullable column in
   `readings`, plus a sum and a `<name>_missing` count in `rollups` (see migration 4), or a `<name>_n` count if older
-  versions never record it (migrations 6 and 7), written in `Store.addReading` and averaged in `Store.history` and
+  versions never record it (migrations 6, 7, 14 and 15), written in `Store.addReading` and averaged in `Store.history` and
   `Store.prunedRollups`. Store what the device measured, not what's worked out from it with settings that can change:
   a Laser Level's readings keep the distance, and how full the keg was comes from its `vessel` when shown. A scale's
   readings work the same way. They keep the weight on the platform, and what's in the container is worked out from the
@@ -105,7 +108,7 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
   (`ISPINDEL:64983F`), and its id `ispindel-64983f`: the chip id is part of the ESP8266, so it survives a new name,
   new firmware or a reset. A scale's platform is `SCALE:` followed by the scale's MAC address and the platform's number
   (`SCALE:3C84279A1B2C:0`), and its id is `scale-3c84279a1b2c-0`.
-- **Scales** (migrations 14 and 15). Each platform is a device of kind `scale`. Its JSON has the platform's settings under
+- **Scales** (migrations 15 and 16). Each platform is a device of kind `scale`. Its JSON has the platform's settings under
   `scale` (the container, its empty weight and capacity, the beer's density, and the warning thresholds). The scale
   keeps these settings too, and the hub's copy follows whatever the scale says. The scale itself, the board, is a row in
   `scale_boards` along with its keys and its setup code, and `scale_events` keeps what each platform noticed, with the id the scale gave

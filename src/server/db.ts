@@ -220,7 +220,15 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE brews ADD COLUMN fg REAL;
   `,
-  // v14: RogueBrew Scales. A scale's platform is weighed: the weight on it in g, a new column, NULL for every other
+  // v14: RAPT Pressure Controllers measure the pressure in a keg or fermenter, kPa above the air around it: a new
+  // column, NULL for every other reading, summed in the rollups with a count of the readings that had it (as distance
+  // in v7). Older versions never record it, so a reading they add has none, and they read and keep the rest as before.
+  `
+  ALTER TABLE readings ADD COLUMN pressure REAL;
+  ALTER TABLE rollups ADD COLUMN pressure REAL NOT NULL DEFAULT 0;
+  ALTER TABLE rollups ADD COLUMN pressure_n INTEGER NOT NULL DEFAULT 0;
+  `,
+  // v15: RogueBrew Scales. A scale's platform is weighed: the weight on it in g, a new column, NULL for every other
   // reading, summed in the rollups with a count of the readings that had it (as distance in v7). Its readings have no
   // temperature (temp is NULL, which v4 allowed for). The scales the hub has set up (their settings and the keys it gave
   // them, as JSON, by the scale's id) and what they noticed (pours, refills, leaks...) get tables of their own. Older
@@ -236,7 +244,7 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX scale_events_pill ON scale_events (pill_id, at);
   `,
-  // v15: an event's own id from the scale (event_id, on firmware with the "event-id" feature), the same in what it sends
+  // v16: an event's own id from the scale (event_id, on firmware with the "event-id" feature), the same in what it sends
   // and in its log, so the hub can tell which events in that log it missed while it was away. NULL for an event that came
   // without one. Older versions don't know the column (or the table) and leave it alone.
   `
@@ -385,6 +393,28 @@ export function tiltOf(x: number | null, y: number | null, z: number | null): nu
 export const readingTilt = (r: { x: number | null; y: number | null; z: number | null; tilt?: number | null }): number | null =>
   tiltOf(r.x, r.y, r.z) ?? r.tilt ?? null;
 
+const userVersion = (db: DatabaseSync): number => (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+
+/** Where the migration goes that scaleBuildOrder() databases haven't had. */
+const PRESSURE = 13;
+
+/**
+ * Development builds with scales, from before the 0.13.1 betas, ran the scales' migrations (15 and 16) as 14 and 15,
+ * without the betas' 14. Such a database has its readings' weight but not their pressure.
+ */
+function scaleBuildOrder(db: DatabaseSync): boolean {
+  const schema = userVersion(db);
+  if (schema !== PRESSURE + 1 && schema !== PRESSURE + 2) return false;
+  const columns = (db.prepare('PRAGMA table_info(readings)').all() as { name: string }[]).map((c) => c.name);
+  return columns.includes('weight') && !columns.includes('pressure');
+}
+
+/** The migrations a database has had (those this version knows), in the order it had them. */
+export function migrationsHad(db: DatabaseSync): string[] {
+  const schema = userVersion(db);
+  return scaleBuildOrder(db) ? MIGRATIONS.slice(0, schema + 1).filter((_, i) => i !== PRESSURE) : MIGRATIONS.slice(0, schema);
+}
+
 /** This version can't safely use the database (see `reason`): opening it fails rather than damage it. */
 export class IncompatibleDatabaseError extends Error {
   constructor(
@@ -402,7 +432,7 @@ export class IncompatibleDatabaseError extends Error {
  * A database a newer version has simply added to is fine: every release keeps working on what the others leave.
  */
 export function checkCompatible(db: DatabaseSync): void {
-  const schema = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+  const schema = userVersion(db);
   if (schema < 1) return;
   const meta = (key: string) => (db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as { value: string } | undefined)?.value;
   if (schema > MIGRATIONS.length && Number(meta(MIN_SCHEMA_KEY) ?? 0) > MIGRATIONS.length) {
@@ -418,9 +448,9 @@ export function checkCompatible(db: DatabaseSync): void {
     recorded = [];
   }
   if (!Array.isArray(recorded)) return;
-  for (let i = 0; i < Math.min(schema, MIGRATIONS.length); i++) {
+  for (const [i, sql] of migrationsHad(db).entries()) {
     const hash: unknown = recorded[i];
-    if (typeof hash === 'string' && hash !== migrationHash(MIGRATIONS[i]!)) {
+    if (typeof hash === 'string' && hash !== migrationHash(sql)) {
       throw new IncompatibleDatabaseError(
         `The database was upgraded by a build of BrewHooker whose database change ${i + 1} isn't the same as this version's ` +
           "(a development build, most likely), so this version can't use it safely. Go back to that build, or restore the copy saved before it upgraded the database.",
@@ -469,7 +499,7 @@ export class Store {
         'INSERT OR IGNORE INTO readings (pill_id, ts, sg, temp, velocity, battery, rssi, x, y, z, tilt, voltage, distance, weight, flags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       );
       // Each measurement is a sum, with a count of the readings that didn't have it (see migration v4), or of those that
-      // did for tilt and voltage (v6), distance (v7) and weight (v14). sg/sg_n only count plausible readings; sg_all
+      // did for tilt and voltage (v6), distance (v7) and weight (v15). sg/sg_n only count plausible readings; sg_all
       // covers every reading with a gravity, for buckets where none were plausible.
       this.upsertRollupStmt = this.db.prepare(`
       INSERT INTO rollups (pill_id, bucket, n, sg, sg_n, sg_all, sg_missing, temp, temp_missing, velocity, velocity_n, battery,
@@ -492,7 +522,7 @@ export class Store {
   }
 
   get schemaVersion(): number {
-    return (this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+    return userVersion(this.db);
   }
 
   private migrate(): void {
@@ -508,11 +538,12 @@ export class Store {
     // All in one transaction: if any of it fails, the database is exactly as it was.
     try {
       this.transaction(() => {
-        for (let v = from; v < MIGRATIONS.length; v++) {
+        const next = scaleBuildOrder(this.db) ? this.addPressure(from) : from;
+        for (let v = next; v < MIGRATIONS.length; v++) {
           this.db.exec(MIGRATIONS[v]!);
           this.db.exec(`PRAGMA user_version = ${v + 1}`);
         }
-        this.recordMigrations(from);
+        this.recordMigrations(next);
         if (from > 0) this.setMeta(COMPACT_AFTER_UPGRADE_KEY, String(MIGRATIONS.length));
       });
     } catch (err) {
@@ -524,15 +555,31 @@ export class Store {
     this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   }
 
-  /** Notes the hash of each migration just run (from `from` on), keeping what was noted of the earlier ones. */
-  private recordMigrations(from: number): void {
+  /** The hash noted of each migration run so far (null where there's none). */
+  private notedMigrations(): (string | null)[] {
     let hashes: unknown;
     try {
       hashes = JSON.parse(this.getMeta(MIGRATION_HASHES_KEY) ?? '[]');
     } catch {
       hashes = [];
     }
-    const next: (string | null)[] = Array.isArray(hashes) ? hashes.map((h) => (typeof h === 'string' ? h : null)) : [];
+    return Array.isArray(hashes) ? hashes.map((h) => (typeof h === 'string' ? h : null)) : [];
+  }
+
+  /** Gives a scaleBuildOrder() database the migration it's missing, in its place. Returns how many it has had now. */
+  private addPressure(schema: number): number {
+    this.db.exec(MIGRATIONS[PRESSURE]!);
+    this.db.exec(`PRAGMA user_version = ${schema + 1}`);
+    const had = this.notedMigrations();
+    const noted = Array.from({ length: schema }, (_, i) => had[i] ?? null);
+    noted.splice(PRESSURE, 0, migrationHash(MIGRATIONS[PRESSURE]!));
+    this.setMeta(MIGRATION_HASHES_KEY, JSON.stringify(noted));
+    return schema + 1;
+  }
+
+  /** Notes the hash of each migration just run (from `from` on), keeping what was noted of the earlier ones. */
+  private recordMigrations(from: number): void {
+    const next = this.notedMigrations();
     for (let i = 0; i < MIGRATIONS.length; i++) next[i] = i >= from ? migrationHash(MIGRATIONS[i]!) : (next[i] ?? null);
     this.setMeta(MIGRATION_HASHES_KEY, JSON.stringify(next));
   }
