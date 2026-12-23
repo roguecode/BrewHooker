@@ -181,6 +181,27 @@ describe('excluded ranges', () => {
     expect(filled.gravity.every((v) => v === null)).toBe(true);
   });
 
+  it("fills in a Pressure Controller's pressure", () => {
+    const ts = times(0, 6);
+    const none = ts.map(() => null);
+    const h: History = {
+      pillId: 'spunding',
+      from: 0,
+      to: 6 * H,
+      bucketMs: 0,
+      ts,
+      gravity: none,
+      temperature: ts.map(() => 20),
+      velocity: none,
+      battery: none,
+      rssi: ts.map(() => -60),
+      tilt: none,
+      pressure: ts.map((t) => (t === 3 * H ? 0 : 100)),
+      implausible: ts.map(() => false),
+    };
+    expect(fillHistory(h, [{ from: 2.9 * H, to: 3.1 * H }]).pressure![ts.indexOf(3 * H)]).toBeCloseTo(100, 6);
+  });
+
   it("fills in a scale's weight, and leaves its temperature empty", () => {
     const ts = times(0, 6);
     const h: History = {

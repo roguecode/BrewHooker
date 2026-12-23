@@ -239,13 +239,14 @@ describe('mergeHistory', () => {
     expect(m.pillGravity).toEqual([1, 1, null, null, 1]);
   });
 
-  it("swaps in a scale's weight and a Laser Level's distance too, so they stay in line with the times", () => {
-    const base = hist([0, 100, 200, 300], { weight: [10, 11, 12, 13], distance: [1, 2, 3, 4] });
-    const detail = { ...hist([150, 160, 170], { weight: [20, 21, 22], distance: [5, 6, 7] }), from: 150, to: 170 };
+  it("swaps in a scale's weight, a Laser Level's distance and a pressure too, so they stay in line with the times", () => {
+    const base = hist([0, 100, 200, 300], { weight: [10, 11, 12, 13], distance: [1, 2, 3, 4], pressure: [5, 6, 7, 8] });
+    const detail = { ...hist([150, 160, 170], { weight: [20, 21, 22], distance: [5, 6, 7], pressure: [9, 9, 9] }), from: 150, to: 170 };
     const m = mergeHistory(base, detail)!;
     expect(m.ts).toEqual([0, 100, 150, 160, 170, 200, 300]);
     expect(m.weight).toEqual([10, 11, 20, 21, 22, 12, 13]);
     expect(m.distance).toEqual([1, 2, 5, 6, 7, 3, 4]);
+    expect(m.pressure).toEqual([5, 6, 9, 9, 9, 7, 8]);
   });
 
   it('returns whichever exists', () => {

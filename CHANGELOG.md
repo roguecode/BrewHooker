@@ -51,6 +51,7 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
   keg you'd set up. They now use the keg on its page, as its card and webhooks already did
 - Setting a screen up no longer suggests an iSpindel's or a scale's setup network as the Wi-Fi to put it on
 - Webhooks that catch up on missed readings send a Pressure Controller's pressure with them
+- A Pressure Controller's chart follows new readings, and its line stays in place when you zoom in
 
 ## [0.13.0] - 2026-12-21
 

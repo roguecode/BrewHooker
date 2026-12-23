@@ -52,6 +52,11 @@ describe('appendReading', () => {
     expect(h.weight).toBeUndefined();
   });
 
+  it("adds a Pressure Controller's pressure", () => {
+    const h = appendReading(history({ pressure: [100] }), reading(2000, { gravity: null, pressure: 103.4 }), 60_000);
+    expect(h.pressure).toEqual([100, 103.4]);
+  });
+
   it("adds a scale's weight and a Laser Level's distance to the histories that have them", () => {
     const scale = appendReading(
       history({ temperature: [null], weight: [13150] }),

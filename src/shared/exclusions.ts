@@ -270,20 +270,21 @@ export function windowsIn<T extends TimeWindow>(wins: readonly T[] | undefined, 
   return (wins ?? []).filter((w) => w.to >= bounds.from && w.from <= bounds.to);
 }
 
-type NumberColumn =
-  'gravity' | 'temperature' | 'velocity' | 'battery' | 'rssi' | 'tilt' | 'distance' | 'weight' | 'pillGravity' | 'pillVelocity';
-const NUMBER_COLUMNS: NumberColumn[] = [
-  'gravity',
-  'temperature',
-  'velocity',
-  'battery',
-  'rssi',
-  'tilt',
-  'distance',
-  'weight',
-  'pillGravity',
-  'pillVelocity',
-];
+type NumberColumn = Exclude<keyof History, 'pillId' | 'from' | 'to' | 'bucketMs' | 'ts' | 'implausible'>;
+// As an object, so leaving one out doesn't compile.
+const NUMBER_COLUMNS = Object.keys({
+  gravity: 1,
+  temperature: 1,
+  velocity: 1,
+  battery: 1,
+  rssi: 1,
+  tilt: 1,
+  distance: 1,
+  pressure: 1,
+  weight: 1,
+  pillGravity: 1,
+  pillVelocity: 1,
+} satisfies Record<NumberColumn, 1>) as NumberColumn[];
 
 /**
  * The history with the excluded windows filled in from the curves (for small charts that don't mark them, like the

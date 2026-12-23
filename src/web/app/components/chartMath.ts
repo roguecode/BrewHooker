@@ -182,19 +182,21 @@ export function detailRange(view: TimeWindow | null, bounds: TimeWindow, overvie
 }
 
 type Column = Exclude<keyof History, 'pillId' | 'from' | 'to' | 'bucketMs' | 'ts'>;
-const COLUMNS: Column[] = [
-  'gravity',
-  'temperature',
-  'velocity',
-  'battery',
-  'rssi',
-  'tilt',
-  'distance',
-  'weight',
-  'implausible',
-  'pillGravity',
-  'pillVelocity',
-];
+// As an object, so leaving one out doesn't compile.
+const COLUMNS = Object.keys({
+  gravity: 1,
+  temperature: 1,
+  velocity: 1,
+  battery: 1,
+  rssi: 1,
+  tilt: 1,
+  distance: 1,
+  pressure: 1,
+  weight: 1,
+  implausible: 1,
+  pillGravity: 1,
+  pillVelocity: 1,
+} satisfies Record<Column, 1>) as Column[];
 
 /** The whole-range history with the detailed part swapped in where it covers. */
 export function mergeHistory(base: History | null, detail: History | null): History | null {

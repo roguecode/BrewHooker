@@ -36,6 +36,7 @@ export function appendReading(h: History, r: Reading, gapMs: number): History {
     ...(h.pillGravity ? { pillGravity: add(h.pillGravity, (r.pillGravity ?? r.gravity) as number | null, null) } : {}),
     ...(h.pillVelocity ? { pillVelocity: add(h.pillVelocity, r.pillVelocity ?? null, null) } : {}),
     ...(h.distance ? { distance: add(h.distance, r.distance ?? null, null) } : {}),
+    ...(h.pressure ? { pressure: add(h.pressure, r.pressure ?? null, null) } : {}),
     ...(h.weight ? { weight: add(h.weight, r.weight ?? null, null) } : {}),
   };
 }
