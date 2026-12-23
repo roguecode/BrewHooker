@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { isRaptController, isRaptEncrypted, measuresGravity, measuresPressure, parseScaleAddress, type Pill } from '@rapthooker/shared';
 import { useLive } from '../../live';
 import { useUnits, volumeNumber } from '../../units';
@@ -36,6 +37,22 @@ export function PillPage({ id }: { id: string }) {
     );
   }
   return <PillView pill={pill} />;
+}
+
+/**
+ * A scale's settings and its chart: the chart first, like other devices, once it's been set up. That's decided when the
+ * page opens, so nothing moves while it's being calibrated.
+ */
+function ScaleAndHistory({ pill }: { pill: Pill }) {
+  const [setUp] = useState(() => pill.scale?.calibrated === true);
+  const history = <HistoryPanel key="history" pill={pill} />;
+  return (
+    <>
+      {setUp && history}
+      <ScalePlatformPanel key="scale" pill={pill} />
+      {!setUp && history}
+    </>
+  );
 }
 
 function PillView({ pill }: { pill: Pill }) {
@@ -197,9 +214,8 @@ function PillView({ pill }: { pill: Pill }) {
       )}
       {!thermometer && <BrewPanel pill={pill} />}
       {(laser || (platform && platform.container !== 'other') || pill.keg || pill.cylinder) && <KegPanel pill={pill} />}
-      {scale && <ScalePlatformPanel key={pill.id} pill={pill} />}
       {isRaptController(pill.kind) && <ChamberPillsPanel pill={pill} />}
-      <HistoryPanel pill={pill} />
+      {scale ? <ScaleAndHistory key={pill.id} pill={pill} /> : <HistoryPanel pill={pill} />}
       <DataPanel pill={pill} now={now} />
       {isOwner ? <PillSettings pill={pill} /> : <OwnerOnly isOwner={false}>{null}</OwnerOnly>}
     </div>

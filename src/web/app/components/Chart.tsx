@@ -772,6 +772,8 @@ export function Chart({
       ctx.rect(left, top, width, height);
       ctx.clip();
       drawBridges(p);
+      // As the last axis drawn left it otherwise: to the right, with only one on the left.
+      ctx.textAlign = 'left';
       ctx.font = `${11 * dpr}px system-ui, sans-serif`;
       const hline = (v: number | null, color: string, dash: number[], text: string, right: boolean) => {
         if (v === null || !has('gravity')) return;

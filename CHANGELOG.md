@@ -62,6 +62,7 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 - Setting a screen up no longer suggests an iSpindel's or a scale's setup network as the Wi-Fi to put it on
 - Webhooks that catch up on missed readings send a Pressure Controller's pressure with them
 - A Pressure Controller's chart follows new readings, and its line stays in place when you zoom in
+- Marks on the charts of thermometers, Laser Levels and other devices with one line have their label beside them again
 
 ## [0.13.0] - 2026-12-21
 

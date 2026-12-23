@@ -610,11 +610,11 @@ function BoardSection({ board, pill, isOwner }: { board: ScaleBoard; pill: Pill;
         <div>
           <dt>{t('Firmware')}</dt>
           <dd className="num">
-            {board.firmware ?? '–'}
+            {board.firmware ?? '–'}{' '}
             {board.updating ? (
-              <span className="chip"> {t('Updating…')}</span>
+              <span className="chip">{t('Updating…')}</span>
             ) : (
-              board.update && <span className="chip brew"> {t('{version} available', { version: board.update })}</span>
+              board.update && <span className="chip brew">{t('{version} available', { version: board.update })}</span>
             )}
           </dd>
         </div>

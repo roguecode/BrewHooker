@@ -303,6 +303,10 @@
 }
 
 /* A scale's platform: what's on it (a fieldset only to switch its boxes off together), what it noticed, its board. */
+.scale-panel .kv {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+}
+
 .scale-panel fieldset.form-grid {
   margin: 0;
   padding: 0;
