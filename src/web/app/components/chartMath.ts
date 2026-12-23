@@ -145,7 +145,8 @@ export function presetRange(preset: RangePreset, ctx: RangeContext): HistoryRang
     const end = ctx.brewEnd ?? null;
     return { from: ctx.brewStart, to: end ?? now, live: end === null };
   }
-  if (preset === 'keg' && ctx.kegStart) return { from: Math.min(ctx.kegStart, now - H), to: now, live: true };
+  // Never from before it (that was another beer): for its first hour the rest is still to come.
+  if (preset === 'keg' && ctx.kegStart) return { from: ctx.kegStart, to: Math.max(now, ctx.kegStart + H), live: true };
   const fixed = RANGE_PRESETS.find((p) => p.id === preset && p.ms > 0);
   if (fixed) return { from: now - fixed.ms, to: now, live: true };
   return { from: Math.min(ctx.firstAt, now - H), to: now, live: true };

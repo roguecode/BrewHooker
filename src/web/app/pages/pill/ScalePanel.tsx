@@ -279,6 +279,8 @@ function Weigh({ pill, offline, updating }: { pill: Pill; offline: boolean; upda
   const [watching, setWatching] = useState(false);
   const [mass, setMass] = useState('');
   const [sent, setSent] = useState<string | null>(null);
+  const [different, setDifferent] = useState(false);
+  const active = pill.keg ?? pill.cylinder ?? null;
   const p = status;
   const running = !!p?.op && !pollError;
 
@@ -310,7 +312,9 @@ function Weigh({ pill, offline, updating }: { pill: Pill; offline: boolean; upda
 
   const run = async (op: 'tare' | 'calibrate' | 'empty' | 'full' | 'cancel', grams?: number) => {
     try {
-      await scalesApi.op(pill.id, { op, ...(grams !== undefined ? { mass: grams } : {}) });
+      const endKeg = active !== null && different && (op === 'empty' || op === 'full');
+      await scalesApi.op(pill.id, { op, ...(grams !== undefined ? { mass: grams } : {}), ...(endKeg ? { endKeg } : {}) });
+      if (endKeg) setDifferent(false);
       setSent(op);
       setWatching(true);
     } catch (err) {
@@ -419,6 +423,7 @@ function Weigh({ pill, offline, updating }: { pill: Pill; offline: boolean; upda
             </li>
           </ol>
           <p className="small muted">{t('Then, to weigh the container instead of typing it in:')}</p>
+          {active && <DifferentKeg keg={active} checked={different} onChange={setDifferent} />}
           <div className="row">
             <button type="button" className="btn small" disabled={running} onClick={() => void run('empty')}>
               {t("It's on, empty")}

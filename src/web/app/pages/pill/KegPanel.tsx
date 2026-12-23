@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Keg, Pill } from '@rapthooker/shared';
 import { api, errorText } from '../../api';
 import { useLive, useLiveMessages } from '../../live';
@@ -18,18 +18,27 @@ const START_WINDOW_MS = 6 * 3_600_000;
 /** A device's kegs (and cylinders), newest first; null until they've loaded. */
 export function useKegs(pillId: string | null): Keg[] | null {
   const [kegs, setKegs] = useState<Keg[] | null>(null);
+  // Fetched again after a disconnection, or if one changed while they were on their way.
+  const [again, setAgain] = useState(0);
+  const loading = useRef(false);
   useEffect(() => {
     if (!pillId) return;
     let live = true;
+    loading.current = true;
     api
       .kegs(pillId)
       .then((list) => live && setKegs(list))
-      .catch(() => live && setKegs([]));
+      .catch(() => live && setKegs((had) => had ?? []))
+      .finally(() => {
+        if (live) loading.current = false;
+      });
     return () => {
       live = false;
     };
-  }, [pillId]);
+  }, [pillId, again]);
   useLiveMessages((msg) => {
+    const mine = (msg.type === 'keg' && msg.keg.pillId === pillId) || (msg.type === 'keg-removed' && msg.pillId === pillId);
+    if (msg.type === 'hello' || (mine && loading.current)) setAgain((n) => n + 1);
     if (msg.type === 'keg' && msg.keg.pillId === pillId) {
       setKegs((list) => (list ? [msg.keg, ...list.filter((k) => k.id !== msg.keg.id)].sort((a, b) => b.keggedAt - a.keggedAt) : list));
     } else if (msg.type === 'keg-removed' && msg.pillId === pillId) {

@@ -2971,7 +2971,7 @@
   "The kegged beer's name": "Nom de la bière en fût",
   "The kegged beer's style": "Style de la bière en fût",
   "The ones you have, to pick from when you keg up on a scale. Changing one here doesn’t change kegs already kegged up.": "Ceux que vous avez, à choisir lors de la mise en fût sur une balance. En modifier un ici ne change pas les fûts déjà en place.",
-  "The scale isn't answering, so this is from {time}.": "La balance ne répond pas : cette mesure date de {time}.",
+  "The scale isn't answering, so this is from {time}.": "La balance ne répond pas. Dernière mesure : {time}.",
   "The scale isn't answering.": "La balance ne répond pas.",
   "The scale isn't calibrated yet, so this can't be right. Calibrate it first, under Zero and calibrate.": "La balance n'est pas encore étalonnée, donc ce n'est pas juste. Étalonnez-la d'abord, dans « Mise à zéro et étalonnage ».",
   "Their weights are approximate. Add your own to be exact.": "Leurs poids sont approximatifs. Ajoutez les vôtres pour plus d'exactitude.",

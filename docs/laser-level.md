@@ -55,7 +55,7 @@ While it's on tap:
   Keg up before or after filling it. After those 6 hours it's kept, even once the readings are tidied away.
 
 When it runs out, press **Keg empty**. It moves to **Earlier kegs** on the same page, where it can be changed or
-deleted (deleting one only deletes its name, style and ABV: the readings stay). Kegging up another beer marks the one
+deleted. The readings stay when you delete one, but they no longer know which keg it was in. Kegging up another beer marks the one
 before it empty.
 
 If the next beer is in a different size of keg, change **The keg** under **Laser Level settings** and tick **It's a

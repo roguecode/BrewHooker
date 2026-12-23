@@ -85,6 +85,7 @@ test('a RAPT Laser Level and a Tilt heard nearby are added from their tabs, mark
 
   // Set up for a different keg: the beer that was on is empty, and keeps the keg it was in.
   await card.getByRole('link', { name: 'RAPT Laser Level', exact: false }).first().click();
+  await page.getByRole('button', { name: 'Laser Level settings' }).click();
   const vessel = page.locator('form').filter({ has: page.getByRole('heading', { name: 'The keg' }) });
   await vessel.getByLabel('Holds (litres)').fill('9.5');
   await vessel.getByRole('checkbox', { name: /different keg/ }).check();

@@ -36,6 +36,7 @@ export interface KegPills {
   cylinderOf?: (pillId: string) => Keg | null;
   measuredByKeg?: (pillId: string) => ((ts: number) => MeasuredBy | null) | null;
   containerChanged?: (pillId: string) => void;
+  filledIn?: (pillId: string, from: number, to: number) => void;
 }
 
 /** What a keg is in: on a scale the keg or cylinder on its platform, under a Laser Level the keg it sits on. */
@@ -114,6 +115,7 @@ export class KegService extends EventEmitter {
     pills.cylinderOf = (pillId) => this.activeOf(pillId, 'co2');
     pills.measuredByKeg = (pillId) => this.settingsOver(pillId);
     pills.containerChanged = (pillId) => this.follow(pillId);
+    pills.filledIn = (pillId, from, to) => this.filledIn(pillId, from, to);
   }
 
   /**
@@ -214,6 +216,23 @@ export class KegService extends EventEmitter {
     const settings = this.current(pillId, json);
     if (!settings || same({ ...json, ...settings }, json)) return;
     this.saveRow({ ...row, json: JSON.stringify({ ...json, ...settings } satisfies KegJson) });
+  }
+
+  /** Readings a scale kept while the hub was away: a keg may have been filled then, after how much went in was settled. */
+  private filledIn(pillId: string, from: number, to: number): void {
+    for (const row of this.store.listKegRows(pillId)) {
+      const json = jsonOf(row);
+      const until = this.startUntil(row);
+      if (json.startWeight === undefined || from > until || to < row.kegged_at) continue;
+      const weight = this.store.maxWeight(pillId, row.kegged_at, until);
+      if (weight === null || weight <= json.startWeight) continue;
+      this.saveRow({ ...row, json: JSON.stringify({ ...json, startWeight: weight } satisfies KegJson) });
+    }
+  }
+
+  /** How much went in is looked for until then. */
+  private startUntil(row: KegRow): number {
+    return Math.min(row.ended_at ?? Infinity, row.kegged_at + START_WINDOW_MS);
   }
 
   /** Throws if this can't be kegged up on a device now. */
@@ -322,19 +341,25 @@ export class KegService extends EventEmitter {
     return { ...json, ...this.settings(row, json) };
   }
 
-  update(id: string, patch: KegInput & { endedAt?: number | null }, was?: KegSettings): Keg {
-    const row = this.store.getKegRow(id);
-    if (!row) throw new KegError('Unknown keg', 404);
-    const json = jsonOf(row);
+  /** When a keg was kegged up and emptied with a change made to it. Throws if that can't be. */
+  private times(row: KegRow, patch: { keggedAt?: number; endedAt?: number | null }): { keggedAt: number; endedAt: number | null } {
     const keggedAt = patch.keggedAt ?? row.kegged_at;
     let endedAt = patch.endedAt === undefined ? row.ended_at : patch.endedAt;
     if (keggedAt > this.now()) throw new KegError("A keg can't be kegged up in the future");
     if (endedAt !== null) endedAt = Math.min(endedAt, this.now());
     if (endedAt !== null && endedAt < keggedAt) throw new KegError('A keg has to be emptied after it was kegged up');
     if (endedAt === null && row.ended_at !== null) {
-      const other = this.store.listKegRows(row.pill_id).find((r) => r.ended_at === null && r.id !== id);
+      const other = this.store.listKegRows(row.pill_id).find((r) => r.ended_at === null && r.id !== row.id);
       if (other) throw new KegError('Another beer is kegged up on this device: empty it first', 409);
     }
+    return { keggedAt, endedAt };
+  }
+
+  update(id: string, patch: KegInput & { endedAt?: number | null }, was?: KegSettings): Keg {
+    const row = this.store.getKegRow(id);
+    if (!row) throw new KegError('Unknown keg', 404);
+    const json = jsonOf(row);
+    const { keggedAt, endedAt } = this.times(row, patch);
     const next = clean(kindOf(json) === 'co2' ? { name: patch.name } : patch, json);
     // Kegged up at another time: how much went in is worked out again.
     if (keggedAt !== row.kegged_at) {
@@ -362,6 +387,8 @@ export class KegService extends EventEmitter {
         "Only an earlier keg under a Laser Level can be put in another keg: the one on tap goes by the Laser Level's settings",
       );
     }
+    // Checked before anything's changed.
+    this.times(row, rest);
     if (container && row.ended_at === null) await this.putOn(row.pill_id, container);
     if (container || vessel) {
       // As it is after that: the platform's settings may have come back with it.
@@ -418,7 +445,7 @@ export class KegService extends EventEmitter {
   private view(row: KegRow): Keg {
     const json = jsonOf(row);
     const settings = this.settings(row, json);
-    const until = Math.min(row.ended_at ?? Infinity, row.kegged_at + START_WINDOW_MS);
+    const until = this.startUntil(row);
     const scale = this.pills.kind(row.pill_id) === 'scale';
     let startVolume: number | null;
     let startContents: number | null = null;

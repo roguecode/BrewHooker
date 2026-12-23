@@ -201,6 +201,12 @@ const sameKey = (a: string, b: string): boolean => {
 };
 
 const containerOf = (kind: string): ContainerKind => (kind === 'keg' || kind === 'co2' ? kind : 'other');
+/** Whether a platform has these settings (numbers as near as the scale keeps them). */
+const hasSettings = (p: ScaleSettingsPlatform | undefined, want: Record<string, unknown>): boolean =>
+  !!p &&
+  Object.entries(want).every(
+    ([k, v]) => k === 'index' || (typeof v === 'number' ? Math.abs(Number(p[k]) - v) < 0.0005 * Math.max(1, v) : p[k] === v),
+  );
 const numOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 /** A platform's settings, from the scale's, for the hub's copy. */
@@ -1243,7 +1249,10 @@ export class ScaleService extends EventEmitter {
     if (patch.purgeGapS !== undefined) out.purgeGap = patch.purgeGapS;
     await this.serial(board, async () => {
       const client = await this.reach(board);
-      const settings = await client.changeSettings({ scales: [out] }).catch((err: Error) => {
+      const settings = await client.changeSettings({ scales: [out] }).catch(async (err: Error & { status?: number | null }) => {
+        // It may have taken them and only its answer got lost: what it has now says.
+        const now = err.status == null ? await client.settings().catch(() => null) : null;
+        if (now && hasSettings(now.scales[index], out)) return now;
         throw new ScaleError(`The scale didn't take it: ${err.message}`, 502);
       });
       this.takeSettings(board, settings);

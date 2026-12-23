@@ -829,6 +829,35 @@ describe('RogueBrew Scales', () => {
     expect(list[0]!.container).toMatchObject({ emptyG: 4800 });
   });
 
+  it("weighs the next keg empty without changing the beer that's still on, and copes with an answer that gets lost", async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
+    const { app, scales, pills } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    const id = scaleDeviceId(fake.id, 1);
+    await until(() => pills.platform(id)?.emptyG === 4200);
+    const post = async (url: string, payload: object) => app.inject({ method: 'POST', url, headers: owner, payload });
+    const kegs = async () =>
+      (await app.inject({ url: `/api/kegs?pill=${id}` }))
+        .json<{ name: string; endedAt: number | null; container: { emptyG: number } }[]>()
+        .map((k) => [k.name, k.endedAt === null, k.container.emptyG]);
+    await post('/api/kegs', { pillId: id, name: 'Pale' });
+    Object.assign(fake.platforms[1]!, { container: 3200, contents: 0 });
+    expect((await post(`/api/pills/${id}/scale/op`, { op: 'empty', endKeg: true })).statusCode).toBe(200);
+    await app.inject({ url: `/api/pills/${id}/scale/status`, headers: owner });
+    expect(await kegs()).toEqual([['Pale', false, 4200]]);
+
+    await post('/api/kegs', { pillId: id, name: 'Stout' });
+    fake.loseAnswers = 1;
+    const res = await post('/api/kegs', { pillId: id, name: 'IPA', container: { kind: 'keg', name: '', emptyG: 5000, capacityG: 19_190 } });
+    expect(res.statusCode).toBe(200);
+    expect(await kegs()).toEqual([
+      ['IPA', true, 5000],
+      ['Stout', false, 3200],
+      ['Pale', false, 4200],
+    ]);
+  });
+
   it('gives a platform on firmware from before purges the defaults it would have had, and keeps purges turned off', () => {
     const older = {
       enabled: true,

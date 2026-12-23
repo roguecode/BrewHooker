@@ -100,7 +100,9 @@ export function scaleRoutes({ app, s, isOwner, owner, broadcast }: RouteContext)
   });
 
   app.post('/api/pills/:id/scale/op', owner, async (req) => {
-    await scales.op(one(req), scaleOpSchema.parse(req.body));
+    const { endKeg, ...op } = scaleOpSchema.parse(req.body);
+    const run = () => scales.op(one(req), op);
+    await (endKeg && (op.op === 'empty' || op.op === 'full') ? s.kegs!.swap(one(req), run) : run());
     return { ok: true };
   });
 

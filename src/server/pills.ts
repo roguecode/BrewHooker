@@ -487,6 +487,13 @@ export interface MeasuredBy {
   platform?: PlatformContents;
 }
 
+/** A reading's fill, volume and contents worked out again, by what was there when it was taken. */
+export const remeasure = (r: Reading, by: MeasuredBy): Reading => ({
+  ...r,
+  ...(r.distance != null && by.vessel ? laserValues(r.distance, by.vessel) : {}),
+  ...(r.weight != null && by.platform ? scaleValues(r.weight, by.platform) : {}),
+});
+
 const laserValues = (distance: number, vessel: Vessel): Pick<Reading, 'distance' | 'fill' | 'volume'> => {
   const v = vesselFill(distance, vessel);
   return { distance, fill: v?.fill ?? null, volume: v?.volume ?? null };
@@ -548,6 +555,8 @@ export class PillService extends EventEmitter {
   measuredByKeg: (pillId: string) => ((ts: number) => MeasuredBy | null) | null = () => null;
   /** A Laser Level's keg or a platform's settings have just changed (set by KegService). */
   containerChanged: (pillId: string) => void = () => undefined;
+  /** Readings from before the newest one were filled in, between two times. */
+  filledIn: (pillId: string, from: number, to: number) => void = () => undefined;
 
   constructor(
     private readonly store: Store,
@@ -1444,6 +1453,7 @@ export class PillService extends EventEmitter {
       s.lastHeardAt = Math.max(s.lastHeardAt ?? 0, s.lastReadingAt ?? 0);
       if (rssi !== null) s.rssi = rssi;
       s.online = this.isOnline(s);
+      this.filledIn(id, sorted[0]!.ts, newest!.ts);
       this.emitPill(s);
     }
     return added;

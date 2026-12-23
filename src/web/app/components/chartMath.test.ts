@@ -152,7 +152,7 @@ describe('presetRange', () => {
 
   it('starts at the keg for "keg", showing at least the last hour', () => {
     expect(presetRange('keg', { ...ctx, kegStart: 90 * D })).toEqual({ from: 90 * D, to: now, live: true });
-    expect(presetRange('keg', { ...ctx, kegStart: now - 60_000 })).toEqual({ from: now - H, to: now, live: true });
+    expect(presetRange('keg', { ...ctx, kegStart: now - 60_000 })).toEqual({ from: now - 60_000, to: now - 60_000 + H, live: true });
     expect(presetRange('keg', ctx)).toEqual(presetRange('all', ctx));
   });
 

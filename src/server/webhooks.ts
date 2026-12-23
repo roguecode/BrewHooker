@@ -24,7 +24,7 @@ import {
 } from '@rapthooker/shared';
 import type { RawReading, Store, WebhookStateRow } from './db.js';
 import type { Logger } from './log.js';
-import { calibrate, type Derived, type MeasuredBy } from './pills.js';
+import { calibrate, remeasure, type Derived, type MeasuredBy } from './pills.js';
 
 export class WebhookError extends Error {
   constructor(
@@ -621,19 +621,17 @@ export class WebhookService extends EventEmitter {
     return { ...delivery, id };
   }
 
-  /** The beer a reading is of: the one on tap, or for one sent late the one that was then. */
+  /** The beer a reading is of: the one that was on when it was taken, which may be another by now. */
   private kegOf(pillId: string, reading: Reading): Keg | null {
     const { pills, kegs } = this.deps;
-    const pill = pills.get(pillId);
-    if (!pill) return null;
-    const latest = pill.live?.latest;
-    return latest && reading.ts < latest.ts && kegs ? kegs.at(pillId, reading.ts) : (pill.keg ?? null);
+    return kegs ? kegs.at(pillId, reading.ts) : (pills.get(pillId)?.keg ?? null);
   }
 
   private context(hook: WebhookInput, { pill, reading }: Item, now: number) {
+    const by = this.deps.pills.measuredBy?.(pill.id)(reading.ts);
     return buildContext({
       pill,
-      reading,
+      reading: by ? remeasure(reading, by) : reading,
       brew: this.deps.pills.get(pill.id) ? this.deps.brews.activeFor(pill.id) : null,
       keg: this.kegOf(pill.id, reading),
       gravityUnit: hook.gravityUnit,

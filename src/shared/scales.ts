@@ -389,6 +389,8 @@ export const scaleOpSchema = z.object({
   op: z.enum(['tare', 'calibrate', 'empty', 'full', 'cancel']),
   /** Calibrate: what's on the platform, g. */
   mass: z.number().positive().max(500_000).optional(),
+  /** Empty or full: it's a different keg (or cylinder) from the one that's on, which ends as it was. */
+  endKeg: z.boolean().optional(),
 });
 export type ScaleOp = z.infer<typeof scaleOpSchema>;
 

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import {
   kegTypeInputSchema,
   typeCapacityG,
@@ -37,6 +37,8 @@ export interface NowOnScale {
   since: number | null;
   /** The scale has answered, or it's known not to. */
   asked: boolean;
+  /** It isn't answering. */
+  offline: boolean;
 }
 
 export function useNowOnScale(pill: Pill, watch: boolean): NowOnScale {
@@ -62,13 +64,14 @@ export function useNowOnScale(pill: Pill, watch: boolean): NowOnScale {
       window.clearTimeout(timer);
     };
   }, [watch, pill.id]);
-  if (now && now !== 'offline') return { ...now, since: null, asked: true };
+  if (now && now !== 'offline') return { ...now, since: null, asked: true, offline: false };
   return {
     gross: now === 'offline' ? (pill.live.latest?.weight ?? null) : null,
     stable: null,
     calibrated: pill.scale?.calibrated !== false,
     since: pill.live.lastReadingAt,
     asked: now === 'offline',
+    offline: now === 'offline',
   };
 }
 
@@ -200,6 +203,7 @@ export function ContainerFields({ pill, form, now, error }: { pill: Pill; form: 
   const u = useUnits();
   const ids = { type: useId(), empty: useId(), name: useId(), holds: useId() };
   const [saving, setSaving] = useState(false);
+  const picker = useRef<HTMLSelectElement>(null);
   const cylinder = form.kind === 'co2';
   const { types, choice, asIs } = form;
   const mine = types?.filter((x) => !x.builtIn) ?? [];
@@ -219,7 +223,7 @@ export function ContainerFields({ pill, form, now, error }: { pill: Pill; form: 
         <label className="label" htmlFor={ids.type}>
           {cylinder ? t('Cylinder') : t('Keg type')}
         </label>
-        <select id={ids.type} className="select" value={choice} onChange={(e) => form.pick(e.target.value as Choice)}>
+        <select ref={picker} id={ids.type} className="select" value={choice} onChange={(e) => form.pick(e.target.value as Choice)}>
           <option value="as-is">{[asIsLabel, asIs.name, asIsSize].filter(Boolean).join(' · ')}</option>
           {mine.length > 0 && <optgroup label={t('Yours')}>{mine.map(option)}</optgroup>}
           {common.length > 0 && (
@@ -296,7 +300,11 @@ export function ContainerFields({ pill, form, now, error }: { pill: Pill; form: 
             disabled={saving}
             onClick={() => {
               setSaving(true);
-              void form.saveType().finally(() => setSaving(false));
+              void form
+                .saveType()
+                // This button goes once it's saved.
+                .then((saved) => saved && picker.current?.focus())
+                .finally(() => setSaving(false));
             }}
           >
             <Icon name="check" size={14} /> {t('Save type')}
@@ -317,6 +325,15 @@ function LiveWeight({ pill, form, now }: { pill: Pill; form: ContainerForm; now:
   const v = now.gross !== null && known ? weighKeg(now.gross, c) : null;
   const contents = v ? Math.max(0, v.contents) : null;
   const volume = v?.volume == null ? null : Math.max(0, v.volume);
+  const full = v === null || v.fill === null ? null : t('{percent}% full', { percent: num(Math.max(0, v.fill), 0) });
+  const amount = v === null ? '–' : kind === 'keg' ? u.volumeText(volume, pill.servingUnit) : u.weightText(contents);
+  // Read out once it settles, or another keg is picked: not every reading.
+  const [said, setSaid] = useState('');
+  const steady = now.stable === true && v !== null;
+  useEffect(() => {
+    if (steady) setSaid([amount, full].filter(Boolean).join(', '));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [steady, c.emptyG, c.capacityG]);
   const warning = !now.calibrated
     ? t("The scale isn't calibrated yet, so this can't be right. Calibrate it first, under Zero and calibrate.")
     : v?.problem
@@ -326,13 +343,16 @@ function LiveWeight({ pill, form, now }: { pill: Pill; form: ContainerForm; now:
     <div className="keg-live" role="group" aria-label={t('On the scale now')} style={{ '--pill': pill.color } as CSSProperties}>
       <div className="keg-live-top">
         <div className="gravity-value">
-          {v === null ? '–' : kind === 'keg' ? u.volumeText(volume, pill.servingUnit) : u.weightText(contents)}
-          {v !== null && v.fill !== null && <span className="unit">{t('{percent}% full', { percent: num(Math.max(0, v.fill), 0) })}</span>}
+          {amount}
+          {full && <span className="unit">{full}</span>}
         </div>
         <span className={`chip${now.stable ? ' brew' : ''}`}>
           {!now.asked ? t('Asking the scale…') : now.stable === null ? t('Not live') : now.stable ? t('Steady') : t('Settling…')}
         </span>
       </div>
+      <p className="sr-only" aria-live="polite">
+        {steady && said}
+      </p>
       {v !== null && c.capacityG > 0 && <KegBar fill={v.fill} color={pill.color} low={0} label={t('How full it is')} />}
       {now.gross !== null && (
         <p className="small muted num">
@@ -344,7 +364,7 @@ function LiveWeight({ pill, form, now }: { pill: Pill; form: ContainerForm; now:
                   empty: u.weightText(c.emptyG),
                   contents: u.weightText(v.contents),
                   density: fixed(c.density, 2),
-                  volume: u.volumeText(volume, pill.servingUnit),
+                  volume: u.volumeText(v.volume, pill.servingUnit),
                 })
               : t('{gross} on the scale − {empty} empty = {contents} of CO2', {
                   gross: u.weightText(now.gross),
@@ -354,11 +374,11 @@ function LiveWeight({ pill, form, now }: { pill: Pill; form: ContainerForm; now:
         </p>
       )}
       <div role="status">
-        {now.asked && now.since !== null && (
+        {now.offline && (
           <div className="notice warning">
             <Icon name="wifiOff" />
             <p>
-              {now.gross === null
+              {now.gross === null || now.since === null
                 ? t("The scale isn't answering.")
                 : t("The scale isn't answering, so this is from {time}.", { time: timeAgo(now.since, at) })}{' '}
               {form.changed && t('It has to be on to change what’s on it.')}

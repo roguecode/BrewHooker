@@ -213,7 +213,7 @@ export function KegModal({ pill, keg, onClose }: { pill: Pill; keg: Keg | null; 
               className="input"
               type="datetime-local"
               value={keggedAt}
-              max={toLocalInput(Date.now())}
+              max={toLocalInput(keg?.endedAt ?? Date.now())}
               onChange={(e) => setKeggedAt(e.target.value)}
             />
             <FieldError error={errors.keggedAt && tk('Pick a date and time')} />

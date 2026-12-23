@@ -316,6 +316,8 @@ export class FakeScale extends EventEmitter {
   private codeWaitUntil = 0;
   /** The hub can't be reached: what it sends is lost, as once the scale has stopped trying. */
   linkCut = false;
+  /** Its answers to this many changes get lost, though it makes them. */
+  loseAnswers = 0;
   /** The events it kept in its log (/api/events), as the firmware keeps them. */
   readonly eventLog: { index: number; t: number; name: string; data: Record<string, unknown> }[] = [];
   private readonly opts: Required<
@@ -795,6 +797,7 @@ export class FakeScale extends EventEmitter {
         if (i < 0 || i >= MAX_PLATFORMS) return 'scales: items need an index 0-3';
         if (s.kind !== undefined && !['co2', 'keg', 'other'].includes(String(s.kind))) return 'kind should be co2, keg or other';
         const p = this.platforms[i]!;
+        const gross = p.container + p.contents;
         for (const k of [
           'enabled',
           'name',
@@ -811,6 +814,8 @@ export class FakeScale extends EventEmitter {
           'leakGph',
         ] as const)
           if (s[k] !== undefined) (p as Record<string, unknown>)[k] = s[k];
+        // It weighs what it weighed, whatever it's said to be.
+        p.contents = Math.round((gross - p.container) * 10) / 10;
       }
     }
     this.cfg++;
@@ -960,6 +965,11 @@ export class FakeScale extends EventEmitter {
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const send = (status: number, body: unknown, type = 'application/json') => {
+      if (req.method === 'POST' && status < 300 && this.loseAnswers > 0) {
+        this.loseAnswers--;
+        req.socket.destroy();
+        return;
+      }
       res.writeHead(status, { 'Content-Type': type });
       res.end(typeof body === 'string' ? body : JSON.stringify(body));
     };

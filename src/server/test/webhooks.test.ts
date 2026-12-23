@@ -621,6 +621,14 @@ describe('webhook options', () => {
     weigh(11_000);
     await t.run();
     const sent = t.bodies().slice(before);
+    // Its newest reading can be from before a keg up too: it was still the beer before's.
+    t.setLatest({
+      ...calibrate({ ...rawReading(start + 64 * MIN), weight: 6000 }, { gravity: 0, temperature: 0 }),
+      volume: 3,
+      contents: 3000,
+    });
+    const test = await t.svc.test({ ...custom(), body: '{"keg": "{{keg_name}}", "left": {{keg_left_l}}}' }, null, 'p1');
+    expect(JSON.parse(test.requestBody ?? '')).toEqual({ keg: 'Pale', left: 1 });
     expect(t.bodies()[0]).toEqual({ keg: 'Pale', left: 18, poured: 0 });
     expect(sent[0]).toEqual({ keg: 'Pale', left: 15, poured: 3 });
     expect(sent.at(-1)).toEqual({ keg: 'Stout', left: 8, poured: 1 });

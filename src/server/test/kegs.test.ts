@@ -156,6 +156,22 @@ describe('a keg on a scale', () => {
     expect([empty('start'), empty('first'), empty('between'), empty('second')]).toEqual([4800, 3200, 5000, 4800]);
   });
 
+  it('had more go in than it seemed, if it was filled while the hub was away', async () => {
+    const t = setup();
+    const id = t.platform();
+    const keg = await t.kegs.kegUp(id, { name: 'Pale', container: BIG });
+    const start = t.now();
+    t.advance(60_000);
+    t.weigh(id, 4800);
+    // Filled an hour later, and back after what went in was settled.
+    t.advance(8 * HOUR);
+    t.weigh(id, 22_000);
+    expect(t.kegs.get(keg.id)?.startContents).toBe(0);
+    t.pills.scaleReadings(id, [{ ts: start + HOUR, weight: 23_000 }], null, { quiet: true });
+    expect(t.kegs.get(keg.id)?.startContents).toBe(18_200);
+    expect(t.again().get(keg.id)?.startContents).toBe(18_200);
+  });
+
   it('has its chart and CSVs worked out by the keg it was in', async () => {
     const t = setup();
     const id = t.platform();
@@ -197,6 +213,10 @@ describe('a keg on a scale', () => {
     expect((await t.kegs.change(second.id, { container: SMALL })).container).toMatchObject({ name: 'Mini', emptyG: 3200 });
     expect(t.pills.platform(id)?.emptyG).toBe(3200);
     await expect(t.kegs.change(first.id, { container: { ...BIG, kind: 'co2' } })).rejects.toThrow(/isn't what it was in/);
+    // One that can't be changed isn't changed in part.
+    t.advance(HOUR);
+    await expect(t.kegs.change(first.id, { keggedAt: second.keggedAt + 1, container: SMALL })).rejects.toThrow(/after it was kegged up/);
+    expect(t.kegs.get(first.id)).toMatchObject({ container: { emptyG: 5000 } });
   });
 });
 

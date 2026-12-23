@@ -3026,7 +3026,7 @@
   "The kegged beer's name": "Nazwa piwa w kegu",
   "The kegged beer's style": "Styl piwa w kegu",
   "The ones you have, to pick from when you keg up on a scale. Changing one here doesn’t change kegs already kegged up.": "Te, które masz, do wyboru przy rozlewaniu do kega na wadze. Zmiana tutaj nie zmienia już napełnionych kegów.",
-  "The scale isn't answering, so this is from {time}.": "Waga nie odpowiada, więc to odczyt z {time}.",
+  "The scale isn't answering, so this is from {time}.": "Waga nie odpowiada. Ostatni odczyt: {time}.",
   "The scale isn't answering.": "Waga nie odpowiada.",
   "The scale isn't calibrated yet, so this can't be right. Calibrate it first, under Zero and calibrate.": "Waga nie jest jeszcze skalibrowana, więc to nie może się zgadzać. Najpierw ją skalibruj, w „Zerowanie i kalibracja”.",
   "Their weights are approximate. Add your own to be exact.": "Ich wagi są przybliżone. Dodaj własne, aby było dokładnie.",
