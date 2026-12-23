@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { scaleAddress, type ScalePlatformPatch } from '@rapthooker/shared';
+import { KEG_TYPES, scaleAddress, typeCapacityG, type ScalePlatformPatch } from '@rapthooker/shared';
 import { ClockGuard } from '../clock.js';
 import { KegService } from '../kegs.js';
+import { KEG_TYPES_KEY, KegTypeService } from '../kegTypes.js';
 import { PillService } from '../pills.js';
 import { encodeRaptLaser, RAPT_COMPANY_ID } from '../ble/rapt.js';
 import { silent, tempStore } from './helpers.js';
@@ -253,5 +254,56 @@ describe('a CO2 cylinder on a scale', () => {
     expect(t.kegs.at(id, first.keggedAt)?.id).toBe(first.id);
     expect(t.kegs.at(id, first.keggedAt - 1)).toBeNull();
     await expect(t.kegs.kegUp(t.platform(), { container: co2 })).rejects.toThrow(/CO2 cylinder/);
+  });
+});
+
+describe('types of keg', () => {
+  const input = { kind: 'keg' as const, name: 'My 12 L', capacityL: 12, capacityG: 99, emptyG: 3900 };
+
+  it("are the common ones, which can't be changed, and people's own, which can", () => {
+    const t = setup();
+    const types = new KegTypeService(t.store);
+    expect(types.list()).toEqual(KEG_TYPES);
+    const mine = types.create(input);
+    // A keg's size is in litres only, whatever was sent.
+    expect(mine).toEqual({ ...input, capacityG: null, id: mine.id, builtIn: false });
+    expect(types.create({ kind: 'co2', name: 'Big CO2', capacityL: 5, capacityG: 9000, emptyG: null })).toMatchObject({
+      capacityL: null,
+      capacityG: 9000,
+    });
+    expect(types.update(mine.id, { emptyG: 4000 })).toMatchObject({ name: 'My 12 L', capacityL: 12, emptyG: 4000 });
+    expect(
+      types
+        .list()
+        .slice(0, 3)
+        .map((x) => x.name),
+    ).toEqual(['Big CO2', 'My 12 L', KEG_TYPES[0]!.name]);
+    expect(() => types.update('kegland-19', { emptyG: 1 })).toThrow(/comes with BrewHooker/);
+    expect(() => types.delete('nope')).toThrow(/Unknown/);
+    types.delete(mine.id);
+    expect(new KegTypeService(t.store).list().map((x) => x.name)).not.toContain('My 12 L');
+    expect(typeCapacityG(KEG_TYPES[0]!, 1.01)).toBe(19_190);
+  });
+
+  it('keep what a newer version saved with them, and leave out what this one cannot read', () => {
+    const t = setup();
+    const saved = {
+      version: 2,
+      types: [
+        { id: 'a', ...input, colour: 'red' },
+        { id: 'b', kind: 'cask', name: 'Firkin' },
+      ],
+    };
+    t.store.setMeta(KEG_TYPES_KEY, JSON.stringify(saved));
+    const types = new KegTypeService(t.store);
+    expect(
+      types
+        .list()
+        .filter((x) => !x.builtIn)
+        .map((x) => x.id),
+    ).toEqual(['a']);
+    types.update('a', { name: 'Renamed' });
+    const after = JSON.parse(t.store.getMeta(KEG_TYPES_KEY)!) as typeof saved;
+    expect(after).toMatchObject({ version: 2, types: [{ id: 'a', name: 'Renamed', colour: 'red' }, saved.types[1]!] });
   });
 });

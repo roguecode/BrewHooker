@@ -104,6 +104,21 @@ describe('API', () => {
     expect(ended.json<{ endedAt: number | null }>().endedAt).not.toBeNull();
     expect((await app.inject({ method: 'DELETE', url: `/api/kegs/${keg.id}`, headers: owner })).statusCode).toBe(204);
     expect((await app.inject({ url: `/api/kegs/${keg.id}` })).statusCode).toBe(404);
+    // Types of keg to pick from: anyone sees them, the owner adds them.
+    const type = { name: 'Mini', capacityL: 9.5, emptyG: 3200 };
+    expect((await app.inject({ method: 'POST', url: '/api/keg-types', payload: type })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: '/api/keg-types', payload: { ...type, name: ' ' }, headers: owner })).statusCode).toBe(
+      400,
+    );
+    const added = (await app.inject({ method: 'POST', url: '/api/keg-types', payload: type, headers: owner })).json<{ id: string }>();
+    expect((await app.inject({ url: '/api/keg-types' })).json()).toContainEqual({
+      ...type,
+      id: added.id,
+      kind: 'keg',
+      capacityG: null,
+      builtIn: false,
+    });
+    expect((await app.inject({ method: 'DELETE', url: `/api/keg-types/${added.id}`, headers: owner })).statusCode).toBe(204);
   });
 
   it("lists one pill's alerts, and takes velocity alerts", async () => {
