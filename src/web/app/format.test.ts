@@ -32,6 +32,7 @@ describe('format', () => {
     expect(duration(5 * M)).toBe('5 min');
     expect(duration(2 * H + 5 * M)).toBe('2 h 5 min');
     expect(duration(3 * D + 4 * H)).toBe('3 days 4 h');
+    expect(days(4 * 60_000)).toBe('4 min');
     expect(days(5 * H)).toBe('5 h');
     expect(days(7 * D)).toBe('7.0 days');
   });

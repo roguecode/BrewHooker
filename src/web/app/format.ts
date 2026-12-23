@@ -90,6 +90,7 @@ export function duration(ms: number): string {
 }
 
 export function days(ms: number): string {
+  if (ms < 3_600_000) return duration(ms);
   const d = ms / 86_400_000;
   if (d < 1) return t('{n} h', { n: num(Math.max(0, Math.round(d * 24))) });
   // i18n: {n} always has one decimal, e.g. "7.5 days" (and "1.0 days")
