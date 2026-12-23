@@ -24,6 +24,7 @@ import {
   differences,
   fillIn,
   mergeKeg,
+  notInFuture,
   sameBeer,
   sharedOf,
   startPush,
@@ -98,6 +99,8 @@ interface KegJson extends KegSettings {
   scale?: SharedKeg;
   /** On one of those: the scale is still to be given it. One with neither is only the hub's. */
   toScale?: boolean;
+  /** The scale lost it and got it back: its log may not go back to when it was full. */
+  givenBack?: boolean;
   /**
    * It was on when the scale went back to firmware that keeps none. If it's over by the time the scale has newer firmware
    * again, the scale still had it on and took the platform's next settings for a change to it.
@@ -471,6 +474,7 @@ export class KegService extends EventEmitter {
     if (keggedAt !== row.kegged_at) {
       delete next.startDistance;
       delete next.startWeight;
+      delete next.givenBack;
     }
     // Emptied now: it keeps what it was in. Back on tap: it goes by the device's settings again.
     if (row.ended_at === null && endedAt !== null) {
@@ -650,7 +654,14 @@ export class KegService extends EventEmitter {
     pillId: string,
     index: number,
     theirs: readonly ScaleKeg[],
-    opts: { known: boolean; oldest: number | null; deleted: ReadonlySet<string>; weighs: ContainerKind | null },
+    opts: {
+      known: boolean;
+      oldest: number | null;
+      deleted: ReadonlySet<string>;
+      weighs: ContainerKind | null;
+      /** The time, if some of its kegs are from after it (ms). */
+      now: number | null;
+    },
   ): { changes: KegPush[]; starts: { start: KegPush; end: KegPush | null }[] } {
     const changes: KegPush[] = [];
     const starts: { start: KegPush; end: KegPush | null }[] = [];
@@ -700,6 +711,10 @@ export class KegService extends EventEmitter {
             row = { ...twin, id: k.id };
           }
         }
+        if (opts.now !== null) {
+          value = notInFuture(value, Math.floor(opts.now / 1000));
+          send = differences(value, scale);
+        }
         const had = row ? jsonOf(row) : null;
         const at = (s: number, ms: number | null | undefined) => (ms != null && Math.floor(ms / 1000) === s ? ms : s * 1000);
         const container = (c: { empty_g: number; capacity_g: number; density?: number }, name: string): KegContainer => ({
@@ -722,8 +737,10 @@ export class KegService extends EventEmitter {
         const wasApart = json.apart === true;
         delete json.apart;
         // What went in, as it weighed then: the scale's figure, but not for another time than it's kegged up at now.
+        if (row && value.kegged !== Math.floor(row.kegged_at / 1000)) delete json.givenBack;
         if (!send.includes('kegged') && k.start_g !== null && Number.isFinite(k.start_g)) {
-          json.startWeight = Math.round((k.start_g + k.empty_g) * 10) / 10;
+          const weight = Math.round((k.start_g + k.empty_g) * 10) / 10;
+          json.startWeight = json.givenBack ? Math.max(weight, json.startWeight ?? 0) : weight;
         }
         const next: KegRow = {
           id: k.id,
@@ -752,7 +769,7 @@ export class KegService extends EventEmitter {
           }
           // It's only the hub's now, apart from the one that's on: the scale gets that one back.
           delete json.scale;
-          if (row.ended_at === null) json.toScale = true;
+          if (row.ended_at === null) Object.assign(json, { toScale: true, givenBack: true } satisfies Partial<KegJson>);
         } else if (row.ended_at === null && json.container) json.toScale = true;
         else continue;
         save({ ...row, json: JSON.stringify(json) }, row);

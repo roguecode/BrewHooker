@@ -180,6 +180,8 @@ interface Board {
   api: number | null;
   /** Its types of keg may not be the hub's: one was changed here. */
   typesDue?: boolean;
+  /** How many times it has been set up. */
+  setUps: number;
 }
 
 /** Keys and tokens a set-up made for a scale before it was saved (dropped if the set-up fails). */
@@ -361,6 +363,7 @@ export class ScaleService extends EventEmitter implements KegScales {
         reportedCfg: null,
         logInterval: null,
         api: null,
+        setUps: 0,
       });
     }
     const left = JSON.parse(this.deps.store.getMeta(PENDING_TOKENS_KEY) ?? '[]') as string[];
@@ -564,6 +567,7 @@ export class ScaleService extends EventEmitter implements KegScales {
         reportedCfg: null,
         logInterval: null,
         api: null,
+        setUps: 0,
       });
   }
 
@@ -615,6 +619,7 @@ export class ScaleService extends EventEmitter implements KegScales {
     this.write(id, saved);
     if (pending) this.notePending();
     const b = this.boards.get(id)!;
+    b.setUps++;
     b.lastSeenAt = this.now();
     b.heardAt = this.now();
     b.error = null;
@@ -928,13 +933,15 @@ export class ScaleService extends EventEmitter implements KegScales {
       fix.relay = { enabled: b.saved.relay, url: urls.relay, token: b.saved.relayToken };
     if (!settings.log?.enabled) fix.log = { enabled: true };
     // Platforms whose devices were removed while it was away.
-    const off = b.saved.turnOff.filter((i) => settings.scales[i]?.enabled !== false);
+    const { turnOff } = b.saved;
+    const off = turnOff.filter((i) => settings.scales[i]?.enabled !== false);
     if (off.length) fix.scales = off.map((index) => ({ index, enabled: false }));
     if (Object.keys(fix).length) {
       settings = await client.changeSettings(fix);
       this.deps.log.info({ id, fixed: Object.keys(fix) }, "put a scale's settings right");
     }
-    if (b.saved.turnOff.length) this.write(id, { ...this.boards.get(id)!.saved, turnOff: [] });
+    // Not any removed while that was asked.
+    if (turnOff.length) this.write(id, { ...b.saved, turnOff: b.saved.turnOff.filter((i) => !turnOff.includes(i)) });
     this.takeSettings(id, settings, info);
   }
 
@@ -966,8 +973,14 @@ export class ScaleService extends EventEmitter implements KegScales {
       cfg: b.reportedCfg ?? b.saved.cfg,
     });
     // One switched on from the scale's own page (not one that's still to be switched off) is a device too.
+    const had = this.deps.pills.platformsOf(id).size;
     for (const p of platforms) if (p.enabled && !b.saved.turnOff.includes(p.index)) this.ensureDevice(id, p);
     const devices = this.deps.pills.platformsOf(id);
+    if (devices.size > had) {
+      // With what's on it, and what it has weighed since that was put on.
+      this.need(id, 'kegs');
+      this.need(id, 'gaps');
+    }
     for (const [index, pillId] of devices) {
       const p = settings.scales[index];
       if (!p) continue;
@@ -1194,6 +1207,9 @@ export class ScaleService extends EventEmitter implements KegScales {
       let b = this.boards.get(id);
       if (!b?.saved.features.includes('kegs')) break;
       const { rev, kegs: list } = await client.kegs();
+      const now = list.some((k) => Math.max(k.kegged, k.ended ?? 0) * 1000 > this.now() + CLOCK_OFF_MS)
+        ? await this.timeOnBoth(client)
+        : null;
       b = this.boards.get(id);
       if (!b) break;
       const devices = [...this.deps.pills.platformsOf(id)];
@@ -1210,12 +1226,13 @@ export class ScaleService extends EventEmitter implements KegScales {
           pillId,
           index,
           list.filter((k) => k.scale === index),
-          { known, oldest, deleted, weighs: weighs.get(index) ?? null },
+          { known, oldest, deleted, weighs: weighs.get(index) ?? null, now },
         ),
       );
       const changes = plans.flatMap((p) => p.changes);
       const starts = plans.flatMap((p) => p.starts);
-      this.write(id, { ...b.saved, kegsRev: rev });
+      // One that has lost its kegs has lost its types too (or has a backup's): any it hasn't got weren't deleted there.
+      this.write(id, { ...b.saved, kegsRev: rev, kegTypes: known ? b.saved.kegTypes : this.deletedTypes(b.saved.kegTypes) });
       for (const kegId of deleted) {
         if (ids.has(kegId)) await client.deleteKeg(kegId).catch(ignore(404));
         const saved = this.boards.get(id)?.saved;
@@ -1361,6 +1378,14 @@ export class ScaleService extends EventEmitter implements KegScales {
   private clockWrong({ clock }: ScaleInfo): boolean {
     if (!clock) return false;
     return !clock.valid || (clock.source !== 'ntp' && Math.abs(clock.epoch * 1000 - this.now()) > CLOCK_OFF_MS);
+  }
+
+  /** The time, ms, if the hub's clock can be believed and the scale has the same. */
+  private async timeOnBoth(client: ScaleClient): Promise<number | null> {
+    if (!this.timeTrusted()) return null;
+    const { clock } = await client.info();
+    const now = this.now();
+    return clock?.valid && Math.abs(clock.epoch * 1000 - now) <= CLOCK_OFF_MS ? now : null;
   }
 
   /** Gives a scale the hub's time, if the hub's clock can be believed (the scale keeps NTP's over it). */
@@ -1857,11 +1882,18 @@ export class ScaleService extends EventEmitter implements KegScales {
   async remove(id: string): Promise<void> {
     const b = this.boards.get(id);
     if (!b) throw new ScaleError('Unknown scale', 404);
+    const { setUps } = b;
+    const again = () => this.boards.get(id) !== b || b.setUps !== setUps;
     try {
-      await this.serial(id, async () => (await this.trusted(id)).client.release());
+      await this.serial(id, async () => {
+        const { client } = await this.trusted(id);
+        if (!again()) await client.release();
+      });
     } catch (err) {
       this.deps.log.info({ id, err: (err as Error).message }, "a scale being removed didn't answer: it's told when it next reports");
     }
+    // Set up again while that waited for it: that one stays.
+    if (again()) return;
     this.boards.delete(id);
     this.deps.store.deleteScaleBoard(id);
     if (b.saved.relayTokenId) this.deps.tokens.remove(b.saved.relayTokenId);

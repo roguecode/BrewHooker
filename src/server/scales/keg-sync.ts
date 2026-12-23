@@ -107,6 +107,16 @@ export function mergeKeg(hub: SharedKeg, base: SharedKeg | null, scale: SharedKe
   return { value, send };
 }
 
+/**
+ * A keg from when the scale's clock was ahead, which it no longer is (`now`, s): kegged up and emptied now, as near as
+ * anyone can tell. Left in the future, it couldn't be changed or emptied until then.
+ */
+export const notInFuture = (k: SharedKeg, now: number): SharedKeg => ({
+  ...k,
+  kegged: Math.min(k.kegged, now),
+  ended: k.ended === null ? null : Math.min(k.ended, now),
+});
+
 /** Nobody has said what it's in yet: a platform that was never set up. */
 const unset = (k: SharedKeg): boolean => k.emptyG === 0 && k.capacityG === 0;
 

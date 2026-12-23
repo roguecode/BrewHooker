@@ -673,7 +673,7 @@ export class FakeScale extends EventEmitter {
       },
       gross: (index) => this.gross(index),
       finishPours: (index) => this.drinks[index]!.finish(Date.now()),
-      now: () => Math.floor(Date.now() / 1000),
+      now: () => this.clock(),
       emit: (event, index, at, data) =>
         void this.report(event, index, data, undefined, this.eventIds ? `${this.id}-${index}-${at}-${event}` : undefined),
     };
