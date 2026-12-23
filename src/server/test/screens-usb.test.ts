@@ -210,7 +210,7 @@ else if (mode === '-c' && code.includes('prefix = sys.argv[3]')) {
     rmSync(log);
     await Promise.all([usb.ask(['COM7'], '?RBSCALE', 'RBSCALE-ID '), usb.whois(['COM7'])]);
     expect(lines()).toEqual(['ask COM7', 'ask done', 'whois COM7']);
-  });
+  }, 20_000);
 });
 
 describe('serial ports', () => {

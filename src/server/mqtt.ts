@@ -716,10 +716,14 @@ export class MqttService extends EventEmitter {
     this.send(link, `${s.topic}/status`, 'online', true);
     if (s.discovery) {
       // Home Assistant's birth message, and the devices announced earlier (to remove any that have gone since). Every
-      // kind of device has a temperature.
-      client.subscribe([`${s.discoveryPrefix}/status`, `${s.discoveryPrefix}/sensor/+/temperature/config`], { qos: 0 }, (err) => {
-        if (err) this.log.warn({ err: err.message }, "couldn't subscribe to Home Assistant's status");
-      });
+      // kind of device has a temperature, but a scale's platform: that has a weight.
+      client.subscribe(
+        [`${s.discoveryPrefix}/status`, `${s.discoveryPrefix}/sensor/+/temperature/config`, `${s.discoveryPrefix}/sensor/+/weight/config`],
+        { qos: 0 },
+        (err) => {
+          if (err) this.log.warn({ err: err.message }, "couldn't subscribe to Home Assistant's status");
+        },
+      );
       this.publishAllDiscovery(link);
     }
     this.publishAllStates(link);
@@ -757,10 +761,10 @@ export class MqttService extends EventEmitter {
   /** The pill a retained discovery config is for, if this hub announced it. */
   private staleConfigPill(s: MqttSettings, topic: string, payload: Buffer): string | null {
     const head = `${s.discoveryPrefix}/sensor/rapthooker_`;
-    const tail = '/temperature/config';
+    const tail = topic.endsWith('/weight/config') ? '/weight/config' : '/temperature/config';
     if (payload.length === 0 || !topic.startsWith(head) || !topic.endsWith(tail)) return null;
     const id = topic.slice(head.length, -tail.length);
-    if (!/^[0-9a-z]+$/.test(id)) return null;
+    if (!/^[0-9a-z-]+$/.test(id)) return null;
     try {
       const config = JSON.parse(payload.toString()) as { device?: { via_device?: unknown } };
       return config.device?.via_device === this.hubIdentifier ? id : null;

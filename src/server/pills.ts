@@ -135,6 +135,8 @@ interface PillState {
   beaconMono: number | null;
   /** A scale's platform as the scale last said it was (not kept: it comes again with its next report). */
   scaleLive: ScaleLive | null;
+  /** Its container was off, and nothing logged since agrees with what it weighs now (a minute it was partly off is an average). */
+  wasOff?: boolean;
   /** Recent decrypted RAPT controller temperatures, for 15 s median smoothing and Pill-linked probe extraction. */
   b1Samples: B1Sample[];
   /** Monotonic time of the paired Pill transmission last used to record a built-in probe reading. */
@@ -491,7 +493,7 @@ export interface MeasuredBy {
 export const remeasure = (r: Reading, by: MeasuredBy): Reading => ({
   ...r,
   ...(r.distance != null && by.vessel ? laserValues(r.distance, by.vessel) : {}),
-  ...(r.weight != null && by.platform ? scaleValues(r.weight, by.platform) : {}),
+  ...(r.weight != null && r.contents != null && by.platform ? scaleValues(r.weight, by.platform) : {}),
 });
 
 const laserValues = (distance: number, vessel: Vessel): Pick<Reading, 'distance' | 'fill' | 'volume'> => {
@@ -499,8 +501,15 @@ const laserValues = (distance: number, vessel: Vessel): Pick<Reading, 'distance'
   return { distance, fill: v?.fill ?? null, volume: v?.volume ?? null };
 };
 
+/** Nothing on it, as the scale's firmware tells (src/events.cpp). */
+const isOff = (weight: number, p: PlatformContents): boolean => weight < Math.max(200, p.emptyG / 2);
+
+/** A logged weight is about what the scale says is on it now. */
+const agrees = (s: PillState, raw: RawReading): boolean =>
+  raw.weight == null || s.scaleLive?.grossG == null || Math.abs(raw.weight - s.scaleLive.grossG) <= 200;
+
 const scaleValues = (weight: number, platform: PlatformContents | undefined): Pick<Reading, 'weight' | 'contents' | 'fill' | 'volume'> => {
-  const v = platform ? platformValues(weight, platform) : null;
+  const v = platform && !isOff(weight, platform) ? platformValues(weight, platform) : null;
   return { weight: Math.round(weight * 10) / 10, contents: v?.contents ?? null, fill: v?.fill ?? null, volume: v?.volume ?? null };
 };
 
@@ -688,7 +697,8 @@ export class PillService extends EventEmitter {
     }
     const values = h.ts.map((ts, i) => {
       const { platform } = at(ts);
-      return platform ? platformValues(weight![i], platform) : null;
+      const w = weight![i];
+      return platform && w != null && !isOff(w, platform) ? platformValues(w, platform) : null;
     });
     return {
       ...h,
@@ -711,7 +721,7 @@ export class PillService extends EventEmitter {
   private shown(s: PillState, raw: RawReading): Reading {
     const r = calibrate(raw, s.config.offsets, s.config.model, s.derived, s.config.vessel, s.config.scale);
     // A container lifted off its platform: the scale weighs the empty platform, which says nothing about what's in it.
-    return s.scaleLive?.removed ? { ...r, contents: null, fill: null, volume: null } : r;
+    return s.scaleLive?.removed || (s.wasOff && !agrees(s, raw)) ? { ...r, contents: null, fill: null, volume: null } : r;
   }
 
   intervalSec(id: string): number | null {
@@ -1398,7 +1408,10 @@ export class PillService extends EventEmitter {
   scaleHeard(id: string, live: ScaleLive | null, at: number, rssi: number | null): void {
     const s = this.pills.get(id);
     if (!s?.config.scale || s.config.archived) return;
-    if (live) s.scaleLive = live;
+    if (live) {
+      if (live.removed || s.scaleLive?.removed) s.wasOff = true;
+      s.scaleLive = live;
+    }
     s.lastHeardAt = Math.max(s.lastHeardAt ?? 0, at);
     if (rssi !== null) s.rssi = rssi;
     s.online = this.isOnline(s);
@@ -1644,6 +1657,7 @@ export class PillService extends EventEmitter {
     s.lastReadingAt = raw.ts;
     s.firstReadingAt ??= raw.ts;
     s.latest = raw;
+    if (s.wasOff && !s.scaleLive?.removed && agrees(s, raw)) s.wasOff = false;
     this.refreshDerived(s);
     this.emit('reading', s.id, this.shown(s, raw));
   }

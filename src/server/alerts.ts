@@ -427,7 +427,10 @@ export class AlertService extends EventEmitter {
     if (!rule.enabled) return false;
     if (rule.pillIds !== 'all' && !rule.pillIds.includes(pillId)) return false;
     if (!this.deps.pills.activeIds().includes(pillId)) return false;
-    if (TEMPERATURE_KINDS.has(rule.kind) && measuresPressure(this.deps.pills.get(pillId)?.kind)) return false;
+    const pill = this.deps.pills.get(pillId);
+    if (TEMPERATURE_KINDS.has(rule.kind) && (measuresPressure(pill?.kind) || pill?.kind === 'scale')) return false;
+    // A cylinder that's been taken off took its leak with it.
+    if (rule.kind === 'leak_rate' && (pill?.kind !== 'scale' || pill.scale?.container === 'keg' || pill.scaleLive?.removed)) return false;
     const brew = this.deps.brews.activeFor(pillId);
     if (rule.brewId !== undefined) return brew?.id === rule.brewId;
     // Steps in a brew need one, whatever the rule says.
@@ -590,7 +593,7 @@ export class AlertService extends EventEmitter {
         if (f === null) return { firing: null, value: null, message: '' };
         const at = `${name} is ${Math.round(f)}% full`;
         return {
-          firing: f < th ? true : f >= th + HYSTERESIS.fill ? false : null,
+          firing: f < th ? true : f >= Math.min(th + HYSTERESIS.fill, (th + 100) / 2) ? false : null,
           value: f,
           message: f < th ? `${at}, below ${th}%` : at,
         };

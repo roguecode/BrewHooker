@@ -280,20 +280,22 @@ describe('MQTT', () => {
     );
 
     // A config this hub left behind for a device it no longer has is cleared when it connects (every kind of device
-    // has a temperature).
+    // has a temperature, or a scale's platform a weight).
     await h.mqtt.stop();
     const hubId = `rapthooker_hub_${hostname()
       .replace(/[^A-Za-z0-9_-]/g, '')
       .toLowerCase()}`;
     const stale = 'homeassistant/sensor/rapthooker_0123456789ab/temperature/config';
     await w.client.publishAsync(stale, JSON.stringify({ name: 'Temperature', device: { via_device: hubId } }), { retain: true, qos: 1 });
+    const scale = 'homeassistant/sensor/rapthooker_scale-3c84279a1b2c-0/weight/config';
+    await w.client.publishAsync(scale, JSON.stringify({ name: 'Weight', device: { via_device: hubId } }), { retain: true, qos: 1 });
     const other = 'homeassistant/sensor/rapthooker_ba9876543210/temperature/config';
     await w.client.publishAsync(other, JSON.stringify({ name: 'Temperature', device: { via_device: 'someone_else' } }), {
       retain: true,
       qos: 1,
     });
     await h.mqtt.start();
-    await waitFor(() => w.seen.get(stale)?.payload === '');
+    await waitFor(() => w.seen.get(stale)?.payload === '' && w.seen.get(scale)?.payload === '');
     await sleep(50);
     expect(w.seen.get(other)?.payload).not.toBe('');
 
