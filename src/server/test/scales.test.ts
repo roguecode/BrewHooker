@@ -1866,7 +1866,8 @@ describe('kegs a scale keeps too', () => {
     expect((await t.kegs()).map((k) => k.endedAt === null)).toEqual([false, false]);
     // Kegged up by mistake: without that one it can be.
     await t.call('DELETE', `/api/kegs/${stout!.id}`);
-    expect((await t.call('PATCH', `/api/kegs/${body!.id}`, { endedAt: null })).status).toBe(200);
+    const again = { endedAt: null, keggedAt: body!.keggedAt - HOUR };
+    expect((await t.call('PATCH', `/api/kegs/${body!.id}`, again)).status).toBe(200);
     expect(await t.both()).toEqual({ hub: [['Pale', 4800, 'on']], scale: [['Pale', 4800, 'on']] });
     expect(t.fake.platforms[1]!.container).toBe(4800);
   });

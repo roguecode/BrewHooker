@@ -454,7 +454,7 @@ export class KegService extends EventEmitter {
       const other = this.store.listKegRows(row.pill_id).find((r) => r.ended_at === null && r.id !== row.id);
       if (other) throw new KegError('Another beer is kegged up on this device: empty it first', 409);
       // A scale that keeps them won't have it on while another was.
-      if (this.onScale(row.pill_id) && this.store.listKegRows(row.pill_id).some((r) => r.kegged_at > keggedAt)) {
+      if (this.onScale(row.pill_id) && this.store.listKegRows(row.pill_id).some((r) => r.id !== row.id && r.kegged_at > keggedAt)) {
         throw new KegError("Another beer has been kegged up on this device since, so this one can't be put back on", 409);
       }
     }
