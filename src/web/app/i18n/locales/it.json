@@ -2955,5 +2955,6 @@
   "Most people won’t need to change these, and changes only affect pours from then on.": "Di solito non serve cambiarli, e le modifiche valgono solo per le spillature successive.",
   "Same drink if the next pour starts within (seconds)": "Stesso bicchiere se la spillatura dopo inizia entro (secondi)",
   "Small pour, up to ({unit})": "Piccola quantità, fino a ({unit})",
-  "Usually {value}.": "Di solito {value}."
+  "Usually {value}.": "Di solito {value}.",
+  "Pick a type": "Scegli un tipo"
 }

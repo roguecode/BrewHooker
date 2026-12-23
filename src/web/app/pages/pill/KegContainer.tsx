@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import {
   kegTypeInputSchema,
+  NOTHING_G,
   typeCapacityG,
   weighKeg,
   type Keg,
@@ -84,6 +85,8 @@ export interface ContainerForm {
   past: boolean;
   /** Set up as it is on the scale (or as an earlier keg was). */
   asIs: KegContainer;
+  /** That's not set up as anything yet. */
+  unset: boolean;
   types: KegType[] | null;
   choice: Choice;
   pick: (choice: Choice) => void;
@@ -114,11 +117,14 @@ export function useContainerForm(pill: Pill, keg: Keg | null, kind: KegKind, on:
     const had = (keg ?? pill.keg ?? pill.cylinder)?.container;
     return past && had ? had : { kind, name: had?.name ?? '', emptyG: p.emptyG, capacityG: p.capacityG, density: p.density };
   });
+  // A platform nobody has set up yet: what the keg weighs empty has to be given.
+  const unset = asIs.emptyG === 0 && asIs.capacityG === 0;
+  const asIsEmpty = unset ? null : asIs.emptyG;
   const shown = (g: number | null) => (g === null ? '' : plain(u.weightValue(g), 2));
   const [choice, setChoice] = useState<Choice>('as-is');
   // The weight picked, kept as it is until the box is changed: the box shows it rounded.
-  const [picked, setPicked] = useState<number | null>(asIs.emptyG);
-  const [empty, setEmpty] = useState(() => shown(asIs.emptyG));
+  const [picked, setPicked] = useState<number | null>(asIsEmpty);
+  const [empty, setEmpty] = useState(() => shown(asIsEmpty));
   const [name, setName] = useState('');
   const [holds, setHolds] = useState('');
 
@@ -143,17 +149,18 @@ export function useContainerForm(pill: Pill, keg: Keg | null, kind: KegKind, on:
     capacityG,
     density: asIs.density,
   };
-  const changed = choice !== 'as-is' || emptyG !== asIs.emptyG;
+  const changed = choice !== 'as-is' || empty !== shown(asIsEmpty);
 
   return {
     kind,
     past,
     asIs,
+    unset,
     types: types?.filter((x) => x.kind === kind) ?? null,
     choice,
     pick: (next) => {
       setChoice(next);
-      const g = next === 'as-is' ? asIs.emptyG : next === 'new' ? null : (types?.find((x) => `type:${x.id}` === next)?.emptyG ?? null);
+      const g = next === 'as-is' ? asIsEmpty : next === 'new' ? null : (types?.find((x) => `type:${x.id}` === next)?.emptyG ?? null);
       setPicked(g);
       setEmpty(shown(g));
     },
@@ -215,7 +222,7 @@ export function ContainerFields({ pill, form, now, error }: { pill: Pill; form: 
     </option>
   );
   const asIsSize = kegSizeText(u, form.kind, cylinder ? asIs.capacityG : asIs.capacityG / asIs.density / 1000, asIs.emptyG, asIs.name);
-  const asIsLabel = form.past ? t('As it was') : t('As it’s set up now');
+  const asIsLabel = form.past ? t('As it was') : form.unset ? t('Pick a type') : t('As it’s set up now');
 
   return (
     <div className="stack keg-container">
@@ -224,7 +231,7 @@ export function ContainerFields({ pill, form, now, error }: { pill: Pill; form: 
           {cylinder ? t('Cylinder') : t('Keg type')}
         </label>
         <select ref={picker} id={ids.type} className="select" value={choice} onChange={(e) => form.pick(e.target.value as Choice)}>
-          <option value="as-is">{[asIsLabel, asIs.name, asIsSize].filter(Boolean).join(' · ')}</option>
+          <option value="as-is">{form.unset ? asIsLabel : [asIsLabel, asIs.name, asIsSize].filter(Boolean).join(' · ')}</option>
           {mine.length > 0 && <optgroup label={t('Yours')}>{mine.map(option)}</optgroup>}
           {common.length > 0 && (
             <optgroup label={cylinder ? t('Common sizes') : t('Common ones, approximate')}>{common.map(option)}</optgroup>
@@ -276,7 +283,7 @@ export function ContainerFields({ pill, form, now, error }: { pill: Pill; form: 
             <button
               type="button"
               className="btn"
-              disabled={now.gross === null || now.since !== null || now.stable === false}
+              disabled={now.gross === null || now.gross < NOTHING_G || now.since !== null || now.stable === false}
               onClick={() => form.setEmpty(plain(u.weightValue(now.gross!), 2))}
             >
               <Icon name="scale" size={16} /> {t('It’s on there empty')}

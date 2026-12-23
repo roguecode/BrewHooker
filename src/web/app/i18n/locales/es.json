@@ -2956,5 +2956,6 @@
   "Most people won’t need to change these, and changes only affect pours from then on.": "La mayoría no tendrá que cambiar esto, y los cambios solo afectan a lo que se sirva a partir de entonces.",
   "Same drink if the next pour starts within (seconds)": "Es el mismo vaso si se sigue sirviendo en menos de (segundos)",
   "Small pour, up to ({unit})": "Cantidad pequeña, hasta ({unit})",
-  "Usually {value}.": "Lo habitual: {value}."
+  "Usually {value}.": "Lo habitual: {value}.",
+  "Pick a type": "Elige un tipo"
 }

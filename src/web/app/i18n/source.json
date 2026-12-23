@@ -9196,6 +9196,11 @@
       "pages/alerts/strings.ts"
     ]
   },
+  "Pick a type": {
+    "files": [
+      "pages/pill/KegContainer.tsx"
+    ]
+  },
   "Pick at least 15 minutes": {
     "files": [
       "components/chartMath.ts"

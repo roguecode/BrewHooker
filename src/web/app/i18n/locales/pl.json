@@ -3067,5 +3067,6 @@
   "Most people won’t need to change these, and changes only affect pours from then on.": "Większość osób nie musi tego zmieniać, a zmiany dotyczą tylko późniejszych nalań.",
   "Same drink if the next pour starts within (seconds)": "Ta sama szklanka, jeśli kolejne nalanie zacznie się w ciągu (sekundy)",
   "Small pour, up to ({unit})": "Małe nalanie, do ({unit})",
-  "Usually {value}.": "Zwykle {value}."
+  "Usually {value}.": "Zwykle {value}.",
+  "Pick a type": "Wybierz typ"
 }

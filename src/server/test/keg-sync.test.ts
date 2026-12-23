@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { followsRev, mergeKeg, planTypes, type SharedKeg, type SharedType } from '../scales/keg-sync.js';
+import { followsRev, mergeKeg, planTypes, startPush, type SharedKeg, type SharedType } from '../scales/keg-sync.js';
 import type { ScaleKegType } from '../scales/client.js';
 
 const keg: SharedKeg = {
@@ -23,6 +23,13 @@ describe('keeping kegs level with a scale', () => {
     expect(mergeKeg(hub, keg, scale)).toEqual({ value: { ...scale, abv: 6 }, send: ['abv'] });
     // Never level before: as the scale has it.
     expect(mergeKeg(hub, null, scale)).toEqual({ value: scale, send: [] });
+  });
+
+  it("doesn't tell a scale a keg weighs nothing when nobody has said what it's in", () => {
+    expect(startPush('a', 1, 'keg', keg).body).toMatchObject({ empty_g: 4800, capacity_g: 19_190 });
+    const { body } = startPush('a', 1, 'keg', { ...keg, emptyG: 0, capacityG: 0 });
+    expect(body).toMatchObject({ id: 'a', name: 'Pale' });
+    expect(body).not.toHaveProperty('empty_g');
   });
 
   it('knows a scale that has lost its kegs from one that deleted some', () => {

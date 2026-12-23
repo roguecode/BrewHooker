@@ -46,6 +46,8 @@ export interface ScaleSetupDeps {
   lookup: (hostname: string) => Promise<string | null>;
   /** Saves the scale once it's on the network with the hub's key; returns its id. `code`: its setup code, if known right. */
   save: (scale: { info: ScaleInfo; claim: ScaleClaim; ip: string | null; code: string | null }) => string;
+  /** Resolves once the hub has read a saved scale's settings and kegs, or it's taking too long (it's done later then). */
+  ready: (id: string) => Promise<void>;
   log: Logger;
   now?: () => number;
   /** Shortens the waits (tests). */
@@ -179,6 +181,13 @@ abstract class ScaleJob extends EventEmitter {
 
   /** Tidies up whatever happened (the hub back on its network). */
   protected async cleanup(): Promise<void> {}
+
+  /** Saves the scale, and has the hub know how it's set up before it's called done. */
+  protected async save(scale: Parameters<ScaleSetupDeps['save']>[0]): Promise<void> {
+    const id = this.deps.save(scale);
+    await this.deps.ready(id);
+    this.progress.boardId = id;
+  }
 
   async run(): Promise<ScaleSetupProgress> {
     try {
@@ -356,7 +365,7 @@ export class HotspotScaleSetup extends ScaleJob {
     });
     // The code is kept once it's known to be right: it got the hub on the hotspot, or the scale checked it.
     const checked = secure || (!proved && (info.claimed || info.auth === true));
-    this.progress.boardId = this.deps.save({ info: found.info, claim, ip: found.host, code: code && checked ? code : null });
+    await this.save({ info: found.info, claim, ip: found.host, code: code && checked ? code : null });
   }
 
   protected override async cleanup(): Promise<void> {
@@ -431,7 +440,7 @@ export class LanScaleAdopt extends ScaleJob {
     const found = await new ScaleClient(this.input.address, claim.token).prove(info.id).catch(() => null);
     // The scale only checks the code if it had a hub or a password: it's kept once it's known to be right.
     const checked = asked.done && (info.claimed || info.auth === true);
-    this.progress.boardId = this.deps.save({ info: found ?? info, claim, ip: this.input.address, code: code && checked ? code : null });
+    await this.save({ info: found ?? info, claim, ip: this.input.address, code: code && checked ? code : null });
   }
 
   /** Waits for someone to press BOOT on the scale: then it proves it has the hub's key. */
@@ -541,7 +550,7 @@ export class UsbScaleSetup extends ScaleJob {
 
     this.step('find');
     const found = await this.find(id, scaleHostname(id), claim.token, seen.ip ?? null, 90_000);
-    this.progress.boardId = this.deps.save({ info: found.info, claim, ip: found.host, code: this.progress.code });
+    await this.save({ info: found.info, claim, ip: found.host, code: this.progress.code });
   }
 
   /** Puts the firmware on the board, and waits for it to start it: its id, and the port it's on then. */

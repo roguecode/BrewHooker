@@ -159,6 +159,25 @@ describe('Kegging up on a scale', () => {
     expect(view.calls('POST /api/kegs')[0]!.body).toMatchObject({ container: { emptyG: 3100, capacityG: 9595 } });
   });
 
+  it('asks what it weighs empty when the platform was never set up, and takes nothing on it for no keg', async () => {
+    const pill = scale({ scale: { ...scale().scale!, emptyG: 0, capacityG: 0 } });
+    const { view, dialog } = await open(pill, routes({ gross: -12 }));
+    const pick = dialog.getByLabelText('Keg type') as HTMLSelectElement;
+    expect(pick.selectedOptions[0]!.textContent).toBe('Pick a type');
+    const empty = dialog.getByLabelText('Empty, it weighs (kg)') as HTMLInputElement;
+    expect(empty.value).toBe('');
+    // Reading just under zero, there's no empty keg to weigh.
+    await waitFor(() => expect(dialog.getByText('Steady')).toBeTruthy());
+    expect((dialog.getByRole('button', { name: 'It’s on there empty' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.submit(dialog.getByLabelText('Name').closest('form')!);
+    expect(view.calls('POST /api/kegs')).toHaveLength(0);
+    await waitFor(() => expect(pick.textContent).toContain('KegLand 19 L'));
+    fireEvent.change(pick, { target: { value: 'type:kegland-19' } });
+    fireEvent.submit(dialog.getByLabelText('Name').closest('form')!);
+    await waitFor(() => expect(view.calls('POST /api/kegs')).toHaveLength(1));
+    expect(view.calls('POST /api/kegs')[0]!.body).toMatchObject({ container: { emptyG: 4800, capacityG: 19_190 } });
+  });
+
   it('adds a type there, with its empty weight taken from the scale', async () => {
     const added: KegType = { id: 'new-1', kind: 'keg', name: 'Shed keg', capacityL: 12, capacityG: null, emptyG: 3870, builtIn: false };
     const { view, dialog } = await open(scale(), routes({ gross: 3870 }, { 'POST /api/keg-types': added }));

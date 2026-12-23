@@ -3011,5 +3011,6 @@
   "Most people won’t need to change these, and changes only affect pours from then on.": "La plupart n’auront pas besoin d’y toucher, et les changements ne valent que pour ce qui est servi ensuite.",
   "Same drink if the next pour starts within (seconds)": "Même verre si le service suivant commence dans les (secondes)",
   "Small pour, up to ({unit})": "Petite quantité, jusqu’à ({unit})",
-  "Usually {value}.": "D’habitude : {value}."
+  "Usually {value}.": "D’habitude : {value}.",
+  "Pick a type": "Choisissez un type"
 }

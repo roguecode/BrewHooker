@@ -112,7 +112,7 @@ export const asPlatform = (c: KegContainer): Pick<ScalePlatform, 'container' | '
 export type KegProblem = 'nothing' | 'light' | 'over';
 
 /** Less than this on a platform (g) is nothing. */
-const NOTHING_G = 300;
+export const NOTHING_G = 300;
 /** An empty keg can weigh this much less (g) than its type does. */
 const LIGHT_G = 100;
 /** Fuller than this (%) isn't a full keg. */

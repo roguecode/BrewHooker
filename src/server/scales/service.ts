@@ -226,6 +226,8 @@ const CHECK_MS = 30_000;
 const FIRMWARE_LOOK_MS = 4000;
 /** How long kegging up (or changing a keg) waits for the scale to have it too. After that it's done in the background. */
 const LEVEL_MS = 8000;
+/** How long a set-up waits for the hub to have read the scale's settings, kegs and readings. */
+const READY_MS = 10_000;
 /** The features the hub keeps in mind (SavedBoard.features). */
 const KNOWN_FEATURES = ['kegs', 'keg-types', 'drinks'];
 /** Ended kegs a scale keeps: with this many, the oldest makes room for the next. */
@@ -1574,6 +1576,11 @@ export class ScaleService extends EventEmitter implements KegScales {
       lookup: this.deps.lookup,
       save: ({ info, claim, ip, code }: { info: ScaleInfo; claim: ScaleClaim; ip: string | null; code: string | null }) =>
         this.addBoard(info, claim, ip, code),
+      ready: (id: string) => {
+        let timer: NodeJS.Timeout | undefined;
+        const late = new Promise<void>((r) => (timer = setTimeout(r, READY_MS)));
+        return Promise.race([this.doTodo(id), late]).finally(() => clearTimeout(timer));
+      },
       log: this.deps.log,
       now: this.now,
       fast: this.deps.fast,

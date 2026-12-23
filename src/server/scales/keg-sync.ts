@@ -117,6 +117,9 @@ export function mergeKeg(hub: SharedKeg, base: SharedKeg | null, scale: SharedKe
   return { value, send };
 }
 
+/** Nobody has said what it's in yet: a platform that was never set up. */
+const unset = (k: SharedKeg): boolean => k.emptyG === 0 && k.capacityG === 0;
+
 const container = (k: SharedKeg, kind: KegKind) => ({
   // Not one of the scale's types: what the hub says it is.
   type_id: '',
@@ -131,7 +134,11 @@ export const startPush = (id: string, scale: number, kind: KegKind, value: Share
   how: 'start',
   kind,
   details: DETAILS,
-  body: { id, scale, name: value.name, style: value.style, abv: value.abv, kegged: value.kegged, ...container(value, kind) },
+  // Without one, it's in what the scale is set up for.
+  body: {
+    ...{ id, scale, name: value.name, style: value.style, abv: value.abv, kegged: value.kegged },
+    ...(unset(value) ? {} : container(value, kind)),
+  },
   value: { ...value, ended: null },
 });
 

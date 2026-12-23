@@ -2955,5 +2955,6 @@
   "Most people won’t need to change these, and changes only affect pours from then on.": "De meeste mensen hoeven dit niet te wijzigen, en wijzigingen gelden alleen voor wat daarna wordt getapt.",
   "Same drink if the next pour starts within (seconds)": "Hetzelfde glas als er verder wordt getapt binnen (seconden)",
   "Small pour, up to ({unit})": "Kleine hoeveelheid, tot ({unit})",
-  "Usually {value}.": "Meestal {value}."
+  "Usually {value}.": "Meestal {value}.",
+  "Pick a type": "Kies een type"
 }

@@ -758,6 +758,15 @@ describe('RogueBrew Scales', () => {
     expect(scales.get(fake.id)!.platforms[1]).toMatchObject({ enabled: false, pillId: null });
   });
 
+  it("knows how a scale's platforms are set up, and its kegs, as soon as it's added", async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
+    fake.kegs.start({ scale: 1, name: 'Pale' });
+    const { pills, scales } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await new Promise<void>((done) => scales.on('setup', (p: { state: string }) => p.state !== 'running' && done()));
+    expect(pills.get(scaleDeviceId(fake.id, 1))).toMatchObject({ scale: { emptyG: 4200, capacityG: 19_190 }, keg: { name: 'Pale' } });
+  });
+
   it("changes what's on a platform on the scale, and shows its readings by it", async () => {
     const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
     const { app, pills, scales } = await hub({ fakes: [fake] });
