@@ -958,6 +958,8 @@ export class ScaleService extends EventEmitter implements KegScales {
       firmware: info?.version || b.saved.firmware,
       cfg: b.reportedCfg ?? b.saved.cfg,
     });
+    // One switched on from the scale's own page (not one that's still to be switched off) is a device too.
+    for (const p of platforms) if (p.enabled && !b.saved.turnOff.includes(p.index)) this.ensureDevice(id, p);
     const devices = this.deps.pills.platformsOf(id);
     for (const [index, pillId] of devices) {
       const p = settings.scales[index];
@@ -1846,13 +1848,17 @@ export class ScaleService extends EventEmitter implements KegScales {
     this.showHotspots();
   }
 
-  /** A platform's device was deleted: the scale stops weighing it (if it answers), so it isn't added back. */
+  /**
+   * A platform's device was deleted: the scale stops weighing it (if it answers), so it isn't added back. The last one
+   * takes the scale with it: there'd be nowhere left to switch a platform on, or to remove the scale.
+   */
   private platformRemoved(pillId: string): void {
     const m = /^scale-([0-9a-f]{12})-([0-3])$/.exec(pillId);
     if (!m) return;
     const [, id, i] = m;
     const b = this.boards.get(id!);
     if (!b) return;
+    if (!this.deps.pills.platformsOf(id!).size) return void this.remove(id!);
     const index = Number(i);
     const turnOff = [...new Set([...b.saved.turnOff, index])];
     this.write(id!, { ...b.saved, turnOff, platforms: b.saved.platforms.map((p) => (p.index === index ? { ...p, enabled: false } : p)) });

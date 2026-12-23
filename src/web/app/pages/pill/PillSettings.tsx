@@ -17,7 +17,7 @@ import './pill.css';
 
 export function PillSettings({ pill }: { pill: Pill }) {
   const u = useUnits();
-  const { toast, upsertPill } = useLive();
+  const { toast, upsertPill, scales } = useLive();
   const tempUnit = u.temperature;
   // A thermometer, Pressure Controller or Laser Level: no gravity to calibrate.
   const thermometer = !measuresGravity(pill.kind);
@@ -26,6 +26,9 @@ export function PillSettings({ pill }: { pill: Pill }) {
   const laser = pill.kind === 'laser-level';
   const tilt = pill.kind === 'tilt';
   const scale = pill.kind === 'scale';
+  // Removing a scale's only platform removes the scale.
+  const lastPlatform =
+    scale && !scales.find((s) => s.id === pill.scale?.board)?.platforms.some((p) => p.pillId !== null && p.pillId !== pill.id);
   // The offsets as the boxes show them: rounded, so an offset whose box wasn't touched is saved as it was.
   const shownG = String(Math.round(pill.offsets.gravity * 10000) / 10);
   const shownT = String(Math.round(temperatureDeltaIn(pill.offsets.temperature, tempUnit) * 100) / 100);
@@ -256,13 +259,17 @@ export function PillSettings({ pill }: { pill: Pill }) {
               {thermometer ? (
                 <Trans
                   text={
-                    scale
+                    lastPlatform
                       ? t(
-                          "This deletes {what} and turns the platform off on the scale. This can't be undone. (To keep them, archive it instead.)",
+                          "This removes every platform on it from the hub, with all of their readings, and the scale forgets this hub. This can't be undone. (To keep the readings, archive the platforms instead.)",
                         )
-                      : laser || encrypted
-                        ? t("This deletes {what}. This can't be undone. (To keep them, archive it instead.)")
-                        : t("This deletes {what}. This can't be undone. (To keep them, archive the thermometer instead.)")
+                      : scale
+                        ? t(
+                            "This deletes {what} and turns the platform off on the scale. This can't be undone. (To keep them, archive it instead.)",
+                          )
+                        : laser || encrypted
+                          ? t("This deletes {what}. This can't be undone. (To keep them, archive it instead.)")
+                          : t("This deletes {what}. This can't be undone. (To keep them, archive the thermometer instead.)")
                   }
                   values={{ what: <strong>{t('all of its readings')}</strong> }}
                 />

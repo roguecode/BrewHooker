@@ -1113,6 +1113,34 @@ describe('RogueBrew Scales', () => {
     expect(scales.get(fake.id)!.platforms).toHaveLength(MAX_PLATFORMS);
   });
 
+  it('lets go of a scale when its last platform is removed, so it can be added again', async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    const { app, pills, scales } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    scales.forget(scales.setupProgress()!.id);
+    const id = scaleDeviceId(fake.id, 0);
+    await app.inject({ method: 'DELETE', url: `/api/pills/${id}`, headers: owner });
+    await until(() => fake.token === '' && scales.list().length === 0);
+    expect(await scales.discover()).toMatchObject([{ id: fake.id, claimed: false }]);
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    expect(pills.get(id)).not.toBeNull();
+  });
+
+  it("adds a device for a platform that's switched on from the scale's own page", async () => {
+    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+    const { pills, scales } = await hub({ fakes: [fake] });
+    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
+    await finished(scales);
+    await until(() => pills.get(scaleDeviceId(fake.id, 0))?.scale?.emptyG === 6800);
+    fake.platforms[1]!.enabled = true;
+    fake.cfg++;
+    await fake.report('log', undefined, { interval: 60, records: [] });
+    await until(() => pills.get(scaleDeviceId(fake.id, 1))?.scale?.emptyG === 4200);
+    expect(scales.get(fake.id)!.platforms[1]).toMatchObject({ enabled: true, pillId: scaleDeviceId(fake.id, 1) });
+  });
+
   it('cuts names to what a scale takes, which counts an accented letter as two', async () => {
     const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, platforms: 2, logEveryMs: 3_600_000 });
     const { app, pills, scales } = await hub({ fakes: [fake] });

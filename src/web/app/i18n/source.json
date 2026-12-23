@@ -13176,6 +13176,7 @@
   },
   "This removes every platform on it from the hub, with all of their readings, and the scale forgets this hub. This can't be undone. (To keep the readings, archive the platforms instead.)": {
     "files": [
+      "pages/pill/PillSettings.tsx",
       "pages/pill/ScalePanel.tsx"
     ]
   },

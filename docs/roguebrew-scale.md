@@ -76,8 +76,8 @@ there too, and **Find it** blinks its light.
 
 The scale sends the hub what it logs (the weight on each platform, averaged over a minute) and whatever it notices:
 pours from a keg, refills, a container taken off and put back, running low, empty, a leak and load cell faults. If the
-hub was switched off or couldn't reach it for a while, the hub fills in the gap from the scale's own log, and on newer
-firmware adds what the scale noticed then too.
+hub was switched off or couldn't reach it for a while, the hub fills in the gap from the scale's own log (up to a week),
+and on newer firmware adds what the scale noticed then too.
 
 What's stored is the weight on the platform. What's left is worked out from it when it's shown, with the settings of the
 keg or cylinder that was on then. A platform shows what's left in kg or lb (a keg's in litres, pints or a unit of your
@@ -181,7 +181,7 @@ looks for a newer version every day, and its platforms' pages say when it has fo
 ## Removing it
 
 - **Remove platform**, under **Platform settings**, deletes that platform's device and its readings, and switches the
-  platform off on the scale.
+  platform off on the scale. If it's the scale's only one, the scale is removed too.
 - **Remove scale**, under **Scale**, takes every one of its platforms off the hub along with their readings, and tells
   the scale to forget the hub. If the scale is offline, it's told the next time it reports.
 
