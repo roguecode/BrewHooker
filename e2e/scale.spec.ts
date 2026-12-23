@@ -121,7 +121,8 @@ test('a beer is kegged up on a scale with a live reading, then in another keg, a
     await expect(page.getByRole('button', { name: 'Since it was kegged' })).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(async () => (await pills()).find((p) => p.id === KEG)?.scale?.emptyG).toBe(4200);
 
-    // The next one is in another keg: the first keeps its own.
+    // The next one is in another keg: the first keeps its own. (Not in the same second: a scale won't have two.)
+    await page.waitForTimeout(1000);
     await page.getByRole('button', { name: 'Keg up', exact: true }).click();
     await expect(dialog.getByText('Mass Lager is still on tap', { exact: false })).toBeVisible();
     await dialog.getByLabel('Keg type').selectOption('type:kegland-19');
