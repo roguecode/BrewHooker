@@ -13,11 +13,19 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 - Pick psi, kPa or bar for pressures, in the top bar and as the hub's default
 - API: readings have `pressure` (kPa above the air around it) for a Pressure Controller, and its history a `pressure`
   column. Webhooks have `{{pressure_kpa}}`, `{{pressure_psi}}` and `{{pressure_bar}}`, and MQTT a `pressure` sensor
+- A warning when a RAPT controller's thingName doesn't fit it, before adding it and on its page
+- API: `thingNameFits` on RAPT controllers (`null` until the hub has heard it)
 
 ### Changed
 
 - Readings are stored with a new `pressure` column (empty for every other device). Older versions ignore it and keep
   the readings, and list a Pressure Controller without recording it
+- "Built-in probe only" records as usual when the controller turns out to be on its own probe all the time
+
+### Fixed
+
+- The diagnostics file no longer has the Bluetooth addresses some RAPT devices send in their data
+- "Built-in probe only" no longer records the Pill's temperature as the probe's while the beer cools or warms
 
 ## [0.13.0] - 2026-12-21
 

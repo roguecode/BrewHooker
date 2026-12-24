@@ -11090,6 +11090,11 @@
       "pages/settings/BackupSection.tsx"
     ]
   },
+  "The hub hears it but can't read what it sends, so nothing is recorded. Copy the page source from its own page on brew.rapt.io (not a Pill's) and paste it under Update thingName in the settings below.": {
+    "files": [
+      "pages/pill/PillPage.tsx"
+    ]
+  },
   "The hub is away talking to the iSpindel. This page reconnects by itself when it's back.": {
     "files": [
       "pages/devices/IspindelTab.tsx"
@@ -11183,6 +11188,11 @@
   "The hub uses it once it restarts.": {
     "files": [
       "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "The hub won't be able to read what it sends. Open the device's own page on brew.rapt.io (not a Pill's) and copy its page source again.": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
   "The hub's only connection is Wi-Fi, so it's off your network for a minute or two while it talks to the screen. This page reconnects by itself.": {
@@ -11743,6 +11753,13 @@
   "This screen belongs to another hub. Reset it from that hub, or add it from Found on your network.": {
     "files": [
       "pages/screens/SetupPanel.tsx"
+    ]
+  },
+  "This thingName doesn't fit the device.": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/pill/ControllerSettings.tsx",
+      "pages/pill/PillPage.tsx"
     ]
   },
   "This webhook's interval, seconds": {

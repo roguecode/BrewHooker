@@ -27,10 +27,15 @@ function osName(): string | null {
 
 const companyName = (id: number) => (id === RAPT_COMPANY_ID ? 'RAPT' : id === KEG_COMPANY_ID ? 'KegLand' : 'other');
 
-/** Version 1 RAPT readings carry the pill's MAC address (bytes 3–8): zeroed. */
+/**
+ * Zeroes the MAC address some RAPT adverts carry: bytes 3–8 of a Pill's version 1 readings (01) and summaries (B7), an
+ * encrypted device's (B1) and a Laser Level's (A1), or bytes 5–10 of an older Laser Level's, which are shorter.
+ */
 export function maskPayload(companyId: number, hex: string | null): string | null {
-  if (!hex || companyId !== RAPT_COMPANY_ID || !hex.toLowerCase().startsWith('505401')) return hex;
-  return `${hex.slice(0, 6)}${'0'.repeat(12)}${hex.slice(18)}`;
+  const type = companyId === RAPT_COMPANY_ID ? /^5054(01|a1|b1|b7)/i.exec(hex ?? '')?.[1]?.toLowerCase() : undefined;
+  if (!hex || !type) return hex;
+  const at = type === 'a1' && hex.length < 36 ? 10 : 6;
+  return hex.slice(0, at) + '0'.repeat(Math.min(12, Math.max(0, hex.length - at))) + hex.slice(at + 12);
 }
 
 /** Neutral labels for everything people name or that identifies them, so the bundle can still tell things apart. */
@@ -190,6 +195,8 @@ export function buildDiagnostics(s: Services, now = Date.now()) {
         velocityHours: p.model.velocityHours,
         smoothing: p.model.smoothing,
       },
+      ...(p.hasThingName === undefined ? {} : { hasThingName: p.hasThingName, thingNameFits: p.thingNameFits ?? null }),
+      ...(p.probeOnly === undefined ? {} : { probeOnly: p.probeOnly }),
       live: {
         online: p.live.online,
         lastHeardAgoSec: p.live.lastHeardAt ? Math.round((now - p.live.lastHeardAt) / 1000) : null,

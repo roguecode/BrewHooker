@@ -269,6 +269,30 @@ describe('Add device: iSpindel', () => {
     });
   });
 
+  it('warns when the thingName doesn’t fit the device heard, even if its MAC matches', async () => {
+    const thing = 'TempController-11111111-2222-4333-8444-555555555555';
+    const other = 'TempController-99999999-2222-4333-8444-555555555555';
+    const nearbyB1 = makeNearby({
+      address: 'E0:E2:E6:96:B6:12',
+      raptId: 'E0:E2:E6:96:B6:10',
+      kind: 'temp-controller',
+      latest: null,
+      b1Hex: encodeRaptB1('e0e2e696b610', '0a482500', '03f000', thing),
+    });
+    const { dialog } = await open({ nearby: [nearbyB1] });
+    const paste = within(dialog).getByLabelText('Page source (or thingName) from brew.rapt.io');
+    const warning = "This thingName doesn't fit the device.";
+
+    for (const text of [other, `{"macAddress":"e0-e2-e6-96-b6-10","thingName":"${other}"}`]) {
+      fireEvent.change(paste, { target: { value: text } });
+      expect(within(dialog).getByText(warning)).toBeTruthy();
+      expect(within(dialog).queryByText(/^Matches/)).toBeNull();
+    }
+    fireEvent.change(paste, { target: { value: thing } });
+    expect(within(dialog).getByText('Matches E0:E2:E6:96:B6:10 (6.3 °C)')).toBeTruthy();
+    expect(within(dialog).queryByText(warning)).toBeNull();
+  });
+
   it('adds a RAPT Pressure Controller from its thingName, showing the pressure it sends and no Pill pairing', async () => {
     const thing = 'SpundingValve-11111111-2222-4333-8444-555555555555';
     const nearbyB1 = makeNearby({

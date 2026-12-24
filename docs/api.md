@@ -65,7 +65,8 @@ A device that hasn't been added yet but is heard nearby (`nearby` in `/api/state
 (iSpindels do), and `b1Hex` when it sends encrypted `PT B1` Bluetooth broadcasts. A RAPT Temperature Controller,
 Fermentation Chamber or Pressure Controller keeps its `thingName` secret on the hub (`hasThingName` is returned instead,
 and for the first two `probeOnly`, `linkedPillId` and `chamberPillIds`; `POST /api/pills` and `PATCH /api/pills/:id`
-accept `thingName`, and for the first two `probeOnly`, `linkedPillId` and `chamberPillIds`).
+accept `thingName`, and for the first two `probeOnly`, `linkedPillId` and `chamberPillIds`). `thingNameFits` is `false`
+when that `thingName` is another device's, so nothing can be recorded, and `null` until the hub has heard the device.
 
 | Endpoint                                                 | What                                                                                                                                                                                                                                                                                                                                                                                                         |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

@@ -326,6 +326,13 @@ export function decryptRaptB1(manufacturerHex: string, thingName: string): Decod
   };
 }
 
+/**
+ * Whether the thingName an advert was decrypted with is that device's: true when it gives hex characters, false when
+ * what comes out isn't even text. Null for any other text, a layout that hasn't been seen, so it says nothing.
+ */
+export const thingNameFits = (dec: DecodedRaptB1): boolean | null =>
+  dec.validHexFormat ? true : dec.plaintextAscii === null ? false : null;
+
 /** Builds a 19-byte RAPT `PT B1` manufacturer payload in hex (for tests and simulators). */
 export function encodeRaptB1(macHex: string, nonceHex: string, plainAscii: string, thingName: string): string {
   const mac = fromHex(macHex.replace(/[:-]/g, ''));

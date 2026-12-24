@@ -153,6 +153,17 @@ function PillView({ pill }: { pill: Pill }) {
           </p>
         </div>
       )}
+      {isRaptEncrypted(pill.kind) && pill.thingNameFits === false && (
+        <div className="notice warning" role="status">
+          <Icon name="alert" />
+          <p>
+            <strong>{t("This thingName doesn't fit the device.")}</strong>{' '}
+            {t(
+              "The hub hears it but can't read what it sends, so nothing is recorded. Copy the page source from its own page on brew.rapt.io (not a Pill's) and paste it under Update thingName in the settings below.",
+            )}
+          </p>
+        </div>
+      )}
       {!thermometer && <BrewPanel pill={pill} />}
       {laser && <KegPanel pill={pill} />}
       {isRaptController(pill.kind) && <ChamberPillsPanel pill={pill} />}

@@ -8,6 +8,7 @@ import {
   RAPT_THING_BOOKMARKLET,
   RAPT_THING_CONSOLE_SNIPPET,
   raptControllerKindFrom,
+  thingNameFits,
   type NearbyPill,
   type RaptEncryptedKind,
 } from '@rapthooker/shared';
@@ -29,7 +30,10 @@ export type RaptControllerKind = RaptEncryptedKind;
 
 interface EvaluatedNearby {
   nearby: NearbyPill;
+  /** It's the pasted device, by its thingName or its MAC. */
   matched: boolean;
+  /** Whether the thingName decrypts what it sends (see thingNameFits()). */
+  fits: boolean | null;
   temperatureC: number | null;
   /** kPa, for a Pressure Controller. */
   pressureKpa: number | null;
@@ -86,12 +90,13 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
   const evaluated: EvaluatedNearby[] = useMemo(
     () =>
       b1Nearby.map((n) => {
-        if (!active || !n.b1Hex) return { nearby: n, matched: false, temperatureC: null, pressureKpa: null };
+        if (!active || !n.b1Hex) return { nearby: n, matched: false, fits: null, temperatureC: null, pressureKpa: null };
         const dec = decryptRaptB1(n.b1Hex, active.thingName);
-        const matched = Boolean(dec?.validHexFormat || (active.mac && active.mac === n.raptId));
+        const fits = dec && thingNameFits(dec);
+        const matched = Boolean(fits || (active.mac && active.mac === n.raptId));
         return pressure
-          ? { nearby: n, matched, temperatureC: dec?.gasTemperatureC ?? null, pressureKpa: dec?.pressureKpa ?? null }
-          : { nearby: n, matched, temperatureC: dec?.validControllerFormat ? dec.temperatureC : null, pressureKpa: null };
+          ? { nearby: n, matched, fits, temperatureC: dec?.gasTemperatureC ?? null, pressureKpa: dec?.pressureKpa ?? null }
+          : { nearby: n, matched, fits, temperatureC: dec?.validControllerFormat ? dec.temperatureC : null, pressureKpa: null };
       }),
     [b1Nearby, active, pressure],
   );
@@ -270,7 +275,7 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
                   <strong>{t(NAMES[detectedKind])}</strong>
                   {active.mac && <span className="muted small num"> · {active.mac}</span>}
                 </div>
-                {matchedEntry ? (
+                {matchedEntry && matchedEntry.fits !== false ? (
                   <span className="chip success">
                     {matchedEntry.pressureKpa !== null
                       ? t('Matches {address} ({pressure})', {
@@ -326,6 +331,18 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
                         ago: timeAgo(selectedEntry.nearby.lastHeardAt, now),
                       })}
                     </p>
+                  )}
+
+                  {selectedEntry?.fits === false && (
+                    <div className="notice warning" role="status" style={{ marginTop: '0.75rem' }}>
+                      <Icon name="alert" />
+                      <p>
+                        <strong>{t("This thingName doesn't fit the device.")}</strong>{' '}
+                        {t(
+                          "The hub won't be able to read what it sends. Open the device's own page on brew.rapt.io (not a Pill's) and copy its page source again.",
+                        )}
+                      </p>
+                    </div>
                   )}
 
                   <label className="field" style={{ marginTop: '0.75rem' }}>

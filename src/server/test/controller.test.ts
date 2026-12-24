@@ -26,13 +26,13 @@ const tempPlain = (tempC: number) =>
     .toString(16)
     .padStart(3, '0')}000`;
 
-function setup() {
+function setup(opts: { holdMs?: number } = {}) {
   const t = tempStore();
   cleanup = t.cleanup;
   let now = Date.UTC(2026, 11, 20, 9);
   let nonce = 1;
   const clock = new ClockGuard({ syncFile: '/sync', maxWaitMs: 600_000, exists: () => true, now: () => now, mono: () => now });
-  const pills = new PillService(t.store, clock, silent, () => now);
+  const pills = new PillService(t.store, clock, silent, () => now, opts);
   pills.load();
   const brews = new BrewService(t.store, pills, silent, () => now);
   pills.brewOf = (id) => brews.activeFor(id);
@@ -187,6 +187,82 @@ describe('RAPT Temperature Controller & Fermentation Chamber', () => {
 
     expect(t.store.countReadings(ctl.id)).toBe(1);
     expect(t.pills.get(ctl.id)!.live.latest?.temperature).toBe(7.9);
+  });
+
+  it('says when the thingName is another device’s, and records once it has the right one', () => {
+    const t = setup();
+    t.hearB1(4);
+    const pillThing = 'Pill-99999999-2222-4333-8444-555555555555';
+    const ctl = t.pills.adopt(CTL_ADDR, { kind: 'temp-controller', thingName: pillThing });
+    expect(ctl).toMatchObject({ hasThingName: true, thingNameFits: false, live: { online: true, latest: null } });
+    for (let i = 0; i < 60; i++) {
+      t.advance(2000);
+      t.hearB1(4);
+    }
+    expect(t.pills.get(ctl.id)).toMatchObject({ thingNameFits: false, live: { online: true, lastReadingAt: null } });
+
+    // Not known after a restart until it's heard, which is worth telling the app about.
+    const again = t.restart();
+    expect(again.get(ctl.id)!.thingNameFits).toBeNull();
+
+    // The new key is checked against what was last heard, so the answer is there straight away.
+    expect(t.pills.update(ctl.id, { thingName: CTL_THING.replace('1111', '2222') }).thingNameFits).toBe(false);
+    expect(t.pills.update(ctl.id, { thingName: CTL_THING }).thingNameFits).toBe(true);
+    t.advance(2000);
+    t.hearB1(4);
+    expect(t.pills.get(ctl.id)).toMatchObject({ thingNameFits: true, live: { latest: { temperature: 4 } } });
+  });
+
+  /** A Pill's transmission every 15 minutes, with the controller heard every 2 s: `sends` gives °C, by seconds from it. */
+  function pairedFor(
+    transmissions: number,
+    pillReads: number | ((n: number) => number),
+    sends: (n: number, sec: number) => number,
+    opts: { holdMs?: number } = {},
+  ) {
+    const pillTemp = typeof pillReads === 'number' ? () => pillReads : pillReads;
+    const t = setup(opts);
+    t.hearPill(pillTemp(0));
+    const pill = t.pills.adopt(PILL_ADDR, { name: 'Lager Pill' });
+    t.hearB1(sends(0, 60));
+    const ctl = t.pills.adopt(CTL_ADDR, { thingName: CTL_THING, probeOnly: true, linkedPillId: pill.id });
+    const recorded: number[] = [];
+    t.pills.on('reading', (id: string, r: { temperature: number }) => id === ctl.id && recorded.push(r.temperature));
+    const after: number[] = [];
+    for (let n = 1; n <= transmissions; n++) {
+      for (let sec = -450; sec < 450; sec += 2) {
+        t.advance(2000);
+        if (sec === 0) t.hearPill(pillTemp(n), 1.045 - n / 10_000);
+        t.hearB1(sends(n, sec));
+      }
+      after.push(recorded.length);
+    }
+    return { recorded, after };
+  }
+
+  it('records as usual when a probeOnly controller only ever sends its own probe', () => {
+    // In the fridge with the Pill, so within 0.2 °C of it: nothing to tell apart when the Pill transmits.
+    const { recorded, after } = pairedFor(8, 4, (_n, sec) => (sec > 100 ? 4.1 : 4));
+    expect(after.slice(0, 3)).toEqual([0, 0, 0]);
+    expect(after[7]! - after[6]!).toBe(15);
+    expect(new Set(recorded)).toEqual(new Set([4, 4.1]));
+  });
+
+  it("never records the Pill's temperature for a probeOnly controller, even when most probe readings are missed", () => {
+    // The Pill's 18 °C, but for 4 s of its probe's 4 °C at a transmission: only heard one time in three.
+    const { recorded } = pairedFor(60, 18, (n, sec) => (n % 3 === 1 && Math.abs(sec) <= 2 ? 4 : 18));
+    expect(recorded).toEqual(Array(20).fill(4));
+  });
+
+  it.each([0, 60_000])('records the probe, not what the Pill read before, while the beer cools (readings held %i ms)', (holdMs) => {
+    // Half a degree down each time. The controller shows the Pill's last reading until the new one, but for 4 s of its probe's.
+    const pill = (n: number) => 18 - n * 0.5;
+    const shows = (n: number, sec: number) => (Math.abs(sec + 2) <= 2 ? 4 : pill(sec < 0 ? n - 1 : n));
+    expect(pairedFor(10, pill, shows, { holdMs }).recorded).toEqual(Array(10).fill(4));
+
+    // The controller missed every other transmission, so it still shows the reading before that.
+    const missed = (n: number, sec: number) => (n % 2 === 0 ? pill(n - 1) : sec < -4 ? pill(Math.max(0, n - 2)) : shows(n, sec));
+    expect(pairedFor(10, pill, missed, { holdMs }).recorded).toEqual(Array(5).fill(4));
   });
 
   it('links multiple hydrometers to a chamber and drops removed ones cleanly', () => {

@@ -52,6 +52,10 @@ export function ControllerSettings({ pill }: { pill: Pill }) {
     try {
       const updated = await api.updatePill(pill.id, { thingName: extracted.thingName });
       upsertPill(updated);
+      if (updated.thingNameFits === false) {
+        toast({ tone: 'error', title: t("This thingName doesn't fit the device.") });
+        return;
+      }
       setKeyInput('');
       toast({ tone: 'success', title: t('thingName updated') });
     } catch (err) {

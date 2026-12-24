@@ -2746,5 +2746,8 @@
   "Matches {address} ({pressure})": "Pasuje do {address} ({pressure})",
   "\"pill\", \"thermometer\", \"temp-controller\", \"ferm-chamber\", \"pressure-controller\", \"ispindel\", \"tilt\" or \"laser-level\" (thermometers and controllers only send the temperature, a Pressure Controller its pressure and its own temperature, a Laser Level how full its keg is: the rest is null)": "„pill”, „thermometer”, „temp-controller”, „ferm-chamber”, „pressure-controller”, „ispindel”, „tilt” albo „laser-level” (termometry i sterowniki wysyłają tylko temperaturę, sterownik ciśnienia ciśnienie i własną temperaturę, Laser Level poziom napełnienia kega: reszta ma wartość null)",
   "Its own, not the beer's": "Jego własna, nie piwa",
-  "Warmed by its electronics, so it reads warmer than the air around it.": "Ogrzewana przez jego elektronikę, więc wyższa niż powietrza wokół."
+  "Warmed by its electronics, so it reads warmer than the air around it.": "Ogrzewana przez jego elektronikę, więc wyższa niż powietrza wokół.",
+  "This thingName doesn't fit the device.": "Ten thingName nie pasuje do urządzenia.",
+  "The hub won't be able to read what it sends. Open the device's own page on brew.rapt.io (not a Pill's) and copy its page source again.": "Hub nie będzie mógł odczytać tego, co wysyła. Otwórz stronę tego urządzenia w brew.rapt.io (nie stronę Pilla) i ponownie skopiuj jej źródło.",
+  "The hub hears it but can't read what it sends, so nothing is recorded. Copy the page source from its own page on brew.rapt.io (not a Pill's) and paste it under Update thingName in the settings below.": "Hub je słyszy, ale nie może odczytać tego, co wysyła, więc nic nie jest zapisywane. Skopiuj źródło jego własnej strony w brew.rapt.io (nie strony Pilla) i wklej je w ustawieniach poniżej, w sekcji Zaktualizuj thingName."
 }
