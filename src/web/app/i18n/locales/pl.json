@@ -2864,7 +2864,6 @@
   "Turn {name} on": "Włącz {name}",
   "Updated to {version}": "Zaktualizowano do {version}",
   "Waiting for it to start": "Czekanie na uruchomienie",
-  "Weighs a CO2 cylinder or a keg (up to four on one scale) with load cells, so the hub knows what's left. It also passes on what it hears over Bluetooth, like a relay.": "Waży butlę CO2 albo keg (do czterech na jednej wadze) za pomocą tensometrów, dzięki czemu hub wie, ile zostało. Przekazuje też to, co usłyszy przez Bluetooth, jak przekaźnik.",
   "Weight": "Masa",
   "Weight unit": "Jednostka masy",
   "What it noticed": "Co zauważyła",
@@ -3068,5 +3067,9 @@
   "Same drink if the next pour starts within (seconds)": "Ta sama szklanka, jeśli kolejne nalanie zacznie się w ciągu (sekundy)",
   "Small pour, up to ({unit})": "Małe nalanie, do ({unit})",
   "Usually {value}.": "Zwykle {value}.",
-  "Pick a type": "Wybierz typ"
+  "Pick a type": "Wybierz typ",
+  "Weighs a CO2 cylinder or a keg (up to four on one scale) with load cells, so the hub knows what's left. It can also pass on what it hears over Bluetooth, like a relay, if you switch that on.": "Waży butlę CO2 albo keg (do czterech na jednej wadze) za pomocą tensometrów, dzięki czemu hub wie, ile zostało. Jeśli to włączysz, przekazuje też to, co usłyszy przez Bluetooth, jak przekaźnik.",
+  "Switch it on if a RAPT device or Tilt is out of the hub’s reach but near this scale.": "Włącz to, jeśli urządzenie RAPT lub Tilt jest poza zasięgiem huba, ale blisko tej wagi.",
+  "While it’s on, the scale is short of memory and can’t check for updates or send webhooks of its own to https addresses, like Discord. The hub’s webhooks work as usual.": "Gdy to jest włączone, waga ma mało pamięci i nie może sprawdzać aktualizacji ani wysyłać własnych webhooków na adresy https, np. do Discorda. Webhooki huba działają jak zwykle.",
+  "If a device is out of the hub’s reach, a RogueBrew Scale near it can pass on what it sends. Switch that on under Scale on the scale’s page: {scales}.": "Jeśli urządzenie jest poza zasięgiem huba, pobliska RogueBrew Scale może przekazywać to, co ono wysyła. Włącz to na stronie wagi, w sekcji Waga: {scales}."
 }

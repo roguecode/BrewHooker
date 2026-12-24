@@ -118,7 +118,7 @@ export function ScalePanel({ onAdded }: { onAdded: () => void }) {
     <div className="stack">
       <DeviceIntro icon="scale" name="RogueBrew Scale">
         {t(
-          "Weighs a CO2 cylinder or a keg (up to four on one scale) with load cells, so the hub knows what's left. It also passes on what it hears over Bluetooth, like a relay.",
+          "Weighs a CO2 cylinder or a keg (up to four on one scale) with load cells, so the hub knows what's left. It can also pass on what it hears over Bluetooth, like a relay, if you switch that on.",
         )}{' '}
         <a href="https://github.com/roguecode/BrewHooker/blob/main/docs/roguebrew-scale.md" target="_blank" rel="noreferrer">
           {t('More about it')}

@@ -21,6 +21,7 @@ import {
   type PillLive,
   type PillModel,
   type Reading,
+  type ScaleBoard,
   type ScreenDevice,
   type Session,
 } from '@rapthooker/shared';
@@ -83,6 +84,34 @@ export function makePill(over: PillOverrides = {}): Pill {
       caught: { since: now - DAY, expected: 288, received: 280 },
       ...live,
     },
+  };
+}
+
+export function makeScale(over: Partial<ScaleBoard> = {}): ScaleBoard {
+  const platform = { enabled: false, name: 'Scale', container: 'keg' as const, calibrated: false, dt: 0, sck: 0, pillId: null };
+  return {
+    id: '3c84279a1b2c',
+    name: 'Keezer',
+    model: 'rbscale-a',
+    firmware: '2.0.0',
+    hostname: 'rb-scale-9a1b2c',
+    ip: '192.168.1.30',
+    createdAt: Date.now() - DAY,
+    lastSeenAt: Date.now() - 20_000,
+    state: 'online',
+    rssi: -58,
+    clockValid: true,
+    relay: { enabled: false, heard: 0, sent: 0, lastError: '' },
+    platforms: [
+      { ...platform, index: 0, enabled: true, name: 'Keezer left', calibrated: true, pillId: 'scale-3c84279a1b2c-0' },
+      ...[1, 2, 3].map((index) => ({ ...platform, index, name: `Scale ${index + 1}` })),
+    ],
+    update: null,
+    betas: false,
+    updating: false,
+    selfUpdates: true,
+    error: null,
+    ...over,
   };
 }
 
@@ -245,6 +274,8 @@ export interface FakeHub {
   clockSynced?: boolean;
   /** The hub's screens. */
   screens?: ScreenDevice[];
+  /** The scales it has set up. */
+  scales?: ScaleBoard[];
   /** Who is looking: the owner (with a PIN set) unless changed. */
   session?: Partial<Session>;
   routes?: Routes;
@@ -365,6 +396,7 @@ export async function renderWithHub(ui: ReactElement, fake: FakeHub = {}): Promi
     clockSynced: fake.clockSynced ?? true,
     hub: { ...DEFAULT_HUB_SETTINGS, ...fake.hub },
     screens: fake.screens ?? [],
+    scales: fake.scales ?? [],
   };
   const routes: Routes = {
     'GET /api/session': makeSession(fake.session),

@@ -21,6 +21,7 @@ import { t, tk } from '../../i18n';
 import { Trans } from '../../i18n/Trans';
 import { Icon } from '../../components/Icon';
 import { copyText } from '../settings/copy';
+import { ScaleRelayHint } from './ScaleRelayHint';
 import { DeviceIntro } from './DeviceArt';
 
 const RAPT_PORTAL = 'https://brew.rapt.io';
@@ -290,16 +291,19 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
               </div>
 
               {b1Nearby.length === 0 ? (
-                <div className="device-listening" style={{ marginTop: '0.75rem' }}>
-                  <span className="radar-dot" aria-hidden="true" />
-                  <p>
-                    <strong>{t('Waiting to hear its Bluetooth broadcast…')}</strong>
-                    <br />
-                    <span className="small muted">
-                      {t('Keep it powered on within range of this hub (or a relay) on firmware 2.0 or newer.')}
-                    </span>
-                  </p>
-                </div>
+                <>
+                  <div className="device-listening" style={{ marginTop: '0.75rem' }}>
+                    <span className="radar-dot" aria-hidden="true" />
+                    <p>
+                      <strong>{t('Waiting to hear its Bluetooth broadcast…')}</strong>
+                      <br />
+                      <span className="small muted">
+                        {t('Keep it powered on within range of this hub (or a relay) on firmware 2.0 or newer.')}
+                      </span>
+                    </p>
+                  </div>
+                  <ScaleRelayHint />
+                </>
               ) : (
                 <>
                   {!matchedEntry && b1Nearby.length > 1 && (

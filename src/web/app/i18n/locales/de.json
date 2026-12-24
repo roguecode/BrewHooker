@@ -2756,7 +2756,6 @@
   "Turn {name} on": "{name} einschalten",
   "Updated to {version}": "Auf {version} aktualisiert",
   "Waiting for it to start": "Warten, bis sie startet",
-  "Weighs a CO2 cylinder or a keg (up to four on one scale) with load cells, so the hub knows what's left. It also passes on what it hears over Bluetooth, like a relay.": "Wiegt eine CO2-Flasche oder ein Fass (bis zu vier an einer Waage) mit Wägezellen, damit der Hub weiß, wie viel noch übrig ist. Außerdem gibt sie wie ein Relais weiter, was sie über Bluetooth empfängt.",
   "Weight": "Gewicht",
   "Weight unit": "Gewichtseinheit",
   "What it noticed": "Was sie bemerkt hat",
@@ -2956,5 +2955,9 @@
   "Same drink if the next pour starts within (seconds)": "Dasselbe Glas, wenn weitergezapft wird innerhalb von (Sekunden)",
   "Small pour, up to ({unit})": "Kleine Menge, bis ({unit})",
   "Usually {value}.": "Üblich: {value}.",
-  "Pick a type": "Typ auswählen"
+  "Pick a type": "Typ auswählen",
+  "Weighs a CO2 cylinder or a keg (up to four on one scale) with load cells, so the hub knows what's left. It can also pass on what it hears over Bluetooth, like a relay, if you switch that on.": "Wiegt eine CO2-Flasche oder ein Fass (bis zu vier an einer Waage) mit Wägezellen, damit der Hub weiß, wie viel noch übrig ist. Wenn du das einschaltest, gibt sie wie ein Relais auch weiter, was sie über Bluetooth empfängt.",
+  "Switch it on if a RAPT device or Tilt is out of the hub’s reach but near this scale.": "Schalte das ein, wenn ein RAPT-Gerät oder Tilt außer Reichweite des Hubs, aber in der Nähe dieser Waage ist.",
+  "While it’s on, the scale is short of memory and can’t check for updates or send webhooks of its own to https addresses, like Discord. The hub’s webhooks work as usual.": "Solange das an ist, hat die Waage wenig Speicher und kann weder nach Updates suchen noch eigene Webhooks an https-Adressen wie Discord senden. Die Webhooks des Hubs funktionieren wie gewohnt.",
+  "If a device is out of the hub’s reach, a RogueBrew Scale near it can pass on what it sends. Switch that on under Scale on the scale’s page: {scales}.": "Ist ein Gerät außer Reichweite des Hubs, kann eine RogueBrew Scale in seiner Nähe weitergeben, was es sendet. Schalte das auf der Seite der Waage unter Waage ein: {scales}."
 }

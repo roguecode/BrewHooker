@@ -2,7 +2,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PLATFORM, KEG_TYPES, type Keg, type KegType, type ScaleEvent } from '@rapthooker/shared';
-import { makePill, makeReading, renderWithHub, toastTexts, type PillOverrides } from '../test/render';
+import { makePill, makeReading, makeScale, renderWithHub, toastTexts, type PillOverrides } from '../test/render';
 import { KegStrip } from './devices/keg';
 import { KegPanel } from './pill/KegPanel';
 import { ScalePlatformPanel } from './pill/ScalePanel';
@@ -352,6 +352,32 @@ describe("What's on a scale", () => {
     expect(view.calls('PATCH /api/pills/*/scale')[0]!.body).toEqual({ container: 'keg', capacityG: 19_190 });
     // Saved: they show what the scale has.
     await waitFor(() => expect(box('It holds (kg)').value).toBe('6'));
+  });
+});
+
+describe("A scale's Bluetooth relay", () => {
+  const costs = /short of memory and can’t check for updates .* The hub’s webhooks work as usual\./;
+  it.each([
+    ['rbscale-a', true],
+    ['esp32s3-supermini', false],
+  ])('says what it is for, and what it costs the board that is short of memory (%s)', async (model, short) => {
+    const pill = scale();
+    const board = makeScale({ model });
+    const view = await renderWithHub(<ScalePlatformPanel pill={pill} />, {
+      pills: [pill],
+      scales: [board],
+      routes: {
+        'GET /api/pills/*/scale/events': [],
+        'PATCH /api/scales/*': { ...board, relay: { ...board.relay!, enabled: true } },
+      },
+    });
+    const relay = await screen.findByRole('switch', { name: 'Pass on what it hears over Bluetooth' });
+    expect(relay.getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByText(/^Switch it on if a RAPT device or Tilt is out of the hub’s reach/)).toBeTruthy();
+    expect(screen.queryByText(costs) !== null).toBe(short);
+    fireEvent.click(relay);
+    await waitFor(() => expect(view.calls('PATCH /api/scales/*')[0]!.body).toEqual({ relay: true }));
+    await waitFor(() => expect(relay.getAttribute('aria-checked')).toBe('true'));
   });
 });
 

@@ -21,9 +21,9 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
   becomes a device with what's left (in kg or lb, or litres or pints for a keg), how full it is, a chart, and its pours,
   refills, leaks and load cell faults (beer run off to purge the line just before a pint goes with that pint, not as a
   pour of its own). You zero and calibrate it from its page. If the hub was away for a while, it fills the chart in from the scale's own log, and the pours and so on
-  it missed too (newer firmware). Scales also act as
-  Bluetooth relays, and update themselves: a scale's page says when it has found newer firmware, **Update to …** has it
-  install it, **Check for updates** has it look now, and **Include betas** offers it pre-releases too. Webhooks get
+  it missed too (newer firmware). Scales can also be Bluetooth relays (off until you switch it on under **Scale**), and
+  update themselves: a scale's page says when it has found newer firmware, **Update to …** has it install it, **Check
+  for updates** has it look now, and **Include betas** offers it pre-releases too. Webhooks get
   `weight_g`, `weight_kg`, `contents_g` and `contents_kg` along with `fill_percent` and `volume_l`, MQTT and Home
   Assistant get Contents, Weight on the scale, Fill, Volume and Loss rate, and the API has `/api/scales`. The guide is
   [docs/roguebrew-scale.md](docs/roguebrew-scale.md); the scale's firmware is

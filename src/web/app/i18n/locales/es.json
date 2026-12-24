@@ -2757,7 +2757,6 @@
   "Turn {name} on": "Activar {name}",
   "Updated to {version}": "Actualizado a {version}",
   "Waiting for it to start": "Esperando a que arranque",
-  "Weighs a CO2 cylinder or a keg (up to four on one scale) with load cells, so the hub knows what's left. It also passes on what it hears over Bluetooth, like a relay.": "Pesa una bombona de CO2 o un barril (hasta cuatro en una misma báscula) con células de carga, para que el hub sepa cuánto queda. También reenvía lo que oye por Bluetooth, como un repetidor.",
   "Weight": "Peso",
   "Weight unit": "Unidad de peso",
   "What it noticed": "Lo que ha detectado",
@@ -2957,5 +2956,9 @@
   "Same drink if the next pour starts within (seconds)": "Es el mismo vaso si se sigue sirviendo en menos de (segundos)",
   "Small pour, up to ({unit})": "Cantidad pequeña, hasta ({unit})",
   "Usually {value}.": "Lo habitual: {value}.",
-  "Pick a type": "Elige un tipo"
+  "Pick a type": "Elige un tipo",
+  "Weighs a CO2 cylinder or a keg (up to four on one scale) with load cells, so the hub knows what's left. It can also pass on what it hears over Bluetooth, like a relay, if you switch that on.": "Pesa una bombona de CO2 o un barril (hasta cuatro en una misma báscula) con células de carga, para que el hub sepa cuánto queda. Si lo activas, también reenvía lo que oye por Bluetooth, como un repetidor.",
+  "Switch it on if a RAPT device or Tilt is out of the hub’s reach but near this scale.": "Actívalo si un dispositivo RAPT o un Tilt está fuera del alcance del hub, pero cerca de esta báscula.",
+  "While it’s on, the scale is short of memory and can’t check for updates or send webhooks of its own to https addresses, like Discord. The hub’s webhooks work as usual.": "Mientras está activado, a la báscula le queda poca memoria y no puede buscar actualizaciones ni enviar sus propios webhooks a direcciones https, como Discord. Los webhooks del hub funcionan como siempre.",
+  "If a device is out of the hub’s reach, a RogueBrew Scale near it can pass on what it sends. Switch that on under Scale on the scale’s page: {scales}.": "Si un dispositivo está fuera del alcance del hub, una RogueBrew Scale cercana puede reenviar lo que envía. Actívalo en la página de la báscula, en Báscula: {scales}."
 }

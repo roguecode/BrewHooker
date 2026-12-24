@@ -4,6 +4,7 @@ import { href } from '../../router';
 import { timeAgo, useNow } from '../../format';
 import { t, tp } from '../../i18n';
 import { Icon } from '../../components/Icon';
+import { ScaleRelayHint } from '../devices/ScaleRelayHint';
 import { RecorderPanel } from './RecorderPanel';
 import './BluetoothSection.css';
 
@@ -145,6 +146,7 @@ export function BluetoothSection() {
           ))}
         </div>
       )}
+      <ScaleRelayHint />
 
       {recording.length > 0 && (
         <>

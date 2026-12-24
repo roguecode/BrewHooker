@@ -339,6 +339,8 @@ export class FakeScale extends EventEmitter {
   loseRequests = 0;
   /** Short of memory: what it answers these with ("GET /api/kegs") stops half way. */
   cutShort: RegExp | null = null;
+  /** Short of memory: it does these ("POST /api/settings"), and can only answer 503. */
+  noRoom: RegExp | null = null;
   /** What's been read from it (paths), and what it hangs up on instead of answering (paths with their query). */
   readonly reads: string[] = [];
   hangUpOn: RegExp | null = null;
@@ -886,7 +888,8 @@ export class FakeScale extends EventEmitter {
     const link = b.link as { url?: string; token?: string } | undefined;
     if (link?.url) this.link = { url: link.url, token: link.token ?? '' };
     const relay = b.relay as { enabled?: boolean; url?: string; token?: string } | undefined;
-    if (relay) this.relay = { enabled: relay.enabled ?? true, url: relay.url ?? '', token: relay.token ?? '' };
+    // What it isn't sent stays as it was.
+    if (relay) this.relay = { ...this.relay, ...relay };
     const settings = b.settings as Record<string, unknown> | undefined;
     if (settings) this.applySettings(settings);
     if (typeof b.time === 'number') this.setClock(b.time);
@@ -1110,6 +1113,10 @@ export class FakeScale extends EventEmitter {
         this.loseAnswers--;
         req.socket.destroy();
         return;
+      }
+      if (this.noRoom?.test(`${req.method} ${req.url}`)) {
+        status = 503;
+        body = { ok: false, error: 'Not enough memory free just now: try again in a moment' };
       }
       res.writeHead(status, { 'Content-Type': type });
       const text = typeof body === 'string' ? body : JSON.stringify(body);

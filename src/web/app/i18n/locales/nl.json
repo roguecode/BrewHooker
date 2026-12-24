@@ -2756,7 +2756,6 @@
   "Turn {name} on": "{name} aanzetten",
   "Updated to {version}": "Bijgewerkt naar {version}",
   "Waiting for it to start": "Wachten tot hij opstart",
-  "Weighs a CO2 cylinder or a keg (up to four on one scale) with load cells, so the hub knows what's left. It also passes on what it hears over Bluetooth, like a relay.": "Weegt een CO2-fles of een fust (tot vier op één weegschaal) met weegcellen, zodat de hub weet wat er nog over is. Hij geeft ook door wat hij via Bluetooth hoort, zoals een relay.",
   "Weight": "Gewicht",
   "Weight unit": "Gewichtseenheid",
   "What it noticed": "Wat hij opmerkte",
@@ -2956,5 +2955,9 @@
   "Same drink if the next pour starts within (seconds)": "Hetzelfde glas als er verder wordt getapt binnen (seconden)",
   "Small pour, up to ({unit})": "Kleine hoeveelheid, tot ({unit})",
   "Usually {value}.": "Meestal {value}.",
-  "Pick a type": "Kies een type"
+  "Pick a type": "Kies een type",
+  "Weighs a CO2 cylinder or a keg (up to four on one scale) with load cells, so the hub knows what's left. It can also pass on what it hears over Bluetooth, like a relay, if you switch that on.": "Weegt een CO2-fles of een fust (tot vier op één weegschaal) met weegcellen, zodat de hub weet wat er nog over is. Als je dat aanzet, geeft hij ook door wat hij via Bluetooth hoort, zoals een relay.",
+  "Switch it on if a RAPT device or Tilt is out of the hub’s reach but near this scale.": "Zet dit aan als een RAPT-apparaat of Tilt buiten bereik van de hub is, maar dicht bij deze weegschaal.",
+  "While it’s on, the scale is short of memory and can’t check for updates or send webhooks of its own to https addresses, like Discord. The hub’s webhooks work as usual.": "Zolang dit aanstaat, heeft de weegschaal weinig geheugen en kan hij niet op updates controleren of zelf webhooks naar https-adressen sturen, zoals Discord. De webhooks van de hub werken gewoon.",
+  "If a device is out of the hub’s reach, a RogueBrew Scale near it can pass on what it sends. Switch that on under Scale on the scale’s page: {scales}.": "Als een apparaat buiten bereik van de hub is, kan een RogueBrew Scale in de buurt doorgeven wat het verstuurt. Zet dat aan op de pagina van de weegschaal, onder Weegschaal: {scales}."
 }

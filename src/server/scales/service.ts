@@ -121,7 +121,7 @@ interface SavedBoard {
   /** The relay token the hub made for it (it shows under Settings → API tokens), and the token, to hand it again. */
   relayTokenId: string | null;
   relayToken: string | null;
-  /** Passing on what it hears over Bluetooth. */
+  /** Passing on what it hears over Bluetooth (its own setting: this is the hub's copy). */
   relay: boolean;
   firmware: string | null;
   /** It's offered pre-releases of its firmware too (its own setting: this is the hub's copy). */
@@ -162,7 +162,8 @@ interface Board {
   clockNtp: boolean | null;
   /** The ids of the last events it sent, to know one it sends again. */
   heardIds: string[];
-  relayStatus: ScaleBoard['relay'];
+  /** How its relay is doing (whether it's on is a setting: `saved.relay`). */
+  relayStatus: Omit<NonNullable<ScaleBoard['relay']>, 'enabled'> | null;
   error: string | null;
   /** The hub has asked it to update itself, and is waiting for it to come back. */
   updating: boolean;
@@ -261,12 +262,17 @@ const sameKey = (a: string, b: string): boolean => {
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 const containerOf = (kind: string): ContainerKind => (kind === 'keg' || kind === 'co2' ? kind : 'other');
-/** Whether a platform has these settings (numbers as near as the scale keeps them). */
-const hasSettings = (p: ScaleSettingsPlatform | undefined, want: Record<string, unknown>): boolean =>
-  !!p &&
-  Object.entries(want).every(
-    ([k, v]) => k === 'index' || (typeof v === 'number' ? Math.abs(Number(p[k]) - v) < 0.0005 * Math.max(1, v) : p[k] === v),
-  );
+/** Whether a scale has these settings (numbers as near as it keeps them; it doesn't show its keys). */
+const hasSettings = (has: unknown, want: Record<string, unknown>): boolean => {
+  if (!has || typeof has !== 'object') return false;
+  const now = has as Record<string, unknown>;
+  return Object.entries(want).every(([k, v]) => {
+    if (k === 'index' || k === 'token') return true;
+    if (Array.isArray(v)) return v.every((x: { index: number }) => hasSettings((now[k] as unknown[] | undefined)?.[x.index], { ...x }));
+    if (typeof v === 'object' && v) return hasSettings(now[k], { ...v });
+    return typeof v === 'number' ? Math.abs(Number(now[k]) - v) < 0.0005 * Math.max(1, v) : now[k] === v;
+  });
+};
 const numOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 /** A platform's settings, from the scale's, for the hub's copy. */
@@ -458,7 +464,7 @@ export class ScaleService extends EventEmitter implements KegScales {
       state: this.state(b),
       rssi: b.rssi,
       clockValid: b.clockValid,
-      relay: b.relayStatus ?? (s.relayToken ? { enabled: s.relay, heard: 0, sent: 0, lastError: '' } : null),
+      relay: b.relayStatus || s.relayToken ? { heard: 0, sent: 0, lastError: '', ...b.relayStatus, enabled: s.relay } : null,
       platforms: s.platforms.map((p) => ({ ...p, pillId: devices.get(p.index) ?? null })),
       update: b.update,
       betas: s.betas,
@@ -601,7 +607,7 @@ export class ScaleService extends EventEmitter implements KegScales {
       linkToken: claim.link?.token ?? old?.linkToken ?? pending?.linkToken ?? newKey(),
       relayTokenId: pending?.relayTokenId ?? old?.relayTokenId ?? null,
       relayToken: claim.relay?.token ?? old?.relayToken ?? null,
-      relay: claim.relay?.enabled ?? old?.relay ?? true,
+      relay: claim.relay?.enabled ?? info.relay?.enabled ?? old?.relay ?? false,
       firmware: info.version || old?.firmware || null,
       betas: info.betas ?? old?.betas ?? false,
       cfg: null,
@@ -921,12 +927,9 @@ export class ScaleService extends EventEmitter implements KegScales {
     const urls = await this.urls(client.host);
     const fix: Record<string, unknown> = {};
     if (urls && (settings.link?.url !== urls.link || !settings.link?.tokenSet)) fix.link = { url: urls.link, token: b.saved.linkToken };
-    if (
-      urls &&
-      b.saved.relayToken &&
-      (settings.relay?.url !== urls.relay || settings.relay?.enabled !== b.saved.relay || !settings.relay.tokenSet)
-    )
-      fix.relay = { enabled: b.saved.relay, url: urls.relay, token: b.saved.relayToken };
+    // Whether it relays is left as the scale has it: it may have been switched on its own page.
+    if (urls && b.saved.relayToken && (settings.relay?.url !== urls.relay || !settings.relay.tokenSet))
+      fix.relay = { url: urls.relay, token: b.saved.relayToken };
     if (!settings.log?.enabled) fix.log = { enabled: true };
     // Platforms whose devices were removed while it was away.
     const { turnOff } = b.saved;
@@ -1367,7 +1370,7 @@ export class ScaleService extends EventEmitter implements KegScales {
 
   /** How its relay is doing. */
   private takeRelay(b: Board, { relay }: ScaleInfo): void {
-    if (relay) b.relayStatus = { enabled: relay.enabled, heard: relay.heard, sent: relay.sent, lastError: relay.lastError ?? '' };
+    if (relay) b.relayStatus = { heard: relay.heard, sent: relay.sent, lastError: relay.lastError ?? '' };
   }
 
   private takeClock(b: Board, { clock }: ScaleInfo): void {
@@ -1644,7 +1647,7 @@ export class ScaleService extends EventEmitter implements KegScales {
       wifi: this.deps.wifi,
       usb: this.deps.usb,
       firmware: this.deps.firmware,
-      claim: (boardId: string, name: string, fresh?: boolean) => this.claim(boardId, name, urls, made, fresh),
+      claim: (boardId: string, name: string, has?: { fresh?: boolean; kept?: boolean }) => this.claim(boardId, name, urls, made, has),
       tokenOf: (boardId: string) => this.boards.get(boardId)?.saved.token ?? null,
       codeOf: (boardId: string) => this.boards.get(boardId)?.saved.code ?? null,
       codeForHotspot: (ssid: string) => this.codeForHotspot(ssid),
@@ -1691,9 +1694,16 @@ export class ScaleService extends EventEmitter implements KegScales {
 
   /**
    * What to hand a scale being set up: the keys the hub has for it, or new ones (and a relay token). `fresh`: new ones
-   * even for a scale the hub has, as it hasn't proved it's that scale (anything can say it is).
+   * even for a scale the hub has, as it hasn't proved it's that scale (anything can say it is). `kept`: it still has its
+   * own settings.
    */
-  private claim(boardId: string, name: string, urls: { link: string; relay: string }, made: string[], fresh = false): ScaleClaim {
+  private claim(
+    boardId: string,
+    name: string,
+    urls: { link: string; relay: string },
+    made: string[],
+    { fresh = false, kept = false }: { fresh?: boolean; kept?: boolean } = {},
+  ): ScaleClaim {
     const had = this.boards.get(boardId)?.saved;
     const old = fresh ? undefined : had;
     let pend = this.pending.get(boardId);
@@ -1716,7 +1726,9 @@ export class ScaleService extends EventEmitter implements KegScales {
       hub: fitScaleText(shownHubName(this.deps.settings.hub().name) || NEW_HUB_NAME, HUB_BYTES),
       name: fitScaleText(name || had?.name || SCALE_NAME, NAME_BYTES),
       link: { url: urls.link, token: old?.linkToken ?? pend!.linkToken },
-      relay: { enabled: had?.relay ?? true, url: urls.relay, token: relayToken! },
+      // Off until someone switches it on: it leaves a RogueBrew Scale board short of memory. One the hub has stays as it
+      // is, which the scale knows best, unless it was reset.
+      relay: { ...(had && kept ? {} : { enabled: had?.relay ?? false }), url: urls.relay, token: relayToken! },
       settings: { log: { enabled: true } },
       ...(this.timeTrusted() ? { time: Math.floor(this.now() / 1000) } : {}),
     };
@@ -1729,6 +1741,16 @@ export class ScaleService extends EventEmitter implements KegScales {
     const b = p ? this.boards.get(p.board) : undefined;
     if (!p || !b) throw new ScaleError('That device is not on a scale the hub has', 404);
     return { board: p.board, index: p.index, b };
+  }
+
+  /** Changes a scale's settings, as someone asked in the app. What it has then, or the error to show. */
+  private async change(client: ScaleClient, body: Record<string, unknown>): Promise<ScaleSettings> {
+    return client.changeSettings(body).catch(async (err: Error & { status?: number | null }) => {
+      // It may have taken them, and its answer got lost or it had no memory for one (503): what it has now says.
+      const now = err.status == null || err.status === 503 ? await client.settings().catch(() => null) : null;
+      if (now && hasSettings(now, body)) return now;
+      throw new ScaleError(`The scale didn't take it: ${err.message}`, 502);
+    });
   }
 
   /** Changes what's on a platform (its container, how full is full...): on the scale, then the hub's copy. */
@@ -1755,12 +1777,7 @@ export class ScaleService extends EventEmitter implements KegScales {
         this.fail(board, err);
         throw new ScaleError(`The scale didn't answer: ${err.message}`, 502);
       });
-      const settings = await client.changeSettings({ scales: [out] }).catch(async (err: Error & { status?: number | null }) => {
-        // It may have taken them and only its answer got lost: what it has now says.
-        const now = err.status == null ? await client.settings().catch(() => null) : null;
-        if (now && hasSettings(now.scales[index], out)) return now;
-        throw new ScaleError(`The scale didn't take it: ${err.message}`, 502);
-      });
+      const settings = await this.change(client, { scales: [out] });
       this.kegs?.fits(pillId, patch);
       this.kegs?.release(pillId);
       await this.syncKegs(board, client, weighed(settings.scales));
@@ -1824,7 +1841,7 @@ export class ScaleService extends EventEmitter implements KegScales {
           relayTokenId = made.id;
         }
         body.relay = { enabled: patch.relay, ...(urls ? { url: urls.relay } : {}), ...(relayToken ? { token: relayToken } : {}) };
-        this.write(id, { ...b.saved, relay: patch.relay, relayToken, relayTokenId });
+        this.write(id, { ...b.saved, relayToken, relayTokenId });
       }
       if (patch.betas !== undefined) body.update = { betas: patch.betas };
       if (patch.platforms) {
@@ -1840,9 +1857,7 @@ export class ScaleService extends EventEmitter implements KegScales {
         if (b.saved.turnOff.some((i) => settled.has(i)))
           this.write(id, { ...b.saved, turnOff: b.saved.turnOff.filter((i) => !settled.has(i)) });
       }
-      const settings = await client.changeSettings(body).catch((err: Error) => {
-        throw new ScaleError(`The scale didn't take it: ${err.message}`, 502);
-      });
+      const settings = await this.change(client, body);
       // Offered betas or not: it looks again (and says what it found in its next report).
       if (patch.betas !== undefined) await client.update('check').catch(() => undefined);
       const info = await client.info().catch(() => undefined);
@@ -2112,7 +2127,7 @@ function upgradeBoard(raw: Record<string, unknown>, id: string): SavedBoard {
     linkToken: str('linkToken') ?? '',
     relayTokenId: str('relayTokenId'),
     relayToken: str('relayToken'),
-    relay: raw.relay !== false,
+    relay: raw.relay === true,
     firmware: str('firmware'),
     betas: raw.betas === true,
     cfg: str('cfg'),

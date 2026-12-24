@@ -342,6 +342,14 @@
   color: var(--muted);
 }
 
+.scale-relay label {
+  flex-wrap: nowrap;
+}
+
+.scale-relay .hint {
+  margin: 0.4rem 0 0;
+}
+
 .scale-events time {
   flex: none;
 }

@@ -163,7 +163,8 @@ export interface ScaleClaim {
   hub: string;
   name?: string;
   link?: { url: string; token: string };
-  relay?: { enabled: boolean; url: string; token: string };
+  /** Without `enabled`, whether it relays stays as the scale has it. */
+  relay?: { enabled?: boolean; url: string; token: string };
   settings?: Record<string, unknown>;
   /** The hub's clock (epoch s), for a scale that hasn't got the time (it logs nothing until it has). */
   time?: number;

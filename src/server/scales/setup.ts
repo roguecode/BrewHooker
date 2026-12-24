@@ -31,9 +31,9 @@ export interface ScaleSetupDeps {
   /**
    * What to hand a scale: its key (the one the hub has for it already, or a new one), where to report, the relay and
    * its settings. Worked out before the hub leaves its network. `fresh`: new keys even for a scale the hub has, when it
-   * hasn't proved it's that scale.
+   * hasn't proved it's that scale. `kept`: it still has the settings it had (it's some hub's, so it wasn't reset).
    */
-  claim: (boardId: string, name: string, fresh?: boolean) => ScaleClaim;
+  claim: (boardId: string, name: string, has?: { fresh?: boolean; kept?: boolean }) => ScaleClaim;
   /** The key the hub has for a scale it knows, if any. */
   tokenOf: (boardId: string) => string | null;
   /** The setup code the hub has for a scale it knows, if any. */
@@ -321,7 +321,7 @@ export class HotspotScaleSetup extends ScaleJob {
     if (!proved && (info.claimed || info.auth === true) && !code) throw new ScaleSetupFailure('need-code', info.hub || null);
 
     this.step('wifi');
-    const claim = this.deps.claim(info.id, input.name || ownName(info.name), !proved);
+    const claim = this.deps.claim(info.id, input.name || ownName(info.name), { fresh: !proved, kept: proved || info.claimed });
     let lost: string | null = null;
     await this.client(proved ? known : null)
       .setup({ ...claim, ssid: input.ssid, password, channel }, proved ? undefined : (code ?? undefined))
@@ -421,7 +421,7 @@ export class LanScaleAdopt extends ScaleJob {
           () => false,
         )
       : false;
-    const claim = this.deps.claim(info.id, this.input.name || ownName(info.name), !proved);
+    const claim = this.deps.claim(info.id, this.input.name || ownName(info.name), { fresh: !proved, kept: proved || info.claimed });
     const typed = typedCode(this.input.code);
     let code = proved ? null : (typed ?? this.deps.codeOf(info.id));
     // A key it has makes the request its own, and so does its setup code: the scale then takes it at once.
@@ -536,7 +536,7 @@ export class UsbScaleSetup extends ScaleJob {
 
     this.step('wifi');
     // No name given: the one it has (a scale set up before keeps it), else the hub's for it, else SCALE_NAME (claim()).
-    const claim = this.deps.claim(id, input.name || ownName(answer?.name));
+    const claim = this.deps.claim(id, input.name || ownName(answer?.name), { kept: answer?.claimed });
     const seen: SerialSetup = {};
     const line = `?RBSCALE-SETUP ${JSON.stringify({ ...claim, ssid: input.ssid, password, channel })}`;
     const talked = await this.usb(() =>

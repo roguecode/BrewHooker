@@ -1,7 +1,7 @@
 # RogueBrew Scales
 
 A RogueBrew Scale sits under a CO2 cylinder or a keg and weighs it all day (up to four of them on one scale), so you can
-see how much is left without lifting anything. It's a Bluetooth relay for the hub too.
+see how much is left without lifting anything. It can be a Bluetooth relay for the hub too.
 
 The scale is its own project, and BrewHooker is one of the things it works with. Its firmware is
 [RogueBrewScaleFirmware](https://github.com/roguecode/RogueBrewScaleFirmware), whose README is the scale's own
@@ -91,9 +91,18 @@ any other device:
   volume.
 - [Screens](screens.md), the CSV export and the [API](api.md) (devices of kind `scale`).
 
-It passes on the Bluetooth adverts it hears from RAPT devices and Tilts too, like an [ESPHome relay](relay.md). It's on
-from the start, and you can switch it off under **Scale**. The hub gives each scale a relay token of its own, listed
-under **Settings → API tokens**.
+## Passing on Bluetooth
+
+If a RAPT device or Tilt is too far from the hub but near the scale, the scale can pass on what it hears, like an
+[ESPHome relay](relay.md). That's off until you turn it on: open the scale's page and switch on **Pass on what it hears
+over Bluetooth** under **Scale**. It stays as you set it, also through updates and setting the scale up again. Removing
+the scale and adding it back starts with it off.
+
+It leaves a RogueBrew Scale board short of memory. While it's on, the board can't check for updates or send webhooks of
+its own to `https` addresses, like Discord. The hub's webhooks work as usual. To update the scale, switch it off first. A
+SuperMini has more memory and does it all.
+
+The hub gives each scale a relay token of its own for this, listed under **Settings → API tokens**.
 
 ## Keg up
 
@@ -173,7 +182,8 @@ empty weight; the rest stay in the hub. If you add a scale with a type of the sa
 ## Updates
 
 The scale updates itself, from its firmware's releases on GitHub, so the hub doesn't need new firmware of its own. It
-looks for a newer version every day, and its platforms' pages say when it has found one (**1.1.0 available**):
+looks for a newer version every day, and its platforms' pages say when it has found one (**1.1.0 available**). A
+RogueBrew Scale board can't look or update while it's [passing on Bluetooth](#passing-on-bluetooth).
 
 - **Update to …** has the scale download and install it, then restart on it. The hub waits for it to come back on the
   new version. Its settings, calibration and log stay as they were.

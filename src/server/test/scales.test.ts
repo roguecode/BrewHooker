@@ -23,6 +23,9 @@ import { WebhookService } from '../webhooks.js';
 import { AlertService } from '../alerts.js';
 import { Maintenance } from '../maintenance.js';
 import { buildServer, Settings } from '../server.js';
+import { CompositeScanner } from '../ble/composite.js';
+import { RAPT_COMPANY_ID } from '../ble/rapt.js';
+import { RelayHub } from '../ble/relays.js';
 import { UnavailableScanner } from '../ble/scanner.js';
 import type { PushService } from '../push.js';
 import { MqttService } from '../mqtt.js';
@@ -61,7 +64,7 @@ import {
   MockScaleUsb,
   PRETEND_BOARDS,
 } from '../scales/simulator.js';
-import { silent, tempStore, testIspindel, testScreens } from './helpers.js';
+import { CAPTURED, silent, tempStore, testIspindel, testScreens } from './helpers.js';
 
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -164,7 +167,7 @@ async function hub(
     alerts,
     push,
     maintenance: new Maintenance(t.store, silent, { backupDir: '', backupTime: '03:00', keep: 1, rawRetentionDays: 0 }),
-    scanner: new UnavailableScanner('test'),
+    scanner: new CompositeScanner(new UnavailableScanner('test'), new RelayHub(silent)),
     clock,
     settings,
     mqtt: new MqttService({ pills, brews, settings, version: 't' }, silent),
@@ -315,7 +318,7 @@ describe('RogueBrew Scales', () => {
     // It has the hub's key, where to report and relay to, and a relay token of its own.
     expect(fake.token).toMatch(/^[A-Za-z0-9_-]{16,64}$/);
     expect(fake.link.url).toMatch(/\/api\/scales\/report$/);
-    expect(fake.relay).toMatchObject({ enabled: true, url: expect.stringMatching(/\/api\/relay$/) as string });
+    expect(fake.relay).toMatchObject({ enabled: false, url: expect.stringMatching(/\/api\/relay$/) as string });
     expect(tokens.list()).toEqual([expect.objectContaining({ name: 'RogueBrew Scale Keezer', scope: 'relay' })]);
 
     const co2 = scaleDeviceId(fake.id, 0);
@@ -1228,16 +1231,175 @@ describe('RogueBrew Scales', () => {
     expect(after).toEqual(was);
   });
 
-  it('says straight away that its relay was switched on or off', async () => {
-    const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
-    const { app, scales } = await hub({ fakes: [fake] });
-    await scales.startSetup({ via: 'lan', address: fake.address, name: '' });
-    await finished(scales);
-    for (const relay of [false, true]) {
+  describe("a scale's Bluetooth relay", () => {
+    type Hub = Awaited<ReturnType<typeof hub>>;
+    const lan = (fake: FakeScale) => ({ via: 'lan' as const, address: fake.address, name: '' });
+    const add = async ({ scales }: Hub, input: Parameters<ScaleService['startSetup']>[0]) => {
+      const last = scales.setupProgress();
+      if (last) scales.forget(last.id);
+      await scales.startSetup(input);
+      expect(await finished(scales)).toMatchObject({ state: 'done' });
+    };
+    const switchTo = async ({ app }: Hub, fake: FakeScale, relay: boolean) => {
       const res = await app.inject({ method: 'PATCH', url: `/api/scales/${fake.id}`, headers: owner, payload: { relay } });
-      expect(res.json<ScaleBoard>().relay?.enabled).toBe(relay);
-      expect(fake.relay.enabled).toBe(relay);
-    }
+      expect(res.statusCode).toBe(200);
+      return res.json<ScaleBoard>().relay?.enabled;
+    };
+    /** The scale passes something on, with the address and key it has: how the hub answers. */
+    const passOn = async ({ app }: Hub, fake: FakeScale) =>
+      (
+        await app.inject({
+          method: 'POST',
+          url: new URL(fake.relay.url).pathname,
+          headers: { authorization: `Bearer ${fake.relay.token}` },
+          payload: {
+            relay: fake.name,
+            adverts: [{ address: '08:B6:1F:00:00:66', rssi: -68, manufacturerData: { [RAPT_COMPANY_ID]: CAPTURED.metricsFalling } }],
+          },
+        })
+      ).statusCode;
+    /** The hub started again on the same data, and heard from the scale since. */
+    const restarted = async ({ service }: Hub, fake: FakeScale) => {
+      const again = service();
+      again.load();
+      cleanups.push(() => again.stop());
+      again.start();
+      await until(() => again.get(fake.id)?.state === 'online');
+      await new Promise((r) => setTimeout(r, 60));
+      return again;
+    };
+
+    it.each(['lan', 'usb', 'wifi', 'code'] as const)(
+      'is off on a scale that was just added (%s), and works once switched on',
+      async (how) => {
+        const opts = { networks: NETWORKS, logEveryMs: 3_600_000 };
+        const fake = new FakeScale({ ...opts, model: 'rbscale-a', ...(how === 'wifi' ? {} : { onNetwork: 'Brewery' }) });
+        // Another hub had it on.
+        if (how === 'code') {
+          Object.assign(fake, { token: 'another-hubs-key-0123456789', hub: 'Shed' });
+          fake.relay = { enabled: true, url: 'http://192.0.2.9/api/relay', token: 'theirs' };
+        }
+        const h = await hub({ fakes: how === 'usb' ? [] : [fake] });
+        if (how === 'usb') await add(h, usbSetup);
+        else if (how === 'wifi')
+          await add(h, { via: 'wifi', hotspot: fake.hotspot!, ssid: 'Brewery', password: '', name: '', code: fake.code });
+        else await add(h, { ...lan(fake), ...(how === 'code' ? { code: fake.code } : {}) });
+        const scale = h.fakes[0]!;
+        expect(scale.relay.enabled).toBe(false);
+        expect(h.scales.get(scale.id)!.relay).toMatchObject({ enabled: false });
+        expect((await restarted(h, scale)).get(scale.id)!.relay).toMatchObject({ enabled: false });
+        expect(scale.relay.enabled).toBe(false);
+
+        expect(await switchTo(h, scale, true)).toBe(true);
+        expect(scale.relay.enabled).toBe(true);
+        expect(await passOn(h, scale)).toBe(200);
+        expect(await switchTo(h, scale, false)).toBe(false);
+        expect(scale.relay.enabled).toBe(false);
+      },
+    );
+
+    it('works once switched on though its token, not in use until then, was deleted', async () => {
+      const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+      const h = await hub({ fakes: [fake] });
+      await add(h, lan(fake));
+      h.tokens.remove(h.tokens.list()[0]!.id);
+      expect(await passOn(h, fake)).toBe(401);
+      expect(await switchTo(h, fake, true)).toBe(true);
+      expect(await passOn(h, fake)).toBe(200);
+      expect(h.tokens.list()).toHaveLength(1);
+    });
+
+    it.each([true, false])('stays as it was (%s) on a scale the hub has, whatever happens to either', async (on) => {
+      const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+      const h = await hub({ fakes: [fake] });
+      await add(h, lan(fake));
+      await switchTo(h, fake, on);
+      // Updated and restarted, with the hub at another address since.
+      fake.relay.url = 'http://192.0.2.9/api/relay';
+      fake.link.url = 'http://192.0.2.9/api/scales/report';
+      const again = await restarted(h, fake);
+      await until(() => fake.relay.url !== 'http://192.0.2.9/api/relay');
+      expect(fake.relay.enabled).toBe(on);
+      expect(again.get(fake.id)!.relay).toMatchObject({ enabled: on });
+      again.stop();
+      // Set up again: as it is, then after a factory reset.
+      await add(h, lan(fake));
+      expect(fake.relay.enabled).toBe(on);
+      fake.factoryReset();
+      await until(() => fake.hotspot !== null);
+      expect(fake.relay.enabled).toBe(false);
+      await add(h, { via: 'wifi', hotspot: fake.hotspot!, ssid: 'Brewery', password: '', name: '', code: fake.code });
+      expect(fake.relay.enabled).toBe(on);
+      expect(h.scales.get(fake.id)!.relay).toMatchObject({ enabled: on });
+      expect(await passOn(h, fake)).toBe(200);
+      // Removed and added afresh, it's a new one.
+      await h.scales.remove(fake.id);
+      await add(h, lan(fake));
+      expect(fake.relay.enabled).toBe(false);
+    });
+
+    it.each([true, false])("is left as it was switched on the scale's own page (%s)", async (on) => {
+      const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+      const h = await hub({ fakes: [fake] });
+      await add(h, lan(fake));
+      await switchTo(h, fake, !on);
+      fake.relay.enabled = on;
+      fake.cfg++;
+      await fake.tick();
+      await until(() => h.scales.get(fake.id)?.relay?.enabled === on);
+      await restarted(h, fake);
+      expect(fake.relay.enabled).toBe(on);
+    });
+
+    it.each(['lan', 'usb', 'wifi', 'code'] as const)(
+      'stays as the scale has it when set up again before the hub heard (%s)',
+      async (how) => {
+        const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+        const h = await hub({ fakes: how === 'usb' ? [] : [fake] });
+        await add(h, how === 'usb' ? usbSetup : lan(fake));
+        const scale = h.fakes[0]!;
+        for (const on of [true, false]) {
+          await switchTo(h, scale, !on);
+          // Switched on its own page, which the hub hasn't heard about.
+          scale.relay.enabled = on;
+          if (how === 'usb') await add(h, usbSetup);
+          else if (how === 'lan') await add(h, lan(scale));
+          else if (how === 'wifi') {
+            scale.openHotspot();
+            await add(h, { via: 'wifi', hotspot: scale.hotspot!, ssid: 'Brewery', password: '', name: '', code: scale.code });
+          } else {
+            // Another hub took it over since.
+            Object.assign(scale, { token: 'another-hubs-key-0123456789', hub: 'Shed' });
+            await add(h, { ...lan(scale), code: scale.code });
+          }
+          expect(scale.relay.enabled).toBe(on);
+          expect(h.scales.get(scale.id)!.relay).toMatchObject({ enabled: on });
+          expect(await passOn(h, scale)).toBe(200);
+        }
+      },
+    );
+
+    it('shows what the scale did when it is too short of memory to say so', async () => {
+      const fake = new FakeScale({ onNetwork: 'Brewery', networks: NETWORKS, logEveryMs: 3_600_000 });
+      const h = await hub({ fakes: [fake] });
+      await add(h, lan(fake));
+      fake.noRoom = /^POST .*settings/;
+      expect(await switchTo(h, fake, true)).toBe(true);
+      expect(await switchTo(h, fake, false)).toBe(false);
+      fake.noRoom = null;
+      fake.loseAnswers = 1;
+      expect(await switchTo(h, fake, true)).toBe(true);
+      // How it's doing, which the hub asks after the change.
+      fake.cutShort = /^GET .*info$/;
+      expect(await switchTo(h, fake, false)).toBe(false);
+      expect(fake.relay.enabled).toBe(false);
+      fake.cutShort = null;
+      // One it never had is still an error.
+      fake.loseRequests = 1;
+      const res = await h.app.inject({ method: 'PATCH', url: `/api/scales/${fake.id}`, headers: owner, payload: { relay: true } });
+      expect(res.statusCode).toBe(502);
+      expect(fake.relay.enabled).toBe(false);
+    });
   });
 
   it('cuts names to what a scale takes, which counts an accented letter as two', async () => {

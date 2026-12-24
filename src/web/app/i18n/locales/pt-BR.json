@@ -2810,7 +2810,6 @@
   "Turn {name} on": "Ligar {name}",
   "Updated to {version}": "Atualizado para {version}",
   "Waiting for it to start": "Aguardando ela iniciar",
-  "Weighs a CO2 cylinder or a keg (up to four on one scale) with load cells, so the hub knows what's left. It also passes on what it hears over Bluetooth, like a relay.": "Pesa um cilindro de CO2 ou um barril (até quatro numa mesma balança) com células de carga, para o hub saber quanto resta. Ela também repassa o que ouve por Bluetooth, como um repetidor.",
   "Weight": "Peso",
   "Weight unit": "Unidade de peso",
   "What it noticed": "O que ela detectou",
@@ -3012,5 +3011,9 @@
   "Same drink if the next pour starts within (seconds)": "Mesmo copo se a próxima vez começar em até (segundos)",
   "Small pour, up to ({unit})": "Quantidade pequena, até ({unit})",
   "Usually {value}.": "Normalmente {value}.",
-  "Pick a type": "Escolha um tipo"
+  "Pick a type": "Escolha um tipo",
+  "Weighs a CO2 cylinder or a keg (up to four on one scale) with load cells, so the hub knows what's left. It can also pass on what it hears over Bluetooth, like a relay, if you switch that on.": "Pesa um cilindro de CO2 ou um barril (até quatro numa mesma balança) com células de carga, para o hub saber quanto resta. Se você ativar, ela também repassa o que ouve por Bluetooth, como um repetidor.",
+  "Switch it on if a RAPT device or Tilt is out of the hub’s reach but near this scale.": "Ative se um dispositivo RAPT ou um Tilt estiver fora do alcance do hub, mas perto desta balança.",
+  "While it’s on, the scale is short of memory and can’t check for updates or send webhooks of its own to https addresses, like Discord. The hub’s webhooks work as usual.": "Enquanto estiver ativado, a balança fica com pouca memória e não consegue verificar atualizações nem enviar webhooks próprios para endereços https, como o Discord. Os webhooks do hub funcionam normalmente.",
+  "If a device is out of the hub’s reach, a RogueBrew Scale near it can pass on what it sends. Switch that on under Scale on the scale’s page: {scales}.": "Se um dispositivo estiver fora do alcance do hub, uma RogueBrew Scale perto dele pode repassar o que ele envia. Ative isso na página da balança, em Balança: {scales}."
 }

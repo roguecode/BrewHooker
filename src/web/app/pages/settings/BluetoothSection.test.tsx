@@ -2,9 +2,10 @@
 import { createElement } from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { BleStatus, Pill } from '@rapthooker/shared';
+import type { BleStatus, Pill, ScaleBoard } from '@rapthooker/shared';
+import { makeScale } from '../../test/render';
 
-const live = vi.hoisted(() => ({ ble: null as BleStatus | null, pills: [] as Pill[] }));
+const live = vi.hoisted(() => ({ ble: null as BleStatus | null, pills: [] as Pill[], scales: [] as ScaleBoard[] }));
 vi.mock('../../live', () => ({ useLive: () => live }));
 
 import { BluetoothSection } from './BluetoothSection';
@@ -70,6 +71,20 @@ describe('BluetoothSection', () => {
     live.pills = [];
     render(createElement(BluetoothSection));
     expect(screen.getByText(/Not listening: No Bluetooth adapter found/)).toBeTruthy();
+  });
+
+  it('names a scale that could be a relay, until it is switched on', () => {
+    live.ble = status();
+    live.pills = [];
+    live.scales = [makeScale({ name: 'Keezer' })];
+    const { unmount } = render(createElement(BluetoothSection));
+    expect(screen.getByRole('link', { name: 'Keezer' })).toBeTruthy();
+    unmount();
+
+    live.scales = [makeScale({ name: 'Keezer', relay: { enabled: true, heard: 0, sent: 0, lastError: '' } })];
+    render(createElement(BluetoothSection));
+    expect(screen.queryByRole('link', { name: 'Keezer' })).toBeNull();
+    live.scales = [];
   });
 
   it('says where Bluetooth was switched off, still listing the relays', () => {

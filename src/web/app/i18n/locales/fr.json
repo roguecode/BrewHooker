@@ -2810,7 +2810,6 @@
   "Turn {name} on": "Activer {name}",
   "Updated to {version}": "Mise à jour vers {version} terminée",
   "Waiting for it to start": "En attente de son démarrage",
-  "Weighs a CO2 cylinder or a keg (up to four on one scale) with load cells, so the hub knows what's left. It also passes on what it hears over Bluetooth, like a relay.": "Pèse une bouteille de CO2 ou un fût (jusqu'à quatre sur une même balance) avec des cellules de charge, pour que le hub sache ce qu'il reste. Elle transmet aussi ce qu'elle capte en Bluetooth, comme un relais.",
   "Weight": "Poids",
   "Weight unit": "Unité de poids",
   "What it noticed": "Ce qu'elle a relevé",
@@ -3012,5 +3011,9 @@
   "Same drink if the next pour starts within (seconds)": "Même verre si le service suivant commence dans les (secondes)",
   "Small pour, up to ({unit})": "Petite quantité, jusqu’à ({unit})",
   "Usually {value}.": "D’habitude : {value}.",
-  "Pick a type": "Choisissez un type"
+  "Pick a type": "Choisissez un type",
+  "Weighs a CO2 cylinder or a keg (up to four on one scale) with load cells, so the hub knows what's left. It can also pass on what it hears over Bluetooth, like a relay, if you switch that on.": "Pèse une bouteille de CO2 ou un fût (jusqu'à quatre sur une même balance) avec des cellules de charge, pour que le hub sache ce qu'il reste. Si vous l'activez, elle transmet aussi ce qu'elle capte en Bluetooth, comme un relais.",
+  "Switch it on if a RAPT device or Tilt is out of the hub’s reach but near this scale.": "Activez-le si un appareil RAPT ou un Tilt est hors de portée du hub, mais proche de cette balance.",
+  "While it’s on, the scale is short of memory and can’t check for updates or send webhooks of its own to https addresses, like Discord. The hub’s webhooks work as usual.": "Tant que c’est activé, la balance manque de mémoire et ne peut ni rechercher des mises à jour ni envoyer ses propres webhooks à des adresses https, comme Discord. Les webhooks du hub fonctionnent comme d’habitude.",
+  "If a device is out of the hub’s reach, a RogueBrew Scale near it can pass on what it sends. Switch that on under Scale on the scale’s page: {scales}.": "Si un appareil est hors de portée du hub, une RogueBrew Scale proche peut transmettre ce qu’il envoie. Activez-le sur la page de la balance, sous Balance : {scales}."
 }

@@ -264,7 +264,8 @@ becomes `hci0`, so leave `bluetooth.adapters` empty.
 ### Relays
 
 For a fermenter the Pi can't hear at all (a garage, a chest freezer), an ESP32 next to it can pass on what it hears
-over Wi-Fi. See [relay.md](relay.md).
+over Wi-Fi. See [relay.md](relay.md). A RogueBrew Scale near it can do the same, once you
+[switch that on](roguebrew-scale.md#passing-on-bluetooth).
 
 ### Without Bluetooth
 

@@ -10,6 +10,7 @@ import { DeviceArt, DeviceIntro } from './DeviceArt';
 import { IspindelPanel } from './IspindelTab';
 import { ScalePanel } from './ScaleTab';
 import { RaptControllerPanel } from './RaptControllerTab';
+import { ScaleRelayHint } from './ScaleRelayHint';
 import './devices.css';
 
 /** The kinds of device that can be added, in the order of the dialog's tabs. */
@@ -231,18 +232,21 @@ function BluetoothPanel({ kind, onAdded }: { kind: BluetoothKind; onAdded: () =>
         {found.length > 0 ? (
           found.map((n) => <NearbyCard key={n.address} pill={n} onAdded={onAdded} />)
         ) : (
-          <div className="device-listening">
-            <span className="radar-dot" aria-hidden="true" />
-            <p>
-              <strong>{about.listening()}</strong>
-              <br />
-              <span className="small muted">
-                {t(
-                  'Ones you added already, or chose to ignore, aren’t listed. Ignored ones are under Settings → Archived and ignored pills.',
-                )}
-              </span>
-            </p>
-          </div>
+          <>
+            <div className="device-listening">
+              <span className="radar-dot" aria-hidden="true" />
+              <p>
+                <strong>{about.listening()}</strong>
+                <br />
+                <span className="small muted">
+                  {t(
+                    'Ones you added already, or chose to ignore, aren’t listed. Ignored ones are under Settings → Archived and ignored pills.',
+                  )}
+                </span>
+              </p>
+            </div>
+            <ScaleRelayHint />
+          </>
         )}
       </section>
     </div>

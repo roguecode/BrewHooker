@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { encodeRaptB1, type IspindelInfo, type IspindelSetupProgress } from '@rapthooker/shared';
-import { makeBle, makeNearby, makePill, makeReading, renderWithHub, settle, toastTexts } from '../../test/render';
+import { makeBle, makeNearby, makePill, makeReading, makeScale, renderWithHub, settle, toastTexts } from '../../test/render';
 import { AddDeviceButton } from './AddDevice';
 
 vi.mock('../settings/copy', () => ({ copyText: vi.fn(async () => true) }));
@@ -110,6 +110,25 @@ describe('Add device', () => {
     const { dialog } = await open({ ble: makeBle({ state: 'off', offBy: 'settings', adapter: null, adapters: [] }) });
     expect(within(dialog).getByText('Bluetooth is switched off on this hub.')).toBeTruthy();
     expect(within(dialog).queryByText("Bluetooth isn't working.")).toBeNull();
+  });
+});
+
+describe('Add device: one only a scale can hear', () => {
+  const hint = /a RogueBrew Scale near it can pass on what it sends/;
+  const tilt = makeNearby({ address: 'TILT:RED', raptId: 'TILT:RED', kind: 'tilt' });
+
+  it('says which scales could pass it on once that is switched on, until it is heard', async () => {
+    const { dialog } = await open({ scales: [makeScale()], nearby: [tilt] });
+    expect(within(dialog).queryByText(hint)).toBeNull();
+    fireEvent.click(within(dialog).getByRole('tab', { name: /RAPT Pill/ }));
+    expect(within(dialog).getByText(hint)).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: 'Keezer' }).getAttribute('href')).toBe('#/pill/scale-3c84279a1b2c-0');
+  });
+
+  it('says nothing when there are none, or they do already', async () => {
+    const on = makeScale({ relay: { enabled: true, heard: 3, sent: 3, lastError: '' } });
+    const { dialog } = await open({ scales: [on] });
+    expect(within(dialog).queryByText(hint)).toBeNull();
   });
 });
 

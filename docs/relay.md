@@ -6,10 +6,10 @@ RAPT Laser Levels and Tilts) and passes what it hears on to BrewHooker. You can 
 Pi's own Bluetooth: every reading is still stored once, however many of them hear it. On a hub with no Bluetooth of its
 own (in a container, say: see [Without Bluetooth](pi-setup.md#without-bluetooth)), relays are how it hears them.
 
-The relay below is an ESP32 running [ESPHome](https://esphome.io). If you have a [RogueBrew Scale](roguebrew-scale.md),
-it's a relay already: the hub gives it a relay token when it sets it up, so there's nothing more to do. Anything else
-that can hear Bluetooth adverts and make an HTTP request can be a relay as well: see
-[Posting adverts yourself](#posting-adverts-yourself).
+The relay below is an ESP32 running [ESPHome](https://esphome.io). If you have a [RogueBrew Scale](roguebrew-scale.md)
+near the fermenter, it can be the relay instead: [switch that on](roguebrew-scale.md#passing-on-bluetooth) on its page,
+as it's off to begin with. There's no token to copy. Anything else that can hear Bluetooth adverts and make an HTTP
+request can be a relay as well: see [Posting adverts yourself](#posting-adverts-yourself).
 
 > **Untested:** the ESPHome configuration ([esphome-relay.yaml](esphome-relay.yaml)) follows ESPHome's current
 > documentation but hasn't been tried on real hardware yet. If it doesn't build or work, please open an issue with the

@@ -50,7 +50,7 @@ Kiosk mode, for an always-on screen in the brewery:
 - **RAPT Laser Level** (how full a keg is, experimental: not tried with a real one yet) ([guide](docs/laser-level.md)).
 - **RogueBrew Scale** (new): a scale that weighs your CO2 cylinders and kegs, so you can see what's left. The hub sets it
   up and looks after it for you (over USB it downloads the scale's firmware and puts it on), and the scale keeps its
-  firmware up to date itself. It doubles as a Bluetooth relay too ([guide](docs/roguebrew-scale.md)).
+  firmware up to date itself. It can be a Bluetooth relay too ([guide](docs/roguebrew-scale.md)).
 
 Press **Add device** on the dashboard to add any of them.
 

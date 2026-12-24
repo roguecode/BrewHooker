@@ -5943,6 +5943,11 @@
       "pages/Dashboard.tsx"
     ]
   },
+  "If a device is out of the hub’s reach, a RogueBrew Scale near it can pass on what it sends. Switch that on under Scale on the scale’s page: {scales}.": {
+    "files": [
+      "pages/devices/ScaleRelayHint.tsx"
+    ]
+  },
   "If BrewSpy shows odd gravity values, switch the gravity unit to °P.": {
     "files": [
       "pages/webhooks/strings.ts"
@@ -11631,6 +11636,11 @@
       "components/ImageLink.tsx"
     ]
   },
+  "Switch it on if a RAPT device or Tilt is out of the hub’s reach but near this scale.": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
+    ]
+  },
   "Switch it on within range of this hub (or a Bluetooth relay), with Bluetooth enabled and registered in the RAPT app.": {
     "files": [
       "pages/devices/RaptControllerTab.tsx"
@@ -14108,7 +14118,7 @@
       "pages/settings/BackupSection.tsx"
     ]
   },
-  "Weighs a CO2 cylinder or a keg (up to four on one scale) with load cells, so the hub knows what's left. It also passes on what it hears over Bluetooth, like a relay.": {
+  "Weighs a CO2 cylinder or a keg (up to four on one scale) with load cells, so the hub knows what's left. It can also pass on what it hears over Bluetooth, like a relay, if you switch that on.": {
     "files": [
       "pages/devices/ScaleTab.tsx"
     ]
@@ -14388,6 +14398,11 @@
   "While it records, for up to an hour, the hub listens to everything nearby. That keeps the Bluetooth radio busier, which can slow a Pi 3's Wi-Fi.": {
     "files": [
       "pages/settings/RecorderPanel.tsx"
+    ]
+  },
+  "While it’s on, the scale is short of memory and can’t check for updates or send webhooks of its own to https addresses, like Discord. The hub’s webhooks work as usual.": {
+    "files": [
+      "pages/pill/ScalePanel.tsx"
     ]
   },
   "Why: {reason}": {

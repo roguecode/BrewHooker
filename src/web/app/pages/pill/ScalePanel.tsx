@@ -582,6 +582,9 @@ function EventList({ pill }: { pill: Pill }) {
   );
 }
 
+/** The RogueBrew Scale boards (an ESP32-C3) haven't the memory for Bluetooth and https at once. The SuperMini has. */
+const relayCosts = (model: string): boolean => model.startsWith('rbscale');
+
 /**
  * The scale this platform is on: how it's doing, its other platforms, relaying, its firmware (it updates itself, from
  * its firmware's releases: the hub has it look, and install what it found), and removing it.
@@ -704,7 +707,7 @@ function BoardSection({ board, pill, isOwner }: { board: ScaleBoard; pill: Pill;
       </ul>
 
       {isOwner && (
-        <div className="row">
+        <div className="scale-relay">
           <label className="row" style={{ gap: '0.5rem' }}>
             <Switch
               on={board.relay?.enabled ?? false}
@@ -714,6 +717,17 @@ function BoardSection({ board, pill, isOwner }: { board: ScaleBoard; pill: Pill;
             />
             <span>{t('Pass on what it hears over Bluetooth (a relay)')}</span>
           </label>
+          <p className="hint">
+            {t('Switch it on if a RAPT device or Tilt is out of the hub’s reach but near this scale.')}
+            {relayCosts(board.model) && (
+              <>
+                {' '}
+                {t(
+                  'While it’s on, the scale is short of memory and can’t check for updates or send webhooks of its own to https addresses, like Discord. The hub’s webhooks work as usual.',
+                )}
+              </>
+            )}
+          </p>
         </div>
       )}
       {isOwner && board.selfUpdates === false && (

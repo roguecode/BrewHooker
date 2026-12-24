@@ -177,6 +177,10 @@
   margin: 0;
 }
 
+.scale-relay-hint a {
+  text-decoration: underline;
+}
+
 .radar-dot {
   flex: none;
   width: 0.7rem;
