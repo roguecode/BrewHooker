@@ -1,6 +1,8 @@
 #pragma once
 #include <Arduino.h>
 
+#include "picture.h"
+
 namespace display {
 
 static const uint16_t WHITE = 0xFFFF;
@@ -23,7 +25,7 @@ void setBrightness(uint8_t percent);
 // The screen's own details: the logo, a title, a few label and value lines and a status line.
 void showInfo(const String& title, const Line* lines, size_t count, const String& status, uint16_t statusColor);
 // Draws a JPEG over the whole screen. Checks it first, so a bad picture leaves the last one up.
-bool drawJpeg(const uint8_t* data, size_t len, String& error);
+bool drawJpeg(const Picture& picture, String& error);
 // A small line over the bottom of the picture, for when something's wrong.
 void showBanner(const String& text, uint16_t color);
 void showProgress(const String& title, const String& detail, int percent);
