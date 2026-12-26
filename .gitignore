@@ -23,6 +23,7 @@ firmware/screen/sdkconfig.*
 firmware/screen/dependencies.lock
 firmware/screen/CMakeLists.txt
 firmware/screen/test/host/*.exe
+firmware/screen/test/host/*.o
 firmware/screen/test/host/*.pdb
 firmware/hub/build/
 firmware/hub/build-*/

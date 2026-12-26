@@ -340,6 +340,8 @@ BrewHooker running on a computer, then add it to the Docker hub from **Found on 
   only, no MAC address filter, and room for another device.
 - **The screen shows as offline.** It hasn't fetched a picture for a while: check it has power, then look at its
   screen. **Find on network** follows a screen that has a new address.
+- **Picture too big** under the picture. The screen has run short of memory: restart it, then update its firmware
+  (1.1.4 fixes this).
 - **It says it belongs to another hub.** Add it from **Found on your network** with the code it shows, or reset it from
   the hub that has it.
 - **Find on network doesn't find it.** Type the IP address the screen shows under **Find on network**.

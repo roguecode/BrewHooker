@@ -19,6 +19,11 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 - Readings are stored with a new `pressure` column (empty for every other device). Older versions ignore it and keep
   the readings, and list a Pressure Controller without recording it
 
+### Fixed
+
+- Screens no longer get stuck on "Picture too big" after running for days. Update the screen's firmware (1.1.4) from
+  **Screens**
+
 ## [0.13.0] - 2026-12-21
 
 ### Added
