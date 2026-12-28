@@ -18,6 +18,7 @@ import {
   raptControllerKindFrom,
   raptIdFromAddress,
   slopePerDay,
+  thingNameFits,
   tiltGravity,
   vesselFill,
   type Brew,
@@ -110,6 +111,8 @@ interface PillState {
   latest: RawReading | null;
   /** Fingerprints of the last few readings: a pill re-sends its previous reading before each new one. */
   recent: string[];
+  /** The last few temperatures it sent, newest first: a RAPT controller using it as its sensor may be showing any of them. */
+  temps: number[];
   gaps: number[];
   online: boolean;
   derived: Derived;
@@ -128,6 +131,14 @@ interface PillState {
   b1Samples: B1Sample[];
   /** Monotonic time of the paired Pill transmission last used to record a built-in probe reading. */
   lastProbePillMono: number | null;
+  /** The paired Pill's latest transmission (monotonic time), until it's been seen whether the controller switched sensor. */
+  pillSentMono: number | null;
+  /** Whether the controller switched sensor around each of the paired Pill's last transmissions (see onOwnProbe()). */
+  sensorSwitches: boolean[];
+  /** The latest encrypted advert, to check a new thingName against. */
+  b1Hex: string | null;
+  /** Whether the thingName decrypts what the device sends (see thingNameFits()), or null until that's known. */
+  thingNameFits: boolean | null;
 }
 
 interface B1Sample {
@@ -191,7 +202,13 @@ export const THERMOMETER_SAMPLE_MS = 60_000;
 const CONTROLLER_MEDIAN_MS = 15_000;
 /** Window around a paired Pill's transmission in which a RAPT controller exposes its built-in probe reading. */
 const PROBE_WINDOW_MS = 15_000;
-const B1_HISTORY_MS = 30_000;
+/** Long enough to look back at both sides of a Pill's transmission once its window has passed. */
+const B1_HISTORY_MS = 45_000;
+const B1_HISTORY = 60;
+/** Adverts heard in that window for it to say anything: a controller sends one about every 2 s. */
+const PROBE_MIN_SAMPLES = 6;
+const SENSOR_SWITCHES = 20;
+const SENSOR_SWITCHES_MIN = 4;
 
 const median = (xs: number[]): number | null => {
   if (xs.length === 0) return null;
@@ -199,6 +216,14 @@ const median = (xs: number[]): number | null => {
   const mid = Math.floor(s.length / 2);
   return s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
 };
+
+/**
+ * Whether a controller set to record only its built-in probe is on that probe all the time. One using a Pill as its
+ * sensor jumps to its probe's temperature for 2–6 s when that Pill transmits. Adverts can be 6 s apart, so the hub
+ * misses some of those: only when there's hardly ever a jump is everything it sends the probe's.
+ */
+const onOwnProbe = (switches: readonly boolean[]): boolean =>
+  switches.length >= SENSOR_SWITCHES_MIN && switches.filter(Boolean).length * 10 <= switches.length;
 
 const NO_DERIVED: Derived = { velocity: null, smoothed: null, caught: null };
 const NO_INFO: PillInfo = { firmware: null, deviceType: null, payloadVersion: null };
@@ -537,6 +562,7 @@ export class PillService extends EventEmitter {
         rssi: latest?.rssi ?? null,
         latest,
         recent: recentRows.slice(0, RECENT).map((r) => fingerprintOf(r)),
+        temps: recentRows.slice(0, RECENT).map((r) => r.temp),
         gaps,
         online: false,
         derived: NO_DERIVED,
@@ -548,6 +574,10 @@ export class PillService extends EventEmitter {
         beaconMono: null,
         b1Samples: [],
         lastProbePillMono: null,
+        pillSentMono: null,
+        sensorSwitches: [],
+        b1Hex: null,
+        thingNameFits: null,
       };
       state.online = this.isOnline(state);
       this.refreshDerived(state);
@@ -669,7 +699,7 @@ export class PillService extends EventEmitter {
       exclusions: s.config.exclusions,
       ...(s.config.vessel ? { vessel: s.config.vessel } : {}),
       ...(s.config.kind === 'laser-level' ? { servingUnit: s.config.servingUnit ?? null } : {}),
-      ...(isRaptEncrypted(s.config.kind) ? { hasThingName: Boolean(s.config.thingName) } : {}),
+      ...(isRaptEncrypted(s.config.kind) ? { hasThingName: Boolean(s.config.thingName), thingNameFits: s.thingNameFits } : {}),
       ...(isRaptController(s.config.kind)
         ? {
             probeOnly: Boolean(s.config.probeOnly),
@@ -849,6 +879,7 @@ export class PillService extends EventEmitter {
       rssi: near?.rssi ?? null,
       latest: null,
       recent: this.nearbyRecent.get(addr) ?? [],
+      temps: near?.latest ? [near.latest.temp] : [],
       gaps: [],
       online: false,
       derived: NO_DERIVED,
@@ -860,6 +891,10 @@ export class PillService extends EventEmitter {
       beaconMono: near?.beaconMono ?? null,
       b1Samples: [],
       lastProbePillMono: null,
+      pillSentMono: null,
+      sensorSwitches: [],
+      b1Hex: near?.b1Hex ?? null,
+      thingNameFits: null,
     };
     // A pill removed earlier may have left nothing behind; make sure its id is free.
     this.store.deletePill(id);
@@ -869,6 +904,7 @@ export class PillService extends EventEmitter {
     // Start recording with what it last sent, so the dashboard isn't empty until its next transmission. Its fingerprint
     // stays in `recent` so the pill re-sending it isn't stored again. Before the clock is trusted it's only shown.
     const heardB1 = isRaptEncrypted(kind) && thingName && near?.b1Hex ? decryptRaptB1(near.b1Hex, thingName) : null;
+    state.thingNameFits = heardB1 && thingNameFits(heardB1);
     let initialControllerReading: RawReading | null = null;
     if (heardB1 && near && kind === 'pressure-controller') {
       const beacon = heardB1.validHexFormat ? pressureBeacon(heardB1) : null;
@@ -943,10 +979,19 @@ export class PillService extends EventEmitter {
     if (patch.servingUnit !== undefined) s.config.servingUnit = patch.servingUnit ? { ...patch.servingUnit } : null;
     if (patch.thingName !== undefined) {
       s.config.thingName = patch.thingName.trim();
+      const heard = s.b1Hex ? decryptRaptB1(s.b1Hex, s.config.thingName) : null;
+      s.thingNameFits = heard && thingNameFits(heard);
       if (detected && detected !== s.config.kind) {
         s.config.kind = detected;
         s.config.info = { ...s.config.info, deviceType: ENCRYPTED_DEVICE_TYPE[detected] };
       }
+    }
+    if (
+      (patch.probeOnly !== undefined && patch.probeOnly !== Boolean(s.config.probeOnly)) ||
+      (patch.linkedPillId !== undefined && patch.linkedPillId !== (s.config.linkedPillId ?? null))
+    ) {
+      s.sensorSwitches = [];
+      s.pillSentMono = null;
     }
     if (patch.probeOnly !== undefined) {
       if (patch.probeOnly && !s.config.probeOnly) s.lastSampleMono = null;
@@ -1070,18 +1115,24 @@ export class PillService extends EventEmitter {
       }
       const beacon = beaconOf(decoded);
       if (beacon) takeBeacon(s, beacon, a);
+      const dec =
+        decoded.kind === 'b1' && isRaptEncrypted(s.config.kind) && s.config.thingName
+          ? decryptRaptB1(decoded.rawHex, s.config.thingName)
+          : null;
+      if (decoded.kind === 'b1' && dec) {
+        s.b1Hex = decoded.rawHex;
+        if (this.checkThingName(s, dec)) changed = true;
+      }
       if (decoded.kind === 'thermometer') {
         takeThermo(s, decoded.temp, a);
-      } else if (decoded.kind === 'b1' && s.config.kind === 'pressure-controller' && s.config.thingName) {
+      } else if (decoded.kind === 'b1' && s.config.kind === 'pressure-controller') {
         // Its pressure and gas temperature, taken as a reading once a minute (see BEACON_KINDS).
-        const dec = decryptRaptB1(decoded.rawHex, s.config.thingName);
         if (dec?.validHexFormat) {
           if (s.raptId !== dec.embeddedMac) s.raptId = dec.embeddedMac;
           const reading = pressureBeacon(dec);
           if (reading) takeBeacon(s, reading, a);
         }
-      } else if (decoded.kind === 'b1' && isRaptController(s.config.kind) && s.config.thingName) {
-        const dec = decryptRaptB1(decoded.rawHex, s.config.thingName);
+      } else if (decoded.kind === 'b1' && isRaptController(s.config.kind)) {
         if (dec?.validControllerFormat) {
           if (s.raptId !== dec.embeddedMac) s.raptId = dec.embeddedMac;
           if (dec.temperatureC !== null && !a.cached) {
@@ -1089,7 +1140,7 @@ export class PillService extends EventEmitter {
             s.b1Samples = [
               ...s.b1Samples.filter((x) => x.mono >= cutoff),
               { at: a.at, mono: a.mono, temp: dec.temperatureC, rssi: a.rssi ?? s.rssi },
-            ].slice(-40);
+            ].slice(-B1_HISTORY);
           } else if (dec.temperatureC !== null && a.cached && s.b1Samples.length === 0) {
             s.thermo = dec.temperatureC;
           }
@@ -1110,8 +1161,9 @@ export class PillService extends EventEmitter {
         const { sg, temp, velocity, battery, x, y, z } = decoded.metrics;
         const raw: RawReading = { ts: a.at, sg, temp, velocity, battery, rssi: a.rssi ?? s.rssi, x, y, z, flags: flagsOf(sg) };
         if (a.cached) s.lastHeardAt = Math.max(s.lastHeardAt ?? 0, a.at);
+        s.temps = [temp, ...s.temps].slice(0, RECENT);
         this.record(s, raw, a.mono, true);
-        if (!a.cached) this.sampleLinkedControllers(s, temp, a.mono);
+        if (!a.cached) this.sampleLinkedControllers(s, a.mono);
         changed = true;
       }
     }
@@ -1138,12 +1190,22 @@ export class PillService extends EventEmitter {
     if (changed || wasOnline !== s.online) this.emitPill(s);
   }
 
+  /** Notes whether a decrypted advert shows the thingName fits. Returns whether that's changed. */
+  private checkThingName(s: PillState, dec: DecodedRaptB1): boolean {
+    const fits = thingNameFits(dec);
+    if (fits === null || fits === s.thingNameFits) return false;
+    s.thingNameFits = fits;
+    if (!fits) this.log.warn({ id: s.id }, "can't read what an encrypted RAPT device sends: its thingName doesn't fit");
+    return true;
+  }
+
   private sampleController(s: PillState, a: Advert): boolean {
+    this.checkSensorSwitch(s, a.mono);
     const linked = s.config.probeOnly && s.config.linkedPillId ? this.pills.get(s.config.linkedPillId) : undefined;
     const pillActive =
       linked && !linked.config.archived && this.isOnline(linked) && linked.lastHeardMono !== null && linked.latest !== null;
-    if (pillActive) {
-      return this.tryProbeFromWindow(s, linked.latest!.temp, linked.lastHeardMono!);
+    if (pillActive && !onOwnProbe(s.sensorSwitches)) {
+      return this.tryProbeFromWindow(s, linked, linked.lastHeardMono!);
     }
     if (!sampleDue(s.lastSampleMono, a.mono)) return false;
     const recent = s.b1Samples.filter((x) => x.mono >= a.mono - CONTROLLER_MEDIAN_MS).map((x) => x.temp);
@@ -1154,23 +1216,42 @@ export class PillService extends EventEmitter {
     return true;
   }
 
+  /** Once the window around a paired Pill's transmission has passed: did the controller switch sensor in it? */
+  private checkSensorSwitch(s: PillState, mono: number): void {
+    const sent = s.pillSentMono;
+    if (sent === null || mono - sent <= PROBE_WINDOW_MS) return;
+    s.pillSentMono = null;
+    const temps = s.b1Samples.filter((x) => Math.abs(x.mono - sent) <= PROBE_WINDOW_MS).map((x) => Math.round(x.temp * 10));
+    if (temps.length < PROBE_MIN_SAMPLES) return;
+    s.sensorSwitches = [...s.sensorSwitches, Math.max(...temps) - Math.min(...temps) >= 2].slice(-SENSOR_SWITCHES);
+  }
+
   /** When a paired Pill transmits, check any `probeOnly` controllers for the brief probe reading sent right before/after. */
-  private sampleLinkedControllers(pill: PillState, pillTemp: number, pillMono: number): void {
+  private sampleLinkedControllers(pill: PillState, pillMono: number): void {
     for (const ctl of this.pills.values()) {
       if (ctl.config.archived || !isRaptController(ctl.config.kind) || !ctl.config.probeOnly || ctl.config.linkedPillId !== pill.id) {
         continue;
       }
-      if (this.tryProbeFromWindow(ctl, pillTemp, pillMono)) {
+      // A Pill that re-sends a reading the hub missed is still one transmission.
+      ctl.pillSentMono ??= pillMono;
+      if (onOwnProbe(ctl.sensorSwitches)) continue;
+      if (this.tryProbeFromWindow(ctl, pill, pillMono)) {
         ctl.online = this.isOnline(ctl);
         this.emitPill(ctl);
       }
     }
   }
 
-  private tryProbeFromWindow(ctl: PillState, pillTemp: number, pillMono: number): boolean {
+  /**
+   * Records the built-in probe reading in the window around a paired Pill's transmission: one that isn't the Pill's. Until
+   * the controller has the new reading it still shows an earlier one of the Pill's, so it can't be any of those either.
+   */
+  private tryProbeFromWindow(ctl: PillState, pill: PillState, pillMono: number): boolean {
     if (ctl.lastProbePillMono === pillMono) return false;
-    const roundedPill = Math.round(pillTemp * 10) / 10;
-    const hit = ctl.b1Samples.find((x) => Math.abs(x.mono - pillMono) <= PROBE_WINDOW_MS && Math.abs(x.temp - roundedPill) >= 0.2);
+    const tenths = (temp: number) => Math.round(temp * 10);
+    const hit = ctl.b1Samples.find(
+      (x) => Math.abs(x.mono - pillMono) <= PROBE_WINDOW_MS && pill.temps.every((p) => Math.abs(tenths(x.temp) - tenths(p)) >= 2),
+    );
     if (!hit || !sampleDue(ctl.lastSampleMono, hit.mono)) return false;
     ctl.lastSampleMono = hit.mono;
     ctl.lastProbePillMono = pillMono;

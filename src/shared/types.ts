@@ -182,7 +182,15 @@ export interface Pill {
    * itself is never sent).
    */
   hasThingName?: boolean;
-  /** For a RAPT controller/chamber paired with a Pill: record only its built-in probe readings during Pill transmissions. */
+  /**
+   * Whether that thingName decrypts what the device sends: false when it's another device's, so nothing is recorded.
+   * Null until the hub has heard it. Missing from hubs from before this.
+   */
+  thingNameFits?: boolean | null;
+  /**
+   * For a RAPT controller/chamber paired with a Pill: record only its built-in probe readings during Pill transmissions.
+   * One that turns out to send nothing but its own probe's temperature is recorded as usual.
+   */
   probeOnly?: boolean;
   /** The Pill on this hub paired as a RAPT controller/chamber's sensor, when `probeOnly` uses it. */
   linkedPillId?: string | null;

@@ -613,6 +613,21 @@ describe('diagnostics', () => {
     expect(maskPayload(RAPT_COMPANY_ID, CAPTURED.metricsFalling)).toBe(CAPTURED.metricsFalling);
   });
 
+  it('zeroes it in encrypted, Pill summary and Laser Level payloads too', () => {
+    const mac = '08b61f000066';
+    const none = '000000000000';
+    for (const [before, after] of [
+      ['5054b1', 'ef1f5c4357355e1f441b'],
+      ['5054b7', '013261227502711cf0000002000113'],
+      ['5054a1', '20013001140a03c409ff'],
+      ['5054a12001', '0114'],
+    ]) {
+      expect(maskPayload(RAPT_COMPANY_ID, before + mac + after)).toBe(before + none + after);
+    }
+    // Just "PT" A1: no address to hide.
+    expect(maskPayload(RAPT_COMPANY_ID, '5054a1')).toBe('5054a1');
+  });
+
   it('builds a bundle with nothing personal in it', () => {
     const { store, config } = setup();
     const scannerListeners: ((a: Advert) => void)[] = [];

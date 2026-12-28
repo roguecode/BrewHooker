@@ -525,6 +525,11 @@
       "pages/screens/ScreenEditor.tsx"
     ]
   },
+  "{name} is on firmware {firmware}, which has no thingName. Update it to 2.0 or newer (on the device: Settings, then Check for OTA update), then copy its page source again.": {
+    "files": [
+      "components/NoThingName.tsx"
+    ]
+  },
   "{name} is restarting": {
     "files": [
       "pages/screens/ScreenEditor.tsx"
@@ -7339,9 +7344,7 @@
   },
   "No thingName found in that text. Open the device's own page on brew.rapt.io and copy its page source.": {
     "files": [
-      "pages/devices/RaptControllerTab.tsx",
-      "pages/pill/ControllerSettings.tsx",
-      "pages/settings/RecorderPanel.tsx"
+      "components/NoThingName.tsx"
     ]
   },
   "No tokens yet.": {
@@ -8828,6 +8831,11 @@
   "RAPT Fermentation Chamber": {
     "files": [
       "pages/devices/RaptControllerTab.tsx"
+    ]
+  },
+  "RAPT hasn't given {name} a thingName yet. Check it's been moved over in the RAPT Brew app, then copy its page source again.": {
+    "files": [
+      "components/NoThingName.tsx"
     ]
   },
   "RAPT Pressure Controller": {
@@ -10809,6 +10817,11 @@
       "pages/devices/ispindelApi.ts"
     ]
   },
+  "That page lists all your devices. Open the device's own page and copy that page source instead:": {
+    "files": [
+      "components/NoThingName.tsx"
+    ]
+  },
   "That's more than 10 °C out: check the number and that both are in the same liquid.": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
@@ -11090,6 +11103,11 @@
       "pages/settings/BackupSection.tsx"
     ]
   },
+  "The hub hears it but can't read what it sends, so nothing is recorded. Copy the page source from its own page on brew.rapt.io (not a Pill's) and paste it under Update thingName in the settings below.": {
+    "files": [
+      "pages/pill/PillPage.tsx"
+    ]
+  },
   "The hub is away talking to the iSpindel. This page reconnects by itself when it's back.": {
     "files": [
       "pages/devices/IspindelTab.tsx"
@@ -11183,6 +11201,11 @@
   "The hub uses it once it restarts.": {
     "files": [
       "pages/settings/HardwareSection.tsx"
+    ]
+  },
+  "The hub won't be able to read what it sends. Open the device's own page on brew.rapt.io (not a Pill's) and copy its page source again.": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx"
     ]
   },
   "The hub's only connection is Wi-Fi, so it's off your network for a minute or two while it talks to the screen. This page reconnects by itself.": {
@@ -11603,6 +11626,11 @@
       "pages/settings/DangerZoneSection.tsx"
     ]
   },
+  "This device": {
+    "files": [
+      "components/NoThingName.tsx"
+    ]
+  },
   "This device can't see a screen BrewHooker knows.": {
     "files": [
       "pages/screens/BrowserSetup.tsx"
@@ -11743,6 +11771,13 @@
   "This screen belongs to another hub. Reset it from that hub, or add it from Found on your network.": {
     "files": [
       "pages/screens/SetupPanel.tsx"
+    ]
+  },
+  "This thingName doesn't fit the device.": {
+    "files": [
+      "pages/devices/RaptControllerTab.tsx",
+      "pages/pill/ControllerSettings.tsx",
+      "pages/pill/PillPage.tsx"
     ]
   },
   "This webhook's interval, seconds": {

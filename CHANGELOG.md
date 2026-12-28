@@ -5,6 +5,18 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A warning when a RAPT controller's thingName isn't the right one, before adding it and on its page
+- Pasting a RAPT page without a thingName now says why: it's your dashboard, or the device needs newer firmware
+- API: `thingNameFits` on RAPT controllers (`null` until the hub has heard it)
+
+### Fixed
+
+- "Built-in probe only" recording nothing when the controller uses its own probe
+- "Built-in probe only" recording the Pill's temperature while the beer cools or warms
+- Bluetooth addresses left in the diagnostics file by some RAPT devices
+
 ## [0.14.0] - 2026-12-26
 
 ### Added

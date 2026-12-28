@@ -3,7 +3,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { AlertEvent } from '@rapthooker/shared';
 import type { ChartAnnotation } from '../../components/annotations';
-import { makeBrew, makePill, makeReading, renderWithHub } from '../../test/render';
+import { makeBrew, makePill, makeReading, renderWithHub, settle, toastTexts } from '../../test/render';
 import { PillPage } from './PillPage';
 
 const chart = vi.hoisted(() => ({ annotations: [] as ChartAnnotation[] }));
@@ -49,6 +49,28 @@ describe('pill page', () => {
       'pill.settings': true,
       'pill.history': false,
     });
+  });
+
+  it("says when a controller's thingName doesn't fit, until it does", async () => {
+    const warning = "This thingName doesn't fit the device.";
+    const pill = makePill({ kind: 'temp-controller', hasThingName: true, thingNameFits: false });
+    const view = await renderWithHub(<PillPage id={pill.id} />, {
+      pills: [pill],
+      routes: { 'PATCH /api/pills/*': pill },
+    });
+    expect(screen.getByRole('status').textContent).toContain(warning);
+
+    // Another wrong one: said straight away, and what was pasted stays to be corrected.
+    fireEvent.click(toggle('Temperature Controller settings'));
+    const paste = screen.getByLabelText('New page source or thingName') as HTMLTextAreaElement;
+    fireEvent.change(paste, { target: { value: 'TempController-99999999-2222-4333-8444-555555555555' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Update key' }));
+    await settle();
+    expect(toastTexts().join()).toContain(warning);
+    expect(paste.value).not.toBe('');
+
+    await view.push({ type: 'pill', pill: { ...pill, thingNameFits: true } });
+    expect(screen.queryByText(warning, { selector: '.notice strong' })).toBeNull();
   });
 
   it("shows a pill's history since the brew started, or the last day without one", async () => {
