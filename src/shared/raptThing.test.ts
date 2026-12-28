@@ -173,7 +173,7 @@ describe('raptThing', () => {
     const page = (json: string) => `<script>self.__next_f.push([1,${JSON.stringify(json)}])</script>`;
     const detail = (firmware: string) =>
       page(
-        `7:[false,{"deferredTabs":true,"detail":{"macAddress":"e0-e2-e6-96-b6-10_HASH1","name":"Fridge","firmwareVersion":"${firmware}","thingName":null,"rssi":-49,"deviceType":"TemperatureController"}}]\n`,
+        `7:[false,{"deferredTabs":true,"detail":{"macAddress":"f0-0d-5e-ed-00-10_HASH1","name":"Fridge","firmwareVersion":"${firmware}","thingName":null,"rssi":-49,"deviceType":"TemperatureController"}}]\n`,
       );
     for (const [firmware, outdated] of [
       ['1.5.0', true],
@@ -191,13 +191,13 @@ describe('raptThing', () => {
     // The dashboard: only the devices that need a thingName, by the name they have there.
     const dashboard =
       page(
-        '2d:[["$","$L3a",null,{"href":"/devices/pill/c4-5b-be-b2-be-08_HASH2","aria-label":"Red Pill","className":"x"}],' +
-          '["$","$L3a",null,{"href":"/devices/temperature-controller/e0-e2-e6-96-b6-10_HASH1","aria-label":"Fridge","className":"x"}]]\n',
-      ) + '<a aria-label="Fridge" class="x" href="/devices/temperature-controller/e0-e2-e6-96-b6-10_HASH1"></a>';
+        '2d:[["$","$L3a",null,{"href":"/devices/pill/f0-0d-5e-ed-00-02_HASH2","aria-label":"Red Pill","className":"x"}],' +
+          '["$","$L3a",null,{"href":"/devices/temperature-controller/f0-0d-5e-ed-00-10_HASH1","aria-label":"Fridge","className":"x"}]]\n',
+      ) + '<a aria-label="Fridge" class="x" href="/devices/temperature-controller/f0-0d-5e-ed-00-10_HASH1"></a>';
     expect(extractRaptThings(dashboard)).toEqual([]);
     expect(whyNoRaptThing(dashboard)).toEqual({
       reason: 'device-list',
-      devices: [{ name: 'Fridge', url: 'https://brew.rapt.io/devices/temperature-controller/e0-e2-e6-96-b6-10_HASH1' }],
+      devices: [{ name: 'Fridge', url: 'https://brew.rapt.io/devices/temperature-controller/f0-0d-5e-ed-00-10_HASH1' }],
     });
 
     expect(whyNoRaptThing('<html><body><h1>Sign in to RAPT</h1></body></html>')).toBeNull();

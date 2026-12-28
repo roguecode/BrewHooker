@@ -273,36 +273,36 @@ describe('Add device: iSpindel', () => {
     const thing = 'TempController-11111111-2222-4333-8444-555555555555';
     const other = 'TempController-99999999-2222-4333-8444-555555555555';
     const nearbyB1 = makeNearby({
-      address: 'E0:E2:E6:96:B6:12',
-      raptId: 'E0:E2:E6:96:B6:10',
+      address: 'F0:0D:5E:ED:00:12',
+      raptId: 'F0:0D:5E:ED:00:10',
       kind: 'temp-controller',
       latest: null,
-      b1Hex: encodeRaptB1('e0e2e696b610', '0a482500', '03f000', thing),
+      b1Hex: encodeRaptB1('f00d5eed0010', '0a482500', '03f000', thing),
     });
     const { dialog } = await open({ nearby: [nearbyB1] });
     const paste = within(dialog).getByLabelText('Page source (or thingName) from brew.rapt.io');
     const warning = "This thingName doesn't fit the device.";
 
-    for (const text of [other, `{"macAddress":"e0-e2-e6-96-b6-10","thingName":"${other}"}`]) {
+    for (const text of [other, `{"macAddress":"f0-0d-5e-ed-00-10","thingName":"${other}"}`]) {
       fireEvent.change(paste, { target: { value: text } });
       expect(within(dialog).getByText(warning)).toBeTruthy();
       expect(within(dialog).queryByText(/^Matches/)).toBeNull();
     }
     fireEvent.change(paste, { target: { value: thing } });
-    expect(within(dialog).getByText('Matches E0:E2:E6:96:B6:10 (6.3 °C)')).toBeTruthy();
+    expect(within(dialog).getByText('Matches F0:0D:5E:ED:00:10 (6.3 °C)')).toBeTruthy();
     expect(within(dialog).queryByText(warning)).toBeNull();
   });
 
   it('says what to do when the pasted page has no thingName', async () => {
     const { dialog } = await open({
-      nearby: [makeNearby({ kind: 'temp-controller', latest: null, b1Hex: encodeRaptB1('e0e2e696b610', '0a482500', '03f000', 'x') })],
+      nearby: [makeNearby({ kind: 'temp-controller', latest: null, b1Hex: encodeRaptB1('f00d5eed0010', '0a482500', '03f000', 'x') })],
     });
     const paste = within(dialog).getByLabelText('Page source (or thingName) from brew.rapt.io');
 
     fireEvent.change(paste, { target: { value: '{"name":"Fridge","firmwareVersion":"1.5.0","thingName":null}' } });
     expect(within(dialog).getByText(/^Fridge is on firmware 1\.5\.0, which has no thingName\. Update it to 2\.0 or newer/)).toBeTruthy();
 
-    const path = '/devices/temperature-controller/e0-e2-e6-96-b6-10_HASH1';
+    const path = '/devices/temperature-controller/f0-0d-5e-ed-00-10_HASH1';
     fireEvent.change(paste, { target: { value: `{"href":"${path}","aria-label":"Fridge"}` } });
     expect(within(dialog).getByText(/^That page lists all your devices/)).toBeTruthy();
     expect(within(dialog).getByRole('link', { name: 'Fridge' }).getAttribute('href')).toBe(`https://brew.rapt.io${path}`);
