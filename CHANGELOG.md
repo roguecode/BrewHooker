@@ -5,6 +5,8 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-28
+
 ### Added
 
 - A warning when a RAPT controller's thingName isn't the right one, before adding it and on its page
