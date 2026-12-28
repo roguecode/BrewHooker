@@ -54,7 +54,7 @@ doesn't have. The build fails if the image has any.
 
 Builds are reproducible: the same source gives the same bytes. The SDC2's exception: its ESP-IDF components (mDNS,
 LittleFS) come from Espressif's registry at their newest, which pioarduino doesn't let a project pin, so its image
-changes when they do (1.1.3 was built with mdns 1.16.0 and littlefs 1.23.4).
+changes when they do (1.1.3 and 1.1.4 were built with mdns 1.16.0 and littlefs 1.23.4).
 
 The `cyd-crashtest` environment (not built by default,
 and not copied to `bin/`) crashes 20 s after it starts, to check on a board that a bad update is taken back. ESP32
@@ -76,6 +76,14 @@ test/host/test_image.exe bin/sdpro-240.bin [stock.bin]
 ```
 
 The hub has the same checks in TypeScript (`src/server/screens/firmware.ts`).
+
+Decoding a picture from pieces can be tried the same way (with the logo, and any JPEGs given):
+
+```bash
+python -m ziglang cc -O1 -w -c -o test/host/tjpgd.o src/tjpgd/tjpgd.c
+python -m ziglang c++ -std=c++17 -O1 -w -Itest/host -o test/host/test_picture.exe test/host/test_picture.cpp test/host/tjpgd.o
+test/host/test_picture.exe [picture.jpg ...]
+```
 
 ### Trying a screen by hand
 
@@ -120,7 +128,9 @@ from that address (a second Wi-Fi adapter on the screen's hotspot). On Windows, 
   first minutes it logs `net: still joining <ssid>: <why>` every 15 s, for whoever watches the serial port.
 - **Picture:** fetched from `imageUrl` every `interval` seconds (or what the hub's `X-Refresh` says), a baseline JPEG
   of the screen's size, at most 64 KB (160 KB on the ESP32, 64 KB on the ESP32-C2). The picture fills the screen; a
-  line under it explains problems.
+  line under it explains problems. It's downloaded into 1 KB pieces ([src/picture.h](src/picture.h)), as the free memory
+  may not be in one block after a few days. If there still isn't enough for 10 minutes, though pictures were drawn
+  before, the screen restarts.
 - **Button:** pressing it (on an ESP32 board, tapping the screen or pressing BOOT) shows the details for 30 s. The
   SDC2 has none on its case.
 - **Panels (ESP32 boards):** the panel's controller differs from batch to batch. At start-up the firmware reads its ID

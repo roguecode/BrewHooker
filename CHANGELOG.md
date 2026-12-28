@@ -7,25 +7,26 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- RAPT Pressure Controller (spunding valve and regulator) support: its pressure, added with its thingName like a
-  Temperature Controller ([#61](https://github.com/roguecode/BrewHooker/issues/61)). Its temperature is the
-  controller's own, not the beer's, so it's only shown on its page and temperature alerts leave it out
-- Pick psi, kPa or bar for pressures, in the top bar and as the hub's default
-- API: readings have `pressure` (kPa above the air around it) for a Pressure Controller, and its history a `pressure`
-  column. Webhooks have `{{pressure_kpa}}`, `{{pressure_psi}}` and `{{pressure_bar}}`, and MQTT a `pressure` sensor
-- A warning when a RAPT controller's thingName doesn't fit it, before adding it and on its page
+- A warning when a RAPT controller's thingName isn't the right one, before adding it and on its page
+- Pasting a RAPT page without a thingName now says why: it's your dashboard, or the device needs newer firmware
 - API: `thingNameFits` on RAPT controllers (`null` until the hub has heard it)
-
-### Changed
-
-- Readings are stored with a new `pressure` column (empty for every other device). Older versions ignore it and keep
-  the readings, and list a Pressure Controller without recording it
-- "Built-in probe only" records as usual when the controller turns out to be on its own probe all the time
 
 ### Fixed
 
-- The diagnostics file no longer has the Bluetooth addresses some RAPT devices send in their data
-- "Built-in probe only" no longer records the Pill's temperature as the probe's while the beer cools or warms
+- "Built-in probe only" recording nothing when the controller uses its own probe
+- "Built-in probe only" recording the Pill's temperature while the beer cools or warms
+- Bluetooth addresses left in the diagnostics file by some RAPT devices
+
+## [0.14.0] - 2026-12-26
+
+### Added
+
+- RAPT Pressure Controller support ([#61](https://github.com/roguecode/BrewHooker/issues/61))
+- Show pressures in psi, kPa or bar
+
+### Fixed
+
+- Screens getting stuck on "Picture too big". Update yours under **Screens**
 
 ## [0.13.0] - 2026-12-21
 

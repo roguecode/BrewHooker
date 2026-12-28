@@ -4,6 +4,7 @@ import { api, errorText } from '../../api';
 import { useLive } from '../../live';
 import { t } from '../../i18n';
 import { Icon } from '../../components/Icon';
+import { NoThingName } from '../../components/NoThingName';
 
 /**
  * Settings specific to a RAPT Temperature Controller or RAPT Fermentation Chamber: choosing which Pills/hydrometers
@@ -152,7 +153,7 @@ export function ControllerSettings({ pill }: { pill: Pill }) {
         </label>
         {keyInput.trim() !== '' && !extracted && (
           <p className="hint" style={{ margin: 0, color: 'var(--warning)' }}>
-            {t("No thingName found in that text. Open the device's own page on brew.rapt.io and copy its page source.")}
+            <NoThingName text={keyInput} />
           </p>
         )}
         <div>

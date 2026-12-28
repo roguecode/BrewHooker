@@ -21,6 +21,7 @@ import { signalQuality, timeAgo, useNow } from '../../format';
 import { t, tk } from '../../i18n';
 import { Trans } from '../../i18n/Trans';
 import { Icon } from '../../components/Icon';
+import { NoThingName } from '../../components/NoThingName';
 import { copyText } from '../settings/copy';
 import { DeviceIntro } from './DeviceArt';
 
@@ -264,7 +265,9 @@ export function RaptControllerPanel({ kind, onAdded }: { kind: RaptControllerKin
           {paste.trim() !== '' && !active && (
             <div className="notice warning">
               <Icon name="alert" />
-              <p>{t("No thingName found in that text. Open the device's own page on brew.rapt.io and copy its page source.")}</p>
+              <p>
+                <NoThingName text={paste} />
+              </p>
             </div>
           )}
 

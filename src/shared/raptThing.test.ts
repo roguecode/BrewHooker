@@ -7,6 +7,7 @@ import {
   matchRaptThings,
   RAPT_THING_BOOKMARKLET,
   RAPT_THING_CONSOLE_SNIPPET,
+  whyNoRaptThing,
   raptB1EmbeddedMac,
   sha256Bytes,
   utf8Bytes,
@@ -168,6 +169,40 @@ describe('raptThing', () => {
     expect(extractRaptThings('E0:E2:E6:96:B6:12')).toEqual([]);
   });
 
+  it('says why a page has no thingName: old firmware, not moved over yet, or a list of devices', () => {
+    const page = (json: string) => `<script>self.__next_f.push([1,${JSON.stringify(json)}])</script>`;
+    const detail = (firmware: string) =>
+      page(
+        `7:[false,{"deferredTabs":true,"detail":{"macAddress":"e0-e2-e6-96-b6-10_HASH1","name":"Fridge","firmwareVersion":"${firmware}","thingName":null,"rssi":-49,"deviceType":"TemperatureController"}}]\n`,
+      );
+    for (const [firmware, outdated] of [
+      ['1.5.0', true],
+      ['20250319_055542_b3788ba', true],
+      ['2.0.4', false],
+    ] as const) {
+      expect(extractRaptThings(detail(firmware))).toEqual([]);
+      expect(whyNoRaptThing(detail(firmware))).toEqual({ reason: 'none-yet', name: 'Fridge', firmware, outdated });
+    }
+
+    // One in a notification on that page is another device's, not this one's.
+    const pillThing = 'PillHydrometer-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    expect(extractRaptThings(page(`5:{"notifications":[{"thingName":"${pillThing}"}]}\n`) + detail('1.5.0'))).toEqual([]);
+
+    // The dashboard: only the devices that need a thingName, by the name they have there.
+    const dashboard =
+      page(
+        '2d:[["$","$L3a",null,{"href":"/devices/pill/c4-5b-be-b2-be-08_HASH2","aria-label":"Red Pill","className":"x"}],' +
+          '["$","$L3a",null,{"href":"/devices/temperature-controller/e0-e2-e6-96-b6-10_HASH1","aria-label":"Fridge","className":"x"}]]\n',
+      ) + '<a aria-label="Fridge" class="x" href="/devices/temperature-controller/e0-e2-e6-96-b6-10_HASH1"></a>';
+    expect(extractRaptThings(dashboard)).toEqual([]);
+    expect(whyNoRaptThing(dashboard)).toEqual({
+      reason: 'device-list',
+      devices: [{ name: 'Fridge', url: 'https://brew.rapt.io/devices/temperature-controller/e0-e2-e6-96-b6-10_HASH1' }],
+    });
+
+    expect(whyNoRaptThing('<html><body><h1>Sign in to RAPT</h1></body></html>')).toBeNull();
+  });
+
   it('matches extracted thingNames against recorded PT B1 devices and decodes their temperature', () => {
     const ctlThing = 'TempController-11111111-2222-4333-8444-555555555555';
     const pillThing = 'PillHydrometer-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
@@ -232,5 +267,18 @@ describe('raptThing', () => {
     await runBookmarklet(fetchStub, { href: 'https://brew.rapt.io/devices/1' }, promptStub, alertStub);
     expect(promptStub).toHaveBeenCalledWith('Fridge — Copy thingName:', ctlThing);
     expect(alertStub).not.toHaveBeenCalled();
+
+    // A device RAPT hasn't given one, and a page that isn't a device's.
+    const alertFor = async (text: string) => {
+      await runBookmarklet(
+        vi.fn(async () => ({ text: async () => text })),
+        { href: 'https://brew.rapt.io/devices/1' },
+        promptStub,
+        alertStub,
+      );
+      return alertStub.mock.lastCall![0] as string;
+    };
+    expect(await alertFor(html.replace(`\\"${ctlThing}\\"`, 'null'))).toContain('Update its firmware');
+    expect(await alertFor('<h1>Dashboard</h1>')).toContain('Open a device page');
   });
 });

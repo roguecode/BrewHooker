@@ -39,7 +39,7 @@ export const RAPT_THING_CONSOLE_SNIPPET =
  * value pre-selected for copying.
  */
 export const RAPT_THING_BOOKMARKLET =
-  'javascript:void fetch(location.href).then(r=>r.text()).then(t=>{const d=[...new Map([...t.replaceAll(\'\\\\"\',\'"\').matchAll(/\\{[^{}]*"thing_?[Nn]ame":"([^"]+)"[^{}]*\\}/g)].map(([b,k])=>[k,{n:b.match(/"name":"([^"]+)"/)?.[1],k}])).values()];if(!d.length)alert(\'Open a device page on brew.rapt.io first.\');else for(const x of d)prompt((x.n?x.n+\' — \':\'\')+\'Copy thingName:\',x.k)})';
+  "javascript:void fetch(location.href).then(r=>r.text()).then(t=>{const d=[...new Map([...t.replaceAll('\\\\\"','\"').matchAll(/\\{[^{}]*\"thing_?[Nn]ame\":\"([^\"]+)\"[^{}]*\\}/g)].map(([b,k])=>[k,{n:b.match(/\"name\":\"([^\"]+)\"/)?.[1],k}])).values()];if(!d.length)alert(/thing_?name\\\\*\":null/i.test(t)?'RAPT has not given this device a thingName yet. Update its firmware to 2.0 or newer first.':'Open a device page on brew.rapt.io first.');else for(const x of d)prompt((x.n?x.n+' — ':'')+'Copy thingName:',x.k)})";
 
 const K = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be,
@@ -354,6 +354,9 @@ const VALID_THING = /^[A-Za-z0-9][A-Za-z0-9._:-]{3,126}$/;
 const BARE_MAC = /^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$/;
 const UUID_THING = /\b([A-Za-z][A-Za-z0-9_]*-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\b/g;
 
+/** A device's own details, with its firmware, on a page that says it has no thingName. */
+const NO_THING = /\{(?=[^{}]*"firmwareVersion"\s*:)[^{}]*"thing_?[Nn]ame"\s*:\s*null[^{}]*/;
+
 const isPlausibleThingName = (s: string): boolean =>
   VALID_THING.test(s) && !s.startsWith('$') && s !== 'null' && s !== 'undefined' && !/^https?:/i.test(s) && !BARE_MAC.test(s);
 
@@ -454,6 +457,9 @@ export function extractRaptThings(input: string): RaptThingCandidate[] {
     }
   }
 
+  // The device's own page says it has none: one found elsewhere on it (a notification, say) is another device's.
+  if (![...found.values()].some((c) => c.fromDetail) && sources.some((text) => NO_THING.test(text))) return [];
+
   // 4. A bare thingName pasted on its own (with or without surrounding quotes).
   if (found.size === 0) {
     const unquoted = trimmed.replace(/^['"`]+|['"`]+$/g, '').trim();
@@ -463,6 +469,40 @@ export function extractRaptThings(input: string): RaptThingCandidate[] {
   }
 
   return [...found.values()].sort((a, b) => Number(b.fromDetail) - Number(a.fromDetail)).map(({ fromDetail: _d, ...c }) => c);
+}
+
+/** Why there's no thingName in what was pasted, when that can be told. */
+export type NoRaptThing =
+  /** The device's own page, but RAPT hasn't given it one. `outdated` when that's because of its firmware. */
+  | { reason: 'none-yet'; name: string | null; firmware: string | null; outdated: boolean }
+  /** A page listing devices, with links to the own pages of those that need a thingName. */
+  | { reason: 'device-list'; devices: { name: string; url: string }[] };
+
+/**
+ * Says why `extractRaptThings` found nothing in page source from brew.rapt.io. RAPT gives a device its thingName when
+ * it's upgraded to 2.x firmware: before that (1.5.0, or a date like 20250319_055542) its page has `"thingName":null`.
+ */
+export function whyNoRaptThing(input: string): NoRaptThing | null {
+  const { flight, rest } = splitNextFlight(input);
+  const text = `${flight}\n${unescapeQuotes(rest)}`;
+
+  const block = NO_THING.exec(text)?.[0];
+  if (block) {
+    const firmware = /"firmwareVersion"\s*:\s*"([^"]+)"/.exec(block)?.[1] ?? null;
+    const name = /"name"\s*:\s*"([^"]+)"/.exec(block)?.[1] ?? null;
+    return { reason: 'none-yet', name, firmware, outdated: firmware !== null && !/^([2-9]|\d\d)\./.test(firmware) };
+  }
+
+  const devices = new Map<string, string>();
+  for (const m of text.matchAll(
+    /"(\/devices\/([a-z-]+)\/([0-9a-f]{2}(?:-[0-9a-f]{2}){5})[\w-]*)"(?:\s*,\s*"aria-label"\s*:\s*"([^"]+)")?/gi,
+  )) {
+    const [, path, type, mac, label] = m;
+    if (!raptControllerKindFrom(type!.replaceAll('-', ''))) continue;
+    if (label || !devices.has(path!)) devices.set(path!, label ?? normalizeMac(mac)!);
+  }
+  if (devices.size === 0) return null;
+  return { reason: 'device-list', devices: [...devices].map(([path, name]) => ({ name, url: `https://brew.rapt.io${path}` })) };
 }
 
 /**
