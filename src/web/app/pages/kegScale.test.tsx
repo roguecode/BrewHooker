@@ -162,6 +162,10 @@ describe("What's left in a keg by its pours", () => {
     const event: ScaleEvent = { id: 1, pillId: pill.id, at: ts[1]! - 1000, kind: 'pour', data: { g: 505 } };
     await view.push({ type: 'scale-event', event });
     await waitFor(() => expect(drawn.volume).toEqual([18, 17.5]));
+    // Something the scale only logs.
+    left = [18, 17.3];
+    await view.push({ type: 'history', pillId: pill.id });
+    await waitFor(() => expect(drawn.volume).toEqual([18, 17.3]));
     view.unmount();
 
     // Not beside a keg that goes by its weight, though it was switched on.

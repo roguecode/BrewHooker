@@ -119,4 +119,5 @@ export function scaleRoutes({ app, s, isOwner, owner, broadcast }: RouteContext)
   scales.on('setup', (setup) => broadcast({ type: 'scale-setup', setup }, null));
   scales.on('found', (found, hotspots, scannedAt: number | null) => broadcast({ type: 'scales-found', found, hotspots, scannedAt }));
   scales.on('event', (event) => broadcast({ type: 'scale-event', event }));
+  scales.on('history', (pillId: string) => broadcast({ type: 'history', pillId }));
 }

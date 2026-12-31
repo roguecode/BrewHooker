@@ -30,7 +30,6 @@ import {
   type TemperatureUnit,
 } from '@rapthooker/shared';
 import { FLAG_IMPLAUSIBLE, type DueReminderRow, type Store } from './db.js';
-import { START_WINDOW_MS } from './kegs.js';
 import type { Logger } from './log.js';
 import type { Notifier } from './push.js';
 import type { Notification } from './channels.js';
@@ -114,9 +113,8 @@ const NOTHING: Check = { firing: null, value: null, message: '' };
 
 const HYSTERESIS = { temperature: 0.5, gravity: 0.003, battery: 5, fill: 3 };
 /**
- * What's left in a keg that goes by its pours only goes up when it's put right, like when its scale starts going by them
- * instead of the weight (once it's settled what went in: until then it may still be being filled). By less than this many
- * %, it's still the low keg people were told about.
+ * When a scale starts going by the pours instead of the weight, what's left in its keg changes by however far the weight
+ * had wandered. If that's up by less than this many %, it's still the low keg people were told about.
  */
 const PUT_RIGHT = 15;
 
@@ -603,7 +601,7 @@ export class AlertService extends EventEmitter {
         if (f === null) return { firing: null, value: null, message: '' };
         const at = `${name} is ${Math.round(f)}% full`;
         const { keg } = pill;
-        const told = keg?.leftContents !== undefined && lastFiredAt !== null && lastFiredAt >= keg.keggedAt + START_WINDOW_MS;
+        const told = keg?.leftSince !== undefined && lastFiredAt !== null && lastFiredAt >= keg.keggedAt && lastFiredAt < keg.leftSince;
         const up = told ? PUT_RIGHT : HYSTERESIS.fill;
         return {
           firing: f < th ? true : f >= Math.min(th + up, (th + 100) / 2) ? false : null,

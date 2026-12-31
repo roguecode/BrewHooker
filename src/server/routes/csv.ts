@@ -2,7 +2,7 @@ import { Readable } from 'node:stream';
 import type { FastifyReply } from 'fastify';
 import { cToF, isTemperatureOnly, pressureIn, sgToPlato, type Pill } from '@rapthooker/shared';
 import type { Store } from '../db.js';
-import { calibrate, type MeasuredBy } from '../pills.js';
+import { calibrate, remeasure, type MeasuredBy } from '../pills.js';
 
 const csvNumber = (v: number | null, d: number) => (v === null || !Number.isFinite(v) ? '' : v.toFixed(d));
 const fahrenheit = (c: number | null) => (c === null ? null : cToF(c));
@@ -28,11 +28,13 @@ export function* csvLines(
     yield 'timestamp,unix_ms,weight_g,contents_g,fill_percent,volume_litres,weighed_g,weighed_litres\n';
     for (const raw of store.iterateReadings(pill.id, from, to)) {
       const by = measuredBy(raw.ts);
-      const r = calibrate(raw, offsets, undefined, undefined, undefined, by.platform, by.left?.(raw.ts));
+      const r = remeasure(calibrate(raw, offsets, undefined, undefined, undefined, by.platform), by);
+      // In today's grams, if the scale was calibrated with the keg on.
+      const weight = r.weight == null ? null : r.weight * (by.ratio?.(raw.ts) ?? 1);
       yield [
         new Date(r.ts).toISOString(),
         r.ts,
-        csvNumber(r.weight ?? null, 1),
+        csvNumber(weight, 1),
         csvNumber(r.contents ?? null, 1),
         csvNumber(r.fill ?? null, 1),
         csvNumber(r.volume ?? null, 3),

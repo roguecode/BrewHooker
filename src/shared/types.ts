@@ -269,6 +269,8 @@ export interface Keg {
    */
   leftVolume?: number | null;
   leftContents?: number | null;
+  /** When it started going by that: a while after it was kegged up, if the scale's firmware was updated since. */
+  leftSince?: number;
   /** On a scale: the keg or cylinder it's in. */
   container?: KegContainer | null;
   /** Under a Laser Level: the keg it's in. */
@@ -1113,6 +1115,8 @@ export type LiveMessage =
   | { type: 'scale-setup'; setup: ScaleSetupProgress }
   | { type: 'scales-found'; found: FoundScale[]; hotspots: ScaleHotspot[]; scannedAt: number | null }
   | { type: 'scale-event'; event: ScaleEvent }
+  /** What was in a device's keg a while ago turned out to be different: its history is worth fetching again. */
+  | { type: 'history'; pillId: string }
   | { type: 'ping'; at: number };
 
 /** What kind of machine the hub runs on (Settings → Hardware). New kinds are added, never renamed. */

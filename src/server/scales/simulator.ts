@@ -328,6 +328,8 @@ export class FakeScale extends EventEmitter {
   leftByPours: boolean;
   /** How far its load cells are out just now, per platform, g: it says so much more than there is. */
   readonly drift = [0, 0, 0, 0];
+  /** What part of what's there it reads, per platform: not 1 until it's calibrated right. */
+  readonly senses = [1, 1, 1, 1];
   private readonly bornAt = Date.now();
   private readonly drinks = Array.from({ length: MAX_PLATFORMS }, (_, i) => this.drinksOn(i));
   /** Drinks since it started, per platform. */
@@ -669,7 +671,8 @@ export class FakeScale extends EventEmitter {
 
   /** What that says is in the container. */
   private net(index: number): number {
-    return this.platforms[index]!.contents + this.drift[index]!;
+    const { container, contents } = this.platforms[index]!;
+    return (container + contents + this.drift[index]!) * this.senses[index]! - container;
   }
 
   /** What its kegs need of it. A keg up is an event of its own, that's not in the log but comes with the kegs. */
@@ -691,7 +694,7 @@ export class FakeScale extends EventEmitter {
       pouredSince: (index, from) => {
         const g = (...names: string[]) =>
           this.eventLog.reduce((sum, x) => sum + (x.index === index && x.t >= from && names.includes(x.name) ? Number(x.data.g) : 0), 0);
-        return { poured: g('pour', 'top_up'), purged: g('purge') };
+        return { poured: g('pour', 'top_up'), purged: g('purge'), other: g('gone') };
       },
       setUp: (index, vessel) => {
         const p = this.platforms[index]!;
@@ -726,6 +729,7 @@ export class FakeScale extends EventEmitter {
     const p = this.platforms[index]!;
     const before = p.contents;
     p.contents = Math.max(0, p.contents - grams);
+    grams = Math.round(grams * this.senses[index]! * 10) / 10;
     const seconds = when.seconds ?? 5;
     const start = when.start ?? Date.now() - seconds * 1000;
     const pour: FakePour = { start, end: start + seconds * 1000, g: grams, before };
@@ -734,6 +738,25 @@ export class FakeScale extends EventEmitter {
     drinks.add(pour);
     if (drinks.due !== null && when.start === undefined)
       setTimeout(() => drinks.settle(Date.now()), Math.max(0, drinks.due - Date.now()) + 50).unref?.();
+  }
+
+  /**
+   * Beer goes without being poured, or not so the scale could tell: a drop too small for one, or while it was off (`t`, s:
+   * just before then). It's only in its log.
+   */
+  lose(index: number, grams: number, t = Math.floor(Date.now() / 1000)): void {
+    this.platforms[index]!.contents -= grams;
+    const g = Math.round(grams * this.senses[index]! * 10) / 10;
+    this.kegs.gone(index, g);
+    this.keep('gone', index, t, { g });
+  }
+
+  /** Beer is put in the keg that's on, long after it was kegged up. That's only in its log too. */
+  add(index: number, grams: number): void {
+    this.platforms[index]!.contents += grams;
+    const g = Math.round(grams * this.senses[index]! * 10) / 10;
+    this.kegs.added(index, g);
+    this.keep('added', index, Math.floor(Date.now() / 1000), { g });
   }
 
   /** Nothing more is poured from a platform for a while: what any small pours waiting were is known. */
@@ -1324,10 +1347,14 @@ export class FakeScale extends EventEmitter {
       const p = this.platforms[i];
       if (!p?.enabled) return send(409, { ok: false, error: "That scale isn't turned on" });
       const op = String(b.op);
+      let ratio = 1;
       if (op === 'tare') p.offset += 1;
       else if (op === 'calibrate') {
         if (!(Number(b.mass) > 0)) return send(409, { ok: false, error: "Enter the weight that's on the platform" });
         p.factor = 21.7;
+        ratio = 1 / this.senses[i]!;
+        this.senses[i] = 1;
+        this.kegs.calibrated(i, ratio);
       } else if (op === 'empty') {
         p.container = this.gross(i) - this.net(i);
         p.contents = 0;
@@ -1341,7 +1368,7 @@ export class FakeScale extends EventEmitter {
           index: i,
           t: Math.floor(Date.now() / 1000),
           name: op,
-          data: op === 'calibrate' ? { mass_g: Number(b.mass) } : {},
+          data: op === 'calibrate' ? { mass_g: Number(b.mass), ...(ratio === 1 ? {} : { ratio }) } : {},
         });
       }
       this.cfg++;
@@ -1418,7 +1445,9 @@ const LOGGED_NUMBERS: Record<string, string[]> = {
   empty: ['percent'],
   leak: ['rate_g_per_h', 'lost_g'],
   leak_cleared: ['rate_g_per_h'],
-  calibrate: ['mass_g'],
+  calibrate: ['mass_g', 'ratio'],
+  gone: ['g'],
+  added: ['g'],
   fault_cleared: ['seconds'],
 };
 

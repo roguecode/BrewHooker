@@ -476,7 +476,6 @@ export function calibrate(
   derived: Derived = NO_DERIVED,
   vessel: Vessel = DEFAULT_VESSEL,
   platform?: PlatformContents,
-  left?: number | null,
 ): Reading {
   const temperature = raw.temp === null ? null : Math.round((raw.temp + offsets.temperature) * 1e4) / 1e4;
   const pillGravity = raw.sg === null ? null : r6(raw.sg + offsets.gravity);
@@ -484,7 +483,7 @@ export function calibrate(
   let gravity = modelled === null ? null : r6(modelled);
   const plausible = gravity === null || ((raw.flags & FLAG_IMPLAUSIBLE) === 0 && plausibleGravity(gravity));
   if (gravity !== null && plausible && model.smoothing !== 'off' && derived.smoothed !== null) gravity = r6(derived.smoothed);
-  const r: Reading = {
+  return {
     ts: raw.ts,
     gravity,
     temperature,
@@ -506,7 +505,6 @@ export function calibrate(
     // A scale's platform: what's on it, and so what's in the container.
     ...(raw.weight !== null && raw.weight !== undefined ? scaleValues(raw.weight, platform) : {}),
   };
-  return left !== undefined && platform ? byPours(r, left, platform) : r;
 }
 
 /** What says how much is in the container on a scale's platform from its weight. */
@@ -518,6 +516,8 @@ export interface MeasuredBy {
   platform?: PlatformContents;
   /** g left in the keg at a time, for one that goes by its pours (kegs.ts): its weight only says what the scale reads. */
   left?: (ts: number) => number | null;
+  /** Then: what to times a weight logged at a time by, as the scale has been calibrated since. */
+  ratio?: (ts: number) => number;
 }
 
 /** A reading's fill, volume and contents worked out again, by what was there when it was taken. */
@@ -526,8 +526,11 @@ export function remeasure(r: Reading, by: MeasuredBy): Reading {
   if (r.weight == null || !by.platform) return r;
   const { weighed, weighedVolume, ...rest } = r;
   const had = weighed !== undefined ? { ...rest, contents: weighed, volume: weighedVolume, fill: null } : r;
-  // (With no contents, it was lifted off.)
-  const now = had.contents == null ? { ...had, fill: null } : { ...had, ...scaleValues(r.weight, by.platform) };
+  // (With no contents, it was lifted off.) Its weight stays what the scale said.
+  const now =
+    had.contents == null
+      ? { ...had, fill: null }
+      : { ...had, ...scaleValues(r.weight * (by.ratio?.(r.ts) ?? 1), by.platform), weight: r.weight };
   return by.left ? byPours(now, by.left(r.ts), by.platform) : now;
 }
 
@@ -757,16 +760,18 @@ export class PillService extends EventEmitter {
     }
     let pours = at(Infinity).left !== undefined;
     const points = h.ts.map((ts, i) => {
-      const { platform, left } = at(ts);
-      const w = weight![i];
-      if (!platform || w == null) return { weighed: null, now: null, pours: null };
+      const { platform, left, ratio } = at(ts);
+      const was = weight![i];
+      if (!platform || was == null) return { w: was ?? null, weighed: null, now: null, pours: null };
+      const w = ratio ? Math.round(was * ratio(ts) * 10) / 10 : was;
       const weighed = isOff(w, platform) ? null : platformLevels(w, platform);
-      if (!left) return { weighed, now: weighed, pours: false };
+      if (!left) return { w, weighed, now: weighed, pours: false };
       pours = true;
-      return { weighed, now: levelsOf(left(ts), platform), pours: true };
+      return { w, weighed, now: levelsOf(left(ts), platform), pours: true };
     });
     return {
       ...h,
+      weight: points.map(({ w }) => w),
       // (A keg's even if there's none yet: a chart that's open adds to it.)
       ...(at(Infinity).platform?.container === 'keg' || points.some(({ now }) => now !== null && now.volume !== null)
         ? { volume: points.map(({ now }) => now?.volume ?? null) }

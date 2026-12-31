@@ -137,6 +137,9 @@ The keg's panel says what the scale itself reads next to it. On the chart, what'
 weight** adds a line of what the scale read. The CSV has both. If the hub only hears of a pour later, after an outage
 say, the chart is put right.
 
+Beer that goes without being poured, like while the scale is off, comes off too, but isn't listed as a pour. Beer you put
+in later counts from then on. If you calibrate the scale with a keg on, its whole chart and CSV go by the new calibration.
+
 CO2 cylinders, platforms with nothing kegged up and scales on older firmware go by the weight.
 
 ### Pours

@@ -142,7 +142,8 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
 - **What's left by the pours** (the "left-by-pours" feature) is the scale's figure, kept in the keg's JSON as `leftG` (g, or
   null when the scale can't say). A keg without it goes by its weight. The readings only keep the weight, and what was
   left at each of them is worked out from `leftG` and the pours in `scale_events`. Versions that don't know it keep it and
-  go by the weight.
+  go by the weight. `scale_events` also has what a scale only logs that matters for this (`gone`, `added`, and `calibrate`
+  with a `ratio`), which the hub never lists. `leftSince` is when a keg started going by its pours.
 - **Keg types** people add are JSON in `meta` (`kegTypes`). Older versions ignore them. Kegs copy a type's values, so
   nothing refers to a type. The ids of the built-in ones never change: scales have the same ones.
 - **A brew's own alerts and profiles** (migration 10). A brew's alerts are rows in `brew_alerts` (the brew's id and an

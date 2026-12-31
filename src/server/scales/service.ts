@@ -36,6 +36,7 @@ import {
   type ScaleUsbStatus,
 } from '@rapthooker/shared';
 import type { Store } from '../db.js';
+import { isLogKind, type LogKind } from '../keg-left.js';
 import type { Logger } from '../log.js';
 import type { KegScales, KegService } from '../kegs.js';
 import type { KegTypeService } from '../kegTypes.js';
@@ -299,7 +300,7 @@ export function platformFromSettings(p: ScaleSettingsPlatform): Omit<ScalePlatfo
  * (their settings, filling gaps in their readings from their own log, their own firmware updates, the relay token).
  *
  * Emits 'scale' (ScaleBoard), 'removed' (id), 'setup' (ScaleSetupProgress), 'found' (FoundScale[], ScaleHotspot[],
- * scannedAt) and 'event' (ScaleEvent).
+ * scannedAt), 'event' (ScaleEvent) and 'history' (a device's id: what was in its keg a while ago is known better).
  */
 export class ScaleService extends EventEmitter implements KegScales {
   private readonly boards = new Map<string, Board>();
@@ -333,8 +334,6 @@ export class ScaleService extends EventEmitter implements KegScales {
   private types: KegTypeService | null = null;
   /** Why scales turned changes to kegs down lately, by the keg's id. */
   private readonly refused = new Map<string, { why: string; at: number }>();
-  /** g poured that a scale has counted for a device's keg and its log says nothing of. */
-  private readonly notFound = new Map<string, number>();
   /** Kegs being changed by someone who'll hear if the scale won't have it, so it's all or nothing. */
   private readonly changing = new Set<string>();
 
@@ -822,7 +821,7 @@ export class ScaleService extends EventEmitter implements KegScales {
         else if (set.has('kegs')) await this.levelAll(id, client, weighed(info.scales));
         if (set.has('gaps')) await this.fillGaps(id, client, info);
         else if (set.has('missing')) await this.fillMissing(id, client, info);
-        await this.findPours(id, client, info);
+        await this.lookUpKegs(id, client, info);
       } catch (err) {
         this.fail(id, err);
       }
@@ -926,7 +925,10 @@ export class ScaleService extends EventEmitter implements KegScales {
    */
   private async sync(id: string, client: ScaleClient, info: ScaleInfo): Promise<void> {
     // Its settings may have been changed so it can take what it couldn't.
-    for (const pillId of this.deps.pills.platformsOf(id).values()) this.kegs?.release(pillId);
+    for (const pillId of this.deps.pills.platformsOf(id).values()) {
+      this.kegs?.release(pillId);
+      this.kegs?.lookAgain(pillId);
+    }
     await this.levelAll(id, client, weighed(info.scales));
     const b = this.boards.get(id);
     if (!b) return;
@@ -1094,16 +1096,23 @@ export class ScaleService extends EventEmitter implements KegScales {
   /**
    * Events a platform noticed in (from, to) ms that never reached the hub (it was away for longer than the scale keeps
    * trying), from the scale's log. Each has the id it was sent with there, so the ones the hub has are left out. Older
-   * firmware sent them without one: those are matched by what and when.
+   * firmware sent them without one: those are matched by what and when. What it only logs (LOG_KINDS) is kept, but not told.
    */
   private async missedEvents(client: ScaleClient, pillId: string, index: number, from: number, to: number): Promise<number> {
     // From a little before: a pour is kept at when it began, and sent once it's over.
     const start = from - EVENT_SLACK_MS;
     const had = this.deps.store.scaleEventsBetween(pillId, start - EVENT_MATCH_MS, to + EVENT_MATCH_MS);
-    const ids = new Set(had.flatMap((e) => (e.event_id ? [e.event_id] : [])));
     const unnamed = had.filter((e) => !e.event_id);
+    // The log has a keg going on when it's said to have now, with an id to match: it's the same one if that was changed.
+    const kegOf = (kind: string, data: Record<string, unknown>) => (typeof data.keg === 'string' ? `${kind} ${data.keg}` : null);
+    const kegs = new Set(
+      this.deps.store
+        .scaleEventsBetween(pillId, 0, Number.MAX_SAFE_INTEGER, ['keg_up', 'keg_empty'])
+        .map((e) => kegOf(e.kind, JSON.parse(e.json) as Record<string, unknown>)),
+    );
     const density = this.deps.pills.get(pillId)?.scale?.density ?? null;
     let added = 0;
+    let quietly = 0;
     let s = Math.floor(start / 1000);
     const end = Math.ceil(to / 1000);
     for (let page = 0; page < 20 && s < end; page++) {
@@ -1116,36 +1125,47 @@ export class ScaleService extends EventEmitter implements KegScales {
         if (typeof t === 'number' && Number.isFinite(t)) last = Math.max(last, t);
         const e = loggedEvent(raw, density, purged);
         // Kept as events of their own just before the pour they were for, which says how much when it's sent.
-        purged = event === 'purge' ? purged + (numOrNull(g) ?? 0) : 0;
-        if (!e || ids.has(e.eventId)) continue;
+        if (!isLogKind(event)) purged = event === 'purge' ? purged + (numOrNull(g) ?? 0) : 0;
+        // (Looked up now, as one can have come by itself while the log was on its way.)
+        if (!e || this.deps.store.hasScaleEventId(pillId, e.eventId)) continue;
+        const keg = e.kind === 'keg_up' || e.kind === 'keg_empty' ? kegOf(e.kind, e.data) : null;
+        if (keg !== null && kegs.has(keg)) continue;
         const twin = unnamed.findIndex((h) => h.kind === e.kind && Math.abs(h.at - e.at) <= EVENT_MATCH_MS && sameAmount(h.json, e.data));
         if (twin >= 0) {
           unnamed.splice(twin, 1);
           continue;
         }
-        ids.add(e.eventId);
-        const rowId = this.deps.store.addScaleEvent(pillId, e.at, e.kind, e.data, e.eventId);
-        this.emit('event', { id: rowId, pillId, at: e.at, kind: e.kind, data: e.data } satisfies ScaleEvent);
+        const { at, kind, data } = e;
+        const rowId = this.deps.store.addScaleEvent(pillId, at, kind, data, e.eventId);
+        if (kind === 'calibrate') this.kegs?.calibrated(pillId, at, numOrNull(data.ratio) ?? 1);
+        if (isLogKind(kind)) quietly++;
+        else this.emit('event', { id: rowId, pillId, at, kind, data } satisfies ScaleEvent);
         added++;
       }
       if (res.more !== true || last <= s) break;
       s = last;
     }
+    if (quietly) this.emit('history', pillId);
     if (added) this.deps.log.info({ pillId, added }, "added events from a scale's log that the hub missed");
     return added;
   }
 
-  /**
-   * Looks in a scale's log for pours the hub never heard of, when it has counted more from a keg than the ones the hub
-   * knows. Not again for ones that aren't there, like those from before its log starts.
-   */
-  private async findPours(id: string, client: ScaleClient, info: ScaleInfo): Promise<void> {
-    if (!hasEventIds(info)) return;
+  /** Looks through a scale's log for what was in the kegs that go by their pours, when it may say more than the hub knows. */
+  private async lookUpKegs(id: string, client: ScaleClient, info: ScaleInfo): Promise<void> {
+    const kegs = this.kegs;
+    if (!kegs || !hasEventIds(info)) return;
     for (const [index, pillId] of this.recording(id)) {
-      const missing = this.kegs?.unheard(pillId);
-      if (!missing || Math.abs(missing.g - (this.notFound.get(pillId) ?? 0)) < 1) continue;
-      await this.missedEvents(client, pillId, index, missing.from, this.now());
-      this.notFound.set(pillId, this.kegs?.unheard(pillId)?.g ?? 0);
+      for (const keg of kegs.toLookUp(pillId)) {
+        kegs.lookedUp(keg.id, 'now');
+        try {
+          // (Its clock can be a little ahead of the hub's.)
+          await this.missedEvents(client, pillId, index, keg.from, keg.to ?? this.now() + CLOCK_OFF_MS);
+        } catch (err) {
+          kegs.lookedUp(keg.id, 'failed');
+          throw err;
+        }
+        kegs.lookedUp(keg.id, 'done');
+      }
     }
   }
 
@@ -1455,7 +1475,7 @@ export class ScaleService extends EventEmitter implements KegScales {
             } else {
               if (this.owes(id)) await this.levelAll(id, client, weighed(info.scales));
               await this.fillMissing(id, client, info);
-              await this.findPours(id, client, info);
+              await this.lookUpKegs(id, client, info);
             }
             this.changed(id);
           } catch (err) {
@@ -2203,19 +2223,21 @@ const hasEventIds = (info: ScaleInfo): boolean => info.features?.includes('event
 /**
  * An event from a scale's log (/api/events) as it would have come: `t` (s) when it happened (a pour's start), named
  * as the webhooks name it (a top-up is a pour, marked as one), with the numbers it kept. Null for one that's never sent
- * (purge, tare, calibrate) or without an id. `purged`: what was run off just before it, g.
+ * and says nothing of what's in a keg (purge, tare, most calibrations) or without an id. `purged`: what was run off just
+ * before it, g.
  */
 function loggedEvent(
   raw: unknown,
   density: number | null,
   purged: number,
-): { at: number; kind: ScaleEventKind; data: Record<string, unknown>; eventId: string } | null {
+): { at: number; kind: ScaleEventKind | LogKind; data: Record<string, unknown>; eventId: string } | null {
   if (!raw || typeof raw !== 'object') return null;
   const { t, event, event_id: eventId, ...rest } = raw as Record<string, unknown>;
   if (typeof t !== 'number' || !Number.isInteger(t) || t < 1_700_000_000) return null;
   if (typeof eventId !== 'string' || !eventId || eventId.length > 120) return null;
   const kind = event === 'top_up' ? 'pour' : event;
-  if (!(SCALE_EVENT_KINDS as readonly unknown[]).includes(kind)) return null;
+  if (!isLogKind(kind) && !(SCALE_EVENT_KINDS as readonly unknown[]).includes(kind)) return null;
+  if (kind === 'calibrate' && numOrNull(rest.ratio) === null) return null;
   const data: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(rest)) if (/^[a-z_]{1,32}$/.test(k) && numOrNull(v) !== null) data[k] = v;
   if (kind === 'keg_up' || kind === 'keg_empty') Object.assign(data, kegData(rest.keg, rest.name));
@@ -2229,7 +2251,7 @@ function loggedEvent(
       if (purged > 0) data.purged_ml = Math.round(purged / density);
     }
   }
-  return { at: t * 1000, kind: kind as ScaleEventKind, data, eventId };
+  return { at: t * 1000, kind: kind as ScaleEventKind | LogKind, data, eventId };
 }
 
 /** Whether an event the hub has (its JSON) is about the same amount as one from the scale's log: a pour's grams. */

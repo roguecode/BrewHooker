@@ -36,6 +36,8 @@ export interface FakeKeg {
   pours: number;
   pouredG: number;
   purgedG: number;
+  /** Went without being poured, as far as it knows. */
+  otherG: number;
   lastPour: { t: number; g: number } | null;
 }
 
@@ -60,8 +62,8 @@ export interface FakeKegHost {
   records: readonly (readonly [number, number][])[];
   /** It works out what's left from what's been poured (the "left-by-pours" feature), rather than from the weight. */
   byPours: boolean;
-  /** What its log says was poured from a platform, and run off to purge the line, since a time (s), g. */
-  pouredSince(index: number, from: number): { poured: number; purged: number };
+  /** What its log says was poured from a platform, run off to purge the line, or went some other way, since a time (s), g. */
+  pouredSince(index: number, from: number): { poured: number; purged: number; other: number };
   clockValid: boolean;
   now(): number;
   emit(event: 'keg_up' | 'keg_empty', index: number, at: number, data: Record<string, unknown>): void;
@@ -134,7 +136,7 @@ export class FakeKegs {
     const gross = k.ended === null ? this.host.gross(k.scale) : k.endGross;
     const weighed = gross === null || gross === 0 ? null : gross - container;
     const byPours = keg && this.host.byPours;
-    const left = !byPours ? weighed : start === null ? null : Math.max(0, start - k.pouredG - k.purgedG);
+    const left = !byPours ? weighed : start === null ? null : Math.max(0, start - k.pouredG - k.purgedG - k.otherG);
     return {
       id: k.id,
       scale: k.scale,
@@ -153,7 +155,7 @@ export class FakeKegs {
       start_final: k.startFinal,
       ...amount('left', left),
       ...amount('poured', start === null || left === null ? null : Math.max(0, start - left)),
-      ...(byPours ? amount('weighed', weighed) : {}),
+      ...(byPours ? { ...amount('weighed', weighed), ...amount('other', k.otherG) } : {}),
       ...(keg
         ? {
             pours: k.pours,
@@ -194,6 +196,32 @@ export class FakeKegs {
   purged(index: number, g: number): void {
     const k = this.on.get(index);
     if (k) k.purgedG += g;
+  }
+
+  /** Some went without being poured. */
+  gone(index: number, g: number): void {
+    const k = this.on.get(index);
+    if (k) k.otherG += g;
+  }
+
+  /** Beer was put in, after what went in was settled. */
+  added(index: number, g: number): void {
+    const k = this.on.get(index);
+    if (k?.startGross == null) return;
+    k.startGross += g;
+    this.bump();
+  }
+
+  /** It was calibrated: what it logged before, times this, is grams now. */
+  calibrated(index: number, ratio: number): void {
+    const k = this.on.get(index);
+    if (!k) return;
+    if (k.startGross !== null) k.startGross *= ratio;
+    k.pouredG *= ratio;
+    k.purgedG *= ratio;
+    k.otherG *= ratio;
+    if (k.lastPour) k.lastPour.g *= ratio;
+    this.bump();
   }
 
   /** The fullest it read soon after it was kegged up. */
@@ -288,8 +316,8 @@ export class FakeKegs {
 
   /** One kegged up a while ago (or at another time than was thought): what's been poured since is in the log. */
   private countPours(k: FakeKeg): void {
-    const { poured, purged } = this.host.pouredSince(k.scale, k.kegged);
-    Object.assign(k, { pouredG: poured, purgedG: purged });
+    const { poured, purged, other } = this.host.pouredSince(k.scale, k.kegged);
+    Object.assign(k, { pouredG: poured, purgedG: purged, otherG: other });
   }
 
   /** Ends the one on a platform: into the old ones. */
@@ -344,6 +372,7 @@ export class FakeKegs {
       pours: 0,
       pouredG: 0,
       purgedG: 0,
+      otherG: 0,
       lastPour: null,
     };
     this.read(b, k);

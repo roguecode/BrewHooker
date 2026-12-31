@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { DatabaseSync, backup as sqliteBackup, type SQLInputValue, type StatementSync } from 'node:sqlite';
 import { ALERT_NOTE_MS, DEFAULT_PILL_MODEL, rollingSlope, SMOOTHING_MS, smooth, tiltGravity } from '@rapthooker/shared';
+import { LOG_KINDS } from './keg-left.js';
 import type { History, Offsets, PillModel, WebhookDelivery } from '@rapthooker/shared';
 
 /**
@@ -1129,14 +1130,17 @@ export class Store {
     );
   }
 
-  /** A platform's events, newest first (before `before`, for paging). */
+  /** A platform's events, newest first (before `before`, for paging), without what the scale only logs (LOG_KINDS). */
   listScaleEvents(
     pillId: string,
     limit: number,
     before?: number,
   ): { id: number; pill_id: string; at: number; kind: string; json: string }[] {
     return this.db
-      .prepare('SELECT id, pill_id, at, kind, json FROM scale_events WHERE pill_id = ? AND at < ? ORDER BY at DESC, id DESC LIMIT ?')
+      .prepare(
+        `SELECT id, pill_id, at, kind, json FROM scale_events
+         WHERE pill_id = ? AND at < ? AND kind NOT IN (${LOG_KINDS.map((k) => `'${k}'`).join(', ')}) ORDER BY at DESC, id DESC LIMIT ?`,
+      )
       .all(pillId, before ?? Number.MAX_SAFE_INTEGER, limit) as unknown as {
       id: number;
       pill_id: string;
@@ -1156,18 +1160,23 @@ export class Store {
     return this.db.prepare('SELECT 1 FROM scale_events WHERE pill_id = ? AND event_id = ?').get(pillId, eventId) !== undefined;
   }
 
-  /** A platform's events in [from, to) ms (only of one `kind`, if given), with the ids the scale gave them. */
+  /** A platform's events in [from, to) ms (only of these `kinds`, if given), with the ids the scale gave them. */
   scaleEventsBetween(
     pillId: string,
     from: number,
     to: number,
-    kind: string | null = null,
+    kinds: readonly string[] | null = null,
   ): { at: number; kind: string; json: string; event_id: string | null }[] {
     return this.db
       .prepare(
-        'SELECT at, kind, json, event_id FROM scale_events WHERE pill_id = ? AND at >= ? AND at < ? AND (? IS NULL OR kind = ?) ORDER BY at',
+        'SELECT at, kind, json, event_id FROM scale_events WHERE pill_id = ? AND at >= ? AND at < ? AND (? IS NULL OR kind IN (SELECT value FROM json_each(?))) ORDER BY at',
       )
-      .all(pillId, from, to, kind, kind) as unknown as { at: number; kind: string; json: string; event_id: string | null }[];
+      .all(pillId, from, to, kinds && '', JSON.stringify(kinds ?? [])) as unknown as {
+      at: number;
+      kind: string;
+      json: string;
+      event_id: string | null;
+    }[];
   }
 
   /** The newest reading's time for a device in [from, to), or null. */

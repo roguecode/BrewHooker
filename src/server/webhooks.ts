@@ -441,7 +441,7 @@ export class WebhookService extends EventEmitter {
       if (end > s.last_sent_at || latest.ts <= end) return null;
       const raw = this.lastReadingIn(pillId, from, end, hook.skipImplausible) ?? first;
       const by = this.deps.pills.measuredBy?.(pillId)(raw.ts);
-      const reading = calibrate(
+      const calibrated = calibrate(
         raw,
         this.deps.pills.offsets?.(pillId) ?? { gravity: 0, temperature: 0 },
         this.deps.pills.model?.(pillId) ?? DEFAULT_PILL_MODEL,
@@ -449,8 +449,8 @@ export class WebhookService extends EventEmitter {
         this.deps.pills.derivedAt?.(pillId, raw.ts),
         by?.vessel,
         by?.platform,
-        by?.left?.(raw.ts),
       );
+      const reading = by ? remeasure(calibrated, by) : calibrated;
       const silentMs = state.last_reading_ts === null ? null : reading.ts - state.last_reading_ts;
       if ((!hook.skipImplausible || reading.plausible) && changedEnough(hook, state, reading, silentMs)) return reading;
       state = { ...state, cursor_ts: reading.ts };

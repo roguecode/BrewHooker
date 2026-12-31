@@ -1020,7 +1020,9 @@ describe('RogueBrew Scales', () => {
       [400, s(t2 + 10_000), false, 60],
     ]);
 
-    // Lifted off with a top-up still waiting: both come at the same moment, and the next page doesn't leave it out.
+    // Lifted off with a top-up still waiting: both come at the same moment, and the next page doesn't leave it out. (Once
+    // the hub is done with the log, which has them at their own times.)
+    await scales.levelKegs(keg);
     fake.pour(1, 200);
     fake.pour(1, 45);
     fake.lift(1);
@@ -2773,8 +2775,9 @@ describe('kegs a scale keeps too', () => {
       const asked = () => t.fake.reads.filter((x) => x.startsWith('/api/events')).length;
       const before = asked();
       for (let i = 0; i < 3; i++) {
-        t.fake.cfg++;
-        await t.updated();
+        await t.later(6 * MIN);
+        await (t.scales as unknown as { tick: () => Promise<void> }).tick();
+        await t.scales.levelKegs(t.id);
       }
       expect(t.latest().contents).toBe(12_900);
       expect(asked()).toBe(before + 1);
@@ -2910,6 +2913,188 @@ describe('kegs a scale keeps too', () => {
       await t.report();
       expect((await t.kegs())[0]).toHaveProperty('leftVolume');
       expect(t.latest()).toHaveProperty('weighed');
+    });
+
+    it('takes off beer that went without being poured, which only the log says, and never calls it a pour', async () => {
+      const t = await kegged();
+      const told = vi.fn();
+      t.scales.on('history', told);
+      await t.pour(500);
+      await t.drift(-100);
+      // While the scale was off, for all it knows: just before then.
+      const before = Math.floor(Date.now() / 1000) - 30;
+      await t.later(MIN);
+      t.fake.lose(1, 220, before);
+      await t.later(MIN);
+      expect(t.latest().contents).toBe(13_680);
+      await t.updated();
+      await until(() => told.mock.calls.length > 0);
+      expect(told).toHaveBeenCalledWith(t.id);
+      expect((await t.history()).contents).toEqual([14_400, 13_900, 13_680, 13_680, 13_680]);
+      expect(t.scales.events(t.id).map((x) => x.kind)).toEqual(['pour', 'keg_up']);
+      // It accounts for all that went, so the log isn't looked through for more.
+      const asked = t.fake.reads.filter((x) => x.startsWith('/api/events')).length;
+      await t.later(6 * MIN);
+      await (t.scales as unknown as { tick: () => Promise<void> }).tick();
+      await t.scales.levelKegs(t.id);
+      expect(t.fake.reads.filter((x) => x.startsWith('/api/events'))).toHaveLength(asked);
+    });
+
+    it('has less in it before beer was put in, and can alert about it again after', async () => {
+      const t = await kegged();
+      t.alerts.create({ ...LOW, threshold: 74 });
+      const check = () => {
+        t.alerts.evaluatePill(t.id);
+        return t.store.listAlertEvents(50).map((x) => x.kind as string);
+      };
+      await t.pour(500);
+      expect(check()).toEqual(['fired']);
+      vi.setSystemTime(Date.now() + 10_000);
+      t.fake.add(1, 2000);
+      await t.later(MIN);
+      await t.report();
+      await until(() => t.store.scaleEventsBetween(t.id, 0, Date.now(), ['added']).length === 1);
+      expect((await t.kegs())[0]).toMatchObject({ startVolume: 16.4, leftVolume: 15.9 });
+      expect((await t.history()).contents).toEqual([14_400, 13_900, 15_900]);
+      expect(check()).toEqual(['resolved', 'fired']);
+      await t.pour(2000);
+      expect(check()).toEqual(['fired', 'resolved', 'fired']);
+    });
+
+    it("puts a keg's chart and CSV in today's grams once the scale is calibrated with it on", async () => {
+      // It reads 5% too little, so all it logs is 5% short.
+      const t = await kegged({ before: (fake) => (fake.senses[1] = 0.95) });
+      const g = (all: number) => Math.round((all * 0.95 - 4800) * 10) / 10;
+      expect(t.latest()).toMatchObject({ weight: 18_240, contents: g(19_200) });
+      await t.pour(500);
+      t.fake.lose(1, 100, Math.floor(Date.now() / 1000) + 10);
+      await t.later(MIN);
+      vi.setSystemTime(Date.now() + 10_000);
+      const op = { op: 'calibrate', mass: 18_600 };
+      expect((await t.app.inject({ method: 'POST', url: `/api/pills/${t.id}/scale/op`, headers: owner, payload: op })).statusCode).toBe(
+        200,
+      );
+      await t.later(MIN);
+      await until(() => t.store.scaleEventsBetween(t.id, 0, Date.now(), ['calibrate']).length === 1);
+      await until(() => (t.latest().contents ?? 0) > 13_799);
+
+      const near = (values: (number | null)[], to: number[]) => {
+        expect(values).toHaveLength(to.length);
+        values.forEach((v, i) => expect(Math.abs((v ?? NaN) - to[i]!)).toBeLessThan(0.3));
+      };
+      const h = await t.history();
+      near(h.contents, [14_400, 13_900, 13_800, 13_800]);
+      near(h.weighed, [14_400, 13_900, 13_800, 13_800]);
+      near(h.weight, [19_200, 18_700, 18_600, 18_600]);
+      const csv = (await t.read('export.csv')).trim().split('\n').slice(-4);
+      near(
+        csv.map((line) => Number(line.split(',')[2])),
+        [19_200, 18_700, 18_600, 18_600],
+      );
+      near(
+        csv.map((line) => Number(line.split(',')[3])),
+        [14_400, 13_900, 13_800, 13_800],
+      );
+      // What it said then is what's kept.
+      expect(t.store.maxWeight(t.id, t.start, t.start + 1)).toBe(18_240);
+      expect((await t.kegs())[0]!.startContents).toBeCloseTo(14_400, 0);
+    });
+
+    it('takes a calibration and added beer though the clock of the scale is ahead', async () => {
+      const t = await kegged({ before: (fake) => (fake.senses[1] = 0.95) });
+      t.fake.clockAhead = 90;
+      await t.later(MIN);
+      t.fake.add(1, 2000);
+      const op = { op: 'calibrate', mass: 21_200 };
+      await t.app.inject({ method: 'POST', url: `/api/pills/${t.id}/scale/op`, headers: owner, payload: op });
+      // (In the log at the time it has.)
+      for (const x of t.fake.eventLog.slice(-2)) x.t += 90;
+      await t.later(MIN);
+      await until(() => t.store.scaleEventsBetween(t.id, 0, Date.now() * 2, ['calibrate', 'added']).length === 2);
+    });
+
+    it("goes by what it remembers went in, in today's grams, when the scale has lost its kegs and is calibrated", async () => {
+      const t = await kegged({ before: (fake) => (fake.senses[1] = 1.05) });
+      expect((await t.kegs())[0]!.startContents).toBeCloseTo(15_360, 0);
+      await t.pour(500);
+      // It lost its kegs, and its log.
+      t.fake.kegs.forget();
+      t.fake.records[1]!.length = 0;
+      t.fake.eventLog.length = 0;
+      t.fake.cfg++;
+      await t.report();
+      await until(() => t.fake.kegs.on.size === 1);
+      await t.later(MIN);
+      const op = { op: 'calibrate', mass: 18_700 };
+      await t.app.inject({ method: 'POST', url: `/api/pills/${t.id}/scale/op`, headers: owner, payload: op });
+      await t.later(MIN);
+      await until(() => t.store.scaleEventsBetween(t.id, 0, Date.now() * 2, ['calibrate']).length === 1);
+      await t.report();
+      const keg = (await t.kegs())[0]!;
+      expect(Math.abs(keg.startContents! - 14_400)).toBeLessThan(1);
+      expect(Math.abs(keg.leftContents! - 13_900)).toBeLessThan(1);
+    });
+
+    it('reads the log from when a keg turns out to have been kegged up, and lists that once', async () => {
+      const t = await setup({ before: (fake) => (fake.senses[1] = 0.95) });
+      await t.later(MIN);
+      const op = { op: 'calibrate', mass: 19_200 };
+      vi.setSystemTime(Date.now() + 10_000);
+      await t.app.inject({ method: 'POST', url: `/api/pills/${t.id}/scale/op`, headers: owner, payload: op });
+      await t.later(MIN);
+      const start = Date.now() - 3 * MIN;
+      // (Often enough for there to be no gap to fill from its log.)
+      for (let i = 0; i < 24; i++) await t.later(2 * HOUR);
+      const { body } = await t.kegUp({ name: 'Pale', container: { ...KEG, density: 1 } });
+      await t.report();
+      t.fake.cfg++;
+      await t.report();
+      const calibrated = () => t.store.scaleEventsBetween(t.id, 0, Date.now() * 2, ['calibrate']).length;
+      expect(calibrated()).toBe(0);
+      expect((await t.call('PATCH', `/api/kegs/${body!.id}`, { keggedAt: start })).status).toBe(200);
+      t.fake.cfg++;
+      await t.report();
+      await until(() => calibrated() === 1);
+      expect(t.scales.events(t.id).map((x) => x.kind)).toEqual(['keg_up']);
+    });
+
+    it('reads the log once more when a keg is over, however it ended', async () => {
+      for (const next of [false, true]) {
+        const t = await kegged();
+        await t.pour(500);
+        vi.setSystemTime(Date.now() + 10_000);
+        // Too little for the hub to go and look for.
+        t.fake.lose(1, 15);
+        await t.later(6 * MIN);
+        if (next) await t.kegUp({ name: 'Stout', container: { ...KEG, density: 1 } });
+        else await t.call('POST', `/api/kegs/${t.keg.id}/end`, {});
+        await t.report();
+        await until(() => t.store.scaleEventsBetween(t.id, 0, Date.now(), ['gone']).length === 1);
+        expect((await t.history()).contents.slice(0, 2)).toEqual([14_400, 13_900]);
+      }
+    });
+
+    it('counts a pour once that comes while the log it is in is on its way', async () => {
+      const t = await kegged();
+      const events = ScaleClient.prototype.events;
+      const slow = vi.spyOn(ScaleClient.prototype, 'events').mockImplementation(async function (this: ScaleClient, ...args) {
+        const got = await events.apply(this, args);
+        await new Promise((r) => setTimeout(r, 60));
+        return got;
+      });
+      t.fake.linkCut = true;
+      vi.setSystemTime(Date.now() + 10_000);
+      t.fake.pour(1, 500, { start: Date.now() });
+      t.fake.linkCut = false;
+      const { t: at, data } = t.fake.eventLog.at(-1)!;
+      t.fake.cfg++;
+      await t.later(MIN);
+      await until(() => slow.mock.calls.length > 0);
+      await t.fake.report('pour', 1, data, undefined, `${t.fake.id}-1-${at}-pour`);
+      await t.scales.levelKegs(t.id);
+      slow.mockRestore();
+      expect(t.scales.events(t.id).filter((x) => x.kind === 'pour')).toHaveLength(1);
+      expect((await t.history()).contents).toEqual([14_400, 13_900]);
     });
 
     it('moves what is left with what went in when its empty weight is put right', async () => {

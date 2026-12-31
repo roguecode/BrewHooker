@@ -130,7 +130,11 @@ export function useHistory(
   useLiveMessages((msg) => {
     if (msg.type === 'reading' && msg.pillId === pillId && range?.live) {
       setHistory((h) => (h ? appendReading(h, msg.reading, gapMs) : h));
-    } else if (msg.type === 'scale-event' && msg.event.kind === 'pour' && msg.event.pillId === pillId && range && history?.weighed) {
+    } else if (
+      range &&
+      ((msg.type === 'history' && msg.pillId === pillId) ||
+        (msg.type === 'scale-event' && msg.event.kind === 'pour' && msg.event.pillId === pillId && history?.weighed))
+    ) {
       // Every point goes by the pours since: one that comes late changes the ones before. Several can come at once.
       window.clearTimeout(retry.current);
       retry.current = window.setTimeout(() => void latest.current(), POUR_MS);
