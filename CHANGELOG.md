@@ -7,12 +7,6 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- RAPT Pressure Controller (spunding valve and regulator) support: its pressure, added with its thingName like a
-  Temperature Controller ([#61](https://github.com/roguecode/BrewHooker/issues/61)). Its temperature is the
-  controller's own, not the beer's, so it's only shown on its page and temperature alerts leave it out
-- Pick psi, kPa or bar for pressures, in the top bar and as the hub's default
-- API: readings have `pressure` (kPa above the air around it) for a Pressure Controller, and its history a `pressure`
-  column. Webhooks have `{{pressure_kpa}}`, `{{pressure_psi}}` and `{{pressure_bar}}`, and MQTT a `pressure` sensor
 - RogueBrew Scales, to keep track of what's left in your CO2 cylinders and kegs. Each one can weigh up to four things.
   Set one up from **Add device → RogueBrew Scale**: plug it into the hub's USB (a new board gets its firmware from the
   [firmware's releases](https://github.com/roguecode/RogueBrewScaleFirmware/releases), and the hub keeps a copy for the
@@ -45,8 +39,6 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Readings are stored with a new `pressure` column (empty for every other device). Older versions ignore it and keep
-  the readings, and list a Pressure Controller without recording it
 - A reading's `temperature` can now be `null`, because a scale doesn't measure one. You'll see that in the API, in
   webhooks' `temperature` variables and in MQTT's state, just as a thermometer's gravity is already `null`. Readings
   from every other device are the same as before
@@ -54,7 +46,6 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
   still runs on it: it lists a scale's platforms but doesn't record anything for them, and shows them at 0 °C (a
   **Temperature below** alert for every device can go off for them). The scale firmware the hub
   downloads is kept in `scale-firmware` in its data folder, which earlier versions ignore
-
 - Each keg keeps the size it had. Changing a Laser Level's keg settings no longer changes earlier kegs, and **It's a
   different keg** there marks the one on tap empty instead of changing it. Kegs you already have keep what they show
   today. If you go back to an older version, it shows earlier kegs by the current settings, as before
@@ -67,6 +58,31 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 - Webhooks that catch up on missed readings send a Pressure Controller's pressure with them
 - A Pressure Controller's chart follows new readings, and its line stays in place when you zoom in
 - Marks on the charts of thermometers, Laser Levels and other devices with one line have their label beside them again
+
+## [0.14.1] - 2026-12-28
+
+### Added
+
+- A warning when a RAPT controller's thingName isn't the right one, before adding it and on its page
+- Pasting a RAPT page without a thingName now says why: it's your dashboard, or the device needs newer firmware
+- API: `thingNameFits` on RAPT controllers (`null` until the hub has heard it)
+
+### Fixed
+
+- "Built-in probe only" recording nothing when the controller uses its own probe
+- "Built-in probe only" recording the Pill's temperature while the beer cools or warms
+- Bluetooth addresses left in the diagnostics file by some RAPT devices
+
+## [0.14.0] - 2026-12-26
+
+### Added
+
+- RAPT Pressure Controller support ([#61](https://github.com/roguecode/BrewHooker/issues/61))
+- Show pressures in psi, kPa or bar
+
+### Fixed
+
+- Screens getting stuck on "Picture too big". Update yours under **Screens**
 
 ## [0.13.0] - 2026-12-21
 

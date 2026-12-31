@@ -15,6 +15,7 @@ import { num, timeOnly, useNow } from '../../format';
 import { t, tp } from '../../i18n';
 import { Trans } from '../../i18n/Trans';
 import { Icon } from '../../components/Icon';
+import { NoThingName } from '../../components/NoThingName';
 import { SignalBars } from '../../components/ui';
 import { copyText } from './copy';
 
@@ -119,7 +120,7 @@ function ThingNameHelp({ devices }: { devices: readonly RecordedDevice[] }) {
           {paste.trim() !== '' &&
             (matches.length === 0 ? (
               <p className="bt-warn">
-                {t("No thingName found in that text. Open the device's own page on brew.rapt.io and copy its page source.")}
+                <NoThingName text={paste} />
               </p>
             ) : (
               <div className="bt-thing-results">

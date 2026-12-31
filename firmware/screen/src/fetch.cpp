@@ -9,8 +9,10 @@
 
 #include "app.h"
 #include "display.h"
+#include "jpeg.h"
 #include "log.h"
 #include "net.h"
+#include "picture.h"
 #include "store.h"
 #include "version.h"
 
@@ -26,9 +28,13 @@ static const size_t MAX_PICTURE = 160 * 1024;
 static const size_t HEAP_SPARE = 24 * 1024;
 #endif
 
+// Out of memory for this long, though pictures fitted before: it isn't coming back by itself, but a restart frees it.
+static const uint32_t LOW_MEMORY_RESTART_MS = 10 * 60 * 1000;
+
 static String screenId, lastError, lastBrief;
 static bool paused = false, pictureShown = false;
-static uint32_t nextAt = 0, goodAt = 0, failed = 0, lastBytes = 0, refresh = 0, drawn = 0, ranAt = 0;
+static uint32_t nextAt = 0, goodAt = 0, failed = 0, lastBytes = 0, refresh = 0, drawn = 0, ranAt = 0,
+                lowSince = 0;
 
 void fetch::begin(const String& id) {
   screenId = id;
@@ -78,6 +84,19 @@ static void fail(const String& why, const char* brief) {
   nextAt = millis() + min(wait, fetch::interval()) * 1000;
 }
 
+static void lowMemory(int len) {
+  uint32_t now = millis();
+  if (!lowSince) {
+    lowSince = max<uint32_t>(now, 1);
+    logf("fetch: %u bytes free, %u in one piece", (unsigned)ESP.getFreeHeap(), (unsigned)plat::maxBlock());
+  }
+  fail(String("not enough memory for ") + (len / 1024) + " KB", "low on memory");
+  if (drawn && now - lowSince >= LOW_MEMORY_RESTART_MS) {
+    logf("fetch: low on memory for too long");
+    app::rebootIn(500);
+  }
+}
+
 static void run() {
   Settings& c = store::settings();
   WiFiClient client;
@@ -119,15 +138,11 @@ static void run() {
     http.end();
     return;
   }
-  if ((size_t)len + HEAP_SPARE > plat::maxBlock()) {
-    fail(String("not enough memory for ") + (len / 1024) + " KB", "picture too big");
+  Picture picture;
+  if ((size_t)len + HEAP_SPARE > ESP.getFreeHeap() || !picture.reserve(len) || plat::maxBlock() < jpeg::workspace() + 512) {
+    picture.clear();
     http.end();
-    return;
-  }
-  uint8_t* buf = (uint8_t*)malloc(len);
-  if (!buf) {
-    fail("out of memory", "out of memory");
-    http.end();
+    lowMemory(len);
     return;
   }
   WiFiClient* stream = http.getStreamPtr();
@@ -138,24 +153,29 @@ static void run() {
 #else
   stream->setTimeout(10000);
 #endif
-  size_t got = stream->readBytes(buf, len);
+  size_t got = 0, room;
+  while (uint8_t* to = picture.at(got, room)) {
+    size_t n = stream->readBytes(to, room);
+    got += n;
+    if (n < room) break;
+  }
   uint32_t read = millis();
   http.end();
   if (got != (size_t)len) {
-    free(buf);
     fail(String("picture cut short (") + got + " of " + len + " bytes)", "download failed");
     return;
   }
   String err;
   uint32_t t = millis();
-  bool ok = display::drawJpeg(buf, len, err);
-  free(buf);
+  bool ok = display::drawJpeg(picture, err);
+  picture.clear();
   if (!ok) {
     fail(err, "bad picture");
     return;
   }
   if (failed) logf("fetch: back after %u failures", failed);
   failed = 0;
+  lowSince = 0;
   lastError = "";
   lastBrief = "";
   lastBytes = len;

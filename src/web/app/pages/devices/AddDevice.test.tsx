@@ -289,6 +289,48 @@ describe('Add device: iSpindel', () => {
     });
   });
 
+  it('warns when the thingName doesn’t fit the device heard, even if its MAC matches', async () => {
+    const thing = 'TempController-11111111-2222-4333-8444-555555555555';
+    const other = 'TempController-99999999-2222-4333-8444-555555555555';
+    const nearbyB1 = makeNearby({
+      address: 'F0:0D:5E:ED:00:12',
+      raptId: 'F0:0D:5E:ED:00:10',
+      kind: 'temp-controller',
+      latest: null,
+      b1Hex: encodeRaptB1('f00d5eed0010', '0a482500', '03f000', thing),
+    });
+    const { dialog } = await open({ nearby: [nearbyB1] });
+    const paste = within(dialog).getByLabelText('Page source (or thingName) from brew.rapt.io');
+    const warning = "This thingName doesn't fit the device.";
+
+    for (const text of [other, `{"macAddress":"f0-0d-5e-ed-00-10","thingName":"${other}"}`]) {
+      fireEvent.change(paste, { target: { value: text } });
+      expect(within(dialog).getByText(warning)).toBeTruthy();
+      expect(within(dialog).queryByText(/^Matches/)).toBeNull();
+    }
+    fireEvent.change(paste, { target: { value: thing } });
+    expect(within(dialog).getByText('Matches F0:0D:5E:ED:00:10 (6.3 °C)')).toBeTruthy();
+    expect(within(dialog).queryByText(warning)).toBeNull();
+  });
+
+  it('says what to do when the pasted page has no thingName', async () => {
+    const { dialog } = await open({
+      nearby: [makeNearby({ kind: 'temp-controller', latest: null, b1Hex: encodeRaptB1('f00d5eed0010', '0a482500', '03f000', 'x') })],
+    });
+    const paste = within(dialog).getByLabelText('Page source (or thingName) from brew.rapt.io');
+
+    fireEvent.change(paste, { target: { value: '{"name":"Fridge","firmwareVersion":"1.5.0","thingName":null}' } });
+    expect(within(dialog).getByText(/^Fridge is on firmware 1\.5\.0, which has no thingName\. Update it to 2\.0 or newer/)).toBeTruthy();
+
+    const path = '/devices/temperature-controller/f0-0d-5e-ed-00-10_HASH1';
+    fireEvent.change(paste, { target: { value: `{"href":"${path}","aria-label":"Fridge"}` } });
+    expect(within(dialog).getByText(/^That page lists all your devices/)).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: 'Fridge' }).getAttribute('href')).toBe(`https://brew.rapt.io${path}`);
+
+    fireEvent.change(paste, { target: { value: '<h1>Sign in to RAPT</h1>' } });
+    expect(within(dialog).getByText(/^No thingName found in that text/)).toBeTruthy();
+  });
+
   it('adds a RAPT Pressure Controller from its thingName, showing the pressure it sends and no Pill pairing', async () => {
     const thing = 'SpundingValve-11111111-2222-4333-8444-555555555555';
     const nearbyB1 = makeNearby({

@@ -291,17 +291,19 @@ void display::showInfo(const String& title, const Line* lines, size_t count, con
   drawStatus(status, statusColor);
 }
 
-bool display::drawJpeg(const uint8_t* data, size_t len, String& error) {
+bool display::drawJpeg(const Picture& picture, String& error) {
   if (!started) {
     error = "display off";
     return false;
   }
-  if (len < 4 || data[0] != 0xFF || data[1] != 0xD8 || data[len - 2] != 0xFF || data[len - 1] != 0xD9) {
+  uint8_t start[2], end[2];
+  if (picture.size() < 4 || picture.read(0, start, 2) != 2 || picture.read(picture.size() - 2, end, 2) != 2 ||
+      start[0] != 0xFF || start[1] != 0xD8 || end[0] != 0xFF || end[1] != 0xD9) {
     error = "not a complete JPEG";
     return false;
   }
   uint16_t w = 0, h = 0;
-  if (jpeg::size(data, len, w, h) != 0 || !w || !h) {
+  if (jpeg::size(picture, w, h) != 0 || !w || !h) {
     error = "can't read the JPEG";
     return false;
   }
@@ -310,7 +312,7 @@ bool display::drawJpeg(const uint8_t* data, size_t len, String& error) {
     return false;
   }
   if (w < SCREEN_W || h < SCREEN_H) tft.fillScreen(TFT_BLACK);
-  int r = jpeg::draw(data, len, (SCREEN_W - w) / 2, (SCREEN_H - h) / 2, pushBlock);
+  int r = jpeg::draw(picture, (SCREEN_W - w) / 2, (SCREEN_H - h) / 2, pushBlock);
   if (r != 0) {
     error = String("JPEG error ") + r;
     return false;
