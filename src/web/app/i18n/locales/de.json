@@ -2759,7 +2759,6 @@
   "Weight": "Gewicht",
   "Weight unit": "Gewichtseinheit",
   "What it noticed": "Was sie bemerkt hat",
-  "What's in the container on a scale's platform (the weight less the empty container), g": "Was im Behälter auf der Plattform einer Waage ist (das Gewicht abzüglich des leeren Behälters), g",
   "What's in the container on a scale's platform, kg": "Was im Behälter auf der Plattform einer Waage ist, kg",
   "What's on a scale's platform (the container and its contents), g": "Was auf der Plattform einer Waage steht (Behälter samt Inhalt), g",
   "What's on a scale's platform, kg": "Was auf der Plattform einer Waage steht, kg",
@@ -2966,5 +2965,11 @@
   "{name} is on firmware {firmware}, which has no thingName. Update it to 2.0 or newer (on the device: Settings, then Check for OTA update), then copy its page source again.": "{name} läuft mit Firmware {firmware}, die keinen thingName hat. Aktualisiere sie auf 2.0 oder neuer (am Gerät: Settings, dann Check for OTA update) und kopiere den Seitenquelltext dann noch einmal.",
   "RAPT hasn't given {name} a thingName yet. Check it's been moved over in the RAPT Brew app, then copy its page source again.": "RAPT hat {name} noch keinen thingName gegeben. Prüfe in der RAPT-Brew-App, ob das Gerät übertragen wurde, und kopiere den Seitenquelltext dann noch einmal.",
   "That page lists all your devices. Open the device's own page and copy that page source instead:": "Diese Seite listet alle deine Geräte auf. Öffne stattdessen die eigene Seite des Geräts und kopiere deren Seitenquelltext:",
-  "This device": "Dieses Gerät"
+  "This device": "Dieses Gerät",
+  "By weight": "Nach Gewicht",
+  "By weight ({unit})": "Nach Gewicht ({unit})",
+  "What’s left is worked out from the pours. The scale itself reads {amount}.": "Wie viel übrig ist, ergibt sich aus dem, was gezapft wurde. Die Waage selbst zeigt {amount}.",
+  "What’s left is worked out from the pours.": "Wie viel übrig ist, ergibt sich aus dem, was gezapft wurde.",
+  "Worked out from the pours": "Aus dem Gezapften berechnet",
+  "What's left in the container on a scale's platform, g": "Was im Behälter auf der Plattform einer Waage noch übrig ist, g"
 }

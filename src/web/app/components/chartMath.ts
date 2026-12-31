@@ -196,6 +196,9 @@ const COLUMNS = Object.keys({
   weight: 1,
   volume: 1,
   contents: 1,
+  weighed: 1,
+  weighedVolume: 1,
+  byPours: 1,
   implausible: 1,
   pillGravity: 1,
   pillVelocity: 1,
@@ -217,9 +220,12 @@ export function mergeHistory(base: History | null, detail: History | null): Hist
     bucketMs: Math.min(base.bucketMs, detail.bucketMs),
     ts: [...base.ts.slice(0, a), ...detail.ts, ...base.ts.slice(b)],
   };
+  // A stretch with nothing that goes by its pours has none of this said: what's in it is by weight.
+  const { weighed = detail.contents, weighedVolume = detail.volume } = detail;
+  const zoomed: History = base.byPours ? { ...detail, weighed, weighedVolume } : detail;
   for (const c of COLUMNS) {
     const x = base[c] as unknown[] | undefined;
-    const y = detail[c] as unknown[] | undefined;
+    const y = zoomed[c] as unknown[] | undefined;
     if (!x && !y) continue;
     const pad = (arr: unknown[] | undefined, n: number) => arr ?? new Array<null>(n).fill(null);
     (out as unknown as Record<string, unknown[]>)[c] = [
@@ -229,6 +235,27 @@ export function mergeHistory(base: History | null, detail: History | null): Hist
     ];
   }
   return out;
+}
+
+// What's left in kegs that go by their pours
+
+/** Whether everything on a chart goes by its pours, to draw as steps: a weight, or a cylinder's gas, goes smoothly. */
+export const allByPours = (byPours: History['byPours']): boolean => byPours?.includes(true) === true && !byPours.includes(false);
+
+/** Smooths what's left in kegs, apart from where it goes by the pours: there's nothing to smooth in that. */
+export function smoothLeft(
+  ts: readonly number[],
+  values: readonly (number | null | undefined)[],
+  byPours: History['byPours'],
+  ms: number,
+): (number | null | undefined)[] {
+  if (!byPours) return smoothColumn(ts, values, ms);
+  const smoothed = smoothColumn(
+    ts,
+    values.map((v, i) => (byPours[i] ? null : v)),
+    ms,
+  );
+  return values.map((v, i) => (byPours[i] ? v : smoothed[i]));
 }
 
 // Implausible readings

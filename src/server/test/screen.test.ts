@@ -4,6 +4,7 @@ import jpeg from 'jpeg-js';
 import {
   DEFAULT_HUB_SETTINGS,
   DEFAULT_PILL_MODEL,
+  DEFAULT_PLATFORM,
   SCREEN_ITEMS,
   SCREEN_PALETTES,
   type Brew,
@@ -369,6 +370,15 @@ describe('screen image layout', () => {
     // The chart, with the gravity it starts and ends at, in the hub's decimals.
     expect(shown).toEqual(expect.arrayContaining(['1.0527', '1.0110']));
     expect(svg).toContain('stroke="#a78bfa"');
+  });
+
+  it("says how full a keg on a scale is, and doesn't call that its temperature", () => {
+    const scale = { ...DEFAULT_PLATFORM, board: '3c84279a1b2c', index: 0, container: 'keg' as const, emptyG: 4800, capacityG: 19_190 };
+    const latest = reading({ gravity: null, temperature: null, weight: 18_600, contents: 13_158, volume: 13.03, fill: 68.6 });
+    const shown = words(svgOf({ w: '800', h: '480' }, 'p1', [pill({ kind: 'scale', scale, latest })]));
+    expect(shown).toContain('VOLUME');
+    expect(shown).toContain('69% full');
+    expect(shown).not.toContain('TEMPERATURE');
   });
 
   it("shows readings with the hub's decimals, or the ones in the address", () => {

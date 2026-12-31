@@ -270,7 +270,7 @@ export function windowsIn<T extends TimeWindow>(wins: readonly T[] | undefined, 
   return (wins ?? []).filter((w) => w.to >= bounds.from && w.from <= bounds.to);
 }
 
-type NumberColumn = Exclude<keyof History, 'pillId' | 'from' | 'to' | 'bucketMs' | 'ts' | 'implausible'>;
+type NumberColumn = Exclude<keyof History, 'pillId' | 'from' | 'to' | 'bucketMs' | 'ts' | 'implausible' | 'byPours'>;
 // As an object, so leaving one out doesn't compile.
 const NUMBER_COLUMNS = Object.keys({
   gravity: 1,
@@ -284,6 +284,8 @@ const NUMBER_COLUMNS = Object.keys({
   weight: 1,
   volume: 1,
   contents: 1,
+  weighed: 1,
+  weighedVolume: 1,
   pillGravity: 1,
   pillVelocity: 1,
 } satisfies Record<NumberColumn, 1>) as NumberColumn[];

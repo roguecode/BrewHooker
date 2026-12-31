@@ -62,7 +62,7 @@ export const VARIABLES: VariableDef[] = [
   {
     key: 'contents_g',
     group: 'Reading',
-    description: "What's in the container on a scale's platform (the weight less the empty container), g",
+    description: "What's left in the container on a scale's platform, g",
   },
   { key: 'contents_kg', group: 'Reading', description: "What's in the container on a scale's platform, kg" },
   { key: 'accel_x', group: 'Reading', description: 'Accelerometer X' },

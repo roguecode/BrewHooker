@@ -40,6 +40,12 @@ export function appendReading(h: History, r: Reading, gapMs: number): History {
     ...(h.weight ? { weight: add(h.weight, r.weight ?? null, null) } : {}),
     ...(h.volume ? { volume: add(h.volume, r.volume ?? null, null) } : {}),
     ...(h.contents ? { contents: add(h.contents, r.contents ?? null, null) } : {}),
+    // (By weight already, for one that doesn't go by its pours.)
+    ...(h.weighed ? { weighed: add(h.weighed, (r.weighed === undefined ? r.contents : r.weighed) ?? null, null) } : {}),
+    ...(h.weighedVolume
+      ? { weighedVolume: add(h.weighedVolume, (r.weighedVolume === undefined ? r.volume : r.weighedVolume) ?? null, null) }
+      : {}),
+    ...(h.byPours ? { byPours: add<boolean | null>(h.byPours, r.weighed !== undefined, null) } : {}),
   };
 }
 
@@ -50,6 +56,8 @@ const RETRY_MS = [5_000, 15_000, 30_000, 60_000];
  * when it knows who's signed in), and the load has everything up to then.
  */
 const RECONNECT_GRACE_MS = 10_000;
+/** How long after a pour a keg's chart is fetched again. */
+const POUR_MS = 400;
 
 /** A failure that may well clear up by itself: no answer, or a hub that's restarting or struggling. */
 const transient = (err: unknown) => !(err instanceof ApiError) || err.status === 0 || err.status >= 500;
@@ -122,6 +130,10 @@ export function useHistory(
   useLiveMessages((msg) => {
     if (msg.type === 'reading' && msg.pillId === pillId && range?.live) {
       setHistory((h) => (h ? appendReading(h, msg.reading, gapMs) : h));
+    } else if (msg.type === 'scale-event' && msg.event.kind === 'pour' && msg.event.pillId === pillId && range && history?.weighed) {
+      // Every point goes by the pours since: one that comes late changes the ones before. Several can come at once.
+      window.clearTimeout(retry.current);
+      retry.current = window.setTimeout(() => void latest.current(), POUR_MS);
     } else if (msg.type === 'hello' && pillId && range) {
       if (error !== null) {
         void load();
@@ -185,6 +197,8 @@ export function measuredByKey(pill: Pick<Pill, 'vessel' | 'scale' | 'keg' | 'cyl
     v ? `${v.capacity},${v.emptyMm},${v.fullMm}` : '',
     s ? `${s.container},${s.emptyG},${s.capacityG},${s.density}` : '',
     on ? `${on.id},${on.keggedAt}` : '',
+    // By its pours: every point goes by what went in and what's left now.
+    on?.leftContents === undefined ? '' : `${Math.round((on.startContents ?? 0) / 10)},${Math.round((on.leftContents ?? 0) / 10)}`,
   ].join('|');
 }
 

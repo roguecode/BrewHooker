@@ -1,16 +1,22 @@
 // @vitest-environment happy-dom
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_PLATFORM, KEG_TYPES, type Keg, type KegType, type ScaleEvent } from '@rapthooker/shared';
+import { DEFAULT_PLATFORM, KEG_TYPES, type History, type Keg, type KegType, type ScaleEvent } from '@rapthooker/shared';
 import { makePill, makeReading, makeScale, renderWithHub, toastTexts, type PillOverrides } from '../test/render';
 import { KegStrip } from './devices/keg';
+import { HistoryPanel } from './pill/HistoryPanel';
 import { KegPanel } from './pill/KegPanel';
 import { ScalePlatformPanel } from './pill/ScalePanel';
 import { KegTypesSection } from './settings/KegTypesSection';
 
+/** The lines the chart was last asked for, and how much was left at each point. */
+const drawn = vi.hoisted(() => ({ series: [] as string[], volume: [] as (number | null)[] | undefined }));
 vi.mock('../components/Chart', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  Chart: () => null,
+  Chart: ({ series, history }: { series: string[]; history: History | null }) => {
+    Object.assign(drawn, { series, volume: history?.volume });
+    return null;
+  },
 }));
 
 const DAY = 86_400_000;
@@ -98,6 +104,71 @@ describe('A keg on a scale', () => {
       routes: routes(null, { 'GET /api/kegs': [kegged({ endedAt: Date.now() - DAY })] }),
     });
     expect(await screen.findByRole('list', { name: 'Earlier kegs' })).toBeTruthy();
+  });
+});
+
+describe("What's left in a keg by its pours", () => {
+  const start = Date.now() - 2 * DAY;
+  const keg = kegged({ keggedAt: start, leftVolume: 13.9, leftContents: 14_039 });
+  const reading = { ...noGravity, temperature: null, battery: null, weight: 18_600, contents: 14_039, volume: 13.9, fill: 73.2 };
+  const byPours = (more: object = {}) =>
+    scale({ keg, live: { latest: makeReading({ ...reading, weighed: 14_400, weighedVolume: 14.26, ...more }) } });
+
+  it('says so, with what the scale reads, and still knows when the keg is lifted off', async () => {
+    const pill = byPours();
+    const view = await renderWithHub(<KegPanel pill={pill} />, { pills: [pill], routes: routes(null) });
+    expect(screen.getByText('Left').parentElement!.textContent).toBe('Left13.9 L');
+    expect(screen.getByText('Poured').parentElement!.textContent).toBe('Poured4.1 L');
+    expect(screen.getByText('What’s left is worked out from the pours. The scale itself reads 14.3 L.')).toBeTruthy();
+    view.unmount();
+
+    const off = byPours({ weight: 0, weighed: null, weighedVolume: null });
+    off.scaleLive = { removed: true } as typeof off.scaleLive;
+    const again = await renderWithHub(<KegPanel pill={off} />, { pills: [off], routes: routes(null) });
+    expect(screen.getByText('What’s left is worked out from the pours.')).toBeTruthy();
+    again.unmount();
+    await renderWithHub(<KegStrip keg={off.keg!} pill={off} />, { pills: [off] });
+    expect(document.body.textContent).toContain('13.9 L left');
+  });
+
+  it("has the weight's line on its chart to switch on, and puts the chart right with each pour", async () => {
+    const pill = byPours();
+    const ts = [start + 1000, Date.now() - 60_000];
+    const nulls = ts.map(() => null);
+    let left = [18, 18];
+    const view = await renderWithHub(<HistoryPanel pill={pill} />, {
+      pills: [pill],
+      routes: routes(null, {
+        'GET /api/pills/*/history': () => ({
+          ...{ pillId: pill.id, from: start, to: Date.now(), bucketMs: 0, ts },
+          ...{ gravity: nulls, temperature: nulls, velocity: nulls, battery: nulls, rssi: nulls, tilt: nulls, implausible: nulls },
+          ...{
+            weight: [22_380, 22_400],
+            volume: left,
+            contents: left.map((l) => l * 1010),
+            weighed: [18_180, 18_200],
+            weighedVolume: [18, 18],
+          },
+        }),
+      }),
+    });
+    await waitFor(() => expect(drawn.volume).toEqual([18, 18]));
+    expect(drawn.series).toEqual(['volume']);
+    fireEvent.click(screen.getByRole('button', { name: 'By weight' }));
+    expect(drawn.series).toEqual(['volume', 'weighed']);
+
+    // One the hub only hears of now was poured before the last reading.
+    left = [18, 17.5];
+    const event: ScaleEvent = { id: 1, pillId: pill.id, at: ts[1]! - 1000, kind: 'pour', data: { g: 505 } };
+    await view.push({ type: 'scale-event', event });
+    await waitFor(() => expect(drawn.volume).toEqual([18, 17.5]));
+    view.unmount();
+
+    // Not beside a keg that goes by its weight, though it was switched on.
+    const plain = scale({ keg: kegged() });
+    await renderWithHub(<HistoryPanel pill={plain} />, { pills: [plain], routes: routes(null) });
+    expect(screen.queryByRole('button', { name: 'By weight' })).toBeNull();
+    expect(drawn.series).toEqual(['volume']);
   });
 });
 

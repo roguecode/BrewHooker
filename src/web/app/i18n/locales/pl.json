@@ -2867,7 +2867,6 @@
   "Weight": "Masa",
   "Weight unit": "Jednostka masy",
   "What it noticed": "Co zauważyła",
-  "What's in the container on a scale's platform (the weight less the empty container), g": "Masa zawartości pojemnika na platformie wagi (całość minus pusty pojemnik), g",
   "What's in the container on a scale's platform, kg": "Masa zawartości pojemnika na platformie wagi, kg",
   "What's on a scale's platform (the container and its contents), g": "Masa tego, co stoi na platformie wagi (pojemnik z zawartością), g",
   "What's on a scale's platform, kg": "Masa tego, co stoi na platformie wagi, kg",
@@ -3078,5 +3077,11 @@
   "{name} is on firmware {firmware}, which has no thingName. Update it to 2.0 or newer (on the device: Settings, then Check for OTA update), then copy its page source again.": "{name} ma firmware {firmware}, w którym nie ma thingName. Zaktualizuj go do wersji 2.0 lub nowszej (na urządzeniu: Settings, potem Check for OTA update), a potem ponownie skopiuj źródło strony.",
   "RAPT hasn't given {name} a thingName yet. Check it's been moved over in the RAPT Brew app, then copy its page source again.": "RAPT nie nadał jeszcze thingName urządzeniu {name}. Sprawdź w aplikacji RAPT Brew, czy zostało przeniesione, a potem ponownie skopiuj źródło strony.",
   "That page lists all your devices. Open the device's own page and copy that page source instead:": "Ta strona pokazuje wszystkie Twoje urządzenia. Otwórz stronę samego urządzenia i skopiuj jej źródło:",
-  "This device": "To urządzenie"
+  "This device": "To urządzenie",
+  "By weight": "Według wagi",
+  "By weight ({unit})": "Według wagi ({unit})",
+  "What’s left is worked out from the pours. The scale itself reads {amount}.": "To, ile zostało, wynika z tego, ile nalano. Sama waga pokazuje {amount}.",
+  "What’s left is worked out from the pours.": "To, ile zostało, wynika z tego, ile nalano.",
+  "Worked out from the pours": "Wyliczone z tego, ile nalano",
+  "What's left in the container on a scale's platform, g": "Ile zostało w pojemniku na platformie wagi, g"
 }

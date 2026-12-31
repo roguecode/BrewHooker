@@ -1156,11 +1156,18 @@ export class Store {
     return this.db.prepare('SELECT 1 FROM scale_events WHERE pill_id = ? AND event_id = ?').get(pillId, eventId) !== undefined;
   }
 
-  /** A platform's events in [from, to) ms, with the ids the scale gave them. */
-  scaleEventsBetween(pillId: string, from: number, to: number): { at: number; kind: string; json: string; event_id: string | null }[] {
+  /** A platform's events in [from, to) ms (only of one `kind`, if given), with the ids the scale gave them. */
+  scaleEventsBetween(
+    pillId: string,
+    from: number,
+    to: number,
+    kind: string | null = null,
+  ): { at: number; kind: string; json: string; event_id: string | null }[] {
     return this.db
-      .prepare('SELECT at, kind, json, event_id FROM scale_events WHERE pill_id = ? AND at >= ? AND at < ? ORDER BY at')
-      .all(pillId, from, to) as unknown as { at: number; kind: string; json: string; event_id: string | null }[];
+      .prepare(
+        'SELECT at, kind, json, event_id FROM scale_events WHERE pill_id = ? AND at >= ? AND at < ? AND (? IS NULL OR kind = ?) ORDER BY at',
+      )
+      .all(pillId, from, to, kind, kind) as unknown as { at: number; kind: string; json: string; event_id: string | null }[];
   }
 
   /** The newest reading's time for a device in [from, to), or null. */

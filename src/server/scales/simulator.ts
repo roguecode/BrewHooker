@@ -183,6 +183,9 @@ interface FakePlatform {
   [key: string]: unknown;
 }
 
+/** How long a round of its load cells' wandering takes. */
+const WANDER_MS = 5 * 3_600_000;
+
 const PINS = [
   [13, 12],
   [11, 10],
@@ -233,6 +236,10 @@ export interface FakeScaleOptions {
   kegs?: boolean;
   /** It says which pours were one drink (the "drinks" feature; default true). */
   drinks?: boolean;
+  /** It works out what's left in a keg from what's been poured (the "left-by-pours" feature; default: if it keeps kegs). */
+  leftByPours?: boolean;
+  /** Its load cells wander: what a keg weighs goes up and down by this much over a few hours, g. */
+  wanderG?: number;
   /** Its firmware's HTTP API level (3: it takes ?RBSCALE-HOTSPOT over USB). */
   api?: number;
   /** Its clock isn't set until the hub sets it. */
@@ -318,6 +325,10 @@ export class FakeScale extends EventEmitter {
   readonly kegs = new FakeKegs(this.kegHost());
   /** It says which pours were one drink (tests can make it firmware from before it did). */
   hasDrinks: boolean;
+  leftByPours: boolean;
+  /** How far its load cells are out just now, per platform, g: it says so much more than there is. */
+  readonly drift = [0, 0, 0, 0];
+  private readonly bornAt = Date.now();
   private readonly drinks = Array.from({ length: MAX_PLATFORMS }, (_, i) => this.drinksOn(i));
   /** Drinks since it started, per platform. */
   private readonly drinkCount = Array.from({ length: MAX_PLATFORMS }, () => 0);
@@ -362,6 +373,7 @@ export class FakeScale extends EventEmitter {
       | 'eventIds'
       | 'kegs'
       | 'drinks'
+      | 'leftByPours'
       | 'code'
       | 'setupCode'
     >
@@ -388,11 +400,13 @@ export class FakeScale extends EventEmitter {
       startHotspotMs: opts.startHotspotMs ?? 0,
       restartMs: opts.restartMs ?? 300,
       updateStepMs: opts.updateStepMs ?? 150,
+      wanderG: opts.wanderG ?? 0,
     };
     this.api = opts.api ?? 3;
     this.eventIds = opts.eventIds ?? true;
     this.hasKegs = opts.kegs ?? true;
     this.hasDrinks = opts.drinks ?? true;
+    this.leftByPours = opts.leftByPours ?? this.hasKegs;
     this.code = parseScaleCode(opts.code ?? '') ?? 'BREWDAY234';
     this.setupCode = opts.setupCode ?? true;
     this.platforms = Array.from({ length: MAX_PLATFORMS }, (_, i) => platformDefaults(i, i < this.opts.platforms));
@@ -647,11 +661,15 @@ export class FakeScale extends EventEmitter {
     this.restart();
   }
 
-  /** What it weighs now on a platform: the container and what's in it. */
+  /** What it weighs now on a platform: the container and what's in it, as its load cells have it. */
   gross(index: number): number {
-    const p = this.platforms[index]!;
     if (this.lifted.has(index)) return 0;
-    return Math.round((p.container + p.contents) * 10) / 10;
+    return Math.round((this.platforms[index]!.container + this.net(index)) * 10) / 10;
+  }
+
+  /** What that says is in the container. */
+  private net(index: number): number {
+    return this.platforms[index]!.contents + this.drift[index]!;
   }
 
   /** What its kegs need of it. A keg up is an event of its own, that's not in the log but comes with the kegs. */
@@ -666,6 +684,14 @@ export class FakeScale extends EventEmitter {
       },
       get clockValid() {
         return scale().clockValid;
+      },
+      get byPours() {
+        return scale().leftByPours;
+      },
+      pouredSince: (index, from) => {
+        const g = (...names: string[]) =>
+          this.eventLog.reduce((sum, x) => sum + (x.index === index && x.t >= from && names.includes(x.name) ? Number(x.data.g) : 0), 0);
+        return { poured: g('pour', 'top_up'), purged: g('purge') };
       },
       setUp: (index, vessel) => {
         const p = this.platforms[index]!;
@@ -782,6 +808,7 @@ export class FakeScale extends EventEmitter {
       if (!p.enabled) return;
       // CO2 goes slowly; a keg stays put between pours.
       if (p.kind !== 'keg') p.contents = Math.max(0, p.contents - 0.05);
+      else if (this.opts.wanderG) this.drift[index] = this.opts.wanderG * Math.sin(((Date.now() - this.bornAt) / WANDER_MS) * 2 * Math.PI);
       const g = this.gross(index);
       this.records[index]!.push([t, g]);
       records.push({ index, t, g });
@@ -791,7 +818,7 @@ export class FakeScale extends EventEmitter {
 
   private platformJson(index: number) {
     const p = this.platforms[index]!;
-    const contents = p.contents;
+    const contents = this.net(index);
     return {
       index,
       id: `${this.id}-${index}`,
@@ -1022,6 +1049,7 @@ export class FakeScale extends EventEmitter {
         ...(this.setupCode ? ['setup-code'] : []),
         ...(this.hasKegs ? ['kegs', 'keg-types'] : []),
         ...(this.hasDrinks ? ['drinks'] : []),
+        ...(this.leftByPours ? ['left-by-pours'] : []),
       ],
       ...(this.token && challenge && challenge.length >= 16 && challenge.length <= 64
         ? { proof: scaleProof(this.token, this.id, challenge) }
@@ -1175,8 +1203,8 @@ export class FakeScale extends EventEmitter {
           present: true,
           calibrated: p.factor !== 0,
           gross: this.gross(i),
-          net: p.contents,
-          pct: p.capacity ? (p.contents / p.capacity) * 100 : null,
+          net: this.net(i),
+          pct: p.capacity ? (this.net(i) / p.capacity) * 100 : null,
           stable: true,
           op: null,
           ...(this.lastOp[i] ? { last: this.lastOp[i] } : {}),
@@ -1301,9 +1329,9 @@ export class FakeScale extends EventEmitter {
         if (!(Number(b.mass) > 0)) return send(409, { ok: false, error: "Enter the weight that's on the platform" });
         p.factor = 21.7;
       } else if (op === 'empty') {
-        p.container = this.gross(i) - p.contents;
+        p.container = this.gross(i) - this.net(i);
         p.contents = 0;
-      } else if (op === 'full') p.capacity = p.contents;
+      } else if (op === 'full') p.capacity = this.net(i);
       else if (op !== 'cancel') return send(400, { ok: false, error: 'op should be tare, calibrate, empty, full or cancel' });
       this.lastOp[i] = { ok: true, msg: op, ago: 0, id: Date.now() };
       this.kegs.settingsChanged();

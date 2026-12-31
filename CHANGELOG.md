@@ -29,6 +29,8 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
   if one was off at the time
 - A glass filled in several goes is one drink in what a scale noticed, with each go and the purge under it (newer
   firmware). You can change what counts as one under **Scale → How pours are counted**
+- What's left in a beer on a scale goes by what's been poured, not the weight, which wanders (newer firmware). Its chart
+  goes down in steps, and **By weight** shows what the scale reads
 - Charts mark when a beer was kegged up and when a keg ran out
 - Webhook variables for the beer that's kegged up: `keg_name`, `keg_style`, `keg_abv`, `keg_started`, `keg_days`,
   `keg_start_l`, `keg_left_l`, `keg_poured_l` and `keg_id`
@@ -55,6 +57,7 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 - MQTT and Home Assistant were working out a RAPT Laser Level's volume and fill as if it were on a 19 L keg, whatever
   keg you'd set up. They now use the keg on its page, as its card and webhooks already did
 - Setting a screen up no longer suggests an iSpindel's or a scale's setup network as the Wi-Fi to put it on
+- Pictures for small screens called how full a keg is its temperature
 - Webhooks that catch up on missed readings send a Pressure Controller's pressure with them
 - A Pressure Controller's chart follows new readings, and its line stays in place when you zoom in
 - Marks on the charts of thermometers, Laser Levels and other devices with one line have their label beside them again

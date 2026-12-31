@@ -178,7 +178,7 @@ it), **Signal strength** and **Last reading**, and **Controller temperature** wi
 its electronics: not the beer's). Its state has `pressure` (`null` for other devices).
 
 A [RogueBrew Scale](roguebrew-scale.md)'s platform appears as a _RogueBrew Scale_ device. Its main sensor is
-**Contents**, what's in the container in grams. It's a `weight` sensor, so Home Assistant can show it in kg or lb for you.
+**Contents**, what's left in the container in grams. It's a `weight` sensor, so Home Assistant can show it in kg or lb for you.
 It also has **Fill** (%), **Volume** (litres, for a keg only), **Signal strength** (the scale's Wi-Fi) and **Last
 reading**, plus two diagnostic sensors: **Weight on the scale**, which includes the container, and **Loss rate**. It
 doesn't measure temperature, so its state has `temperature` as `null`, and it adds `weight`, `contents` and `loss_rate`,
@@ -256,7 +256,7 @@ An example state:
 | `battery_voltage`                                | Battery volts, from iSpindels; `null` for RAPT devices                                                                                                         |
 | `volume`, `fill`, `distance`                     | How much is in a keg in litres, how full it is (%), and mm down to the beer. Laser Levels have all three, scales `fill` and a keg's `volume`; `null` otherwise |
 | `pressure`                                       | A RAPT Pressure Controller's, kPa above the air around it; `null` for other devices                                                                            |
-| `weight`, `contents`, `loss_rate`                | A scale's platform: grams on it, grams in the container, and how many grams an hour it's been losing lately; `null` for other devices                          |
+| `weight`, `contents`, `loss_rate`                | A scale's platform: grams on it, grams left in the container, and how many grams an hour it's been losing lately; `null` for other devices                     |
 | `plausible`                                      | `false` when the pill doesn't look like it's floating                                                                                                          |
 | `pill_gravity`, `pill_velocity`                  | What the pill itself sent (they differ from the above if BrewHooker works out gravity or velocity itself)                                                      |
 | `timestamp`                                      | When the reading was taken (UTC)                                                                                                                               |

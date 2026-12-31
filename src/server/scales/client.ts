@@ -141,6 +141,12 @@ export interface ScaleKeg {
   /** What went in, g; null until it has read something. It can still change until `start_final`. */
   start_g: number | null;
   start_final?: boolean;
+  /**
+   * What's in it now, or when it ended, g. With the "left-by-pours" feature that's what went in less everything poured,
+   * and `weighed_g` is what the scale reads.
+   */
+  left_g?: number | null;
+  weighed_g?: number | null;
   /** The platform's settings before it. */
   before?: { empty_g: number; capacity_g: number; density: number };
   [key: string]: unknown;

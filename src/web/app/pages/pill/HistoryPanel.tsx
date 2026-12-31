@@ -36,26 +36,27 @@ const THERMOMETER_SERIES_KEY = 'rapthooker.series.thermometer';
 /** A Laser Level likewise. */
 const LASER_SERIES: readonly SeriesKey[] = ['volume', 'temperature', 'battery', 'rssi'];
 const LASER_SERIES_KEY = 'rapthooker.series.laser';
-/** A scale likewise (a keg's volume only for a keg, which keeps a choice of its own). */
-const SCALE_SERIES: readonly SeriesKey[] = ['contents', 'volume', 'rssi'];
+/** A scale likewise (a keg's volume only for a keg, which keeps a choice of its own, and its weight beside its pours). */
+const SCALE_SERIES: readonly SeriesKey[] = ['contents', 'volume', 'weighed', 'rssi'];
 const SCALE_SERIES_KEY = 'rapthooker.series.scale';
 /** A Pressure Controller likewise. Its temperature is its own (warmed by its electronics), so it starts hidden. */
 const PRESSURE_SERIES: readonly SeriesKey[] = ['pressure', 'temperature', 'rssi'];
 const PRESSURE_SERIES_KEY = 'rapthooker.series.pressure';
 /** What a hydrometer can chart (what's in a keg or cylinder and a Pressure Controller's pressure aren't). */
 const HYDROMETER_SERIES: readonly SeriesKey[] = SERIES.map((s) => s.key).filter(
-  (k) => k !== 'volume' && k !== 'contents' && k !== 'pressure',
+  (k) => k !== 'volume' && k !== 'contents' && k !== 'weighed' && k !== 'pressure',
 );
 
 /** The lines a kind of device can have, where its choice of them is kept, and what's shown at first. */
 const seriesFor = (
   kind: Pill['kind'],
   container?: ContainerKind,
+  byPours = true,
 ): { offered: readonly SeriesKey[]; key: string; fallback: SeriesKey[] } => {
   if (kind === 'scale') {
     const keg = container === 'keg';
     return {
-      offered: keg ? SCALE_SERIES : SCALE_SERIES.filter((k) => k !== 'volume'),
+      offered: SCALE_SERIES.filter((k) => (k !== 'volume' || keg) && (k !== 'weighed' || (keg && byPours))),
       key: keg ? `${SCALE_SERIES_KEY}.keg` : SCALE_SERIES_KEY,
       fallback: [keg ? 'volume' : 'contents'],
     };
@@ -110,7 +111,6 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
   const thermometer = isTemperatureOnly(pill.kind);
   const pressure = measuresPressure(pill.kind);
   const container = pill.scale?.container;
-  const lines = seriesFor(pill.kind, container);
   const firstAt = Math.min(
     pill.live.firstReadingAt ?? pill.createdAt,
     pill.createdAt,
@@ -126,15 +126,8 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
   const [series, setSeries] = useState<SeriesKey[]>(() => loadSeries(pill.kind, container));
   // A scale's container can change while the page is open (a keg's volume only for a keg).
   const kind = pill.kind;
-  const shownSeries = useMemo(() => {
-    const l = seriesFor(kind, container);
-    const s = series.filter((k) => l.offered.includes(k));
-    // (All of them turned off is a choice; none that this device has isn't.)
-    return s.length || !series.length ? s : l.fallback;
-  }, [series, kind, container]);
   const [exporting, setExporting] = useState(false);
   const chart = useRef<ChartHandle>(null);
-  const offered = SERIES.filter((s) => lines.offered.includes(s.key));
 
   // A brew started (or a beer kegged up) while the page is open is shown from its start.
   const [shownBrew, setShownBrew] = useState(brew?.id ?? null);
@@ -178,6 +171,16 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
     reloadKey,
     exclude: leaveOut,
   });
+  // The weight's own line is only offered beside a keg that goes by its pours.
+  const byPours = history?.weighed !== undefined || keg?.leftContents !== undefined;
+  const lines = seriesFor(kind, container, byPours);
+  const offered = SERIES.filter((s) => lines.offered.includes(s.key));
+  const shownSeries = useMemo(() => {
+    const l = seriesFor(kind, container, byPours);
+    const s = series.filter((k) => l.offered.includes(k));
+    // (All of them turned off is a choice; none that this device has isn't.)
+    return s.length || !series.length ? s : l.fallback;
+  }, [series, kind, container, byPours]);
   const win = view ? clampWindow(view, bounds) : bounds;
   const zoomed = view !== null && isZoomed(win, bounds);
 

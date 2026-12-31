@@ -23,10 +23,12 @@ export function* csvLines(
 ): Generator<string> {
   const { offsets, model } = pill;
   if (pill.kind === 'scale') {
-    // What was in the container, from the weight and what was on the platform then.
-    yield 'timestamp,unix_ms,weight_g,contents_g,fill_percent,volume_litres\n';
+    // What was in the container, from the weight and what was on the platform then, or from a keg's pours. The last two
+    // are always by weight.
+    yield 'timestamp,unix_ms,weight_g,contents_g,fill_percent,volume_litres,weighed_g,weighed_litres\n';
     for (const raw of store.iterateReadings(pill.id, from, to)) {
-      const r = calibrate(raw, offsets, undefined, undefined, undefined, measuredBy(raw.ts).platform);
+      const by = measuredBy(raw.ts);
+      const r = calibrate(raw, offsets, undefined, undefined, undefined, by.platform, by.left?.(raw.ts));
       yield [
         new Date(r.ts).toISOString(),
         r.ts,
@@ -34,6 +36,8 @@ export function* csvLines(
         csvNumber(r.contents ?? null, 1),
         csvNumber(r.fill ?? null, 1),
         csvNumber(r.volume ?? null, 3),
+        csvNumber((r.weighed === undefined ? r.contents : r.weighed) ?? null, 1),
+        csvNumber((r.weighedVolume === undefined ? r.volume : r.weighedVolume) ?? null, 3),
       ].join(',') + '\n';
     }
     return;

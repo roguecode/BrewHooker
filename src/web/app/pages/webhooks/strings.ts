@@ -115,7 +115,7 @@ export const SHARED_STRINGS: readonly string[] = [
   tk('Pressure, bar (RAPT Pressure Controllers)'),
   tk("What's on a scale's platform (the container and its contents), g"),
   tk("What's on a scale's platform, kg"),
-  tk("What's in the container on a scale's platform (the weight less the empty container), g"),
+  tk("What's left in the container on a scale's platform, g"),
   tk("What's in the container on a scale's platform, kg"),
   tk('Accelerometer X'),
   tk('Accelerometer Y'),

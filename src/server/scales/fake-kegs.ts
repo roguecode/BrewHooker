@@ -58,6 +58,10 @@ export interface FakeKegHost {
   finishPours(index: number): void;
   /** What it logged: [t s, g]. */
   records: readonly (readonly [number, number][])[];
+  /** It works out what's left from what's been poured (the "left-by-pours" feature), rather than from the weight. */
+  byPours: boolean;
+  /** What its log says was poured from a platform, and run off to purge the line, since a time (s), g. */
+  pouredSince(index: number, from: number): { poured: number; purged: number };
   clockValid: boolean;
   now(): number;
   emit(event: 'keg_up' | 'keg_empty', index: number, at: number, data: Record<string, unknown>): void;
@@ -128,7 +132,9 @@ export class FakeKegs {
     });
     const start = k.startGross === null ? null : k.startGross - container;
     const gross = k.ended === null ? this.host.gross(k.scale) : k.endGross;
-    const left = gross === null || gross === 0 ? null : gross - container;
+    const weighed = gross === null || gross === 0 ? null : gross - container;
+    const byPours = keg && this.host.byPours;
+    const left = !byPours ? weighed : start === null ? null : Math.max(0, start - k.pouredG - k.purgedG);
     return {
       id: k.id,
       scale: k.scale,
@@ -147,6 +153,7 @@ export class FakeKegs {
       start_final: k.startFinal,
       ...amount('left', left),
       ...amount('poured', start === null || left === null ? null : Math.max(0, start - left)),
+      ...(byPours ? amount('weighed', weighed) : {}),
       ...(keg
         ? {
             pours: k.pours,
@@ -162,6 +169,7 @@ export class FakeKegs {
   brief(index: number): Record<string, unknown> | null {
     const k = this.on.get(index);
     if (!k) return null;
+    this.findStart(k);
     const all = this.json(k);
     return Object.fromEntries(
       ['id', 'name', 'style', 'abv', 'kegged', 'start_g', 'start_ml', 'left_g', 'left_ml', 'poured_g', 'poured_ml', 'pours'].flatMap(
@@ -278,6 +286,12 @@ export class FakeKegs {
     k.vessel = v;
   }
 
+  /** One kegged up a while ago (or at another time than was thought): what's been poured since is in the log. */
+  private countPours(k: FakeKeg): void {
+    const { poured, purged } = this.host.pouredSince(k.scale, k.kegged);
+    Object.assign(k, { pouredG: poured, purgedG: purged });
+  }
+
   /** Ends the one on a platform: into the old ones. */
   private retire(index: number, at: number): FakeKeg {
     const k = this.on.get(index)!;
@@ -346,6 +360,7 @@ export class FakeKegs {
     const last = before ? this.retire(s, k.kegged) : null;
     this.on.set(s, k);
     this.save(k);
+    if (k.kegged < now) this.countPours(k);
     this.findStart(k);
     this.bump();
     if (last) this.host.emit('keg_empty', s, last.ended!, { keg: this.json(last), replaced: true });
@@ -374,7 +389,10 @@ export class FakeKegs {
       const p = this.host.platforms[k.scale]!;
       if (!p.enabled || p.kind !== k.kind) throw new Refused(409, 'Its platform weighs something else now');
     }
-    if (k.kegged !== had.kegged) Object.assign(k, { startGross: null, startFinal: false });
+    if (k.kegged !== had.kegged) {
+      Object.assign(k, { startGross: null, startFinal: false });
+      if (k.ended === null) this.countPours(k);
+    }
     const ends = had.ended === null && k.ended !== null ? k.ended : null;
     this.old = this.old.filter((o) => o.id !== k.id);
     if (had.ended !== null && k.ended !== null) this.old.push(k);

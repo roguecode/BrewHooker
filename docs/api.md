@@ -60,6 +60,10 @@ Pressure Controller and a `weight` and a `contents` column only for a scale. A L
 `volume` (litres). `volume` and `contents` go by the keg or cylinder that was on at the time. Scales don't measure
 temperature, so their readings have `temperature: null`, and code that reads temperatures should be ready for that.
 
+For a beer on a scale that works out [what's left from the pours](roguebrew-scale.md#whats-left), `contents`, `volume` and
+`fill` are that. Then `weighed` (g) and `weighedVolume` (litres) are there too, in readings and in the history: what the
+scale reads, less the empty keg. The history also has `byPours`, true for the points that go by the pours.
+
 A Laser Level's `fill` and `volume` are worked out from `distance` and its `vessel` (`capacity` litres, `emptyMm`,
 `fullMm`), which the owner sets with `PATCH /api/pills/:id` (`{ "vessel": { ... } }`). A Laser Level also has a `keg`:
 the beer kegged up under it (below), or `null`, and a `servingUnit`: its own unit for showing how much is left
@@ -202,7 +206,8 @@ live updates send `keg` and `keg-removed` messages.
 
 Each keg has what it was in, which its readings are worked out with: `vessel` under a Laser Level, or `container` on a
 scale (`kind`, `name` of its type, `emptyG`, `capacityG` and `density`). A cylinder put on a scale is in the list too, with
-a `container.kind` of `co2`. On a scale there's also `startContents`, the grams that went in, and `waiting: true` while
+a `container.kind` of `co2`. On a scale there's also `startContents`, the grams that went in, `leftVolume` and
+`leftContents` if it goes by its pours (what's left, or was once it was empty, in litres and grams), and `waiting: true` while
 the scale hasn't been given it (or a change to it) yet: scales on newer firmware [keep their kegs
 too](roguebrew-scale.md#on-the-scale-as-well), and their platforms have `keepsKegs: true`.
 

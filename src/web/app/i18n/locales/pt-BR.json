@@ -2813,7 +2813,6 @@
   "Weight": "Peso",
   "Weight unit": "Unidade de peso",
   "What it noticed": "O que ela detectou",
-  "What's in the container on a scale's platform (the weight less the empty container), g": "O que há no recipiente na plataforma de uma balança (o peso menos o recipiente vazio), g",
   "What's in the container on a scale's platform, kg": "O que há no recipiente na plataforma de uma balança, kg",
   "What's on a scale's platform (the container and its contents), g": "O que está na plataforma de uma balança (o recipiente e o conteúdo), g",
   "What's on a scale's platform, kg": "O que está na plataforma de uma balança, kg",
@@ -3022,5 +3021,11 @@
   "{name} is on firmware {firmware}, which has no thingName. Update it to 2.0 or newer (on the device: Settings, then Check for OTA update), then copy its page source again.": "{name} está com o firmware {firmware}, que não tem thingName. Atualize para a versão 2.0 ou mais recente (no dispositivo: Settings e depois Check for OTA update) e copie o código-fonte da página dele de novo.",
   "RAPT hasn't given {name} a thingName yet. Check it's been moved over in the RAPT Brew app, then copy its page source again.": "O RAPT ainda não deu um thingName para {name}. Confira no app RAPT Brew se ele foi migrado e copie o código-fonte da página dele de novo.",
   "That page lists all your devices. Open the device's own page and copy that page source instead:": "Essa página lista todos os seus dispositivos. Abra a página do próprio dispositivo e copie o código-fonte dela:",
-  "This device": "Este dispositivo"
+  "This device": "Este dispositivo",
+  "By weight": "Pelo peso",
+  "By weight ({unit})": "Pelo peso ({unit})",
+  "What’s left is worked out from the pours. The scale itself reads {amount}.": "O que resta é calculado pelo que foi servido. A balança em si marca {amount}.",
+  "What’s left is worked out from the pours.": "O que resta é calculado pelo que foi servido.",
+  "Worked out from the pours": "Calculado pelo que foi servido",
+  "What's left in the container on a scale's platform, g": "O que resta no recipiente na plataforma de uma balança, g"
 }

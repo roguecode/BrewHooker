@@ -80,7 +80,7 @@ hub was switched off or couldn't reach it for a while, the hub fills in the gap 
 and on newer firmware adds what the scale noticed then too.
 
 What's stored is the weight on the platform. What's left is worked out from it when it's shown, with the settings of the
-keg or cylinder that was on then. A platform shows what's left in kg or lb (a keg's in litres, pints or a unit of your
+keg or cylinder that was on then, or for a beer [from its pours](#whats-left). A platform shows what's left in kg or lb (a keg's in litres, pints or a unit of your
 own), how full it is, its chart, what it noticed, how fast it's been losing weight and how much went today. It works like
 any other device:
 
@@ -124,6 +124,20 @@ Each keg keeps its own empty weight, size and density. So if the next beer goes 
 stays right. If you got the keg wrong, press **Edit** on it, on tap or under **Earlier kegs**. Changing **What's on it**
 under **Scale** changes the keg that's on too, unless you tick **It's a different keg**: then that one is
 marked empty and stays as it was.
+
+### What's left
+
+A load cell wanders. In the first days after a keg goes on, its weight can drift by half a kilo with nothing poured. A
+pour only takes seconds, so the scale still measures that well.
+
+So on newer scale firmware, what's left in a beer is what went in, less everything poured, purges too. That's the figure
+on its page and card, on screens, and in alerts, webhooks and Home Assistant. It still counts when the keg is lifted off.
+
+The keg's panel says what the scale itself reads next to it. On the chart, what's left goes down in steps, and **By
+weight** adds a line of what the scale read. The CSV has both. If the hub only hears of a pour later, after an outage
+say, the chart is put right.
+
+CO2 cylinders, platforms with nothing kegged up and scales on older firmware go by the weight.
 
 ### Pours
 

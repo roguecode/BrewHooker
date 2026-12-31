@@ -92,6 +92,8 @@ interface Content {
   timeAgo: string;
   big: Big | null;
   second: string | null;
+  /** `second` is how full a keg or cylinder is ("69% full"), not the temperature. */
+  howFull: boolean;
   implausible: boolean;
   /** Brew details make sense for this device (it's a pill). */
   brewable: boolean;
@@ -331,6 +333,7 @@ function describe(d: ScreenDevice, opts: ScreenOptions, s: ScreenStrings, c: Scr
     timeAgo: s.timeAgo(pill.live.lastReadingAt, now),
     big,
     second,
+    howFull: laser || scale,
     implausible: !thermometer && !!r && ((r.gravity !== null && !plausibleGravity(r.gravity)) || !r.plausible),
     brewable: !thermometer,
     brew: brewInfo,
@@ -727,7 +730,7 @@ function readings(
   const labelSize = U.label * f;
   if (labels) {
     out += smallCaps(d, x, top + labelSize * 1.05, b.label, labelSize);
-    if (second && !stacked) out += smallCaps(d, x + w, top + labelSize * 1.05, d.s.t('Temperature'), labelSize, 'end');
+    if (second && !stacked && !ct.howFull) out += smallCaps(d, x + w, top + labelSize * 1.05, d.s.t('Temperature'), labelSize, 'end');
     top += U.labelLine * f;
   }
   const size = U.big * f * g;
@@ -745,7 +748,7 @@ function readings(
       const rowTop = top + size + U.gap * 0.35 * f;
       const rowBase = rowTop + s2 * 0.86;
       const iconSize = s2 * 0.8;
-      out += icon('thermometer', x - iconSize * 0.12, rowBase - s2 * 0.78, iconSize, d.c.muted, 2.2);
+      out += icon(ct.howFull ? 'percent' : 'thermometer', x - iconSize * 0.12, rowBase - s2 * 0.78, iconSize, d.c.muted, 2.2);
       out += text(x + iconSize * 0.95, rowBase, ct.second!, { ...SECOND_STYLE(s2), fill: d.c.text });
     } else {
       out += text(x + w, base, ct.second!, { ...SECOND_STYLE(s2), fill: d.c.text, anchor: 'end' });

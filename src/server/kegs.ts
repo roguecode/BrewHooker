@@ -16,7 +16,7 @@ import {
 } from '@rapthooker/shared';
 import type { KegRow, Store } from './db.js';
 import type { Logger } from './log.js';
-import type { MeasuredBy } from './pills.js';
+import { levelsOf, type MeasuredBy } from './pills.js';
 import type { ScaleKeg } from './scales/client.js';
 import {
   asShared,
@@ -55,6 +55,9 @@ export interface KegPills {
   measuredByKeg?: (pillId: string) => ((ts: number) => MeasuredBy | null) | null;
   containerChanged?: (pillId: string) => void;
   filledIn?: (pillId: string, from: number, to: number) => void;
+  leftOnTap?: (pillId: string) => number | null | undefined;
+  /** The newest reading kept for a device (ms), or null. */
+  lastReadingAt?(id: string): number | null;
 }
 
 /**
@@ -93,6 +96,11 @@ interface KegJson extends KegSettings {
   startDistance?: number;
   /** On a scale: g on the platform when it was kegged up (the heaviest it was soon after), kept likewise. */
   startWeight?: number;
+  /**
+   * g left in it, or that was once it was empty, as its scale works it out from what's been poured (the "left-by-pours"
+   * feature). Null: the scale can't say. Missing: it goes by its weight.
+   */
+  leftG?: number | null;
   /** What the device was set up for until this was kegged up, if that was neither this keg nor the one before it. */
   before?: KegSettings;
   /** On a scale that keeps its own kegs: how the scale had it when it and the hub last agreed (keg-sync.ts). */
@@ -123,7 +131,13 @@ export type NewContainer = Omit<KegContainer, 'density'> & { density?: number };
  * How much went in is the fullest the keg was in this long after kegging up: once filled it only goes down, and it may
  * be kegged up in the app before or after it's filled.
  */
-const START_WINDOW_MS = 6 * 3_600_000;
+export const START_WINDOW_MS = 6 * 3_600_000;
+
+/** A pour is told of once it's over, and a small one once it's known what follows: so long after it began, at most. */
+const POUR_TOLD_MS = 10 * 60_000;
+
+/** What a scale has counted as poured can be this much more (g) than the pours the hub knows of. */
+const POURS_OFF_G = 20;
 
 const clean = (input: KegInput, base: KegJson): KegJson => ({
   ...base,
@@ -135,6 +149,7 @@ const clean = (input: KegInput, base: KegJson): KegJson => ({
 
 const jsonOf = (row: KegRow): KegJson => JSON.parse(row.json) as KegJson;
 const kindOf = (json: KegSettings): KegKind => json.container?.kind ?? 'keg';
+const round1 = (g: number): number => Math.round(g * 10) / 10;
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 const measuredBy = (s: KegSettings): MeasuredBy =>
   s.container ? { platform: asPlatform(s.container) } : s.vessel ? { vessel: s.vessel } : {};
@@ -169,6 +184,10 @@ export class KegService extends EventEmitter {
     pills.measuredByKeg = (pillId) => this.settingsOver(pillId);
     pills.containerChanged = (pillId) => this.follow(pillId);
     pills.filledIn = (pillId, from, to) => this.filledIn(pillId, from, to);
+    pills.leftOnTap = (pillId) => {
+      const row = this.activeRow(pillId);
+      return row && jsonOf(row).leftG;
+    };
   }
 
   /**
@@ -247,7 +266,7 @@ export class KegService extends EventEmitter {
    * What a device's readings were measured by at each time: a keg's own settings from when it was kegged up until the
    * next one was, and the device's as they are now (null) while one's on tap and after the last one was emptied.
    * Readings from before the first go with it. If the device was set up for something else in between (`before`), those
-   * go by that.
+   * go by that. What's left in a keg that goes by its pours does so only while it was on.
    */
   private settingsOver(pillId: string): ((ts: number) => MeasuredBy | null) | null {
     const rows = this.store.listKegRows(pillId).reverse();
@@ -260,7 +279,9 @@ export class KegService extends EventEmitter {
       const before = json.before ? measuredBy(json.before) : null;
       if (!periods.length) periods.push({ from: -Infinity, by: before ?? kept });
       else if (before && emptied !== null && emptied < row.kegged_at) periods.push({ from: emptied, by: before });
-      periods.push({ from: row.kegged_at, by: kept });
+      const pours = json.leftG === undefined ? null : { ...measuredBy(this.settings(row, json)), left: this.leftAt(row, json) };
+      periods.push({ from: row.kegged_at, by: pours ?? kept });
+      if (pours && row.ended_at !== null) periods.push({ from: row.ended_at, by: kept });
       emptied = row.ended_at;
     }
     const last = rows.at(-1)!;
@@ -269,6 +290,75 @@ export class KegService extends EventEmitter {
       for (let i = periods.length - 1; i > 0; i--) if (ts >= periods[i]!.from) return periods[i]!.by;
       return periods[0]!.by;
     };
+  }
+
+  /** What was poured from a keg on a scale, as far as the hub knows, oldest first: when (ms) and how much with any purge (g). */
+  private poured(row: KegRow): { at: number; g: number }[] {
+    const from = Math.floor(row.kegged_at / 1000) * 1000;
+    const to = row.ended_at ?? Infinity;
+    return this.store
+      .scaleEventsBetween(row.pill_id, from, Math.min(to + POUR_TOLD_MS, Number.MAX_SAFE_INTEGER), 'pour')
+      .map(({ at, json }) => {
+        const { started, g, purged_g: purged } = JSON.parse(json) as { started?: unknown; g?: unknown; purged_g?: unknown };
+        const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+        return { at: n(started) ? n(started) * 1000 : at, g: n(g) + n(purged) };
+      })
+      .filter((p) => p.at >= from && p.at < to)
+      .sort((a, b) => a.at - b.at);
+  }
+
+  /** g that went into a keg on a scale, or null until that's known. */
+  private startG(json: KegJson): number | null {
+    return json.startWeight === undefined || !json.container ? null : json.startWeight - json.container.emptyG;
+  }
+
+  /**
+   * g left at each time in a keg that goes by its pours: what's left now (or was at the end), and what was poured since
+   * then. So it always ends at what the scale says, and a pour the hub only hears of later puts right what's before it.
+   */
+  private leftAt(row: KegRow, json: KegJson): (ts: number) => number | null {
+    const newest = row.ended_at === null ? (this.pills.lastReadingAt?.(row.pill_id) ?? null) : null;
+    const start = this.startG(json);
+    let steps: { at: number; after: number }[] | null = null;
+    return (ts) => {
+      const left = json.leftG ?? null;
+      if (newest !== null && ts >= newest) return left;
+      if (!steps) {
+        steps = [];
+        let after = 0;
+        for (const p of this.poured(row).reverse()) steps.push({ at: p.at, after: (after += p.g) });
+        steps.reverse();
+      }
+      const all = steps[0]?.after ?? 0;
+      const end = left ?? (start === null ? null : start - all);
+      if (end === null) return null;
+      let lo = 0;
+      for (let hi = steps.length; lo < hi;) {
+        const mid = (lo + hi) >> 1;
+        if (steps[mid]!.at > ts) hi = mid;
+        else lo = mid + 1;
+      }
+      return Math.min(start ?? Infinity, end + (steps[lo]?.after ?? 0));
+    };
+  }
+
+  /** How much more its scale has counted as poured from the keg that's on than the hub knows of, and since when it's on. */
+  unheard(pillId: string): { g: number; from: number } | null {
+    const row = this.activeRow(pillId);
+    const json = row && jsonOf(row);
+    const start = json && this.startG(json);
+    if (start == null || json?.leftG == null) return null;
+    const g = start - json.leftG - this.poured(row!).reduce((sum, p) => sum + p.g, 0);
+    return g > POURS_OFF_G ? { g, from: row!.kegged_at } : null;
+  }
+
+  /** What's left in the keg that's on, as its scale has just worked it out from the pours. */
+  leftNow(pillId: string, id: string, g: number | null): void {
+    const row = this.activeRow(pillId);
+    if (row?.id !== id) return;
+    const json = jsonOf(row);
+    if (kindOf(json) !== 'keg' || json.leftG === g) return;
+    this.saveRow({ ...row, json: JSON.stringify({ ...json, leftG: g } satisfies KegJson) });
   }
 
   /** A device's settings changed: the keg on tap goes by them from now on (they were wrong before). */
@@ -481,6 +571,8 @@ export class KegService extends EventEmitter {
       const { container, vessel } = this.kept(row, was);
       Object.assign(next, container ? { container } : vessel ? { vessel } : {});
     } else if (row.ended_at !== null && endedAt === null) {
+      // By its weight until its scale says what's left.
+      delete next.leftG;
       // On a scale that keeps its own, the platform goes by the keg.
       if (this.onScale(row.pill_id) && next.container) this.setUpForOn(row, next.container);
       else Object.assign(next, this.current(row.pill_id, next) ?? {});
@@ -515,6 +607,8 @@ export class KegService extends EventEmitter {
       if (vessel) next.vessel = { ...vessel };
       if (container) {
         const density = container.density ?? next.container?.density ?? this.pills.platform?.(row.pill_id)?.density ?? 1.01;
+        // What went in was so much more or less, and so is what's left.
+        if (next.leftG != null && next.container) next.leftG = round1(next.leftG + next.container.emptyG - container.emptyG);
         next.container = { ...container, name: container.name.trim(), density };
       }
       const keg = this.saveRow({ ...now, json: JSON.stringify(next) });
@@ -611,7 +705,9 @@ export class KegService extends EventEmitter {
   apart(pillId: string): void {
     const row = this.activeRow(pillId);
     const json = row && jsonOf(row);
-    if (json?.scale) this.saveRow({ ...row!, json: JSON.stringify({ ...json, apart: true } satisfies KegJson) });
+    if (!json?.scale) return;
+    delete json.leftG;
+    this.saveRow({ ...row!, json: JSON.stringify({ ...json, apart: true } satisfies KegJson) });
   }
 
   /** A platform was set up for a kind of keg the one waiting for it can go in: with these settings, if they were given. */
@@ -659,6 +755,8 @@ export class KegService extends EventEmitter {
       oldest: number | null;
       deleted: ReadonlySet<string>;
       weighs: ContainerKind | null;
+      /** It works out what's left in a keg from what's been poured. */
+      byPours: boolean;
       /** The time, if some of its kegs are from after it (ms). */
       now: number | null;
     },
@@ -742,6 +840,10 @@ export class KegService extends EventEmitter {
           const weight = Math.round((k.start_g + k.empty_g) * 10) / 10;
           json.startWeight = json.givenBack ? Math.max(weight, json.startWeight ?? 0) : weight;
         }
+        // (By the keg as it is here: the scale may still have to be told what it weighs empty.)
+        if (opts.byPours && k.kind === 'keg' && k.left_g !== undefined)
+          json.leftG = k.left_g === null ? null : round1(k.left_g + k.empty_g - value.emptyG);
+        else if (value.ended === null) delete json.leftG;
         const next: KegRow = {
           id: k.id,
           pill_id: pillId,
@@ -769,7 +871,11 @@ export class KegService extends EventEmitter {
           }
           // It's only the hub's now, apart from the one that's on: the scale gets that one back.
           delete json.scale;
-          if (row.ended_at === null) Object.assign(json, { toScale: true, givenBack: true } satisfies Partial<KegJson>);
+          if (row.ended_at === null) {
+            Object.assign(json, { toScale: true, givenBack: true } satisfies Partial<KegJson>);
+            // Nothing says what's left by its pours until the scale has it again.
+            delete json.leftG;
+          }
         } else if (row.ended_at === null && json.container) json.toScale = true;
         else continue;
         save({ ...row, json: JSON.stringify(json) }, row);
@@ -885,6 +991,7 @@ export class KegService extends EventEmitter {
     const settings = this.settings(row, json);
     const until = this.startUntil(row);
     const scale = this.pills.kind(row.pill_id) === 'scale';
+    const left = json.leftG !== undefined && settings.container ? levelsOf(json.leftG, asPlatform(settings.container)) : undefined;
     let startVolume: number | null;
     let startContents: number | null = null;
     if (scale) {
@@ -922,6 +1029,7 @@ export class KegService extends EventEmitter {
       createdAt: row.created_at,
       startVolume,
       ...(scale ? { startContents, container: settings.container ?? null } : settings.vessel ? { vessel: settings.vessel } : {}),
+      ...(left !== undefined ? { leftVolume: left?.volume ?? null, leftContents: left?.contents ?? null } : {}),
       ...(this.shared(row, json) && this.owed(row, json) ? { waiting: true } : {}),
     };
   }

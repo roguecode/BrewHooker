@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AlertEvent, History, Keg, KegKind } from '@rapthooker/shared';
 import {
+  allByPours,
   axisIncrs,
   stepDecimals,
   checkCustomRange,
@@ -20,6 +21,7 @@ import {
   resizeWindow,
   skipImplausible,
   smoothColumn,
+  smoothLeft,
   splitImplausible,
   stackLabels,
   windowFromSelection,
@@ -531,5 +533,44 @@ describe('plot height', () => {
     expect(plotHeight({ width: 1800, viewport: { width: 1920, height: 500 }, grow: true })).toBe(360);
     expect(plotHeight({ width: 380, viewport: { width: 412, height: 915 }, grow: true })).toBe(260);
     expect(plotHeight({ width: 1800, viewport: desktop, compact: true, grow: true })).toBe(180);
+  });
+});
+
+describe("what's left by the pours", () => {
+  const ts = [0, 1, 2, 3, 4, 5].map((i) => i * MIN);
+
+  it('is drawn in steps when nothing else is on the chart, not even a gap making a difference', () => {
+    expect(allByPours([true, null, true])).toBe(true);
+    expect(allByPours([false, true, true])).toBe(false);
+    expect(allByPours([null])).toBe(false);
+    expect(allByPours(undefined)).toBe(false);
+  });
+
+  it("isn't smoothed, but a keg that goes by its weight beside it is", () => {
+    const left = [10, 12, 10, 2, 2, 1];
+    expect(smoothLeft(ts, left, undefined, 2 * MIN)).toEqual(smoothColumn(ts, left, 2 * MIN));
+    const some = smoothLeft(ts, left, [false, false, false, true, true, true], 2 * MIN);
+    expect(some.slice(3)).toEqual([2, 2, 1]);
+    expect(some[1]).toBeCloseTo((10 + 12 + 10) / 3);
+    // The pours next to it don't pull it down.
+    expect(some[2]).toBeGreaterThan(9.9);
+    expect(smoothColumn(ts, left, 2 * MIN)[2]).toBeCloseTo(8);
+  });
+
+  it("keeps the weight's line when zoomed in on a keg that goes by its weight", () => {
+    const h = (at: number[], more: Partial<History>): History => {
+      const none = at.map(() => null);
+      return {
+        ...{ pillId: 'p', from: at[0]!, to: at.at(-1)!, bucketMs: 0, ts: at },
+        ...{ gravity: none, temperature: none, velocity: none, battery: none, rssi: none, tilt: none, implausible: none },
+        ...more,
+      };
+    };
+    const base = h(ts, {
+      ...{ contents: [9, 9, 9, 5, 5, 4], volume: [9, 9, 9, 5, 5, 4] },
+      ...{ weighed: [9, 9, 9, 4, 4, 3], weighedVolume: [9, 9, 9, 4, 4, 3], byPours: [false, false, false, true, true, true] },
+    });
+    const zoomed = mergeHistory(base, h([0, MIN / 2, MIN], { contents: [9, 8.5, 9], volume: [9, 8.5, 9] }))!;
+    expect(zoomed.weighedVolume).toEqual([9, 8.5, 9, 9, 4, 4, 3]);
   });
 });

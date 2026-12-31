@@ -2591,6 +2591,16 @@
       "pages/settings/SystemSection.tsx"
     ]
   },
+  "By weight": {
+    "files": [
+      "components/Chart.tsx"
+    ]
+  },
+  "By weight ({unit})": {
+    "files": [
+      "components/Chart.tsx"
+    ]
+  },
   "Calibrate": {
     "files": [
       "pages/pill/CalibrationWizard.tsx",
@@ -14282,14 +14292,24 @@
       "pages/settings/UpdateSection.tsx"
     ]
   },
-  "What's in the container on a scale's platform (the weight less the empty container), g": {
+  "What's in the container on a scale's platform, kg": {
     "files": [
       "pages/webhooks/strings.ts"
     ]
   },
-  "What's in the container on a scale's platform, kg": {
+  "What's left in the container on a scale's platform, g": {
     "files": [
       "pages/webhooks/strings.ts"
+    ]
+  },
+  "What’s left is worked out from the pours.": {
+    "files": [
+      "pages/pill/KegPanel.tsx"
+    ]
+  },
+  "What’s left is worked out from the pours. The scale itself reads {amount}.": {
+    "files": [
+      "pages/pill/KegPanel.tsx"
     ]
   },
   "What's new": {
@@ -14565,6 +14585,11 @@
       "pages/pill/Tiles.tsx"
     ],
     "plural": true
+  },
+  "Worked out from the pours": {
+    "files": [
+      "pages/pill/Tiles.tsx"
+    ]
   },
   "Working": {
     "files": [

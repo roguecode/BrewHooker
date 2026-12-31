@@ -324,7 +324,15 @@ export function Tiles({ pill, now }: { pill: Pill; now: number }) {
           unit={u.weightLabel}
           s={t('Everything on the platform, the container too')}
         />
-        {litres !== null && <Tile icon="scale" k={t('Left')} v={left.value} unit={left.unit} s={t('The beer, by weight')} />}
+        {litres !== null && (
+          <Tile
+            icon="scale"
+            k={t('Left')}
+            v={left.value}
+            unit={left.unit}
+            s={r?.weighed === undefined ? t('The beer, by weight') : t('Worked out from the pours')}
+          />
+        )}
         <Tile
           icon="activity"
           k={t('Loss')}

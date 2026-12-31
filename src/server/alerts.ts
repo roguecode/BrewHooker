@@ -30,6 +30,7 @@ import {
   type TemperatureUnit,
 } from '@rapthooker/shared';
 import { FLAG_IMPLAUSIBLE, type DueReminderRow, type Store } from './db.js';
+import { START_WINDOW_MS } from './kegs.js';
 import type { Logger } from './log.js';
 import type { Notifier } from './push.js';
 import type { Notification } from './channels.js';
@@ -112,6 +113,12 @@ interface Check {
 const NOTHING: Check = { firing: null, value: null, message: '' };
 
 const HYSTERESIS = { temperature: 0.5, gravity: 0.003, battery: 5, fill: 3 };
+/**
+ * What's left in a keg that goes by its pours only goes up when it's put right, like when its scale starts going by them
+ * instead of the weight (once it's settled what went in: until then it may still be being filled). By less than this many
+ * %, it's still the low keg people were told about.
+ */
+const PUT_RIGHT = 15;
 
 /** Velocity alerts in a brew wait for the gravity to drop this many points from where the pill started it. */
 const WAIT_POINTS = FERMENTATION_LIMITS.minDrop * 1000;
@@ -497,7 +504,7 @@ export class AlertService extends EventEmitter {
     return this.deps.decimals?.() ?? DEFAULT_DECIMALS;
   }
 
-  private check(rule: AlertRule, pill: Pill, active: boolean): Check {
+  private check(rule: AlertRule, pill: Pill, active: boolean, lastFiredAt: number | null = null): Check {
     const now = this.now();
     const { id: pillId, name } = pill;
     if (rule.kind === 'offline') {
@@ -595,8 +602,11 @@ export class AlertService extends EventEmitter {
         const f = r.fill ?? null;
         if (f === null) return { firing: null, value: null, message: '' };
         const at = `${name} is ${Math.round(f)}% full`;
+        const { keg } = pill;
+        const told = keg?.leftContents !== undefined && lastFiredAt !== null && lastFiredAt >= keg.keggedAt + START_WINDOW_MS;
+        const up = told ? PUT_RIGHT : HYSTERESIS.fill;
         return {
-          firing: f < th ? true : f >= Math.min(th + HYSTERESIS.fill, (th + 100) / 2) ? false : null,
+          firing: f < th ? true : f >= Math.min(th + up, (th + 100) / 2) ? false : null,
           value: f,
           message: f < th ? `${at}, below ${th}%` : at,
         };
@@ -725,7 +735,7 @@ export class AlertService extends EventEmitter {
       const brew = this.deps.brews.activeFor(pillId);
       if (brew && (st.lastFiredAt ?? 0) < brew.startedAt) st = { active: false, quiet: false, lastFiredAt: st.lastFiredAt };
     }
-    const c = this.check(rule, pill, st.active);
+    const c = this.check(rule, pill, st.active, st.lastFiredAt);
     const waited = this.waiting.has(key);
     if (!VELOCITY_KINDS.has(rule.kind) || c.waitingFor === null) this.waiting.delete(key);
     else if (c.waitingFor !== undefined) this.waiting.set(key, c.waitingFor);

@@ -449,6 +449,7 @@ export class WebhookService extends EventEmitter {
         this.deps.pills.derivedAt?.(pillId, raw.ts),
         by?.vessel,
         by?.platform,
+        by?.left?.(raw.ts),
       );
       const silentMs = state.last_reading_ts === null ? null : reading.ts - state.last_reading_ts;
       if ((!hook.skipImplausible || reading.plausible) && changedEnough(hook, state, reading, silentMs)) return reading;

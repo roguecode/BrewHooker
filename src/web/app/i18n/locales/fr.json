@@ -2813,7 +2813,6 @@
   "Weight": "Poids",
   "Weight unit": "Unité de poids",
   "What it noticed": "Ce qu'elle a relevé",
-  "What's in the container on a scale's platform (the weight less the empty container), g": "Contenu du contenant sur le plateau d'une balance (le poids moins le contenant vide), g",
   "What's in the container on a scale's platform, kg": "Contenu du contenant sur le plateau d'une balance, kg",
   "What's on a scale's platform (the container and its contents), g": "Ce qui est sur le plateau d'une balance (le contenant et son contenu), g",
   "What's on a scale's platform, kg": "Ce qui est sur le plateau d'une balance, kg",
@@ -3022,5 +3021,11 @@
   "{name} is on firmware {firmware}, which has no thingName. Update it to 2.0 or newer (on the device: Settings, then Check for OTA update), then copy its page source again.": "{name} utilise le firmware {firmware}, qui n'a pas de thingName. Mettez-le à jour vers la version 2.0 ou plus récente (sur l'appareil : Settings, puis Check for OTA update), puis copiez à nouveau le code source de sa page.",
   "RAPT hasn't given {name} a thingName yet. Check it's been moved over in the RAPT Brew app, then copy its page source again.": "RAPT n'a pas encore donné de thingName à {name}. Vérifiez dans l'application RAPT Brew qu'il a bien été migré, puis copiez à nouveau le code source de sa page.",
   "That page lists all your devices. Open the device's own page and copy that page source instead:": "Cette page liste tous vos appareils. Ouvrez plutôt la page de l'appareil lui-même et copiez son code source :",
-  "This device": "Cet appareil"
+  "This device": "Cet appareil",
+  "By weight": "Au poids",
+  "By weight ({unit})": "Au poids ({unit})",
+  "What’s left is worked out from the pours. The scale itself reads {amount}.": "Ce qu'il reste est calculé d'après ce qui a été servi. La balance elle-même indique {amount}.",
+  "What’s left is worked out from the pours.": "Ce qu'il reste est calculé d'après ce qui a été servi.",
+  "Worked out from the pours": "Calculé d'après ce qui a été servi",
+  "What's left in the container on a scale's platform, g": "Ce qu'il reste dans le contenant sur le plateau d'une balance, g"
 }

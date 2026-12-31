@@ -2759,7 +2759,6 @@
   "Weight": "Gewicht",
   "Weight unit": "Gewichtseenheid",
   "What it noticed": "Wat hij opmerkte",
-  "What's in the container on a scale's platform (the weight less the empty container), g": "Wat er in de houder op het platform van een weegschaal zit (het gewicht min de lege houder), g",
   "What's in the container on a scale's platform, kg": "Wat er in de houder op het platform van een weegschaal zit, kg",
   "What's on a scale's platform (the container and its contents), g": "Wat er op het platform van een weegschaal staat (de houder en de inhoud), g",
   "What's on a scale's platform, kg": "Wat er op het platform van een weegschaal staat, kg",
@@ -2966,5 +2965,11 @@
   "{name} is on firmware {firmware}, which has no thingName. Update it to 2.0 or newer (on the device: Settings, then Check for OTA update), then copy its page source again.": "{name} draait op firmware {firmware}, die geen thingName heeft. Werk die bij naar 2.0 of nieuwer (op het apparaat: Settings, dan Check for OTA update) en kopieer daarna de paginabron opnieuw.",
   "RAPT hasn't given {name} a thingName yet. Check it's been moved over in the RAPT Brew app, then copy its page source again.": "RAPT heeft {name} nog geen thingName gegeven. Controleer in de RAPT Brew-app of het apparaat is overgezet en kopieer daarna de paginabron opnieuw.",
   "That page lists all your devices. Open the device's own page and copy that page source instead:": "Die pagina toont al je apparaten. Open in plaats daarvan de eigen pagina van het apparaat en kopieer die paginabron:",
-  "This device": "Dit apparaat"
+  "This device": "Dit apparaat",
+  "By weight": "Op gewicht",
+  "By weight ({unit})": "Op gewicht ({unit})",
+  "What’s left is worked out from the pours. The scale itself reads {amount}.": "Wat er over is, wordt berekend uit wat er getapt is. De weegschaal zelf geeft {amount} aan.",
+  "What’s left is worked out from the pours.": "Wat er over is, wordt berekend uit wat er getapt is.",
+  "Worked out from the pours": "Berekend uit wat er getapt is",
+  "What's left in the container on a scale's platform, g": "Wat er nog in de houder op het platform van een weegschaal zit, g"
 }

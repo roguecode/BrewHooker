@@ -234,7 +234,7 @@ const LEVEL_MS = 8000;
 /** How long a set-up waits for the hub to have read the scale's settings, kegs and readings. */
 const READY_MS = 10_000;
 /** The features the hub keeps in mind (SavedBoard.features). */
-const KNOWN_FEATURES = ['kegs', 'keg-types', 'drinks'];
+const KNOWN_FEATURES = ['kegs', 'keg-types', 'drinks', 'left-by-pours'];
 /** Ended kegs a scale keeps: with this many, the oldest makes room for the next. */
 const SCALE_KEGS = 100;
 /** From this many it may have, though it has fewer now. */
@@ -333,6 +333,8 @@ export class ScaleService extends EventEmitter implements KegScales {
   private types: KegTypeService | null = null;
   /** Why scales turned changes to kegs down lately, by the keg's id. */
   private readonly refused = new Map<string, { why: string; at: number }>();
+  /** g poured that a scale has counted for a device's keg and its log says nothing of. */
+  private readonly notFound = new Map<string, number>();
   /** Kegs being changed by someone who'll hear if the scale won't have it, so it's all or nothing. */
   private readonly changing = new Set<string>();
 
@@ -721,9 +723,13 @@ export class ScaleService extends EventEmitter implements KegScales {
     if (!clockOk || ahead) this.need(id, 'time');
     const wrong = !clockOk || (ahead && b.clockNtp === false);
     const devices = this.deps.pills.platformsOf(id);
+    const byPours = b.saved.features.includes('left-by-pours');
     for (const p of r.scales ?? []) {
       const pillId = devices.get(p.index);
-      if (pillId) this.deps.pills.scaleHeard(pillId, liveOf(p, now), now, b.rssi);
+      if (!pillId) continue;
+      const keg = byPours ? (p.keg as { id?: unknown; left_g?: unknown } | null | undefined) : null;
+      if (typeof keg?.id === 'string' && keg.left_g !== undefined) this.kegs?.leftNow(pillId, keg.id, numOrNull(keg.left_g));
+      this.deps.pills.scaleHeard(pillId, liveOf(p, now), now, b.rssi);
     }
 
     if (r.event === 'log') {
@@ -816,6 +822,7 @@ export class ScaleService extends EventEmitter implements KegScales {
         else if (set.has('kegs')) await this.levelAll(id, client, weighed(info.scales));
         if (set.has('gaps')) await this.fillGaps(id, client, info);
         else if (set.has('missing')) await this.fillMissing(id, client, info);
+        await this.findPours(id, client, info);
       } catch (err) {
         this.fail(id, err);
       }
@@ -1128,6 +1135,20 @@ export class ScaleService extends EventEmitter implements KegScales {
     return added;
   }
 
+  /**
+   * Looks in a scale's log for pours the hub never heard of, when it has counted more from a keg than the ones the hub
+   * knows. Not again for ones that aren't there, like those from before its log starts.
+   */
+  private async findPours(id: string, client: ScaleClient, info: ScaleInfo): Promise<void> {
+    if (!hasEventIds(info)) return;
+    for (const [index, pillId] of this.recording(id)) {
+      const missing = this.kegs?.unheard(pillId);
+      if (!missing || Math.abs(missing.g - (this.notFound.get(pillId) ?? 0)) < 1) continue;
+      await this.missedEvents(client, pillId, index, missing.from, this.now());
+      this.notFound.set(pillId, this.kegs?.unheard(pillId)?.g ?? 0);
+    }
+  }
+
   // ---- kegs, on scales that keep their own
 
   /** Whether the scale under a device keeps its own kegs. */
@@ -1225,7 +1246,7 @@ export class ScaleService extends EventEmitter implements KegScales {
           pillId,
           index,
           list.filter((k) => k.scale === index),
-          { known, oldest, deleted, weighs: weighs.get(index) ?? null, now },
+          { known, oldest, deleted, weighs: weighs.get(index) ?? null, byPours: b!.saved.features.includes('left-by-pours'), now },
         ),
       );
       const changes = plans.flatMap((p) => p.changes);
@@ -1434,6 +1455,7 @@ export class ScaleService extends EventEmitter implements KegScales {
             } else {
               if (this.owes(id)) await this.levelAll(id, client, weighed(info.scales));
               await this.fillMissing(id, client, info);
+              await this.findPours(id, client, info);
             }
             this.changed(id);
           } catch (err) {

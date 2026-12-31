@@ -2759,7 +2759,6 @@
   "Weight": "Peso",
   "Weight unit": "Unità di peso",
   "What it noticed": "Cosa ha notato",
-  "What's in the container on a scale's platform (the weight less the empty container), g": "Cosa c'è nel contenitore sul piatto di una bilancia (il peso meno il contenitore vuoto), g",
   "What's in the container on a scale's platform, kg": "Cosa c'è nel contenitore sul piatto di una bilancia, kg",
   "What's on a scale's platform (the container and its contents), g": "Cosa c'è sul piatto di una bilancia (il contenitore e il suo contenuto), g",
   "What's on a scale's platform, kg": "Cosa c'è sul piatto di una bilancia, kg",
@@ -2966,5 +2965,11 @@
   "{name} is on firmware {firmware}, which has no thingName. Update it to 2.0 or newer (on the device: Settings, then Check for OTA update), then copy its page source again.": "{name} ha il firmware {firmware}, che non ha un thingName. Aggiornalo alla versione 2.0 o successiva (sul dispositivo: Settings, poi Check for OTA update), poi copia di nuovo la sorgente della sua pagina.",
   "RAPT hasn't given {name} a thingName yet. Check it's been moved over in the RAPT Brew app, then copy its page source again.": "RAPT non ha ancora assegnato un thingName a {name}. Controlla nell'app RAPT Brew che sia stato migrato, poi copia di nuovo la sorgente della sua pagina.",
   "That page lists all your devices. Open the device's own page and copy that page source instead:": "Quella pagina elenca tutti i tuoi dispositivi. Apri invece la pagina del dispositivo stesso e copiane la sorgente:",
-  "This device": "Questo dispositivo"
+  "This device": "Questo dispositivo",
+  "By weight": "A peso",
+  "By weight ({unit})": "A peso ({unit})",
+  "What’s left is worked out from the pours. The scale itself reads {amount}.": "Quanto resta è calcolato da ciò che è stato spillato. La bilancia segna {amount}.",
+  "What’s left is worked out from the pours.": "Quanto resta è calcolato da ciò che è stato spillato.",
+  "Worked out from the pours": "Calcolato da ciò che è stato spillato",
+  "What's left in the container on a scale's platform, g": "Quanto resta nel contenitore sul piatto di una bilancia, g"
 }

@@ -159,7 +159,7 @@ as it will be sent.
 | `battery_voltage`                                    | Battery, V: iSpindels send it (their `battery` % is worked out from it); `null` for RAPT devices                                                               |
 | `volume_l`, `fill_percent`, `distance_mm`            | How much is in a keg in litres, how full it is (%), and mm down to the beer. Laser Levels have all three, scales the first two; `null` for other devices       |
 | `pressure_kpa`, `pressure_psi`, `pressure_bar`       | A RAPT Pressure Controller's pressure above the air around it; `null` for other devices                                                                        |
-| `weight_g`, `weight_kg`, `contents_g`, `contents_kg` | A scale's platform: the weight of everything on it, and of just what's in the container; `null` for other devices                                              |
+| `weight_g`, `weight_kg`, `contents_g`, `contents_kg` | A scale's platform: the weight of everything on it, and how much is left in the container; `null` for other devices                                            |
 | `accel_x`, `accel_y`, `accel_z`                      | Raw accelerometer                                                                                                                                              |
 | `timestamp`, `timestamp_unix`, `timestamp_ms`        | When the reading was taken (ISO 8601 UTC, seconds, ms)                                                                                                         |
 | `age_seconds`, `interval`                            | How old the reading is; the webhook's interval in seconds                                                                                                      |

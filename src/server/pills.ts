@@ -476,6 +476,7 @@ export function calibrate(
   derived: Derived = NO_DERIVED,
   vessel: Vessel = DEFAULT_VESSEL,
   platform?: PlatformContents,
+  left?: number | null,
 ): Reading {
   const temperature = raw.temp === null ? null : Math.round((raw.temp + offsets.temperature) * 1e4) / 1e4;
   const pillGravity = raw.sg === null ? null : r6(raw.sg + offsets.gravity);
@@ -483,7 +484,7 @@ export function calibrate(
   let gravity = modelled === null ? null : r6(modelled);
   const plausible = gravity === null || ((raw.flags & FLAG_IMPLAUSIBLE) === 0 && plausibleGravity(gravity));
   if (gravity !== null && plausible && model.smoothing !== 'off' && derived.smoothed !== null) gravity = r6(derived.smoothed);
-  return {
+  const r: Reading = {
     ts: raw.ts,
     gravity,
     temperature,
@@ -505,6 +506,7 @@ export function calibrate(
     // A scale's platform: what's on it, and so what's in the container.
     ...(raw.weight !== null && raw.weight !== undefined ? scaleValues(raw.weight, platform) : {}),
   };
+  return left !== undefined && platform ? byPours(r, left, platform) : r;
 }
 
 /** What says how much is in the container on a scale's platform from its weight. */
@@ -514,14 +516,36 @@ type PlatformContents = Pick<ScalePlatform, 'container' | 'emptyG' | 'capacityG'
 export interface MeasuredBy {
   vessel?: Vessel;
   platform?: PlatformContents;
+  /** g left in the keg at a time, for one that goes by its pours (kegs.ts): its weight only says what the scale reads. */
+  left?: (ts: number) => number | null;
 }
 
 /** A reading's fill, volume and contents worked out again, by what was there when it was taken. */
-export const remeasure = (r: Reading, by: MeasuredBy): Reading => ({
-  ...r,
-  ...(r.distance != null && by.vessel ? laserValues(r.distance, by.vessel) : {}),
-  ...(r.weight != null && r.contents != null && by.platform ? scaleValues(r.weight, by.platform) : {}),
-});
+export function remeasure(r: Reading, by: MeasuredBy): Reading {
+  if (r.distance != null && by.vessel) return { ...r, ...laserValues(r.distance, by.vessel) };
+  if (r.weight == null || !by.platform) return r;
+  const { weighed, weighedVolume, ...rest } = r;
+  const had = weighed !== undefined ? { ...rest, contents: weighed, volume: weighedVolume, fill: null } : r;
+  // (With no contents, it was lifted off.)
+  const now = had.contents == null ? { ...had, fill: null } : { ...had, ...scaleValues(r.weight, by.platform) };
+  return by.left ? byPours(now, by.left(r.ts), by.platform) : now;
+}
+
+/** A keg's reading with what's left in it (g) by its pours, and what the weight makes it beside that. */
+function byPours(r: Reading, left: number | null, platform: PlatformContents): Reading {
+  const v = levelsOf(left, platform);
+  return {
+    ...r,
+    contents: v?.contents ?? null,
+    fill: v?.fill ?? null,
+    volume: v?.volume ?? null,
+    weighed: r.contents ?? null,
+    weighedVolume: r.volume ?? null,
+  };
+}
+
+/** What this much in a container (g) comes to. */
+export const levelsOf = (g: number | null, p: PlatformContents) => (g === null ? null : platformLevels(g + p.emptyG, p));
 
 const laserValues = (distance: number, vessel: Vessel): Pick<Reading, 'distance' | 'fill' | 'volume'> => {
   const v = vesselFill(distance, vessel);
@@ -589,6 +613,8 @@ export class PillService extends EventEmitter {
   cylinderOf: (pillId: string) => Keg | null = () => null;
   /** The keg a device's readings were measured by at a time, if that isn't its settings as they are now (set by KegService). */
   measuredByKeg: (pillId: string) => ((ts: number) => MeasuredBy | null) | null = () => null;
+  /** g left in the beer on a scale by its pours, as its scale says; undefined if it goes by the weight (set by KegService). */
+  leftOnTap: (pillId: string) => number | null | undefined = () => undefined;
   /** A Laser Level's keg or a platform's settings have just changed (set by KegService). */
   containerChanged: (pillId: string) => void = () => undefined;
   /** Whether a platform's scale keeps its own kegs. */
@@ -729,18 +755,30 @@ export class PillService extends EventEmitter {
     if (distance) {
       return { ...h, volume: h.ts.map((ts, i) => vesselFill(distance[i], at(ts).vessel ?? DEFAULT_VESSEL)?.volume ?? null) };
     }
-    const values = h.ts.map((ts, i) => {
-      const { platform } = at(ts);
+    let pours = at(Infinity).left !== undefined;
+    const points = h.ts.map((ts, i) => {
+      const { platform, left } = at(ts);
       const w = weight![i];
-      return platform && w != null && !isOff(w, platform) ? platformLevels(w, platform) : null;
+      if (!platform || w == null) return { weighed: null, now: null, pours: null };
+      const weighed = isOff(w, platform) ? null : platformLevels(w, platform);
+      if (!left) return { weighed, now: weighed, pours: false };
+      pours = true;
+      return { weighed, now: levelsOf(left(ts), platform), pours: true };
     });
     return {
       ...h,
       // (A keg's even if there's none yet: a chart that's open adds to it.)
-      ...(at(Infinity).platform?.container === 'keg' || values.some((v) => v !== null && v.volume !== null)
-        ? { volume: values.map((v) => v?.volume ?? null) }
+      ...(at(Infinity).platform?.container === 'keg' || points.some(({ now }) => now !== null && now.volume !== null)
+        ? { volume: points.map(({ now }) => now?.volume ?? null) }
         : {}),
-      contents: values.map((v) => v?.contents ?? null),
+      contents: points.map(({ now }) => now?.contents ?? null),
+      ...(pours
+        ? {
+            weighed: points.map(({ weighed }) => weighed?.contents ?? null),
+            weighedVolume: points.map(({ weighed }) => weighed?.volume ?? null),
+            byPours: points.map((p) => p.pours),
+          }
+        : {}),
     };
   }
 
@@ -758,7 +796,9 @@ export class PillService extends EventEmitter {
   private shown(s: PillState, raw: RawReading): Reading {
     const r = calibrate(raw, s.config.offsets, s.config.model, s.derived, s.config.vessel, s.config.scale);
     // A container lifted off its platform: the scale weighs the empty platform, which says nothing about what's in it.
-    return s.scaleLive?.removed || s.wasOff || s.partlyOff ? { ...r, contents: null, fill: null, volume: null } : r;
+    const weighed = s.scaleLive?.removed || s.wasOff || s.partlyOff ? { ...r, contents: null, fill: null, volume: null } : r;
+    const left = s.config.scale ? this.leftOnTap(s.id) : undefined;
+    return left === undefined ? weighed : byPours(weighed, left, s.config.scale!);
   }
 
   intervalSec(id: string): number | null {

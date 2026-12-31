@@ -61,8 +61,14 @@ export interface Reading {
   pressure?: number | null;
   /** g on a scale's platform (the container and what's in it). Missing from hubs from before scales. */
   weight?: number | null;
-  /** g in the container on a scale's platform: `weight` less the empty container. */
+  /**
+   * g in the container on a scale's platform: `weight` less the empty container. For a beer on a scale that keeps count
+   * of what's poured, it's what went in less that instead (and `fill` and `volume` go by it), as a load cell wanders.
+   */
   contents?: number | null;
+  /** Then: what the weight makes it, g and litres. Missing when `contents` and `volume` are by weight. */
+  weighed?: number | null;
+  weighedVolume?: number | null;
   /** Raw accelerometer values. */
   x: number | null;
   y: number | null;
@@ -257,6 +263,12 @@ export interface Keg {
   startVolume: number | null;
   /** On a scale: g in it then (the beer, or a cylinder's CO2), or null until there's a reading. */
   startContents?: number | null;
+  /**
+   * On a scale that keeps count of what's poured: what's left (or was, once it's empty), litres and g. It's what went in
+   * less everything poured, as the scale works it out. Missing for a keg that goes by its weight.
+   */
+  leftVolume?: number | null;
+  leftContents?: number | null;
   /** On a scale: the keg or cylinder it's in. */
   container?: KegContainer | null;
   /** Under a Laser Level: the keg it's in. */
@@ -409,6 +421,11 @@ export interface History {
   volume?: (number | null)[];
   /** g in the container on a scale's platform, by the one that was there then (missing for other devices). */
   contents?: (number | null)[];
+  /** What the weight makes it, g and litres, when `contents` and `volume` go by the pours of any of the kegs. */
+  weighed?: (number | null)[];
+  weighedVolume?: (number | null)[];
+  /** And then: true where they do. */
+  byPours?: (boolean | null)[];
   /** True where the pill didn't look like it was floating (for a bucket: every reading in it). */
   implausible: (boolean | null)[];
   /** The pill's own gravity, when the gravity above is RaptHooker's or smoothed. */

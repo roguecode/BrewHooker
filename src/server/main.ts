@@ -268,7 +268,13 @@ async function main(): Promise<void> {
       { mac: '02:42:48:00:00:04', onNetwork: 'Brewery', platforms: 2, autoPressMs: 3000 },
       { mac: '02:42:48:00:00:05', onNetwork: 'Brewery', autoPressMs: 10_000 },
     ]) {
-      const fake = new FakeScale({ networks: { Brewery: 'hops-and-barley' }, logEveryMs: 15_000, startHotspotMs: 120_000, ...opts });
+      const fake = new FakeScale({
+        networks: { Brewery: 'hops-and-barley' },
+        logEveryMs: 15_000,
+        startHotspotMs: 120_000,
+        wanderG: 350,
+        ...opts,
+      });
       if (opts.mac === '02:42:48:00:00:05') Object.assign(fake, { token: 'another-hubs-key-0123456789', hub: 'Shed', name: 'Shed scale' });
       await fake.start();
       fakeScales.push(fake);

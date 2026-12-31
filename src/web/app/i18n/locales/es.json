@@ -2760,7 +2760,6 @@
   "Weight": "Peso",
   "Weight unit": "Unidad de peso",
   "What it noticed": "Lo que ha detectado",
-  "What's in the container on a scale's platform (the weight less the empty container), g": "Lo que hay dentro del recipiente en la plataforma de una báscula (el peso menos el recipiente vacío), g",
   "What's in the container on a scale's platform, kg": "Lo que hay dentro del recipiente en la plataforma de una báscula, kg",
   "What's on a scale's platform (the container and its contents), g": "Lo que hay en la plataforma de una báscula (el recipiente y su contenido), g",
   "What's on a scale's platform, kg": "Lo que hay en la plataforma de una báscula, kg",
@@ -2967,5 +2966,11 @@
   "{name} is on firmware {firmware}, which has no thingName. Update it to 2.0 or newer (on the device: Settings, then Check for OTA update), then copy its page source again.": "{name} tiene el firmware {firmware}, que no tiene thingName. Actualízalo a la versión 2.0 o posterior (en el dispositivo: Settings y luego Check for OTA update) y vuelve a copiar el código fuente de su página.",
   "RAPT hasn't given {name} a thingName yet. Check it's been moved over in the RAPT Brew app, then copy its page source again.": "RAPT aún no le ha dado un thingName a {name}. Comprueba en la app RAPT Brew que se haya migrado y vuelve a copiar el código fuente de su página.",
   "That page lists all your devices. Open the device's own page and copy that page source instead:": "Esa página muestra todos tus dispositivos. Abre la página del propio dispositivo y copia su código fuente:",
-  "This device": "Este dispositivo"
+  "This device": "Este dispositivo",
+  "By weight": "Por peso",
+  "By weight ({unit})": "Por peso ({unit})",
+  "What’s left is worked out from the pours. The scale itself reads {amount}.": "Lo que queda se calcula a partir de lo servido. La báscula en sí marca {amount}.",
+  "What’s left is worked out from the pours.": "Lo que queda se calcula a partir de lo servido.",
+  "Worked out from the pours": "Calculado a partir de lo servido",
+  "What's left in the container on a scale's platform, g": "Lo que queda en el recipiente en la plataforma de una báscula, g"
 }

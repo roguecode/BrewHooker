@@ -70,6 +70,7 @@ export function KegPanel({ pill }: { pill: Pill }) {
   const levels = keg && !cylinder ? kegLevels(keg, pill.live.latest?.volume) : null;
   const started = keg?.startContents ?? null;
   const left = pill.live.latest?.contents ?? null;
+  const weighed = pill.live.latest?.weighedVolume;
   const settling = keg !== null && now - keg.keggedAt < START_WINDOW_MS;
   const earlierTitle = earlier.every((k) => kegKind(k) === 'co2') ? t('Earlier cylinders') : t('Earlier kegs');
   const wentIn = (k: Keg) =>
@@ -203,6 +204,13 @@ export function KegPanel({ pill }: { pill: Pill }) {
                 <Stat k={t('Used')} v={u.weightText(started !== null && left !== null ? Math.max(0, started - left) : null)} />
                 <Stat k={t('On for')} v={days(now - keg.keggedAt)} />
               </div>
+            )}
+            {keg.leftContents !== undefined && (
+              <p className="hint" style={{ margin: 0 }}>
+                {weighed == null
+                  ? t('What’s left is worked out from the pours.')
+                  : t('What’s left is worked out from the pours. The scale itself reads {amount}.', { amount: u.volumeText(weighed, own) })}
+              </p>
             )}
             {keg.waiting && (
               <p className="hint" role="status" style={{ margin: 0 }}>

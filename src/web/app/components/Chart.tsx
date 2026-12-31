@@ -31,6 +31,7 @@ import { ChartTip, type ChartTipHandle, type ChartTipRow } from './ChartTip';
 import { keepTappedValues } from './tapCursor';
 import type { ChartAnnotation } from './annotations';
 import {
+  allByPours,
   axisIncrs,
   stepDecimals,
   clampWindow,
@@ -42,6 +43,7 @@ import {
   plotHeight,
   skipImplausible,
   smoothColumn,
+  smoothLeft,
   splitImplausible,
   stackLabels,
   windowFromSelection,
@@ -54,13 +56,16 @@ import { currentPageWidth } from '../pageWidth';
 export type { ChartAnnotation } from './annotations';
 export type { TimeWindow } from './chartMath';
 
-export type SeriesKey = 'gravity' | 'temperature' | 'velocity' | 'battery' | 'rssi' | 'tilt' | 'volume' | 'contents' | 'pressure';
+export type SeriesKey =
+  'gravity' | 'temperature' | 'velocity' | 'battery' | 'rssi' | 'tilt' | 'volume' | 'contents' | 'weighed' | 'pressure';
 
 /** Labels are English (marked with tk): show them with t(). */
 export const SERIES: { key: SeriesKey; label: string; color: string }[] = [
   { key: 'gravity', label: tk('Gravity'), color: '--series-gravity' },
   { key: 'contents', label: tk('Contents'), color: '--series-gravity' },
   { key: 'volume', label: tk('Volume'), color: '--series-gravity' },
+  // i18n: a line on a keg's chart: how much is in it going by what the scale weighs, next to what's left by its pours
+  { key: 'weighed', label: tk('By weight'), color: '--series-temp' },
   { key: 'pressure', label: tk('Pressure'), color: '--series-gravity' },
   { key: 'temperature', label: tk('Temperature'), color: '--series-temp' },
   { key: 'velocity', label: tk('Velocity'), color: '--series-velocity' },
@@ -156,8 +161,12 @@ const BRIDGED: ReadonlySet<ColKey> = new Set<ColKey>([
   'tilt',
   'volume',
   'contents',
+  'weighed',
   'pressure',
 ]);
+
+/** What's left in a keg, drawn as steps when that goes by its pours. */
+const STEPS: ReadonlySet<ColKey> = new Set<ColKey>(['volume', 'contents']);
 
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#a78bfa';
 
@@ -272,6 +281,12 @@ export function Chart({
   /** How much the container holds, in litres (a keg on a scale, or the Laser Level's keg). */
   const capacityL = onScale ? (pDensity > 0 ? pCapacity / pDensity / 1000 : 0) : vessel.capacity;
 
+  /**
+   * What's left in a keg that goes by its pours stays level between them. With another on the chart that goes by its
+   * weight, or a cylinder, the lines go from point to point as usual.
+   */
+  const stepped = allByPours(history?.byPours);
+
   const active = useMemo(() => SERIES.filter((s) => series.includes(s.key)).map((s) => s.key), [series]);
 
   // Live updates bring a new pill (and array) with every reading: only a change to the ranges counts.
@@ -303,6 +318,9 @@ export function Chart({
         case 'contents':
           out.push({ key, values: (h.contents ?? h.ts.map(() => null)).map((g) => (g === null ? null : u.weightValue(g))) });
           break;
+        case 'weighed':
+          out.push({ key, values: (h.weighedVolume ?? h.ts.map(() => null)).map((v) => (v === null ? null : v * perLitre)) });
+          break;
         case 'pressure':
           out.push({ key, values: (h.pressure ?? h.ts.map(() => null)).map((v) => (v === null ? null : u.pressureValue(v))) });
           break;
@@ -329,7 +347,7 @@ export function Chart({
       }
       const smooth = smoothing && c.key !== 'implausible';
       const actual = smooth ? values : undefined;
-      if (smooth) values = smoothColumn(h.ts, values, smoothMs);
+      if (smooth) values = STEPS.has(c.key) ? smoothLeft(h.ts, values, h.byPours, smoothMs) : smoothColumn(h.ts, values, smoothMs);
       const bridges = windows.length && BRIDGED.has(c.key) ? excludeColumn(h.ts, values, windows).bridges : [];
       return { ...c, values, raw, actual, bridges: bridges.length ? bridges : undefined };
     });
@@ -386,7 +404,7 @@ export function Chart({
 
   // Colours come from CSS variables, so a theme or palette change rebuilds the chart too.
   const { look } = useTheme();
-  const key = `${cols.map((c) => c.key).join(',')}|${fadedAuto}|${u.gravity}|${u.temperature}|${u.gravityDecimals}|${u.tempDecimals}|${gravityColor ?? ''}|${compact}|${zoomable}|${look}|${capacityL}|${perLitre}|${vScale.symbol}|${vScale.decimals}|${u.weight}|${pCapacity}|${u.pressure}|${temperatureLabel ?? ''}`;
+  const key = `${cols.map((c) => c.key).join(',')}|${fadedAuto}|${u.gravity}|${u.temperature}|${u.gravityDecimals}|${u.tempDecimals}|${gravityColor ?? ''}|${compact}|${zoomable}|${look}|${capacityL}|${perLitre}|${vScale.symbol}|${vScale.decimals}|${u.weight}|${pCapacity}|${u.pressure}|${temperatureLabel ?? ''}|${stepped}`;
 
   useEffect(() => {
     const el = box.current;
@@ -408,6 +426,7 @@ export function Chart({
       rssi: (v) => `${fixed(v, 0)} dBm`,
       tilt: (v) => `${fixed(v, 1)}°`,
       volume: (v) => volumeText(v, vScale.decimals),
+      weighed: (v) => volumeText(v, vScale.decimals),
       contents: (v) => `${u.weightNumber(v)} ${u.weightLabel}`,
       pressure: (v) => `${u.pressureNumber(v)} ${u.pressureLabel}`,
     };
@@ -430,7 +449,12 @@ export function Chart({
 
     const seriesFor = (c: Col, i: number): { s: Series; png: PngLegendItem } => {
       const value = (_p: uPlot, v: number | null, _s: number, idx: number | null) => valueAt(c.key, i, v, idx);
-      const base: Series = { spanGaps: false, points: { show: false }, value };
+      const base: Series = {
+        spanGaps: false,
+        points: { show: false },
+        value,
+        ...(stepped && STEPS.has(c.key) ? { paths: uPlot.paths.stepped!({ align: 1 }) } : {}),
+      };
       switch (c.key) {
         case 'gravity': {
           const name = t('Gravity ({unit})', { unit: u.gravityLabel });
@@ -499,6 +523,11 @@ export function Chart({
               : { ...base, label: name, scale: 'c', stroke: gColor, width: 2.4, fill: alpha(gColor, 0.14) },
             png: { label: name, color: gColor, dash: second },
           };
+        }
+        case 'weighed': {
+          const color = cssVar('--series-temp');
+          const name = t('By weight ({unit})', { unit: vScale.symbol });
+          return { s: { ...base, label: name, scale: 'v', stroke: color, width: 1.4 }, png: { label: name, color } };
         }
         case 'pressure': {
           const name = t('Pressure ({unit})', { unit: u.pressureLabel });
@@ -962,7 +991,7 @@ export function Chart({
               },
             ]
           : []),
-        ...(has('volume')
+        ...(has('volume') || has('weighed')
           ? [
               {
                 ...axisBase,
