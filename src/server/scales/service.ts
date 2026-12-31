@@ -161,6 +161,8 @@ interface Board {
   clockValid: boolean | null;
   /** Its clock is right as far as anyone knows: it has the internet's time. */
   clockNtp: boolean | null;
+  /** How far ahead of the hub's it is, ms, when the hub last looked. */
+  clockOff: number;
   /** The ids of the last events it sent, to know one it sends again. */
   heardIds: string[];
   /** How its relay is doing (whether it's on is a setting: `saved.relay`). */
@@ -362,6 +364,7 @@ export class ScaleService extends EventEmitter implements KegScales {
         rssi: null,
         clockValid: null,
         clockNtp: null,
+        clockOff: 0,
         heardIds: [],
         relayStatus: null,
         error: null,
@@ -566,6 +569,7 @@ export class ScaleService extends EventEmitter implements KegScales {
         rssi: null,
         clockValid: null,
         clockNtp: null,
+        clockOff: 0,
         heardIds: [],
         relayStatus: null,
         error: null,
@@ -764,6 +768,8 @@ export class ScaleService extends EventEmitter implements KegScales {
     if (r.device.kegs !== undefined && b.saved.features.includes('kegs') && (r.device.kegs !== b.saved.kegsRev || this.owes(id))) {
       this.need(id, 'kegs');
     }
+    // More has gone from a keg than it has told of, say: its log says what.
+    if (byPours && [...this.recording(id).values()].some((pillId) => this.kegs?.toLookUp(pillId, true).length)) this.need(id, 'log');
     if (this.states.get(id) !== this.state(b)) this.changed(id);
     return { status: 200, body: { ok: true } };
   }
@@ -800,7 +806,7 @@ export class ScaleService extends EventEmitter implements KegScales {
   }
 
   /** Asks for a job to be done for a scale soon (once, however many reports ask for it). */
-  private need(id: string, what: 'settings' | 'time' | 'gaps' | 'missing' | 'kegs'): void {
+  private need(id: string, what: 'settings' | 'time' | 'gaps' | 'missing' | 'kegs' | 'log'): void {
     const set = this.todo.get(id) ?? new Set<string>();
     const first = set.size === 0;
     set.add(what);
@@ -1113,6 +1119,7 @@ export class ScaleService extends EventEmitter implements KegScales {
     const density = this.deps.pills.get(pillId)?.scale?.density ?? null;
     let added = 0;
     let quietly = 0;
+    let calibrated = 0;
     let s = Math.floor(start / 1000);
     const end = Math.ceil(to / 1000);
     for (let page = 0; page < 20 && s < end; page++) {
@@ -1125,7 +1132,11 @@ export class ScaleService extends EventEmitter implements KegScales {
         if (typeof t === 'number' && Number.isFinite(t)) last = Math.max(last, t);
         const e = loggedEvent(raw, density, purged);
         // Kept as events of their own just before the pour they were for, which says how much when it's sent.
-        if (!isLogKind(event)) purged = event === 'purge' ? purged + (numOrNull(g) ?? 0) : 0;
+        if (event === 'purge') purged += numOrNull(g) ?? 0;
+        else if (event === 'pour' || event === 'top_up') purged = 0;
+        // What went in or out of a keg while it was off is from when it came off, but in the grams of when it was back.
+        else if (event === 'calibrate' && typeof t === 'number') calibrated = Math.max(calibrated, t);
+        if (e && (event === 'gone' || event === 'added') && e.at < calibrated * 1000) e.data.grams_at = calibrated;
         // (Looked up now, as one can have come by itself while the log was on its way.)
         if (!e || this.deps.store.hasScaleEventId(pillId, e.eventId)) continue;
         const keg = e.kind === 'keg_up' || e.kind === 'keg_empty' ? kegOf(e.kind, e.data) : null;
@@ -1137,7 +1148,6 @@ export class ScaleService extends EventEmitter implements KegScales {
         }
         const { at, kind, data } = e;
         const rowId = this.deps.store.addScaleEvent(pillId, at, kind, data, e.eventId);
-        if (kind === 'calibrate') this.kegs?.calibrated(pillId, at, numOrNull(data.ratio) ?? 1);
         if (isLogKind(kind)) quietly++;
         else this.emit('event', { id: rowId, pillId, at, kind, data } satisfies ScaleEvent);
         added++;
@@ -1154,8 +1164,9 @@ export class ScaleService extends EventEmitter implements KegScales {
   private async lookUpKegs(id: string, client: ScaleClient, info: ScaleInfo): Promise<void> {
     const kegs = this.kegs;
     if (!kegs || !hasEventIds(info)) return;
+    const byPours = this.boards.get(id)?.saved.features.includes('left-by-pours') === true;
     for (const [index, pillId] of this.recording(id)) {
-      for (const keg of kegs.toLookUp(pillId)) {
+      for (const keg of kegs.toLookUp(pillId, byPours)) {
         kegs.lookedUp(keg.id, 'now');
         try {
           // (Its clock can be a little ahead of the hub's.)
@@ -1266,7 +1277,15 @@ export class ScaleService extends EventEmitter implements KegScales {
           pillId,
           index,
           list.filter((k) => k.scale === index),
-          { known, oldest, deleted, weighs: weighs.get(index) ?? null, byPours: b!.saved.features.includes('left-by-pours'), now },
+          {
+            known,
+            oldest,
+            deleted,
+            weighs: weighs.get(index) ?? null,
+            byPours: b!.saved.features.includes('left-by-pours'),
+            now,
+            clock: this.now() + b!.clockOff,
+          },
         ),
       );
       const changes = plans.flatMap((p) => p.changes);
@@ -1418,6 +1437,7 @@ export class ScaleService extends EventEmitter implements KegScales {
     if (!clock) return;
     b.clockValid = clock.valid;
     b.clockNtp = clock.valid && clock.source === 'ntp';
+    b.clockOff = clock.valid ? clock.epoch * 1000 - this.now() : 0;
   }
 
   /** A scale has no time, or one that didn't come from the internet and isn't the hub's. */

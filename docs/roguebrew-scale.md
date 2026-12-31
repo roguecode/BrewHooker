@@ -138,7 +138,11 @@ weight** adds a line of what the scale read. The CSV has both. If the hub only h
 say, the chart is put right.
 
 Beer that goes without being poured, like while the scale is off, comes off too, but isn't listed as a pour. Beer you put
-in later counts from then on. If you calibrate the scale with a keg on, its whole chart and CSV go by the new calibration.
+in later counts from then on. Something that only rests on the keg for a while doesn't count. If you calibrate the scale
+with a keg or a cylinder on, its whole chart and CSV go by the new calibration.
+
+If a keg goes back on a few hundred grams lighter or heavier, the scale's own page asks if it's a new one. Keg up here, or
+say **Same keg as before** there. What's left stays as it was until you do.
 
 CO2 cylinders, platforms with nothing kegged up and scales on older firmware go by the weight.
 

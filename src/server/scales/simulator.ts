@@ -693,9 +693,12 @@ export class FakeScale extends EventEmitter {
       },
       pouredSince: (index, from) => {
         const g = (...names: string[]) =>
-          this.eventLog.reduce((sum, x) => sum + (x.index === index && x.t >= from && names.includes(x.name) ? Number(x.data.g) : 0), 0);
+          this.eventLog
+            .filter((x) => x.index === index && x.t >= from && names.includes(x.name))
+            .reduce((sum, x) => sum + Number(x.data.g) * this.ratioSince(index, x.t), 0);
         return { poured: g('pour', 'top_up'), purged: g('purge'), other: g('gone') };
       },
+      ratio: (index, t) => this.ratioSince(index, t),
       setUp: (index, vessel) => {
         const p = this.platforms[index]!;
         const gross = p.container + p.contents;
@@ -703,11 +706,17 @@ export class FakeScale extends EventEmitter {
         this.cfg++;
       },
       gross: (index) => this.gross(index),
+      isOff: (index) => this.lifted.has(index),
       finishPours: (index) => this.drinks[index]!.finish(Date.now()),
       now: () => this.clock(),
       emit: (event, index, at, data) =>
         void this.report(event, index, data, undefined, this.eventIds ? `${this.id}-${index}-${at}-${event}` : undefined),
     };
+  }
+
+  /** What to times what a platform logged at a time (s) by, for how it's been calibrated since. */
+  private ratioSince(index: number, t: number): number {
+    return this.eventLog.reduce((r, x) => (x.index === index && x.name === 'calibrate' && x.t > t ? r * Number(x.data.ratio ?? 1) : r), 1);
   }
 
   /** Platforms whose container has been lifted off (it weighs an empty platform, and says so). */
@@ -717,7 +726,10 @@ export class FakeScale extends EventEmitter {
   lift(index: number, off = true): void {
     this.drinks[index]!.finish(Date.now());
     if (off) this.lifted.add(index);
-    else this.lifted.delete(index);
+    else {
+      this.lifted.delete(index);
+      this.kegs.seen(index);
+    }
     this.noticed(off ? 'removed' : 'placed', index, off ? { before_g: this.platforms[index]!.contents } : { change_g: 0, off_seconds: 30 });
   }
 
@@ -742,7 +754,7 @@ export class FakeScale extends EventEmitter {
 
   /**
    * Beer goes without being poured, or not so the scale could tell: a drop too small for one, or while it was off (`t`, s:
-   * just before then). It's only in its log.
+   * just before then). It's only in its log. Below 0: it hadn't gone, after all.
    */
   lose(index: number, grams: number, t = Math.floor(Date.now() / 1000)): void {
     this.platforms[index]!.contents -= grams;
@@ -751,12 +763,17 @@ export class FakeScale extends EventEmitter {
     this.keep('gone', index, t, { g });
   }
 
-  /** Beer is put in the keg that's on, long after it was kegged up. That's only in its log too. */
-  add(index: number, grams: number): void {
+  /** Beer is put in the keg that's on, long after it was kegged up. That's only in its log too. Below 0: it was less. */
+  add(index: number, grams: number, t = Math.floor(Date.now() / 1000)): void {
     this.platforms[index]!.contents += grams;
     const g = Math.round(grams * this.senses[index]! * 10) / 10;
     this.kegs.added(index, g);
-    this.keep('added', index, Math.floor(Date.now() / 1000), { g });
+    this.keep('added', index, t, { g });
+  }
+
+  /** Something rested on the keg for a while, and is off again. That's only in its log, and nothing's gone. */
+  rest(index: number, grams: number, seconds: number): void {
+    this.keep('rested', index, Math.floor(Date.now() / 1000) - seconds, { g: grams, seconds });
   }
 
   /** Nothing more is poured from a platform for a while: what any small pours waiting were is known. */
@@ -1261,7 +1278,13 @@ export class FakeScale extends EventEmitter {
         { t: k.kegged, event: 'keg_up', ...id(k.kegged, 'keg_up'), keg: k.id, name: k.name },
         ...(k.ended === null ? [] : [{ t: k.ended, event: 'keg_empty', ...id(k.ended, 'keg_empty'), keg: k.id, name: k.name }]),
       ]);
-      return send(200, { events: [...logged, ...kegs].filter((e) => e.t >= from && e.t < to).sort((a, b) => a.t - b.t) });
+      // In the order they were logged, which isn't always that of when they were, with the kegs' among them.
+      const events: { t: number }[] = logged.filter((e) => e.t >= from && e.t < to);
+      for (const k of kegs.filter((e) => e.t >= from && e.t < to).sort((a, b) => a.t - b.t)) {
+        const next = events.findIndex((e) => e.t >= k.t);
+        events.splice(next < 0 ? events.length : next, 0, k);
+      }
+      return send(200, { events });
     }
     if (get && this.hasKegs && path === '/api/kegs') {
       return send(200, {
@@ -1448,6 +1471,7 @@ const LOGGED_NUMBERS: Record<string, string[]> = {
   calibrate: ['mass_g', 'ratio'],
   gone: ['g'],
   added: ['g'],
+  rested: ['g', 'seconds'],
   fault_cleared: ['seconds'],
 };
 
