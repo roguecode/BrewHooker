@@ -44,4 +44,20 @@ describe('ChartTip', () => {
     act(() => ref.current!.hide());
     expect(container.querySelector('.chart-tip')).toBeNull();
   });
+
+  it('names what was going on there', () => {
+    const ref = createRef<ChartTipHandle>();
+    const { container } = render(<ChartTip ref={ref} />);
+    act(() =>
+      ref.current!.show({
+        x: 0,
+        y: 0,
+        area: { left: 0, top: 0, right: 600, bottom: 300 },
+        title: 'Sat, Nov 7, 9:00 PM',
+        events: [{ label: 'Dry hop: 100 g Citra', color: '#fb7185' }, { label: 'Temp change' }],
+        rows: [],
+      }),
+    );
+    expect([...container.querySelectorAll('.chart-tip-event')].map((e) => e.textContent)).toEqual(['Dry hop: 100 g Citra', 'Temp change']);
+  });
 });

@@ -9,8 +9,9 @@ import { dateTime, days, fixed, num, useNow } from '../../format';
 import { Icon } from '../../components/Icon';
 import { Chart, type SeriesKey } from '../../components/Chart';
 import { clampWindow, contextWindow, isZoomed, SMOOTHING_STEPS_MS, type TimeWindow } from '../../components/chartMath';
-import { brewAnnotations, alertAnnotations } from '../../components/annotations';
+import { brewAnnotations, alertAnnotations, spansIn } from '../../components/annotations';
 import { AlertsToggle, useAlertEvents, useShowAlerts } from '../../components/ChartAlerts';
+import { TitlesToggle, useShowTitles } from '../../components/ChartTitles';
 import { ExcludeRangeButton, ExclusionsToggle, useRemoveExclusion, useShowExclusions } from '../../components/ExclusionControls';
 import { SmoothingStepper, useChartSmoothing } from '../../components/ChartSmoothing';
 import { FermentBar } from '../../components/Ferment';
@@ -90,6 +91,8 @@ export function BrewPage({ id }: { id: string }) {
     () => [...brewAnnotations(brew, alertEvents), ...(showAlerts ? alertAnnotations(alertEvents) : [])],
     [brew, showAlerts, alertEvents],
   );
+  const [showTitles, setShowTitles] = useShowTitles();
+  const spansHere = spansIn(annotations, bounds).length > 0;
   const removeExclusion = useRemoveExclusion(pill);
   const exclusionsHere = brew ? windowsIn(pill?.exclusions, bounds) : [];
   const [smoothing, setSmoothing] = useChartSmoothing();
@@ -239,6 +242,7 @@ export function BrewPage({ id }: { id: string }) {
           gravityColor={pill?.color}
           targetFg={brew.targetFg}
           annotations={annotations}
+          titleBars={showTitles}
           onZoom={onZoom}
           onResetZoom={resetZoom}
           smoothMs={SMOOTHING_STEPS_MS[smoothing]}
@@ -277,6 +281,7 @@ export function BrewPage({ id }: { id: string }) {
           <span className="chip-option">
             <span className="chips-divider" aria-hidden="true" />
             {alertsHere && <AlertsToggle on={showAlerts} onChange={setShowAlerts} />}
+            {spansHere && <TitlesToggle on={showTitles} onChange={setShowTitles} />}
             {exclusionsHere.length > 0 && <ExclusionsToggle on={showExclusions} onChange={setShowExclusions} />}
             <SmoothingStepper step={smoothing} onChange={setSmoothing} />
           </span>

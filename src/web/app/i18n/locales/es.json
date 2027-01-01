@@ -2648,5 +2648,9 @@
   "{name} is on firmware {firmware}, which has no thingName. Update it to 2.0 or newer (on the device: Settings, then Check for OTA update), then copy its page source again.": "{name} tiene el firmware {firmware}, que no tiene thingName. Actualízalo a la versión 2.0 o posterior (en el dispositivo: Settings y luego Check for OTA update) y vuelve a copiar el código fuente de su página.",
   "RAPT hasn't given {name} a thingName yet. Check it's been moved over in the RAPT Brew app, then copy its page source again.": "RAPT aún no le ha dado un thingName a {name}. Comprueba en la app RAPT Brew que se haya migrado y vuelve a copiar el código fuente de su página.",
   "That page lists all your devices. Open the device's own page and copy that page source instead:": "Esa página muestra todos tus dispositivos. Abre la página del propio dispositivo y copia su código fuente:",
-  "This device": "Este dispositivo"
+  "This device": "Este dispositivo",
+  "Title bars": "Barras de título",
+  "Events with an end are named in bars above the chart.": "Los eventos con fin llevan su nombre en barras sobre el gráfico.",
+  "Turn on to name events with an end in bars above the chart.": "Actívalo para mostrar el nombre de los eventos con fin en barras sobre el gráfico.",
+  "Usual colour": "Color habitual"
 }

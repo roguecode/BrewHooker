@@ -180,6 +180,7 @@ export const brewEventInputSchema = z.object({
   text: z.string().trim().max(500).default(''),
   hidden: z.boolean().optional(),
   remind: z.boolean().optional(),
+  color: pillColorSchema.nullable().optional(),
 });
 
 export const brewCompareQuerySchema = z.object({

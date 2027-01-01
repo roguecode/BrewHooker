@@ -2,7 +2,7 @@ import type { BrewCurve, BrewEvent } from '@rapthooker/shared';
 import { useUnits } from '../../units';
 import { num } from '../../format';
 import { t } from '../../i18n';
-import { eventKind } from './brewText';
+import { eventColor } from './brewText';
 
 const W = 720;
 const H = 280;
@@ -134,7 +134,7 @@ export function SummaryChart({
               y={M.top}
               width={Math.max(0, x(Math.min(end, lastH)) - x0)}
               height={ih}
-              style={{ fill: eventKind(e.kind).color }}
+              style={{ fill: eventColor(e) }}
             />
           );
         })}
@@ -160,7 +160,7 @@ export function SummaryChart({
         ))}
         {marks.map(({ e, n, end }) => {
           const ex = x(hoursIn(e.at));
-          const c = eventKind(e.kind).color;
+          const c = eventColor(e);
           return (
             <g key={e.id} className="sc-event">
               <line x1={ex} x2={ex} y1={M.top + 10} y2={M.top + ih} style={{ stroke: c }} />

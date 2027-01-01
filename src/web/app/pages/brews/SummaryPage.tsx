@@ -184,7 +184,7 @@ export function BrewSummaryPage({ id }: { id: string }) {
               {brew.events.map((e, i) => (
                 <li key={e.id}>
                   <span className="summary-event-no">{i + 1}</span>
-                  <EventIcon kind={e.kind} size={13} />
+                  <EventIcon event={e} size={13} />
                   <span className="grow">
                     <strong>{e.kind === 'note' ? t('Note') : t(eventKind(e.kind).label)}</strong>
                     {e.text && <> {e.text}</>}

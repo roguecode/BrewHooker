@@ -128,6 +128,7 @@ const toEvent = (row: BrewEventRow): BrewEvent => ({
   hidden: row.hidden !== 0,
   remind: row.remind !== 0,
   alertId: row.alert_id ?? null,
+  color: row.color ?? null,
 });
 
 /**
@@ -399,6 +400,7 @@ export class BrewService extends EventEmitter {
     const endAt = input.endAt === undefined ? (existing?.end_at ?? null) : input.endAt;
     const hidden = input.hidden === undefined ? (existing?.hidden ?? 0) : input.hidden ? 1 : 0;
     const remind = input.remind === undefined ? (existing?.remind ?? 0) : input.remind ? 1 : 0;
+    const color = input.color === undefined ? (existing?.color ?? null) : input.color;
     // Times that haven't changed aren't checked again: the brew's own may have moved since, and showing or hiding an
     // event still has to work.
     if (!existing || input.at !== existing.at || endAt !== existing.end_at) {
@@ -416,7 +418,7 @@ export class BrewService extends EventEmitter {
     const reminded_at = (!existing || input.at !== existing.at || remindOn) && input.at <= now ? input.at : (existing?.reminded_at ?? null);
     const reminded_end =
       endAt !== null && (!existing || endAt !== existing.end_at || remindOn) && endAt <= now ? endAt : (existing?.reminded_end ?? null);
-    return { at: input.at, end_at: endAt, kind: input.kind, text, hidden, remind, reminded_at, reminded_end };
+    return { at: input.at, end_at: endAt, kind: input.kind, text, hidden, remind, reminded_at, reminded_end, color };
   }
 
   private checkEventTime(row: BrewRow, at: number): void {

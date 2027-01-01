@@ -129,6 +129,24 @@ describe('EventModal', () => {
     expect(view.calls(PUT)[0]!.body).toEqual({ at: hop.at, endAt: hop.endAt, kind: 'dry_hop', text: '100 g Citra' });
   });
 
+  it('saves a colour picked for an event, and goes back to the usual one', async () => {
+    const first = await openModal(hop);
+    expect(screen.getByRole('radio', { name: 'Usual colour' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: '#fb7185' }));
+    submit('Save');
+    await waitFor(() => expect(first.onSaved).toHaveBeenCalled());
+    expect(first.view.calls(PUT)[0]!.body).toMatchObject({ color: '#fb7185' });
+    first.view.unmount();
+
+    // One that isn't among those offered (set through the API) is shown, and can be taken off.
+    const { view, onSaved } = await openModal({ ...hop, color: '#123456' });
+    expect(screen.getByRole('radio', { name: '#123456' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: 'Usual colour' }));
+    submit('Save');
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(view.calls(PUT)[0]!.body).toMatchObject({ color: null });
+  });
+
   it('adds an end, and takes it away', async () => {
     const { view, onSaved } = await openModal(null);
     expect(screen.queryByLabelText('Until')).toBeNull();

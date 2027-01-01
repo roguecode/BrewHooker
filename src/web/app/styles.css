@@ -2816,6 +2816,12 @@ a.list-item:hover h4 {
   transform: scale(1.12);
 }
 
+.color-swatches .usual {
+  display: inline-grid;
+  place-items: center;
+  color: var(--surface-solid);
+}
+
 .inline-edit {
   display: flex;
   gap: 0.4rem;

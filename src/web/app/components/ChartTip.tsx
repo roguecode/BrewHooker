@@ -17,6 +17,8 @@ export interface ChartTipContent {
   /** Where the tooltip may go, in the same px. */
   area: TipArea;
   title: string;
+  /** What was going on there (a dry hop sitting for days), above the values. */
+  events?: { label: string; color?: string }[];
   rows: ChartTipRow[];
 }
 
@@ -46,6 +48,11 @@ export function ChartTip({ ref }: { ref: Ref<ChartTipHandle> }) {
   return (
     <div ref={box} className="chart-tip" aria-hidden="true">
       <div className="chart-tip-title">{tip.title}</div>
+      {tip.events?.map((e, i) => (
+        <div key={i} className="chart-tip-event" style={{ color: e.color }}>
+          <span>{e.label}</span>
+        </div>
+      ))}
       {tip.rows.map((r, i) => (
         <div key={i} className="chart-tip-row">
           <span className={`chart-tip-swatch ${r.line ?? 'solid'}`} style={{ color: r.color }} />

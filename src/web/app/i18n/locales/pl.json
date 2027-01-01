@@ -2753,5 +2753,9 @@
   "{name} is on firmware {firmware}, which has no thingName. Update it to 2.0 or newer (on the device: Settings, then Check for OTA update), then copy its page source again.": "{name} ma firmware {firmware}, w którym nie ma thingName. Zaktualizuj go do wersji 2.0 lub nowszej (na urządzeniu: Settings, potem Check for OTA update), a potem ponownie skopiuj źródło strony.",
   "RAPT hasn't given {name} a thingName yet. Check it's been moved over in the RAPT Brew app, then copy its page source again.": "RAPT nie nadał jeszcze thingName urządzeniu {name}. Sprawdź w aplikacji RAPT Brew, czy zostało przeniesione, a potem ponownie skopiuj źródło strony.",
   "That page lists all your devices. Open the device's own page and copy that page source instead:": "Ta strona pokazuje wszystkie Twoje urządzenia. Otwórz stronę samego urządzenia i skopiuj jej źródło:",
-  "This device": "To urządzenie"
+  "This device": "To urządzenie",
+  "Title bars": "Paski tytułowe",
+  "Events with an end are named in bars above the chart.": "Nazwy zdarzeń z czasem zakończenia są na paskach nad wykresem.",
+  "Turn on to name events with an end in bars above the chart.": "Włącz, aby pokazać nazwy zdarzeń z czasem zakończenia na paskach nad wykresem.",
+  "Usual colour": "Zwykły kolor"
 }

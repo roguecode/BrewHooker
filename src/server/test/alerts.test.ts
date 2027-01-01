@@ -705,6 +705,7 @@ describe('reminders of planned events', () => {
     reminded_at: null,
     reminded_end: null,
     alert_id: null,
+    color: null,
     ...over,
   });
 
@@ -933,6 +934,7 @@ describe('acknowledging alerts', () => {
       reminded_at: null,
       reminded_end: null,
       alert_id: null,
+      color: null,
     });
     t.alerts.createBrewAlert('b1', {
       name: 'Dry hop',

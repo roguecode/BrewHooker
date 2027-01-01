@@ -381,6 +381,44 @@ function schema13Database(file: string): void {
   db.close();
 }
 
+const PRESSURE = '68ee8f123486';
+
+/** What 0.14.0 and 0.14.1 run to add or change a brew event, and to list a brew's (copied from their tags). */
+const SAVE_EVENT_0141 = `INSERT INTO brew_events (id, brew_id, at, end_at, kind, text, hidden, remind, reminded_at, reminded_end, alert_id)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT (id) DO UPDATE SET
+    at = excluded.at, end_at = excluded.end_at, kind = excluded.kind, text = excluded.text, hidden = excluded.hidden,
+    remind = excluded.remind, reminded_at = excluded.reminded_at, reminded_end = excluded.reminded_end`;
+const LIST_EVENTS_0141 = `SELECT id, brew_id, at, end_at, kind, text, hidden, remind, reminded_at, reminded_end, alert_id FROM brew_events
+  WHERE brew_id = ? ORDER BY at, id`;
+
+/**
+ * A database as BrewHooker 0.14.1 (schema 14) left it: schema 13's, upgraded, plus a Pressure Controller with a reading
+ * and a diacetyl rest that lasted two days. Keep it as it is when adding a migration.
+ */
+function schema14Database(file: string): void {
+  schema13Database(file);
+  const db = new DatabaseSync(file);
+  for (const sql of MIGRATIONS.slice(13, 14)) db.exec(sql);
+  db.exec('PRAGMA user_version = 14');
+  db.prepare('INSERT INTO pills (id, address, json, created_at) VALUES (?, ?, ?, ?)').run(
+    PRESSURE,
+    '68:EE:8F:12:34:86',
+    JSON.stringify({ kind: 'pressure-controller', name: 'Spunding', color: '#fb7185', offsets: { gravity: 0, temperature: 0 } }),
+    T0,
+  );
+  db.prepare(
+    'INSERT OR IGNORE INTO readings (pill_id, ts, sg, temp, velocity, battery, rssi, x, y, z, tilt, voltage, distance, pressure, flags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  ).run(PRESSURE, T0 + 1000, null, 28.1, null, null, -76, null, null, null, null, null, null, 222.701, 0);
+  db.prepare(
+    `INSERT INTO rollups (pill_id, bucket, n, sg, sg_n, sg_all, sg_missing, temp, temp_missing, velocity, velocity_n, battery,
+       battery_missing, rssi, rssi_n, x, y, z, xyz_missing, tilt, tilt_n, voltage, voltage_n, distance, distance_n, pressure, pressure_n)
+     VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(PRESSURE, T0, 0, 0, 0, 1, 28.1, 0, 0, 0, 0, 1, -76, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 222.701, 1);
+  db.prepare(SAVE_EVENT_0141).run('ev14', 'brew1', T0 + DAY, T0 + 3 * DAY, 'temp_change', 'Diacetyl rest', 0, 0, null, null, null);
+  db.close();
+}
+
 /** Every row of every table, as these columns (all of them, unless given). */
 function dump(db: DatabaseSync, columns?: Record<string, string[]>): { rows: Rows; columns: Record<string, string[]> } {
   const tables = (
@@ -793,6 +831,7 @@ describe('upgrading a database from 0.7.0 and 0.8.0 (schema 5)', () => {
       reminded_at: null,
       reminded_end: null,
       alert_id: null,
+      color: null,
     });
     store.close();
     // What 0.8.0 runs to add or change an event, and to list them: it doesn't know the new columns.
@@ -810,7 +849,7 @@ describe('upgrading a database from 0.7.0 and 0.8.0 (schema 5)', () => {
 
     const again = new Store(file);
     try {
-      const none = { remind: 0, reminded_at: null, reminded_end: null, alert_id: null };
+      const none = { remind: 0, reminded_at: null, reminded_end: null, alert_id: null, color: null };
       expect(again.listBrewEvents('brew1')).toEqual([
         { id: 'ev1', brew_id: 'brew1', at: T0, end_at: null, kind: 'dryhop', text: 'Citra', hidden: 0, ...none },
         { id: 'ev2', brew_id: 'brew1', at: T0 + 120_000, end_at: T0 + DAY, kind: 'dry_hop', text: 'Mosaic, 50 g', hidden: 1, ...none },
@@ -927,6 +966,7 @@ describe('upgrading a database from 0.9.0 and 0.9.1 (schema 9)', () => {
       remind: 1,
       reminded_end: null,
       alert_id: null,
+      color: null,
     };
     store.saveBrewEvent({ ...planned, id: 'ev10', at: T0 + 2 * DAY, reminded_at: null });
     store.saveBrewEvent({ ...planned, id: 'ev11', at: T0 + DAY, reminded_at: T0 + DAY });
@@ -1267,7 +1307,6 @@ describe('upgrading a database from 0.13.0 (schema 13)', () => {
   it("keeps a Pressure Controller's readings when 0.13.0 is put back and records into it, averaging only those with one", () => {
     const file = join(tempDir(), 'rapthooker.db');
     schema13Database(file);
-    const PRESSURE = '68ee8f123486';
     const store = new Store(file);
     try {
       const reading = { sg: null, velocity: null, battery: null, rssi: -76, x: null, y: null, z: null, flags: 0 };
@@ -1310,6 +1349,67 @@ describe('upgrading a database from 0.13.0 (schema 13)', () => {
       expect(again.history(CHAMBER, T0 - DAY, T0 + DAY, opts).pressure).toBeUndefined();
     } finally {
       again.close();
+    }
+  });
+});
+
+describe('upgrading a database from 0.14.1 (schema 14)', () => {
+  it("keeps every row and value, with every event in its kind's colour", () => {
+    const file = join(tempDir(), 'rapthooker.db');
+    schema14Database(file);
+    const raw = new DatabaseSync(file);
+    const before = dump(raw);
+    raw.close();
+    expect(Object.values(before.rows).every((rows) => rows.length > 0)).toBe(true);
+
+    const store = new Store(file);
+    try {
+      expect(store.schemaVersion).toBe(MIGRATIONS.length);
+      const after = dump(store.db, before.columns);
+      for (const table of Object.keys(before.rows)) {
+        const rows = table === 'meta' ? after.rows[table]!.filter((r) => !addedBookkeeping(r, before.rows.meta!)) : after.rows[table];
+        expect(rows, table).toEqual(before.rows[table]);
+      }
+      // v15: no event has a colour of its own.
+      expect(store.db.prepare('SELECT DISTINCT color FROM brew_events').all()).toEqual([{ color: null }]);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("keeps an event's colour when 0.14.1 is put back and changes it, and one it adds has its kind's", () => {
+    const file = join(tempDir(), 'rapthooker.db');
+    schema14Database(file);
+    const store = new Store(file);
+    try {
+      store.saveBrewEvent({ ...store.getBrewEvent('ev14')!, color: '#fb7185' });
+    } finally {
+      store.close();
+    }
+
+    const old = new DatabaseSync(file);
+    old
+      .prepare(SAVE_EVENT_0141)
+      .run('ev14', 'brew1', T0 + DAY, T0 + 4 * DAY, 'temp_change', 'Diacetyl rest, 21 °C', 1, 0, null, null, null);
+    old.prepare(SAVE_EVENT_0141).run('ev15', 'brew1', T0 + 4 * DAY, null, 'cold_crash', '', 0, 0, null, null, null);
+    const listed = old.prepare(LIST_EVENTS_0141).all('brew1');
+    expect(listed.filter((e) => e.id === 'ev14' || e.id === 'ev15')).toMatchObject([
+      { id: 'ev14', end_at: T0 + 4 * DAY, text: 'Diacetyl rest, 21 °C' },
+      { id: 'ev15', kind: 'cold_crash' },
+    ]);
+    old.close();
+
+    const reopened = new Store(file);
+    try {
+      expect(reopened.getBrewEvent('ev14')).toMatchObject({
+        end_at: T0 + 4 * DAY,
+        text: 'Diacetyl rest, 21 °C',
+        hidden: 1,
+        color: '#fb7185',
+      });
+      expect(reopened.getBrewEvent('ev15')).toMatchObject({ kind: 'cold_crash', color: null });
+    } finally {
+      reopened.close();
     }
   });
 });

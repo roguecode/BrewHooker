@@ -127,6 +127,9 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
   version starts. It's a column because older versions save a brew's JSON with only the fields they know, but leave
   the column alone. A finished brew's saved stats keep its `coldCrash`; saved without it (by an older version), the FG
   is the last reading until the brew or its events are changed.
+- **A brew event's own colour** (migration 15) is `brew_events.color` (`#rrggbb`), NULL for its kind's, as for every event
+  before and for one an older version adds. Older versions show the kind's colour and leave the column alone. Profiles
+  don't carry it: older versions save a profile's events with only the fields they know, so it would be lost there.
 
 ## Settings saved as JSON
 

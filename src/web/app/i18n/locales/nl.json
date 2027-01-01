@@ -2647,5 +2647,9 @@
   "{name} is on firmware {firmware}, which has no thingName. Update it to 2.0 or newer (on the device: Settings, then Check for OTA update), then copy its page source again.": "{name} draait op firmware {firmware}, die geen thingName heeft. Werk die bij naar 2.0 of nieuwer (op het apparaat: Settings, dan Check for OTA update) en kopieer daarna de paginabron opnieuw.",
   "RAPT hasn't given {name} a thingName yet. Check it's been moved over in the RAPT Brew app, then copy its page source again.": "RAPT heeft {name} nog geen thingName gegeven. Controleer in de RAPT Brew-app of het apparaat is overgezet en kopieer daarna de paginabron opnieuw.",
   "That page lists all your devices. Open the device's own page and copy that page source instead:": "Die pagina toont al je apparaten. Open in plaats daarvan de eigen pagina van het apparaat en kopieer die paginabron:",
-  "This device": "Dit apparaat"
+  "This device": "Dit apparaat",
+  "Title bars": "Titelbalken",
+  "Events with an end are named in bars above the chart.": "Gebeurtenissen met een einde staan met hun naam in balken boven de grafiek.",
+  "Turn on to name events with an end in bars above the chart.": "Zet aan om gebeurtenissen met een einde met hun naam in balken boven de grafiek te zetten.",
+  "Usual colour": "Gebruikelijke kleur"
 }
