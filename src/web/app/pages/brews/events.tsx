@@ -1,5 +1,13 @@
 import { useId, useState } from 'react';
-import { alertOfNote, brewEventInputSchema, type AlertEvent, type Brew, type BrewEvent, type BrewEventKind } from '@rapthooker/shared';
+import {
+  alertOfNote,
+  brewEventInputSchema,
+  PILL_COLORS,
+  type AlertEvent,
+  type Brew,
+  type BrewEvent,
+  type BrewEventKind,
+} from '@rapthooker/shared';
 import { errorText } from '../../api';
 import { useLive } from '../../live';
 import { fromLocalInput, toLocalInput } from '../../format';
@@ -9,7 +17,7 @@ import { Modal } from '../../components/ui';
 import { FieldError, useFormCheck } from '../../validation';
 import { currentLocale, t, tk, tp } from '../../i18n';
 import { brewApi } from './api';
-import { brewDay, EVENT_KINDS, eventKind, eventTime } from './brewText';
+import { brewDay, EVENT_KINDS, eventColor, eventKind, eventTime } from './brewText';
 import './brews.css';
 
 export { brewDay, EVENT_KINDS, eventKind } from './brewText';
@@ -20,10 +28,10 @@ function offChart(e: BrewEvent, alerts: readonly AlertEvent[]): boolean {
   return alert ? alert.hidden === true : e.hidden;
 }
 
-export function EventIcon({ kind, size = 15 }: { kind: BrewEventKind; size?: number }) {
-  const k = eventKind(kind);
+export function EventIcon({ event, size = 15 }: { event: Pick<BrewEvent, 'kind' | 'color'>; size?: number }) {
+  const k = eventKind(event.kind);
   return (
-    <span className="ev-icon" style={{ '--ev': k.color } as React.CSSProperties} title={t(k.label)}>
+    <span className="ev-icon" style={{ '--ev': eventColor(event) } as React.CSSProperties} title={t(k.label)}>
       <Icon name={k.icon} size={size} />
     </span>
   );
@@ -62,7 +70,7 @@ export function EventList({
         const planned = e.at > now;
         return (
           <li key={e.id} className={[off ? 'off-chart' : '', planned ? 'planned' : ''].filter(Boolean).join(' ') || undefined}>
-            <EventIcon kind={e.kind} />
+            <EventIcon event={e} />
             <div className="grow">
               <div className="ev-title">
                 <strong>{e.kind === 'note' ? t('Note') : t(k.label)}</strong>
@@ -192,6 +200,44 @@ export function EventsSection({
   );
 }
 
+/** An event's colour on the charts and the timeline: its kind's (null), or one picked to tell it apart. */
+function ColorField({ kind, value, onChange }: { kind: BrewEventKind; value: string | null; onChange: (color: string | null) => void }) {
+  const k = eventKind(kind);
+  // One set through the API can be any colour.
+  const colors = value === null || PILL_COLORS.includes(value) ? PILL_COLORS : [...PILL_COLORS, value];
+  return (
+    <div className="field">
+      <span>{t('Colour')}</span>
+      <div className="color-swatches" role="radiogroup" aria-label={t('Colour')}>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={value === null}
+          aria-label={t('Usual colour')}
+          title={t('Usual colour')}
+          className={`usual${value === null ? ' on' : ''}`}
+          style={{ background: k.color }}
+          onClick={() => onChange(null)}
+        >
+          <Icon name={k.icon} size={15} />
+        </button>
+        {colors.map((c) => (
+          <button
+            key={c}
+            type="button"
+            role="radio"
+            aria-checked={c === value}
+            aria-label={c}
+            className={c === value ? 'on' : ''}
+            style={{ background: c }}
+            onClick={() => onChange(c)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 const LABELS = { at: tk('When'), endAt: tk('Until'), kind: tk('What'), text: tk('Details') };
 
 const HOUR = 3_600_000;
@@ -218,6 +264,8 @@ export function EventModal({
   const [until, setUntil] = useState(openedUntil);
   const [text, setText] = useState(event?.text ?? '');
   const [remind, setRemind] = useState(event?.remind ?? false);
+  const savedColor = event?.color ?? null;
+  const [color, setColor] = useState(savedColor);
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -225,7 +273,7 @@ export function EventModal({
   const at = event && when === opened ? event.at : fromLocalInput(when);
   const endAt = until === null ? null : event?.endAt != null && until === openedUntil ? event.endAt : fromLocalInput(until);
   // Only a running brew's events can remind: left out, it stays as it was.
-  const body = { at, endAt, kind, text: text.trim(), ...(running ? { remind } : {}) };
+  const body = { at, endAt, kind, text: text.trim(), ...(running ? { remind } : {}), ...(color !== savedColor ? { color } : {}) };
   const check = useFormCheck(brewEventInputSchema, body, LABELS);
   const endFirst = endAt !== null && endAt <= at;
   const k = eventKind(kind);
@@ -355,6 +403,7 @@ export function EventModal({
           />
           <FieldError error={check.errors.text} />
         </label>
+        <ColorField kind={kind} value={color} onChange={setColor} />
         {running && (
           <label className="check">
             <input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} />

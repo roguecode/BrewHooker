@@ -313,6 +313,8 @@ export interface BrewEventInput {
    * a change, it stays as it was.
    */
   remind?: boolean;
+  /** Its colour on the charts and the timeline (#rrggbb), or null for its kind's. Left out of a change, it stays as it was. */
+  color?: string | null;
 }
 
 export interface BrewEvent extends BrewEventInput {

@@ -51,7 +51,8 @@ Everything BrewHooker does, in more detail than the [README](../README.md).
 - **Predictions.** A fermentation curve fitted to each running brew shows its stage (lag, fermenting, finishing, done),
   the expected final gravity and when it should get there. The final ABV is called once the gravity stops moving.
 - **Brew timeline.** Log dry hops, temperature changes, cold crashes, additions and notes; they show on the charts.
-  Give one an end (now or planned) and the charts shade how long it lasts; hide any you don't want on the charts.
+  Give one an end (now or planned) and the charts shade how long it lasts, with its name in a bar above; pick its
+  colour, and hide any you don't want on the charts.
   Plan events ahead in a running brew (a dry hop on day 3) and be reminded when they start and end.
 - **Alerts for one brew** and **profiles.** Give a brew alerts of its own (when fermentation starts, a gravity or
   attenuation to dry hop at, a day to take a sample), and make profiles of alerts and planned events, like a RAPT Pill

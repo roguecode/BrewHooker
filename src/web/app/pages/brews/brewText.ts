@@ -31,6 +31,9 @@ export const EVENT_KINDS = [
 
 export const eventKind = (kind: BrewEventKind) => EVENT_KINDS.find((k) => k.kind === kind) ?? EVENT_KINDS[EVENT_KINDS.length - 1]!;
 
+/** An event's own colour, or its kind's. */
+export const eventColor = (e: Pick<BrewEvent, 'kind' | 'color'>): string => e.color ?? eventKind(e.kind).color;
+
 /** Which day of the brew a time falls on ("Day 1" is the first 24 hours). */
 export const brewDay = (startedAt: number, at: number) =>
   at < startedAt ? t('Before the start') : t('Day {day}', { day: Math.floor((at - startedAt) / DAY) + 1 });

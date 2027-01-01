@@ -1,4 +1,4 @@
-import { alertOfNote, type AlertEvent, type Brew, type BrewEventKind } from '@rapthooker/shared';
+import { alertOfNote, type AlertEvent, type Brew, type BrewEventKind, type TimeWindow } from '@rapthooker/shared';
 import { t, tk } from '../i18n';
 
 /** A moment marked on a chart: a dashed vertical line with a small label at the top. */
@@ -8,6 +8,8 @@ export interface ChartAnnotation {
   /** Unix ms, for something that lasted a while (a dry hop sitting for days): the time between is shaded, with a line at each end. */
   endTs?: number;
   label: string;
+  /** The label in full (`label` is cut short), for one that lasted a while: in its title bar and the chart's tooltip. */
+  title?: string;
   /** Any CSS colour, including `var(--name)`. Defaults to the muted text colour. */
   color?: string;
 }
@@ -47,16 +49,23 @@ export function brewAnnotations(
     if (e.hidden || alertOfNote(e, alerts)) continue;
     const text = e.text.trim();
     const kind = t(EVENT_LABELS[e.kind] ?? 'Note');
+    const title = text ? t('{kind}: {text}', { kind, text }) : kind;
     out.push({
       ts: e.at,
-      ...(e.endAt != null && e.endAt > e.at ? { endTs: e.endAt } : {}),
-      label: short(text ? t('{kind}: {text}', { kind, text }) : kind),
-      color: EVENT_COLORS[e.kind],
+      ...(e.endAt != null && e.endAt > e.at ? { endTs: e.endAt, title } : {}),
+      label: short(title),
+      color: e.color ?? EVENT_COLORS[e.kind],
     });
   }
   if (brew.endedAt) out.push({ ts: brew.endedAt, label: t('Brew ended'), color: 'var(--violet-2)' });
   return out.sort((a, b) => a.ts - b.ts);
 }
+
+/** The marks that lasted a while with any of that time in `win`: those a chart shades and can name in title bars. */
+export const spansIn = (annotations: readonly ChartAnnotation[], win: TimeWindow): (ChartAnnotation & { endTs: number })[] =>
+  annotations.filter(
+    (a): a is ChartAnnotation & { endTs: number } => a.endTs !== undefined && a.endTs > a.ts && a.endTs > win.from && a.ts < win.to,
+  );
 
 /**
  * When alerts went off and cleared (but not those taken off the charts), for `<Chart annotations>` (in the colours of

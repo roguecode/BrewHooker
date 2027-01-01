@@ -24,6 +24,26 @@
   font-weight: 650;
 }
 
+/* Its text wraps: it's whatever was written for the event. */
+.chart-tip-event {
+  width: max-content;
+  max-width: 16rem;
+  margin: 0.15rem 0 0.25rem;
+  padding-left: 0.45rem;
+  border-left: 3px solid currentColor;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.chart-tip-event span {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 650;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
 .chart-tip-row {
   display: flex;
   align-items: center;

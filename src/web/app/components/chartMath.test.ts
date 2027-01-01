@@ -5,6 +5,7 @@ import {
   checkCustomRange,
   clampWindow,
   detailRange,
+  fitLabel,
   flowLayout,
   isZoomed,
   markLineX,
@@ -19,12 +20,13 @@ import {
   resizeWindow,
   skipImplausible,
   smoothColumn,
+  spanLanes,
   splitImplausible,
   stackLabels,
   windowFromSelection,
   zoomWindow,
 } from './chartMath';
-import { alertAnnotations, brewAnnotations } from './annotations';
+import { alertAnnotations, brewAnnotations, spansIn } from './annotations';
 
 const MIN = 60_000;
 const H = 60 * MIN;
@@ -424,6 +426,27 @@ describe('brewAnnotations', () => {
     ]);
   });
 
+  it('names one that lasted a while in full for its title bar, in its own colour if it has one', () => {
+    const event = { brewId: 'x', hidden: false, remind: false };
+    const a = brewAnnotations({
+      startedAt: 1000,
+      endedAt: null,
+      events: [
+        { ...event, id: 'a', at: 2000, endAt: 5000, kind: 'dry_hop', text: 'Citra and Mosaic, 50 g each, day three' },
+        { ...event, id: 'b', at: 6000, endAt: 8000, kind: 'temp_change', text: '', color: '#fb7185' },
+        { ...event, id: 'c', at: 9000, endAt: null, kind: 'note', text: 'Sample' },
+      ],
+    });
+    expect(a.slice(1).map((x) => [x.title, x.color])).toEqual([
+      ['Dry hop: Citra and Mosaic, 50 g each, day three', 'var(--success)'],
+      ['Temp change', '#fb7185'],
+      [undefined, 'var(--muted)'],
+    ]);
+    // Only what has some of its time in the range gets a bar.
+    expect(spansIn(a, { from: 4000, to: 6000 }).map((x) => x.ts)).toEqual([2000]);
+    expect(spansIn(a, { from: 4000, to: 6001 }).map((x) => x.ts)).toEqual([2000, 6000]);
+  });
+
   it("leaves an alert's note to its alert, and alerts taken off the charts out", () => {
     const alert = (id: number, ruleId: string, at: number, hidden = false): AlertEvent => ({
       id,
@@ -470,6 +493,60 @@ describe('brewAnnotations', () => {
     // r2's alert is no longer kept: its note stands on its own.
     expect(brewAnnotations(brew, alerts).map((x) => x.label)).toEqual(['Brew started', 'Note: Too warm']);
     expect(alertAnnotations(alerts).map((x) => x.label)).toEqual(['Alert: r1']);
+  });
+});
+
+describe('title bars', () => {
+  it('go in lanes so those that overlap in time are all seen', () => {
+    const lanes = (spans: [number, number][], n = 3) =>
+      spanLanes(
+        spans.map(([from, to]) => ({ from, to })),
+        n,
+      );
+    // One after the other, even back to back, share a lane.
+    expect(
+      lanes([
+        [0, 10],
+        [10, 20],
+        [25, 30],
+      ]),
+    ).toEqual([0, 0, 0]);
+    expect(
+      lanes([
+        [0, 30],
+        [10, 20],
+        [15, 40],
+        [20, 25],
+      ]),
+    ).toEqual([0, 1, 2, 1]);
+    // In any order, and -1 once the lanes are full.
+    expect(
+      lanes([
+        [10, 20],
+        [0, 30],
+      ]),
+    ).toEqual([1, 0]);
+    expect(
+      lanes(
+        [
+          [0, 30],
+          [1, 30],
+          [2, 30],
+        ],
+        2,
+      ),
+    ).toEqual([0, 1, -1]);
+    expect(lanes([])).toEqual([]);
+  });
+
+  it('cut a name to fit, and leave it out when there is no room', () => {
+    const measure = (s: string) => [...s].length * 10;
+    expect(fitLabel('Dry hop', 70, measure)).toBe('Dry hop');
+    expect(fitLabel('Dry hop: Citra', 90, measure)).toBe('Dry hop…');
+    expect(fitLabel('Dry hop: Citra', 50, measure)).toBe('Dry…');
+    expect(fitLabel('🍺🍺🍺', 20, measure)).toBe('🍺…');
+    expect(fitLabel('Dry hop', 15, measure)).toBe('');
+    expect(fitLabel('Dry hop', -4, measure)).toBe('');
   });
 });
 

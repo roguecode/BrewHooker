@@ -372,6 +372,42 @@ export function stackLabels(boxes: { x: number; width: number }[], rows: number,
 }
 
 /**
+ * Lanes for the title bars of things that lasted a while, so those that overlap in time don't cover each other: each
+ * goes in the first lane that's free when it starts, or -1 when all `lanes` are taken. In the order given.
+ */
+export function spanLanes(spans: readonly { from: number; to: number }[], lanes: number): number[] {
+  const out = new Array<number>(spans.length).fill(-1);
+  const ends = new Array<number>(Math.max(0, lanes)).fill(-Infinity);
+  const order = spans.map((_, i) => i).sort((a, b) => spans[a]!.from - spans[b]!.from || spans[b]!.to - spans[a]!.to);
+  for (const i of order) {
+    const lane = ends.findIndex((end) => end <= spans[i]!.from);
+    if (lane < 0) continue;
+    ends[lane] = spans[i]!.to;
+    out[i] = lane;
+  }
+  return out;
+}
+
+/** `text` cut short with an ellipsis to fit `width`, or '' when not even its first letter does. */
+export function fitLabel(text: string, width: number, measure: (s: string) => number): string {
+  if (measure(text) <= width) return text;
+  const letters = [...text];
+  const cut = (n: number) =>
+    `${letters
+      .slice(0, n)
+      .join('')
+      .replace(/[\s:,;.]+$/, '')}…`;
+  let lo = 0;
+  let hi = letters.length - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (measure(cut(mid)) <= width) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo > 0 ? cut(lo) : '';
+}
+
+/**
  * Where to draw a mark's vertical line, in canvas px on a pixel's centre: at `x`, but kept a line's width inside the
  * plot, so a mark right at its edge (an alert that has just gone off, at the end of the chart) isn't clipped away.
  */

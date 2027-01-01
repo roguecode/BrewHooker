@@ -2686,6 +2686,7 @@
   },
   "Colour": {
     "files": [
+      "pages/brews/events.tsx",
       "pages/pill/PillSettings.tsx"
     ]
   },
@@ -4155,6 +4156,11 @@
   "ESP32-2432S028 boards with two USB sockets (USB-C and micro USB) are untested. They usually have another display chip, which BrewHooker tries: check it with \"Does the screen look right?\" after setting one up.": {
     "files": [
       "pages/screens/SupportedScreens.tsx"
+    ]
+  },
+  "Events with an end are named in bars above the chart.": {
+    "files": [
+      "components/ChartTitles.tsx"
     ]
   },
   "Every": {
@@ -11906,6 +11912,11 @@
       "pages/webhooks/RequestFields.tsx"
     ]
   },
+  "Title bars": {
+    "files": [
+      "components/ChartTitles.tsx"
+    ]
+  },
   "TLS (usually port 465)": {
     "files": [
       "pages/alerts/strings.ts"
@@ -12003,6 +12014,11 @@
   "Turn on to mark when alerts went off and cleared.": {
     "files": [
       "components/ChartAlerts.tsx"
+    ]
+  },
+  "Turn on to name events with an end in bars above the chart.": {
+    "files": [
+      "components/ChartTitles.tsx"
     ]
   },
   "TV mode": {
@@ -12372,6 +12388,11 @@
   "Using the pill's gravity": {
     "files": [
       "pages/pill/CalibrationWizard.tsx"
+    ]
+  },
+  "Usual colour": {
+    "files": [
+      "pages/brews/events.tsx"
     ]
   },
   "Value": {

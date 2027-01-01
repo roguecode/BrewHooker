@@ -29,10 +29,11 @@ import { t, tk } from '../i18n';
 import { Icon } from './Icon';
 import { ChartTip, type ChartTipHandle, type ChartTipRow } from './ChartTip';
 import { keepTappedValues } from './tapCursor';
-import type { ChartAnnotation } from './annotations';
+import { spansIn, type ChartAnnotation } from './annotations';
 import {
   axisIncrs,
   clampWindow,
+  fitLabel,
   isZoomed,
   markLineX,
   MIN_SPAN_MS,
@@ -41,6 +42,7 @@ import {
   plotHeight,
   skipImplausible,
   smoothColumn,
+  spanLanes,
   splitImplausible,
   stackLabels,
   windowFromSelection,
@@ -98,6 +100,8 @@ export interface ChartProps {
   og?: number | null;
   /** Dashed vertical lines with small labels (brew events...). */
   annotations?: ChartAnnotation[];
+  /** Names annotations that lasted a while in bars above the plot, rather than in labels on it. */
+  titleBars?: boolean;
   /**
    * Smooths the lines as drawn: a moving average over this many ms, centred on each reading (0: the readings as they
    * are). Only the drawing changes; the legend still shows the readings.
@@ -154,6 +158,15 @@ const BRIDGED: ReadonlySet<ColKey> = new Set<ColKey>([
   'pressure',
 ]);
 
+/** A title bar's lane above the plot, CSS px (the bar and the space under it). */
+const TITLE_LANE = 19;
+const TITLE_BAR = 16;
+const MAX_TITLE_LANES = 3;
+/** Something shorter than this on screen (CSS px) can still be pointed at as if it were this wide. */
+const MIN_SPAN_HIT = 14;
+/** The mouse events a browser makes up after a tap. */
+const TAP_MOUSE = ['mousemove', 'mousedown', 'click'] as const;
+
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#a78bfa';
 
 /** A canvas colour from any CSS colour, including var(--name). */
@@ -196,6 +209,13 @@ function padRange(min: number | null, max: number | null, pad: number, minSpan: 
   return [lo - p, hi + p];
 }
 
+/** "<start> to <end>", without the day again when it ends on the same one. */
+const rangeText = (from: number, to: number) =>
+  t('{from} to {to}', {
+    from: dateTime(from),
+    to: new Date(from).toDateString() === new Date(to).toDateString() ? timeOnly(to) : dateTime(to),
+  });
+
 function MinusIcon() {
   return (
     <svg
@@ -231,6 +251,7 @@ export function Chart({
   targetFg,
   og,
   annotations,
+  titleBars = false,
   smoothMs = 0,
   exclusions,
   onRemoveExclusion,
@@ -327,6 +348,13 @@ export function Chart({
   );
   const hasData = (history?.ts.length ?? 0) > 0;
   const hasG = active.includes('gravity');
+  // Lanes come from the whole range, not what's in view, so the plot keeps its height while zooming.
+  const spans = titleBars && !compact ? spansIn(annotations ?? [], bounds ?? { from, to }) : [];
+  const lanes = spanLanes(
+    spans.map((a) => ({ from: a.ts, to: a.endTs })),
+    MAX_TITLE_LANES,
+  );
+  const titles = spans.flatMap((a, i) => (lanes[i]! < 0 ? [] : [{ a, lane: lanes[i]! }]));
   const fadedAuto = useMemo(
     () => cols.some((c) => c.key === 'implausible') && !cols.find((c) => c.key === 'gravity')?.values.some(finite),
     [cols],
@@ -344,6 +372,8 @@ export function Chart({
     zoomable,
     lines: { og: null as number | null, target: null as number | null },
     annotations: [] as ChartAnnotation[],
+    titles: [] as typeof titles,
+    titleLanes: 0,
     excluded: [] as ChartExclusion[],
     bandKey: '',
     // Which excluded range the pointer is over (on the plot or on its label), has keyboard focus, or is open.
@@ -367,6 +397,8 @@ export function Chart({
     target: targetFg != null && hasG ? u.gravityValue(targetFg) : null,
   };
   L.annotations = annotations ?? [];
+  L.titles = titles;
+  L.titleLanes = Math.max(0, ...titles.map((x) => x.lane + 1));
   L.excluded = excluded;
   L.openBand = openBand;
 
@@ -646,6 +678,56 @@ export function Chart({
       ctx.restore();
     };
 
+    /** Whether `left` (CSS px across the plot) is on something that lasted a while, with short ones widened. */
+    const onSpan = (p: uPlot, a: ChartAnnotation, left: number): boolean => {
+      if (a.endTs === undefined || a.endTs <= a.ts) return false;
+      const x0 = p.valToPos(a.ts / 1000, 'x');
+      const x1 = p.valToPos(a.endTs / 1000, 'x');
+      const extra = Math.max(0, MIN_SPAN_HIT - (x1 - x0)) / 2;
+      return left >= x0 - extra && left <= x1 + extra;
+    };
+    const tipEvent = (a: ChartAnnotation) => ({ label: a.title ?? a.label, color: a.color });
+
+    /** The bars naming what lasted a while, above the plot. Their names are cut to fit; the tooltip has them in full. */
+    const drawTitles = (p: uPlot) => {
+      const { titles: shown } = latest.current;
+      if (shown.length === 0) return;
+      const dpr = devicePixelRatio;
+      const ctx = p.ctx;
+      const { left, top, width } = p.bbox;
+      const h = TITLE_BAR * dpr;
+      const bars = shown.flatMap(({ a, lane }) => {
+        const x0 = Math.max(left, p.valToPos(a.ts / 1000, 'x', true));
+        const x1 = Math.min(left + width, p.valToPos(a.endTs / 1000, 'x', true));
+        if (!(x1 > x0)) return [];
+        const y = Math.round(top - (lane + 1) * TITLE_LANE * dpr);
+        return [{ text: a.title ?? a.label, color: resolveColor(a.color, muted), x: x0, w: Math.max(2 * dpr, x1 - x0), y }];
+      });
+      ctx.save();
+      // The shading goes on up to each bar, under the other lanes' bars.
+      ctx.globalAlpha = 0.1;
+      for (const b of bars) {
+        ctx.fillStyle = b.color;
+        ctx.fillRect(b.x, b.y + h, b.w, top - b.y - h);
+      }
+      ctx.font = `600 ${10.5 * dpr}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const ink = cssVar('--text');
+      for (const b of bars) {
+        ctx.fillStyle = b.color;
+        ctx.globalAlpha = 0.3;
+        ctx.fillRect(b.x, b.y, b.w, h);
+        ctx.globalAlpha = 0.9;
+        ctx.fillRect(b.x, b.y, b.w, 2 * dpr);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = ink;
+        const text = fitLabel(b.text, b.w - 8 * dpr, (s) => ctx.measureText(s).width);
+        if (text) ctx.fillText(text, b.x + b.w / 2, b.y + h / 2 + dpr);
+      }
+      ctx.restore();
+    };
+
     /** Curves standing in for the readings in excluded ranges, dashed: estimates, not readings. */
     const drawBridges = (p: uPlot) => {
       const cs = latest.current.cols;
@@ -782,12 +864,16 @@ export function Chart({
             const w = ctx.measureText(a.label).width + 8 * dpr;
             return { a, w, color: resolveColor(a.color, muted), boxX: Math.max(left, Math.min(x + 3 * dpr, left + width - w)) };
           });
-        const rows = stackLabels(
-          shown.map((s) => ({ x: s.boxX, width: s.w })),
+        // One named in a title bar needs no label.
+        const titled = new Set<ChartAnnotation>(latest.current.titles.map((x) => x.a));
+        const labelled = shown.filter((s) => !titled.has(s.a));
+        const stacked = stackLabels(
+          labelled.map((s) => ({ x: s.boxX, width: s.w })),
           3,
           4 * dpr,
         );
-        shown.forEach((s, i) => {
+        const rows = new Map(labelled.map((s, i) => [s, stacked[i]!]));
+        shown.forEach((s) => {
           ctx.strokeStyle = alpha(s.color, 0.75);
           ctx.setLineDash([4 * dpr, 4 * dpr]);
           ctx.lineWidth = dpr;
@@ -799,7 +885,7 @@ export function Chart({
             ctx.lineTo(lineX, top + height);
           }
           ctx.stroke();
-          const row = rows[i]!;
+          const row = rows.get(s) ?? -1;
           if (row < 0) return;
           const y = top + 3 * dpr + row * 15 * dpr;
           ctx.setLineDash([]);
@@ -812,6 +898,7 @@ export function Chart({
         });
       }
       ctx.restore();
+      drawTitles(p);
       placeBands(p);
     };
 
@@ -831,13 +918,22 @@ export function Chart({
       if (last >= 0 && p.legend.idx !== last) p.setLegend({ idx: last });
     };
 
-    /** The values under the pointer, beside it: the lines that are shown and have one there. Not while dragging to zoom. */
+    // Whether the tooltip is a title bar's (see showTitle), and whether it was tapped rather than pointed at.
+    let onTitle = false;
+    let titleTouch = false;
+
+    /**
+     * The values under the pointer, beside it: the lines that are shown and have one there, and what was going on then.
+     * Not while dragging to zoom.
+     */
     const showTip = (p: uPlot) => {
+      if (onTitle) return;
       const w = wrap.current;
       const idx = p.cursor.idx;
       const x = p.cursor.left ?? -1;
       const ts = idx == null ? undefined : p.data[0][idx];
       if (!w || idx == null || ts == null || x < 0 || p.select.width > 0) return tooltip?.hide();
+      const events = latest.current.annotations.filter((a) => onSpan(p, a, x)).map(tipEvent);
       const rows: ChartTipRow[] = [];
       colsNow.forEach((c, i) => {
         const s = p.series[i + 1];
@@ -848,7 +944,7 @@ export function Chart({
         const label = typeof b.s.label === 'string' ? b.s.label : b.png.label;
         rows.push({ label, value, color: b.png.color, line: b.png.dots ? 'dots' : b.png.dash ? 'dashed' : 'solid' });
       });
-      if (rows.length === 0) return tooltip?.hide();
+      if (rows.length === 0 && events.length === 0) return tooltip?.hide();
       const o = p.over.getBoundingClientRect();
       const r = w.getBoundingClientRect();
       const top = o.top - r.top;
@@ -857,6 +953,7 @@ export function Chart({
         y: top + (p.cursor.top ?? 0),
         area: { left: 0, top, right: r.width, bottom: top + o.height },
         title: dateTime(ts * 1000),
+        events,
         rows,
       });
     };
@@ -865,7 +962,7 @@ export function Chart({
     const opts: Options = {
       width,
       height: heightFor(width, compact),
-      padding: [12, 8, 0, 4],
+      padding: [() => Math.max(12, latest.current.titleLanes * TITLE_LANE + 3), 8, 0, 4],
       cursor: {
         drag: { x: zoomable, y: false, setScale: false, dist: 8 },
         points: { size: 7 },
@@ -1063,6 +1160,57 @@ export function Chart({
       scheduleTap(local(e).x, 250);
     };
 
+    // The title bars are above the plot, out of uPlot's reach: pointing at one, or tapping it, shows its name in full.
+    const showTitle = (e: MouseEvent) => {
+      const w = wrap.current;
+      const o = over.getBoundingClientRect();
+      const up = o.top - e.clientY;
+      const x = e.clientX - o.left;
+      const lane = Math.floor(up / TITLE_LANE);
+      const hit = up > 0 && w ? latest.current.titles.find((s) => s.lane === lane && onSpan(chart, s.a, x)) : undefined;
+      if (!w || !hit) {
+        if (onTitle) tooltip?.hide();
+        onTitle = false;
+        return;
+      }
+      onTitle = true;
+      const r = w.getBoundingClientRect();
+      const top = o.top - r.top;
+      tooltip?.show({
+        x: e.clientX - r.left,
+        y: e.clientY - r.top,
+        area: { left: 0, top, right: r.width, bottom: top + o.height },
+        title: rangeText(hit.a.ts, hit.a.endTs),
+        events: [tipEvent(hit.a)],
+        rows: [],
+      });
+    };
+    const onTitleDown = (e: PointerEvent) => {
+      titleTouch = e.pointerType !== 'mouse';
+      if (!titleTouch) return;
+      showTitle(e);
+      if (onTitle) hideCursor();
+    };
+    const onTitlePointer = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') titleTouch = false;
+    };
+    // Ahead of uPlot: browsers hand a tap this close to the plot to the plot, and that one is the title bar's.
+    const onTitleMouse = (e: MouseEvent) => {
+      if (onTitle && titleTouch) e.stopPropagation();
+      else if (e.type === 'mousemove') showTitle(e);
+    };
+    // After a tap it stays until the next one elsewhere, as the values do.
+    const onTitleLeave = () => {
+      if (!onTitle || titleTouch) return;
+      onTitle = false;
+      tooltip?.hide();
+    };
+    const plotWrap = over.parentElement;
+    plotWrap?.addEventListener('pointermove', onTitlePointer, true);
+    for (const type of TAP_MOUSE) plotWrap?.addEventListener(type, onTitleMouse, true);
+    plotWrap?.addEventListener('mouseleave', onTitleLeave);
+    document.addEventListener('pointerdown', onTitleDown, true);
+
     // Touch: one finger across the plot selects a range to zoom to (up and down still scrolls the page), two fingers
     // pinch and pan, a tap shows the values there and a double tap shows it all.
     const touches = new Map<number, { x: number; y: number }>();
@@ -1084,7 +1232,7 @@ export function Chart({
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      if (e.pointerType === 'mouse') return;
+      if (e.pointerType === 'mouse' || onTitle) return;
       const p = local(e);
       touches.set(e.pointerId, p);
       if (touches.size === 1) {
@@ -1189,6 +1337,10 @@ export function Chart({
       window.cancelAnimationFrame(hotRaf);
       ro.disconnect();
       releaseTap();
+      plotWrap?.removeEventListener('pointermove', onTitlePointer, true);
+      for (const type of TAP_MOUSE) plotWrap?.removeEventListener(type, onTitleMouse, true);
+      plotWrap?.removeEventListener('mouseleave', onTitleLeave);
+      document.removeEventListener('pointerdown', onTitleDown, true);
       over.removeEventListener('mousedown', onMouseDown);
       over.removeEventListener('click', onClick);
       over.removeEventListener('pointerdown', onPointerDown);
@@ -1233,10 +1385,12 @@ export function Chart({
     plot.current?.setScale('x', { min: from / 1000, max: to / 1000 });
   }, [from, to]);
 
-  const annKey = (annotations ?? []).map((a) => `${a.ts}-${a.endTs ?? ''}:${a.label}:${a.color ?? ''}`).join('|');
+  const annKey = (annotations ?? []).map((a) => `${a.ts}-${a.endTs ?? ''}:${a.title ?? a.label}:${a.color ?? ''}`).join('|');
+  const titleKey = titles.map((x) => x.lane).join();
   useEffect(() => {
-    plot.current?.redraw(false, false);
-  }, [og, targetFg, annKey]);
+    // The title bars' lanes come off the plot's height.
+    plot.current?.redraw(false, true);
+  }, [og, targetFg, annKey, titleKey]);
 
   // The excluded range's popover closes on a click or tap anywhere else (on the plot, the tap handler decides).
   useEffect(() => {
@@ -1299,11 +1453,6 @@ export function Chart({
 
   const openLabel = bandLabels.find((b) => b.id === openBand);
   const openExclusion = openLabel ? excluded.find((e) => e.id === openLabel.id) : undefined;
-  const rangeText = (e: ChartExclusion) =>
-    t('{from} to {to}', {
-      from: dateTime(e.from),
-      to: new Date(e.from).toDateString() === new Date(e.to).toDateString() ? timeOnly(e.to) : dateTime(e.to),
-    });
   return (
     <div
       ref={wrap}
@@ -1366,8 +1515,8 @@ export function Chart({
             type="button"
             className={`chart-band-label${b.narrow ? ' narrow' : ''}${b.below ? ' top' : ''}${open ? ' open' : ''}${hot.includes(b.id) ? ' shown' : ''}`}
             style={{ left: b.x, top: b.y }}
-            aria-label={t('Excluded range: {range}', { range: rangeText(e) })}
-            title={t('Excluded range: {range}', { range: rangeText(e) })}
+            aria-label={t('Excluded range: {range}', { range: rangeText(e.from, e.to) })}
+            title={t('Excluded range: {range}', { range: rangeText(e.from, e.to) })}
             aria-expanded={open}
             onPointerEnter={() => mark('labelId', true)}
             onPointerLeave={() => mark('labelId', false)}
@@ -1403,7 +1552,7 @@ export function Chart({
               <Icon name="x" size={14} />
             </button>
           </div>
-          <p className="chart-band-when">{rangeText(openExclusion)}</p>
+          <p className="chart-band-when">{rangeText(openExclusion.from, openExclusion.to)}</p>
           <p className="chart-band-what">{t('Drawn as a curve from the readings either side. The readings themselves are kept.')}</p>
           {onRemoveExclusion && (
             <div className="chart-pick-actions">

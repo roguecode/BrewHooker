@@ -11,8 +11,9 @@ import { t } from '../../i18n';
 import { Chart, SERIES, type ChartHandle, type SeriesKey } from '../../components/Chart';
 import { OverviewStrip } from '../../components/OverviewStrip';
 import { RangePicker } from '../../components/RangePicker';
-import { alertAnnotations, brewAnnotations } from '../../components/annotations';
+import { alertAnnotations, brewAnnotations, spansIn } from '../../components/annotations';
 import { AlertsToggle, useAlertEvents, useShowAlerts } from '../../components/ChartAlerts';
+import { TitlesToggle, useShowTitles } from '../../components/ChartTitles';
 import { clampWindow, contextWindow, isZoomed, pngFileName, SMOOTHING_STEPS_MS, type TimeWindow } from '../../components/chartMath';
 import { ExcludeRangeButton, ExclusionsToggle, useRemoveExclusion, useShowExclusions } from '../../components/ExclusionControls';
 import { SmoothingStepper, useChartSmoothing } from '../../components/ChartSmoothing';
@@ -148,6 +149,8 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
     () => [...brewAnnotations(brew, alertEvents), ...(showAlerts ? alertAnnotations(alertEvents) : [])],
     [brew, showAlerts, alertEvents],
   );
+  const [showTitles, setShowTitles] = useShowTitles();
+  const spansHere = spansIn(annotations, bounds).length > 0;
   const [smoothing, setSmoothing] = useChartSmoothing();
 
   const removeExclusion = useRemoveExclusion(pill);
@@ -323,6 +326,7 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
               targetFg={brew?.targetFg}
               og={brew ? brew.stats.og : null}
               annotations={annotations}
+              titleBars={showTitles}
               smoothMs={SMOOTHING_STEPS_MS[smoothing]}
               exclusions={excluding ? exclusionsHere : undefined}
               onRemoveExclusion={isOwner ? removeExclusion : undefined}
@@ -382,6 +386,7 @@ export function HistoryPanel({ pill }: { pill: Pill }) {
               <span className="chips-divider" aria-hidden="true" />
               {exclusionsHere.length > 0 && <ExclusionsToggle on={showExclusions} onChange={setShowExclusions} />}
               {alertsHere && <AlertsToggle on={showAlerts} onChange={setShowAlerts} />}
+              {spansHere && <TitlesToggle on={showTitles} onChange={setShowTitles} />}
               <SmoothingStepper step={smoothing} onChange={setSmoothing} />
             </span>
           </div>

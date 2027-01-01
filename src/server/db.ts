@@ -228,6 +228,12 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE rollups ADD COLUMN pressure REAL NOT NULL DEFAULT 0;
   ALTER TABLE rollups ADD COLUMN pressure_n INTEGER NOT NULL DEFAULT 0;
   `,
+  // v15: a brew event can have a colour of its own on the charts (#rrggbb), NULL for its kind's, as for every event
+  // before. Older versions name the columns they write: an event they add has its kind's colour, and one they change
+  // keeps its own, which they don't show.
+  `
+  ALTER TABLE brew_events ADD COLUMN color TEXT;
+  `,
 ];
 
 /**
@@ -303,6 +309,8 @@ export interface BrewEventRow {
   reminded_end: number | null;
   /** The alert (a rule or a brew's own) that noted it on the timeline; null for one people added. */
   alert_id: string | null;
+  /** Its colour on the charts (#rrggbb), or null for its kind's. */
+  color: string | null;
 }
 
 /** An alert for one brew (see AlertService). */
@@ -1030,7 +1038,7 @@ export class Store {
   listBrewEvents(brewId: string): BrewEventRow[] {
     return this.db
       .prepare(
-        `SELECT id, brew_id, at, end_at, kind, text, hidden, remind, reminded_at, reminded_end, alert_id FROM brew_events
+        `SELECT id, brew_id, at, end_at, kind, text, hidden, remind, reminded_at, reminded_end, alert_id, color FROM brew_events
          WHERE brew_id = ? ORDER BY at, id`,
       )
       .all(brewId) as unknown as BrewEventRow[];
@@ -1039,7 +1047,7 @@ export class Store {
   getBrewEvent(id: string): BrewEventRow | null {
     const row = this.db
       .prepare(
-        'SELECT id, brew_id, at, end_at, kind, text, hidden, remind, reminded_at, reminded_end, alert_id FROM brew_events WHERE id = ?',
+        'SELECT id, brew_id, at, end_at, kind, text, hidden, remind, reminded_at, reminded_end, alert_id, color FROM brew_events WHERE id = ?',
       )
       .get(id);
     return (row as unknown as BrewEventRow | undefined) ?? null;
@@ -1048,11 +1056,11 @@ export class Store {
   saveBrewEvent(row: BrewEventRow): void {
     this.db
       .prepare(
-        `INSERT INTO brew_events (id, brew_id, at, end_at, kind, text, hidden, remind, reminded_at, reminded_end, alert_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO brew_events (id, brew_id, at, end_at, kind, text, hidden, remind, reminded_at, reminded_end, alert_id, color)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
            at = excluded.at, end_at = excluded.end_at, kind = excluded.kind, text = excluded.text, hidden = excluded.hidden,
-           remind = excluded.remind, reminded_at = excluded.reminded_at, reminded_end = excluded.reminded_end`,
+           remind = excluded.remind, reminded_at = excluded.reminded_at, reminded_end = excluded.reminded_end, color = excluded.color`,
       )
       .run(
         row.id,
@@ -1066,6 +1074,7 @@ export class Store {
         row.reminded_at,
         row.reminded_end,
         row.alert_id,
+        row.color,
       );
   }
 
@@ -1080,7 +1089,7 @@ export class Store {
   dueReminders(now: number, graceMs: number): DueReminderRow[] {
     return this.db
       .prepare(
-        `SELECT e.id, e.brew_id, e.at, e.end_at, e.kind, e.text, e.hidden, e.remind, e.reminded_at, e.reminded_end, e.alert_id,
+        `SELECT e.id, e.brew_id, e.at, e.end_at, e.kind, e.text, e.hidden, e.remind, e.reminded_at, e.reminded_end, e.alert_id, e.color,
                 b.pill_id, b.json AS brew_json, b.started_at
          FROM brew_events e JOIN brews b ON b.id = e.brew_id
          WHERE b.ended_at IS NULL AND e.remind = 1 AND (

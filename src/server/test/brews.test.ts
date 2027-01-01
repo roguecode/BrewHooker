@@ -604,6 +604,28 @@ describe('brew API', () => {
     expect((await app.inject({ method: 'POST', url, headers: owner, payload: { ...old, hidden: 'yes' } })).statusCode).toBe(400);
   });
 
+  it('takes a colour for an event, keeps it in a change without one, and goes back to the usual one', async () => {
+    const { app, pills } = await api();
+    const pill = pills.adopt(ADDR, { name: 'Red' });
+    const brew = (
+      await app.inject({ method: 'POST', url: '/api/brews', headers: owner, payload: { pillId: pill.id, name: 'Saison' } })
+    ).json<Brew>();
+    const url = `/api/brews/${brew.id}/events`;
+    const body = { at: brew.startedAt, kind: 'temp_change', text: 'Diacetyl rest' };
+    const plain = await app.inject({ method: 'POST', url, headers: owner, payload: body });
+    expect(plain.json<BrewEvent>().color).toBeNull();
+    const event = (await app.inject({ method: 'POST', url, headers: owner, payload: { ...body, color: '#fb7185' } })).json<BrewEvent>();
+    expect(event.color).toBe('#fb7185');
+
+    const change = async (payload: object) => {
+      await app.inject({ method: 'PUT', url: `${url}/${event.id}`, headers: owner, payload });
+      return (await app.inject({ url })).json<BrewEvent[]>().find((e) => e.id === event.id);
+    };
+    expect(await change({ ...body, text: 'Rest' })).toMatchObject({ text: 'Rest', color: '#fb7185' });
+    expect(await change({ ...body, color: null })).toMatchObject({ color: null });
+    expect((await app.inject({ method: 'POST', url, headers: owner, payload: { ...body, color: 'red' } })).statusCode).toBe(400);
+  });
+
   it("manages a brew's own alerts, owner only, and deletes them with the brew", async () => {
     const { app, pills, store } = await api();
     const pill = pills.adopt(ADDR, {});

@@ -37,9 +37,36 @@ test("a brew's event lasts a while, and is taken off the chart and put back", as
     expect(event.endAt! - event.at).toBe(24 * HOUR);
     expect(event.hidden).toBe(false);
 
+    // A bar above the chart names it, and pointing there shows the name in full. In the middle of the brew's 48 hours.
+    const plot = page.locator('.chart-wrap .u-over').first();
+    const name = page.locator('.chart-tip-event');
+    const pointAtBar = async () => {
+      await page.mouse.move(0, 0);
+      await plot.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      const box = (await plot.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y - 8);
+    };
+    await expect(async () => {
+      await pointAtBar();
+      await expect(name).toHaveText('Dry hop: 100 g Citra', { timeout: 1000 });
+    }).toPass();
+    const titleBars = page.getByRole('button', { name: 'Title bars' });
+    await titleBars.click();
+    await expect(titleBars).toHaveAttribute('aria-pressed', 'false');
+    await pointAtBar();
+    await expect(name).toHaveCount(0);
+    await titleBars.click();
+
+    await timeline.getByRole('button', { name: 'Edit dry hop' }).click();
+    const edit = page.getByRole('dialog', { name: 'Edit event' });
+    await edit.getByRole('radio', { name: '#fb7185' }).click();
+    await edit.getByRole('button', { name: 'Save' }).click();
+    await expect(edit).toHaveCount(0);
+    expect(await saved()).toMatchObject({ endAt: event.endAt, color: '#fb7185' });
+
     await timeline.getByRole('button', { name: 'Hide dry hop from the chart' }).click();
     await expect(timeline).toContainText('Not on the chart');
-    expect(await saved()).toMatchObject({ endAt: event.endAt, hidden: true });
+    expect(await saved()).toMatchObject({ endAt: event.endAt, hidden: true, color: '#fb7185' });
 
     await timeline.getByRole('button', { name: 'Show dry hop on the chart' }).click();
     await expect(timeline).not.toContainText('Not on the chart');

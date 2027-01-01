@@ -5,6 +5,13 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Events with an end are named in bars above the chart. Point at one, or tap it, for the whole name; **Title bars** under
+  the chart turns them off ([#65](https://github.com/roguecode/BrewHooker/issues/65))
+- Pick a colour for a brew event. Older versions keep it but show the usual one
+- API: `color` on brew events (`null` for the usual one)
+
 ## [0.14.1] - 2026-12-28
 
 ### Added
