@@ -34,6 +34,7 @@ const brew = (over: Partial<Brew> = {}): Brew => ({
   notes: 'Pitched warm.',
   og: null,
   targetFg: 1.012,
+  abvFormula: null,
   startedAt: START,
   endedAt: null,
   fg: null,

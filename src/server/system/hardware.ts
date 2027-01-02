@@ -18,6 +18,8 @@ export interface HardwareState {
   usb: boolean;
   /** It can update itself (installed with the installer). */
   selfUpdate: boolean;
+  /** Its computer can be powered off and rebooted from the app. */
+  powerOff: boolean;
 }
 
 const feature = (id: HardwareFeature['id'], note: HardwareFeatureNote | null): HardwareFeature => ({ id, available: note === null, note });
@@ -50,6 +52,7 @@ export function hardwareInfo(p: Platform, state: HardwareState): HardwareInfo {
     timeZone: p.timeZone,
     timeZoneEditable: p.setTimeZone !== null,
     factoryResettable: p.factoryReset !== null,
+    canPowerOff: state.powerOff,
     hotspot: hotspot ? { ssid: hotspot.ssid, defaultPassword: hotspot.defaultPassword } : null,
     // What the machine can't do comes first; then what its services say.
     features: HARDWARE_FEATURES.map((id) => feature(id, p.missing[id] ?? live[id] ?? null)),

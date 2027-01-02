@@ -102,8 +102,8 @@ export function PredictionStats({ brew, now }: { brew: Brew; now: number }) {
   );
 }
 
-/** "Standard: (OG − FG) × 131.25", the hub's ABV formula. */
-export function useAbvFormula() {
+/** A brew's ABV formula: its own, or the hub's. */
+export function useAbvFormula(brew: Brew | null | undefined) {
   const { hub } = useLive();
-  return formulaOf(hub.abvFormula);
+  return formulaOf(brew?.abvFormula ?? hub.abvFormula);
 }

@@ -110,6 +110,18 @@ describe('StartBrewModal', () => {
     expect(view.calls('POST /api/brews')[0]!.body).toMatchObject({ name: 'Hazy #5', profileId: 'prof-1' });
   });
 
+  it('starts a brew with an ABV formula of its own', async () => {
+    const view = await renderWithHub(<StartBrewModal pill={pill} onClose={() => undefined} />, {
+      pills: [pill],
+      routes: { 'POST /api/brews': started },
+    });
+    type(/^Name/, 'Barley wine');
+    fireEvent.change(screen.getByLabelText('ABV formula'), { target: { value: 'alternative' } });
+    start();
+    await waitFor(() => expect(view.calls('POST /api/brews')).toHaveLength(1));
+    expect(view.calls('POST /api/brews')[0]!.body).toMatchObject({ name: 'Barley wine', abvFormula: 'alternative' });
+  });
+
   it('takes gravities in °P and a start time in the past', async () => {
     const view = await renderWithHub(<StartBrewModal pill={pill} onClose={() => undefined} />, {
       pills: [pill],

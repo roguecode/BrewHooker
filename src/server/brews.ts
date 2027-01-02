@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import {
+  ABV_FORMULAS,
   abv,
   attenuation,
   gravityStable,
@@ -79,6 +80,9 @@ const SLICE_MS = 20;
 
 type Analysis = Pick<BrewStats, 'stable' | 'prediction'>;
 
+/** What's set for a brew itself that its final gravity and ABV come from. */
+type Own = Pick<Brew, 'fg' | 'abvFormula'>;
+
 /** Runs every step at once. */
 function complete<T>(steps: FermentationSteps<T>): T {
   for (;;) {
@@ -117,6 +121,12 @@ const cleanInput = (input: Partial<BrewInput>, base: BrewInput): BrewInput => ({
   targetFg: input.targetFg === undefined ? base.targetFg : input.targetFg,
 });
 
+const own = (row: BrewRow): Own => ({
+  fg: row.fg ?? null,
+  // One a newer version added isn't known here: the hub's will do (the column keeps it).
+  abvFormula: ABV_FORMULAS.find((f) => f.id === row.abv_formula)?.id ?? null,
+});
+
 const toEvent = (row: BrewEventRow): BrewEvent => ({
   id: row.id,
   brewId: row.brew_id,
@@ -140,7 +150,7 @@ export class BrewService extends EventEmitter {
   private readonly live = new Map<string, Brew>();
   /** When each running brew's curve was last fitted. */
   private readonly analysedAt = new Map<string, number>();
-  /** The hub's ABV formula (set from the hub settings). */
+  /** The hub's ABV formula (set from the hub settings), for brews without their own. */
   abvFormula: () => AbvFormula = () => 'standard';
   /**
    * Fits running brews' curves a slice at a time, just after they're due (a slow machine, which keeps answering
@@ -186,7 +196,7 @@ export class BrewService extends EventEmitter {
     return [...this.live.values()];
   }
 
-  start(pillId: string, input: Partial<BrewInput>, startedAt?: number): Brew {
+  start(pillId: string, input: Partial<BrewInput> & { abvFormula?: AbvFormula | null }, startedAt?: number): Brew {
     const kind = this.pills.kind(pillId);
     if (!kind) throw new BrewError('Unknown pill', 404);
     if (!measuresGravity(kind)) {
@@ -216,6 +226,7 @@ export class BrewService extends EventEmitter {
       json: JSON.stringify(json),
       created_at: now,
       fg: null,
+      abv_formula: input.abvFormula ?? null,
     };
     this.store.saveBrew(row);
     const brew = this.fromRow(row, true);
@@ -225,12 +236,11 @@ export class BrewService extends EventEmitter {
     return brew;
   }
 
-  update(id: string, patch: Partial<BrewInput> & { fg?: number | null; startedAt?: number; endedAt?: number | null }): Brew {
+  update(id: string, patch: Partial<BrewInput> & Partial<Own> & { startedAt?: number; endedAt?: number | null }): Brew {
     const row = this.store.getBrewRow(id);
     if (!row) throw new BrewError('Unknown brew', 404);
     const json = JSON.parse(row.json) as BrewJson;
     const next = cleanInput(patch, json);
-    const fg = patch.fg === undefined ? (row.fg ?? null) : patch.fg;
     const startedAt = patch.startedAt ?? row.started_at;
     let endedAt = patch.endedAt === undefined ? row.ended_at : patch.endedAt;
     if (endedAt !== null && endedAt < startedAt) throw new BrewError('A brew has to end after it starts');
@@ -240,7 +250,14 @@ export class BrewService extends EventEmitter {
       if (other) throw new BrewError(`"${other.name}" is running on this pill: end it before resuming this one`, 409);
     }
     if (endedAt !== null) endedAt = Math.min(endedAt, this.now());
-    const updated: BrewRow = { ...row, started_at: startedAt, ended_at: endedAt, fg, json: JSON.stringify({ ...next }) };
+    const updated: BrewRow = {
+      ...row,
+      started_at: startedAt,
+      ended_at: endedAt,
+      fg: patch.fg === undefined ? (row.fg ?? null) : patch.fg,
+      abv_formula: patch.abvFormula === undefined ? (row.abv_formula ?? null) : patch.abvFormula,
+      json: JSON.stringify({ ...next }),
+    };
     if (endedAt !== null) {
       // A finished brew keeps its saved stats (its raw readings may have been pruned since) unless what they depend on changed.
       const timesChanged = startedAt !== row.started_at || endedAt !== row.ended_at;
@@ -254,7 +271,7 @@ export class BrewService extends EventEmitter {
           stats = { ...stats, coldCrash: this.coldCrash(row.pill_id, startedAt, endedAt, this.store.listBrewEvents(id)) };
         }
       }
-      updated.json = JSON.stringify({ ...next, stats: this.withDerived(stats, true, fg) } satisfies BrewJson);
+      updated.json = JSON.stringify({ ...next, stats: this.withDerived(stats, true, own(updated)) } satisfies BrewJson);
     }
     this.store.saveBrew(updated);
     const brew = this.fromRow(updated, endedAt === null);
@@ -330,7 +347,7 @@ export class BrewService extends EventEmitter {
       if (this.analyseInSlices) this.analyseLater(brew.id);
       else stats = { ...stats, ...this.analyse(brew, og, now, coldCrash?.at) };
     }
-    const updated = { ...brew, stats: this.withDerived(stats, false, brew.fg) };
+    const updated = { ...brew, stats: this.withDerived(stats, false, brew) };
     this.live.set(brew.id, updated);
     this.emit('brew', updated);
   }
@@ -349,7 +366,7 @@ export class BrewService extends EventEmitter {
   /** Works out the running brews' ABV again, e.g. after the hub's ABV formula changed. */
   refreshAbv(): void {
     for (const [id, brew] of this.live) {
-      const stats = this.withDerived(brew.stats, false, brew.fg);
+      const stats = this.withDerived(brew.stats, false, brew);
       if (stats.abv === brew.stats.abv && stats.finalAbv === brew.stats.finalAbv) continue;
       const updated = { ...brew, stats };
       this.live.set(id, updated);
@@ -441,7 +458,7 @@ export class BrewService extends EventEmitter {
         stats = { ...stats, coldCrash };
         if (this.analyseInSlices) this.analyseLater(brewId);
         else stats = { ...stats, ...this.analyse(live, stats.og, now, coldCrash?.at) };
-        stats = this.withDerived(stats, false, live.fg);
+        stats = this.withDerived(stats, false, live);
       }
       const updated = { ...live, events, stats };
       this.live.set(brewId, updated);
@@ -461,7 +478,7 @@ export class BrewService extends EventEmitter {
     const known = json.stats.coldCrash;
     const coldCrash = this.coldCrash(row.pill_id, row.started_at, row.ended_at, this.store.listBrewEvents(row.id), known);
     if (known !== undefined && coldCrash === known) return;
-    const stats = this.withDerived({ ...this.upgrade(json.stats), coldCrash }, true, row.fg ?? null);
+    const stats = this.withDerived({ ...this.upgrade(json.stats), coldCrash }, true, own(row));
     this.store.saveBrew({ ...row, json: JSON.stringify({ ...json, stats } satisfies BrewJson) });
   }
 
@@ -503,23 +520,23 @@ export class BrewService extends EventEmitter {
 
   // Stats
 
-  private derived(og: number | null, gravity: number | null): Pick<BrewStats, 'abv' | 'attenuation'> {
+  private derived(og: number | null, gravity: number | null, formula: AbvFormula | null): Pick<BrewStats, 'abv' | 'attenuation'> {
     if (og === null || gravity === null) return { abv: null, attenuation: null };
-    return { abv: round(abv(og, gravity, this.abvFormula()), 2), attenuation: round(attenuation(og, gravity), 1) };
+    return { abv: round(abv(og, gravity, formula ?? this.abvFormula()), 2), attenuation: round(attenuation(og, gravity), 1) };
   }
 
   /**
    * The final gravity: typed in, or the pill's just before the cold crash, or its latest once the brew has ended or the
    * gravity has settled. The ABV and attenuation come from it, or from the latest gravity until there is one.
    */
-  private withDerived(s: BrewStats, ended: boolean, typedFg: number | null): BrewStats {
+  private withDerived(s: BrewStats, ended: boolean, brew: Own): BrewStats {
     const crash = s.coldCrash?.gravity ?? null;
     let fg: number | null = null;
     let fgFrom: FinalGravitySource | null = null;
-    if (typedFg !== null) [fg, fgFrom] = [typedFg, 'typed'];
+    if (brew.fg !== null) [fg, fgFrom] = [brew.fg, 'typed'];
     else if (crash !== null) [fg, fgFrom] = [crash, 'cold_crash'];
     else if ((ended || s.stable) && s.gravity !== null) [fg, fgFrom] = [s.gravity, 'last_reading'];
-    const d = this.derived(s.og, fg ?? s.gravity);
+    const d = this.derived(s.og, fg ?? s.gravity, brew.abvFormula);
     return { ...s, ...d, fg, fgFrom, finalAbv: fg === null ? null : d.abv };
   }
 
@@ -701,7 +718,7 @@ export class BrewService extends EventEmitter {
           ) {
             continue;
           }
-          const updated = { ...now, stats: this.withDerived({ ...now.stats, ...result }, false, now.fg) };
+          const updated = { ...now, stats: this.withDerived({ ...now.stats, ...result }, false, now) };
           this.live.set(id, updated);
           this.emit('brew', updated);
         } catch (err) {
@@ -758,14 +775,14 @@ export class BrewService extends EventEmitter {
       // In slices: what was known until the fit's done.
       ...(later ? { stable: last?.stable ?? false, prediction: last?.prediction ?? null } : this.analyse(subject, og, end, coldCrash?.at)),
     };
-    return this.withDerived(stats, row.ended_at !== null, row.fg ?? null);
+    return this.withDerived(stats, row.ended_at !== null, own(row));
   }
 
   private fromRow(row: BrewRow, compute: boolean): Brew {
     const json = JSON.parse(row.json) as BrewJson;
     const ended = row.ended_at !== null;
-    const fg = row.fg ?? null;
-    const stats = !compute && json.stats ? this.withDerived(this.upgrade(json.stats), ended, fg) : this.computeStats(row, json);
+    const set = own(row);
+    const stats = !compute && json.stats ? this.withDerived(this.upgrade(json.stats), ended, set) : this.computeStats(row, json);
     return {
       id: row.id,
       pillId: row.pill_id,
@@ -776,7 +793,7 @@ export class BrewService extends EventEmitter {
       targetFg: json.targetFg,
       startedAt: row.started_at,
       endedAt: row.ended_at,
-      fg,
+      ...set,
       stats,
       events: this.events(row.id),
     };

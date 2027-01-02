@@ -77,6 +77,24 @@ describe('EditBrewModal', () => {
     expect(view.calls(PATCH)[0]!.body).toEqual({ name: 'Hazy IPA #4', style: 'New England IPA', notes: '', fg: 1.0102 });
   });
 
+  it("picks an ABV formula for the brew, and goes back to the hub's", async () => {
+    const { view, onSaved } = await open({ hub: { abvFormula: 'alternative' } });
+    const select = screen.getByLabelText('ABV formula') as HTMLSelectElement;
+    expect(select.value).toBe('');
+    expect(select.options[0]!.text).toBe("The hub's: Alternative (better for strong beers)");
+    fireEvent.change(select, { target: { value: 'standard' } });
+    save();
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(view.calls(PATCH)[0]!.body).toEqual({ name: 'Hazy IPA #4', style: 'New England IPA', notes: '', abvFormula: 'standard' });
+    view.unmount();
+
+    const again = await open({}, { ...ended, abvFormula: 'standard' });
+    fireEvent.change(screen.getByLabelText('ABV formula'), { target: { value: '' } });
+    save();
+    await waitFor(() => expect(again.onSaved).toHaveBeenCalled());
+    expect(again.view.calls(PATCH)[0]!.body).toMatchObject({ abvFormula: null });
+  });
+
   it('sends null for a final gravity cleared, to take it from the pill again', async () => {
     const { view, onSaved } = await open({}, { ...ended, fg: 1.0102 });
     expect(field(/^Final gravity/).value).toBe('1.0102');

@@ -1,10 +1,11 @@
 import QRCode from 'qrcode';
-import type { FastifyRequest } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { screenTimeZone, type HardwareInfo, type HubAddress, type LogEntry } from '@rapthooker/shared';
 import { buildDiagnostics } from '../system/diagnostics.js';
 import { hardwareInfo } from '../system/hardware.js';
 import { detectPlatform, type Platform } from '../system/platform.js';
+import type { PowerAction } from '../system/powerswitch.js';
 import type { RouteContext } from './context.js';
 
 /** A hub address with a QR code (SVG markup) to scan with a phone. */
@@ -35,7 +36,7 @@ const hotspotPasswordSchema = z.object({
   password: z.string().regex(/^[!-~][ -~]{6,61}[!-~]$/, 'Use 8 to 63 letters, digits or symbols (no space at either end)'),
 });
 
-/** Hub addresses with QR codes, the hardware, the log viewer, restarting and the diagnostics bundle. */
+/** Hub addresses with QR codes, the hardware, the log viewer, restarting, powering off and the diagnostics bundle. */
 export function systemRoutes({ app, s, owner, isOwner }: RouteContext): void {
   let platform: Platform | null = null;
   const machine = () => (platform ??= detectPlatform());
@@ -44,7 +45,13 @@ export function systemRoutes({ app, s, owner, isOwner }: RouteContext): void {
       s.screens.wifiStatus().catch(() => ({ canSetUp: false, reason: null })),
       s.screens.usbAvailable().catch(() => false),
     ]);
-    const info = hardwareInfo(machine(), { ble: s.scanner.status, wifi, usb, selfUpdate: s.updates.info().canSelfUpdate });
+    const info = hardwareInfo(machine(), {
+      ble: s.scanner.status,
+      wifi,
+      usb,
+      selfUpdate: s.updates.info().canSelfUpdate,
+      powerOff: s.system.canPowerOff,
+    });
     // Whether its hotspot still has the password anyone can look up is the owner's business.
     return isOwner(req) ? info : { ...info, hotspot: null };
   };
@@ -118,6 +125,21 @@ export function systemRoutes({ app, s, owner, isOwner }: RouteContext): void {
     if (!s.system.restart()) return reply.code(503).send({ error: "This hub can't restart itself: stop and start it by hand." });
     return reply.code(202).send({ restarting: true, supervised: s.system.supervised });
   });
+
+  const power = (action: PowerAction) => async (_req: FastifyRequest, reply: FastifyReply) => {
+    const what = action === 'reboot' ? 'restart its computer' : 'power its computer off';
+    if (!s.system.canPowerOff) return reply.code(409).send({ error: `This hub can't ${what}: do it there.` });
+    // Cut short, an update could leave the hub half installed.
+    if (s.updates.info().state === 'updating')
+      return reply.code(409).send({ error: "An update is being installed: wait until it's done." });
+    if (!(await s.system.switchPower(action))) {
+      const command = action === 'reboot' ? 'sudo reboot' : 'sudo poweroff';
+      return reply.code(503).send({ error: `The hub couldn't ${what}. Do it there instead: ${command}` });
+    }
+    return reply.code(202).send(action === 'reboot' ? { rebooting: true } : { poweringOff: true });
+  };
+  app.post('/api/system/power-off', owner, power('power-off'));
+  app.post('/api/system/reboot', owner, power('reboot'));
 
   app.get('/api/system/diagnostics', owner, async (_req, reply) => {
     const now = new Date();

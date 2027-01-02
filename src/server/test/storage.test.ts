@@ -389,6 +389,9 @@ const SAVE_EVENT_0141 = `INSERT INTO brew_events (id, brew_id, at, end_at, kind,
   ON CONFLICT (id) DO UPDATE SET
     at = excluded.at, end_at = excluded.end_at, kind = excluded.kind, text = excluded.text, hidden = excluded.hidden,
     remind = excluded.remind, reminded_at = excluded.reminded_at, reminded_end = excluded.reminded_end`;
+/** What 0.14.0 and 0.14.1 run to start, change, end or resume a brew. */
+const SAVE_BREW_0141 = `INSERT INTO brews (id, pill_id, started_at, ended_at, json, created_at, fg) VALUES (?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT (id) DO UPDATE SET started_at = excluded.started_at, ended_at = excluded.ended_at, json = excluded.json, fg = excluded.fg`;
 const LIST_EVENTS_0141 = `SELECT id, brew_id, at, end_at, kind, text, hidden, remind, reminded_at, reminded_end, alert_id FROM brew_events
   WHERE brew_id = ? ORDER BY at, id`;
 
@@ -1354,7 +1357,7 @@ describe('upgrading a database from 0.13.0 (schema 13)', () => {
 });
 
 describe('upgrading a database from 0.14.1 (schema 14)', () => {
-  it("keeps every row and value, with every event in its kind's colour", () => {
+  it("keeps every row and value, with every event in its kind's colour and every brew using the hub's ABV formula", () => {
     const file = join(tempDir(), 'rapthooker.db');
     schema14Database(file);
     const raw = new DatabaseSync(file);
@@ -1372,6 +1375,8 @@ describe('upgrading a database from 0.14.1 (schema 14)', () => {
       }
       // v15: no event has a colour of its own.
       expect(store.db.prepare('SELECT DISTINCT color FROM brew_events').all()).toEqual([{ color: null }]);
+      // v16: no brew has an ABV formula of its own.
+      expect(store.db.prepare('SELECT DISTINCT abv_formula FROM brews').all()).toEqual([{ abv_formula: null }]);
     } finally {
       store.close();
     }
@@ -1408,6 +1413,37 @@ describe('upgrading a database from 0.14.1 (schema 14)', () => {
         color: '#fb7185',
       });
       expect(reopened.getBrewEvent('ev15')).toMatchObject({ kind: 'cold_crash', color: null });
+    } finally {
+      reopened.close();
+    }
+  });
+
+  it("keeps a brew's ABV formula when 0.14.1 is put back and changes or ends the brew, and one it starts uses the hub's", () => {
+    const file = join(tempDir(), 'rapthooker.db');
+    schema14Database(file);
+    const store = new Store(file);
+    try {
+      store.saveBrew({ ...store.getBrewRow('brew1')!, abv_formula: 'alternative' });
+      store.saveBrew({ ...store.getBrewRow('brew2')!, abv_formula: 'standard' });
+    } finally {
+      store.close();
+    }
+
+    const old = new DatabaseSync(file);
+    const brew1 = old.prepare('SELECT * FROM brews WHERE id = ?').get('brew1') as { started_at: number; created_at: number };
+    const save = old.prepare(SAVE_BREW_0141);
+    save.run('brew1', PILL, brew1.started_at, T0 + 5 * DAY, '{"name":"Hazy IPA #4","stats":{}}', brew1.created_at, null);
+    save.run('brew2', PILL, T0 - 30 * DAY, T0 - 10 * DAY, '{"name":"Pils (lagered)"}', T0 - 30 * DAY, 1.0105);
+    save.run('brew3', THERMO, T0 + 6 * DAY, null, '{"name":"Saison"}', T0 + 6 * DAY, null);
+    old.close();
+
+    const reopened = new Store(file);
+    try {
+      expect(reopened.db.prepare('SELECT id, ended_at, json, fg, abv_formula FROM brews ORDER BY id').all()).toEqual([
+        { id: 'brew1', ended_at: T0 + 5 * DAY, json: '{"name":"Hazy IPA #4","stats":{}}', fg: null, abv_formula: 'alternative' },
+        { id: 'brew2', ended_at: T0 - 10 * DAY, json: '{"name":"Pils (lagered)"}', fg: 1.0105, abv_formula: 'standard' },
+        { id: 'brew3', ended_at: null, json: '{"name":"Saison"}', fg: null, abv_formula: null },
+      ]);
     } finally {
       reopened.close();
     }

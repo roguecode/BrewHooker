@@ -234,6 +234,12 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE brew_events ADD COLUMN color TEXT;
   `,
+  // v16: a brew can have an ABV formula of its own ('standard' or 'alternative'), NULL for the hub's, as for every brew
+  // before. A column for the same reason as fg (v13). Older versions name the columns they write: a brew they start
+  // uses the hub's, and one they change keeps its own, though they show its ABV by the hub's.
+  `
+  ALTER TABLE brews ADD COLUMN abv_formula TEXT;
+  `,
 ];
 
 /**
@@ -279,6 +285,8 @@ export interface BrewRow {
   created_at: number;
   /** The final gravity typed in, or null to take it from the pill (v13). */
   fg: number | null;
+  /** The ABV formula picked for it, or null for the hub's (v16). */
+  abv_formula: string | null;
 }
 
 /** A beer kegged up under a Laser Level (see KegService). */
@@ -983,10 +991,11 @@ export class Store {
   saveBrew(row: BrewRow): void {
     this.db
       .prepare(
-        `INSERT INTO brews (id, pill_id, started_at, ended_at, json, created_at, fg) VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET started_at = excluded.started_at, ended_at = excluded.ended_at, json = excluded.json, fg = excluded.fg`,
+        `INSERT INTO brews (id, pill_id, started_at, ended_at, json, created_at, fg, abv_formula) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET started_at = excluded.started_at, ended_at = excluded.ended_at, json = excluded.json,
+           fg = excluded.fg, abv_formula = excluded.abv_formula`,
       )
-      .run(row.id, row.pill_id, row.started_at, row.ended_at, row.json, row.created_at, row.fg);
+      .run(row.id, row.pill_id, row.started_at, row.ended_at, row.json, row.created_at, row.fg, row.abv_formula);
   }
 
   // Kegs

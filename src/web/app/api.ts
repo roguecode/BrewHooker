@@ -1,4 +1,5 @@
 import type {
+  AbvFormula,
   AlertEvent,
   AlertRule,
   AlertRuleInput,
@@ -119,9 +120,9 @@ export const api = {
 
   brews: (pillId?: string) => get<Brew[]>(`/api/brews${pillId ? `?pill=${encodeURIComponent(pillId)}` : ''}`),
   brew: (id: string) => get<Brew>(`/api/brews/${encodeURIComponent(id)}`),
-  startBrew: (pillId: string, input: Partial<BrewInput> & { startedAt?: number; profileId?: string }) =>
+  startBrew: (pillId: string, input: Partial<BrewInput> & { abvFormula?: AbvFormula | null; startedAt?: number; profileId?: string }) =>
     post<Brew>('/api/brews', { pillId, ...input }),
-  updateBrew: (id: string, patch: Partial<BrewInput> & { startedAt?: number; endedAt?: number | null }) =>
+  updateBrew: (id: string, patch: Partial<BrewInput> & { abvFormula?: AbvFormula | null; startedAt?: number; endedAt?: number | null }) =>
     request<Brew>('PATCH', `/api/brews/${encodeURIComponent(id)}`, patch),
   endBrew: (id: string) => post<Brew>(`/api/brews/${encodeURIComponent(id)}/end`),
   deleteBrew: (id: string) => request<void>('DELETE', `/api/brews/${encodeURIComponent(id)}`),

@@ -22,6 +22,7 @@ import {
 } from './system/compaction.js';
 import { listAddresses, tailscaleDnsName, tailscaleServeUrl, type Interfaces } from './system/addresses.js';
 import { PowerMonitor, type PowerStatus } from './system/power.js';
+import { PowerSwitch, type PowerAction } from './system/powerswitch.js';
 import { LAST_REPAIR_KEY, type Repaired } from './repair.js';
 
 const MB = 1024 ** 2;
@@ -93,6 +94,8 @@ export interface SystemDeps {
   exists?: (path: string) => boolean;
   /** Watches the Pi's power supply (one reading HWMON_DIR by default). */
   power?: PowerMonitor;
+  /** Powers the computer off or reboots it (through the root helper by default). */
+  powerSwitch?: PowerSwitch;
   now?: () => number;
 }
 
@@ -143,11 +146,12 @@ function folderBytes(dir: string, depth = 0): number {
 
 /**
  * The hub as a machine: the systemd watchdog, event-loop health, disk space, database compaction, warnings, its
- * addresses, recent adverts for the diagnostics bundle, and restarting.
+ * addresses, recent adverts for the diagnostics bundle, restarting and powering off.
  */
 export class SystemService {
   private readonly notifier: SystemdNotifier;
   private readonly powerMonitor: PowerMonitor;
+  private readonly powerSwitch: PowerSwitch;
   private readonly inDocker: boolean;
   private readonly now: () => number;
   private readonly exec: ExecFn;
@@ -180,6 +184,7 @@ export class SystemService {
     this.exec = deps.exec ?? execFileAsync;
     this.notifier = new SystemdNotifier(log, this.exec, deps.env ?? process.env);
     this.powerMonitor = deps.power ?? new PowerMonitor({ dataDir: config.dataDir, log, now: this.now });
+    this.powerSwitch = deps.powerSwitch ?? new PowerSwitch(config.dataDir, log);
     this.inDocker = (deps.exists ?? existsSync)('/.dockerenv');
     deps.clock?.on('trusted', ({ synced }) => {
       this.clockGaveUp = !synced;
@@ -213,6 +218,7 @@ export class SystemService {
     this.housekeepingTimer = setInterval(() => void this.housekeeping(), HOUSEKEEPING_MS);
     this.housekeepingTimer.unref();
     this.guard('watching the power supply', () => this.powerMonitor.start());
+    this.guard('clearing an old request to power off', () => this.powerSwitch.withdraw());
   }
 
   stop(): void {
@@ -584,7 +590,17 @@ export class SystemService {
     return this.adverts.map((a) => ({ ...a, data: a.data.map((d) => ({ ...d })) }));
   }
 
-  // ---------- Restart ----------
+  // ---------- Power off and restart ----------
+
+  /** The computer can be powered off and rebooted from the app (set up with the installer, which adds the helper that does it). */
+  get canPowerOff(): boolean {
+    return this.powerSwitch.available;
+  }
+
+  /** Powers the computer off or reboots it: true once it's under way. systemd then stops the hub through the normal shutdown. */
+  switchPower(action: PowerAction): Promise<boolean> {
+    return this.powerSwitch.ask(action);
+  }
 
   /** Exits through the normal shutdown in half a second (once the reply has gone); systemd starts the hub again. */
   restart(): boolean {

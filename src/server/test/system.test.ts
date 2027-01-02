@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ import { SystemdNotifier, type ExecFn } from '../system/notify.js';
 import { compactionDue, dbPages, emergencyCleanup, planCompaction } from '../system/compaction.js';
 import { listAddresses, tailscaleDnsName, tailscaleServeUrl } from '../system/addresses.js';
 import { POWER_FILE, PowerMonitor } from '../system/power.js';
+import { POWER_REQUEST_FILE, PowerSwitch } from '../system/powerswitch.js';
 import { makeScrubber } from '../system/scrub.js';
 import { buildDiagnostics, maskPayload } from '../system/diagnostics.js';
 import { systemRoutes } from '../routes/system.js';
@@ -726,8 +727,58 @@ describe('diagnostics', () => {
   });
 });
 
+describe('powering off and rebooting', () => {
+  let dir = '';
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  function powerSwitch(watches: 'this folder' | 'another folder' | null = 'this folder') {
+    dir = mkdtempSync(join(tmpdir(), 'rapthooker-power-'));
+    const request = join(dir, POWER_REQUEST_FILE);
+    const pathUnit = join(dir, 'rapthooker-power.path');
+    const bootIdFile = join(dir, 'boot_id');
+    writeFileSync(bootIdFile, 'this-boot\n');
+    if (watches) writeFileSync(pathUnit, `[Path]\nPathExists=${watches === 'this folder' ? request : '/elsewhere/power-request'}\n`);
+    return { request, power: new PowerSwitch(dir, silent, { pathUnit, bootIdFile, pickupMs: 300 }) };
+  }
+
+  it("is only offered where the helper watches this hub's folder", () => {
+    for (const [watches, available] of [
+      ['this folder', true],
+      ['another folder', false],
+      [null, false],
+    ] as const) {
+      expect(powerSwitch(watches).power.available).toBe(available);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("asks with this start's boot id, and says so once the helper has taken the request", async () => {
+    const { request, power } = powerSwitch();
+    for (const action of ['power-off', 'reboot'] as const) {
+      const asked = power.ask(action);
+      // A second press while it's asking is the same request, and the other button doesn't change it.
+      expect(power.ask(action)).toBe(asked);
+      expect(await power.ask(action === 'reboot' ? 'power-off' : 'reboot')).toBe(false);
+      expect(JSON.parse(readFileSync(request, 'utf8'))).toMatchObject({ action, boot: 'this-boot' });
+      rmSync(request);
+      expect(await asked).toBe(true);
+    }
+  });
+
+  it('leaves no request behind when nothing takes it, or when the hub starts', async () => {
+    const { request, power } = powerSwitch();
+    expect(await power.ask('reboot')).toBe(false);
+    expect(existsSync(request)).toBe(false);
+
+    writeFileSync(request, '{}');
+    const { system } = setup({ powerSwitch: power });
+    system.start();
+    expect(existsSync(request)).toBe(false);
+  });
+});
+
 describe('system routes', () => {
-  async function routes(deps: SystemDeps = {}) {
+  async function routes(deps: SystemDeps = {}, patch: Record<string, unknown> = {}) {
     const { system, store, config } = setup(deps);
     const logs = new LogBuffer();
     for (const [level, msg] of [
@@ -741,7 +792,7 @@ describe('system routes', () => {
     const isOwner = (req: FastifyRequest) => req.headers['x-owner'] === '1';
     const ctx = {
       app,
-      s: fakeServices({ system, store, config }, { logs }),
+      s: fakeServices({ system, store, config }, { logs, ...patch }),
       isOwner,
       owner: {
         preHandler: async (req: FastifyRequest, reply: FastifyReply) => {
@@ -778,6 +829,34 @@ describe('system routes', () => {
   it("says when the hub can't restart itself", async () => {
     const app = await routes();
     expect((await app.inject({ method: 'POST', url: '/api/system/restart', headers: asOwner })).statusCode).toBe(503);
+  });
+
+  const updates = (state: string) => ({ updates: { info: () => ({ state }) } });
+  const post = (url: string) => ({ method: 'POST' as const, url });
+
+  it.each([
+    ['/api/system/power-off', 'power-off', { poweringOff: true }],
+    ['/api/system/reboot', 'reboot', { rebooting: true }],
+  ])('%s is for the owner only, and not in the middle of an update', async (url, action, answer) => {
+    const ask = vi.fn(async (_action: string) => true);
+    const powerSwitch = { available: true, ask, withdraw: () => undefined } as unknown as PowerSwitch;
+    const app = await routes({ powerSwitch }, updates('idle'));
+    expect((await app.inject(post(url))).statusCode).toBe(403);
+    expect(ask).not.toHaveBeenCalled();
+    const res = await app.inject({ ...post(url), headers: asOwner });
+    expect(res.statusCode).toBe(202);
+    expect(res.json()).toEqual(answer);
+    ask.mockResolvedValueOnce(false);
+    expect((await app.inject({ ...post(url), headers: asOwner })).statusCode).toBe(503);
+    expect(ask.mock.calls).toEqual([[action], [action]]);
+
+    const updating = await routes({ powerSwitch }, updates('updating'));
+    expect((await updating.inject({ ...post(url), headers: asOwner })).statusCode).toBe(409);
+    expect(ask).toHaveBeenCalledTimes(2);
+
+    // Without the helper there's nothing to ask.
+    const without = await routes({}, updates('idle'));
+    expect((await without.inject({ ...post(url), headers: asOwner })).statusCode).toBe(409);
   });
 
   it('shows the owner the logs, filtered by level', async () => {

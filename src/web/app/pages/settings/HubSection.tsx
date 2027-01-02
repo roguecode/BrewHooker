@@ -219,7 +219,8 @@ export function HubSection() {
             ))}
           </div>
           <p className="hint">
-            {t('How alcohol by volume is worked out from the original gravity (OG) and the current or final gravity (FG).')}
+            {t('How alcohol by volume is worked out from the original gravity (OG) and the current or final gravity (FG).')}{' '}
+            {t('A brew can have its own: pick it when you start or edit the brew.')}
           </p>
         </fieldset>
 

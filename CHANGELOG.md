@@ -10,7 +10,12 @@ and the version numbers follow [Semantic Versioning](https://semver.org/).
 - Events with an end are named in bars above the chart. Point at one, or tap it, for the whole name; **Title bars** under
   the chart turns them off ([#65](https://github.com/roguecode/BrewHooker/issues/65))
 - Pick a colour for a brew event. Older versions keep it but show the usual one
+- Give a brew its own ABV formula when you start or edit it. Older versions keep it but use the hub's
+- Power off or restart the Pi from **Settings → Restart and diagnostics**, to unplug or move it safely or when its
+  Bluetooth or Wi-Fi is stuck
 - API: `color` on brew events (`null` for the usual one)
+- API: `abvFormula` on brews (`null` for the hub's), `canPowerOff` on `/api/system/hardware` and
+  `POST /api/system/power-off` and `/api/system/reboot`
 
 ## [0.14.1] - 2026-12-28
 

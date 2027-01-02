@@ -228,6 +228,7 @@ function makeBrew(d: DemoDevice, name: string, style: string, startedAt: number,
     startedAt,
     endedAt: null,
     fg: null,
+    abvFormula: null,
     events: events.filter((e) => e.at <= now),
     stats: {
       og,

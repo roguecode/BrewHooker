@@ -345,6 +345,8 @@ export interface Brew extends BrewInput {
   endedAt: number | null;
   /** Final gravity typed in (SG), or null to take it from the readings. */
   fg: number | null;
+  /** The ABV formula picked for this brew, or null to use the hub's. */
+  abvFormula: AbvFormula | null;
   stats: BrewStats;
   events: BrewEvent[];
 }
@@ -1113,6 +1115,8 @@ export interface HardwareInfo {
   timeZoneEditable: boolean;
   /** It can be emptied and put back as it came, from Settings (an ESP32 hub). */
   factoryResettable: boolean;
+  /** Its computer can be powered off and rebooted from Settings (a hub set up with the installer, which adds the helper that does it). */
+  canPowerOff: boolean;
   /**
    * The hub's own Wi-Fi hotspot, whose password is set in Settings (an ESP32 board without a screen: it comes on when the
    * hub is off its network), for the owner; otherwise null. `defaultPassword`: it still has DEFAULT_HOTSPOT_PASSWORD.
