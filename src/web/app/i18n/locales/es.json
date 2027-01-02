@@ -1300,7 +1300,7 @@
   "Recorded with BrewHooker": "Registrado con BrewHooker",
   "Recorded with BrewHooker.": "Registrado con BrewHooker.",
   "Recording again": "Registrando de nuevo",
-  "Recording carries on at the hub; this page reconnects by itself.": "El hub sigue registrando; esta página se reconecta sola.",
+  "If the hub is still on, it keeps recording. This page reconnects by itself.": "Si el hub sigue encendido, continúa registrando. Esta página se reconecta sola.",
   "Recording has started.": "Ha empezado el registro.",
   "Recording pauses for a few seconds while BrewHooker starts again (a reading sent just then may be missed). Your data and running brews are kept.": "El registro se pausa unos segundos mientras BrewHooker se reinicia (puede perderse una lectura enviada justo entonces). Tus datos y lotes en marcha se conservan.",
   "Recording since": "Registrando desde",

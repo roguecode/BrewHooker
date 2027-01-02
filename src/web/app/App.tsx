@@ -88,7 +88,7 @@ function OfflineNotice({ cachedAt }: { cachedAt: number | null }) {
         ) : (
           <>{t("Can't reach the hub right now.")} </>
         )}
-        {t('Recording carries on at the hub; this page reconnects by itself.')}
+        {t('If the hub is still on, it keeps recording. This page reconnects by itself.')}
       </p>
     </div>
   );

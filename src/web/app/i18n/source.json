@@ -5522,6 +5522,11 @@
       "pages/alerts/RuleExample.tsx"
     ]
   },
+  "If the hub is still on, it keeps recording. This page reconnects by itself.": {
+    "files": [
+      "App.tsx"
+    ]
+  },
   "If the hub was offline for the setup, the first reading can take one interval to arrive.": {
     "files": [
       "pages/devices/IspindelTab.tsx"
@@ -9033,11 +9038,6 @@
   "Recording again": {
     "files": [
       "pages/pill/PillSettings.tsx"
-    ]
-  },
-  "Recording carries on at the hub; this page reconnects by itself.": {
-    "files": [
-      "App.tsx"
     ]
   },
   "Recording has started.": {

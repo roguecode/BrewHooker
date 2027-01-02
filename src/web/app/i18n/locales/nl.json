@@ -1300,7 +1300,7 @@
   "Recorded with BrewHooker": "Geregistreerd met BrewHooker",
   "Recorded with BrewHooker.": "Geregistreerd met BrewHooker.",
   "Recording again": "Registreert weer",
-  "Recording carries on at the hub; this page reconnects by itself.": "De hub blijft registreren; deze pagina maakt vanzelf weer verbinding.",
+  "If the hub is still on, it keeps recording. This page reconnects by itself.": "Als de hub nog aan staat, blijft hij registreren. Deze pagina maakt vanzelf weer verbinding.",
   "Recording has started.": "Het registreren is begonnen.",
   "Recording pauses for a few seconds while BrewHooker starts again (a reading sent just then may be missed). Your data and running brews are kept.": "Het registreren pauzeert een paar seconden terwijl BrewHooker opnieuw start (een meting die precies dan binnenkomt, kan worden gemist). Je gegevens en lopende brouwsels blijven bewaard.",
   "Recording since": "Registreert sinds",
