@@ -30,8 +30,8 @@ export function BrewPage({ id }: { id: string }) {
   const { pills, isOwner, toast } = useLive();
   const u = useUnits();
   const now = useNow(60_000);
-  const formula = useAbvFormula();
   const [brew, setBrew] = useState<Brew | null | undefined>(undefined);
+  const formula = useAbvFormula(brew);
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState<'end' | 'delete' | null>(null);
   const [series, setSeries] = useState<SeriesKey[]>(['gravity', 'temperature']);

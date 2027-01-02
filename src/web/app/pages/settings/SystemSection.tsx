@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { HubAddress, HubStatus, LogEntry, LogLevel } from '@rapthooker/shared';
+import type { HardwareInfo, HubAddress, HubStatus, LogEntry, LogLevel } from '@rapthooker/shared';
 import { errorText, http } from '../../api';
 import { useLive } from '../../live';
 import { intlLocale } from '../../format';
@@ -14,7 +14,7 @@ type Address = HubAddress & { qrSvg: string };
 
 const ISSUES_URL = 'https://github.com/roguecode/BrewHooker/issues';
 
-/** The hub as a machine: its addresses with QR codes, the log viewer, restarting and the diagnostics bundle. */
+/** The hub as a machine: its addresses with QR codes, the log viewer, restarting (the hub or its computer), powering off and the diagnostics bundle. */
 export function SystemSection() {
   const { isOwner } = useLive();
   return (
@@ -242,23 +242,99 @@ function LogsPanel() {
   );
 }
 
-type RestartPhase = 'idle' | 'restarting' | 'stopped';
+type Phase = 'idle' | 'restarting' | 'stopped' | 'rebooting' | 'off';
+
+/** A computer that's powering off or rebooting has stopped answering by now. */
+const STOPS_WITHIN_MS = 60_000;
+/** And one that's rebooting is back by now, even an old Pi. */
+const REBOOTS_WITHIN_MS = 5 * 60_000;
 
 function MaintenancePanel() {
   const { toast } = useLive();
-  const [confirming, setConfirming] = useState(false);
-  const [phase, setPhase] = useState<RestartPhase>('idle');
-  const polling = useRef<number | undefined>(undefined);
+  const [confirming, setConfirming] = useState<'restart' | 'reboot' | 'power-off' | null>(null);
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [machine, setMachine] = useState<HardwareInfo | null>(null);
+  const busy = phase === 'restarting' || phase === 'rebooting' || phase === 'off';
+  const pi = machine?.platform === 'raspberry-pi';
+  /** The page has been left: stop waiting for the hub. */
+  const left = useRef(false);
 
-  useEffect(() => () => window.clearInterval(polling.current), []);
+  useEffect(() => {
+    left.current = false;
+    http.get<HardwareInfo>('/api/system/hardware').then(
+      (h) => !left.current && setMachine(h),
+      () => undefined,
+    );
+    return () => {
+      left.current = true;
+    };
+  }, []);
+
+  /** When the hub last started, to tell when it has started again; null if it doesn't say. */
+  const startedAt = () =>
+    http.get<HubStatus>('/api/status').then(
+      (s) => s.startedAt,
+      () => null,
+    );
+
+  /**
+   * Waits for the hub to have started again since `before`, looking every 2 seconds, until `check` says to stop. One look
+   * at a time: asking a computer that's off takes a while to fail.
+   */
+  const waitForStart = async (before: number | null, check: (ms: number, answering: boolean) => boolean) => {
+    const from = Date.now();
+    for (;;) {
+      await new Promise((resolve) => window.setTimeout(resolve, 2000));
+      if (left.current) return;
+      const at = await startedAt();
+      if (left.current) return;
+      const back = at !== null && at !== before;
+      if (!back && check(Date.now() - from, at !== null)) continue;
+      setPhase('idle');
+      if (back) toast({ tone: 'success', title: t('BrewHooker is back') });
+      return;
+    }
+  };
+
+  const powerOff = async () => {
+    const before = await startedAt();
+    try {
+      await http.post('/api/system/power-off');
+    } catch (err) {
+      toast({ tone: 'error', title: t("Couldn't power off"), body: errorText(err) });
+      return;
+    }
+    setPhase('off');
+    void waitForStart(before, (ms, answering) => {
+      // It stops within half a minute; then this page waits for as long as it's off.
+      if (!answering || ms < STOPS_WITHIN_MS) return true;
+      toast({ tone: 'error', title: t("Couldn't power off"), body: t('The hub is still running.') });
+      return false;
+    });
+  };
+
+  const reboot = async () => {
+    const before = await startedAt();
+    try {
+      await http.post('/api/system/reboot');
+    } catch (err) {
+      toast({ tone: 'error', title: t("Couldn't restart"), body: errorText(err) });
+      return;
+    }
+    setPhase('rebooting');
+    void waitForStart(before, (ms, answering) => {
+      if (answering && ms >= STOPS_WITHIN_MS) {
+        toast({ tone: 'error', title: t("Couldn't restart"), body: t('The hub is still running.') });
+        return false;
+      }
+      if (ms <= REBOOTS_WITHIN_MS) return true;
+      toast({ tone: 'warning', title: t("The hub hasn't come back yet"), body: t('Give it a minute, then reload the page.') });
+      return false;
+    });
+  };
 
   const restart = async () => {
-    let before: number | null = null;
-    try {
-      before = (await http.get<HubStatus>('/api/status')).startedAt;
-    } catch {
-      // Carry on: we'll wait for it to answer again.
-    }
+    const before = await startedAt();
     let supervised: boolean;
     try {
       supervised = (await http.post<{ supervised: boolean }>('/api/system/restart')).supervised;
@@ -272,25 +348,11 @@ function MaintenancePanel() {
       return;
     }
     setPhase('restarting');
-    const started = Date.now();
-    window.clearInterval(polling.current);
-    polling.current = window.setInterval(() => {
-      if (Date.now() - started > 120_000) {
-        window.clearInterval(polling.current);
-        setPhase('idle');
-        toast({ tone: 'warning', title: t("The hub hasn't come back yet"), body: t('Give it a minute, then reload the page.') });
-        return;
-      }
-      http.get<HubStatus>('/api/status').then(
-        (s) => {
-          if (before !== null && s.startedAt === before) return;
-          window.clearInterval(polling.current);
-          setPhase('idle');
-          toast({ tone: 'success', title: t('BrewHooker is back') });
-        },
-        () => undefined,
-      );
-    }, 2000);
+    void waitForStart(before, (ms) => {
+      if (ms <= 120_000) return true;
+      toast({ tone: 'warning', title: t("The hub hasn't come back yet"), body: t('Give it a minute, then reload the page.') });
+      return false;
+    });
   };
 
   return (
@@ -310,10 +372,42 @@ function MaintenancePanel() {
           {phase === 'restarting' && <p className="sys-status">{t('Restarting… this page reconnects by itself.')}</p>}
           {phase === 'stopped' && <p className="sys-status">{t('Stopped. Start it again, then reload this page.')}</p>}
         </div>
-        <button type="button" className="btn" disabled={phase === 'restarting'} onClick={() => setConfirming(true)}>
+        <button type="button" className="btn" disabled={busy} onClick={() => setConfirming('restart')}>
           <Icon name="refresh" size={16} /> {phase === 'restarting' ? t('Restarting…') : t('Restart')}
         </button>
       </div>
+      {machine?.canPowerOff && (
+        <div className="sys-action">
+          <div className="grow">
+            <h3>{pi ? t('Restart the Pi') : t('Restart the computer')}</h3>
+            <p>{t('Restarts the whole computer, not just BrewHooker. Worth a try if its Bluetooth or Wi-Fi is stuck.')}</p>
+            {phase === 'rebooting' && (
+              <p className="sys-status">{t('Restarting. This takes a minute or two, and this page reconnects by itself.')}</p>
+            )}
+          </div>
+          <button type="button" className="btn" disabled={busy} onClick={() => setConfirming('reboot')}>
+            <Icon name="refresh" size={16} /> {pi ? t('Restart the Pi') : t('Restart the computer')}
+          </button>
+        </div>
+      )}
+      {machine?.canPowerOff && (
+        <div className="sys-action">
+          <div className="grow">
+            <h3>{t('Power off')}</h3>
+            <p>{t('Shuts down the computer BrewHooker runs on, so you can unplug or move it safely.')}</p>
+            {phase === 'off' && (
+              <p className="sys-status">
+                {t(
+                  'Powering off. Wait half a minute before you unplug it (on a Raspberry Pi, until the green light stops blinking). Plug it back in to start it again.',
+                )}
+              </p>
+            )}
+          </div>
+          <button type="button" className="btn" disabled={busy} onClick={() => setConfirming('power-off')}>
+            <Icon name="power" size={16} /> {phase === 'off' ? t('Powering off…') : t('Power off')}
+          </button>
+        </div>
+      )}
       <div className="sys-action">
         <div className="grow">
           <h3>{t('Download diagnostics')}</h3>
@@ -339,7 +433,7 @@ function MaintenancePanel() {
           <Icon name="download" size={16} /> {t('Download')}
         </a>
       </div>
-      {confirming && (
+      {confirming === 'restart' && (
         <Confirm
           title={t('Restart the hub?')}
           body={t(
@@ -347,7 +441,27 @@ function MaintenancePanel() {
           )}
           confirm={t('Restart')}
           onConfirm={restart}
-          onClose={() => setConfirming(false)}
+          onClose={() => setConfirming(null)}
+        />
+      )}
+      {confirming === 'reboot' && (
+        <Confirm
+          title={pi ? t('Restart the Pi?') : t('Restart the computer?')}
+          body={t('Nothing is recorded for a minute or two while it starts again. Your data and running brews are kept.')}
+          confirm={t('Restart')}
+          onConfirm={reboot}
+          onClose={() => setConfirming(null)}
+        />
+      )}
+      {confirming === 'power-off' && (
+        <Confirm
+          title={t('Power off the hub?')}
+          body={t(
+            "Nothing is recorded while it's off, and you can't switch it on from here: unplug it and plug it back in. Your data is kept and running brews carry on once it's back.",
+          )}
+          confirm={t('Power off')}
+          onConfirm={powerOff}
+          onClose={() => setConfirming(null)}
         />
       )}
     </section>

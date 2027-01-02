@@ -100,6 +100,7 @@ export function makeBrew(over: Partial<Omit<Brew, 'stats'>> & { stats?: Partial<
     startedAt: now - 3 * DAY,
     endedAt: null,
     fg: null,
+    abvFormula: null,
     events: [],
     ...rest,
     stats: {

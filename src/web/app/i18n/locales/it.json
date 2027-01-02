@@ -2651,5 +2651,22 @@
   "Title bars": "Barre del titolo",
   "Events with an end are named in bars above the chart.": "Gli eventi con una fine sono indicati per nome in barre sopra il grafico.",
   "Turn on to name events with an end in bars above the chart.": "Attiva per indicare per nome gli eventi con una fine in barre sopra il grafico.",
-  "Usual colour": "Colore abituale"
+  "Usual colour": "Colore abituale",
+  "A brew can have its own: pick it when you start or edit the brew.": "Una cotta può averne una propria: sceglila quando avvii o modifichi la cotta.",
+  "Couldn't power off": "Impossibile spegnere",
+  "Nothing is recorded while it's off, and you can't switch it on from here: unplug it and plug it back in. Your data is kept and running brews carry on once it's back.": "Mentre è spento non viene registrato nulla, e non puoi riaccenderlo da qui: scollegalo e ricollegalo. I tuoi dati vengono conservati e le cotte in corso continuano quando torna attivo.",
+  "Power off": "Spegni",
+  "Power off the hub?": "Spegnere l'hub?",
+  "Powering off. Wait half a minute before you unplug it (on a Raspberry Pi, until the green light stops blinking). Plug it back in to start it again.": "Spegnimento in corso. Aspetta mezzo minuto prima di scollegarlo (su un Raspberry Pi, finché la luce verde smette di lampeggiare). Ricollegalo per riavviarlo.",
+  "Powering off…": "Spegnimento…",
+  "Shuts down the computer BrewHooker runs on, so you can unplug or move it safely.": "Spegne il computer su cui gira BrewHooker, così puoi scollegarlo o spostarlo in sicurezza.",
+  "The hub is still running.": "L'hub è ancora in funzione.",
+  "The hub's: {formula}": "Quella dell'hub: {formula}",
+  "Restart the Pi": "Riavvia il Pi",
+  "Restart the computer": "Riavvia il computer",
+  "Restart the Pi?": "Riavviare il Pi?",
+  "Restart the computer?": "Riavviare il computer?",
+  "Restarts the whole computer, not just BrewHooker. Worth a try if its Bluetooth or Wi-Fi is stuck.": "Riavvia l'intero computer, non solo BrewHooker. Vale la pena provare se il Bluetooth o il Wi-Fi è bloccato.",
+  "Restarting. This takes a minute or two, and this page reconnects by itself.": "Riavvio in corso. Ci vogliono uno o due minuti e questa pagina si riconnette da sola.",
+  "Nothing is recorded for a minute or two while it starts again. Your data and running brews are kept.": "Per uno o due minuti, durante il riavvio, non viene registrato nulla. I tuoi dati e le cotte in corso vengono conservati."
 }

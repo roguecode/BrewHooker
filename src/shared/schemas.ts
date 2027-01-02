@@ -143,6 +143,8 @@ export const brewFields = {
   targetFg: sgSchema.nullable(),
 };
 
+const abvFormulaSchema = z.enum(['standard', 'alternative']);
+
 export const brewListQuerySchema = z.object({ pill: z.string().optional() });
 
 export const startBrewSchema = z.object({
@@ -152,6 +154,8 @@ export const startBrewSchema = z.object({
   notes: brewFields.notes.default(''),
   og: brewFields.og.default(null),
   targetFg: brewFields.targetFg.default(null),
+  /** The ABV formula for this brew, or null for the hub's. */
+  abvFormula: abvFormulaSchema.nullable().default(null),
   startedAt: z.number().int().positive().optional(),
   /** A brew profile whose alerts and planned events the brew starts with. */
   profileId: z.string().min(1).max(64).optional(),
@@ -165,6 +169,8 @@ export const brewPatchSchema = z.object({
   targetFg: brewFields.targetFg.optional(),
   /** Final gravity typed in, or null to take it from the readings. */
   fg: sgSchema.nullable().optional(),
+  /** The ABV formula for this brew, or null for the hub's. */
+  abvFormula: abvFormulaSchema.nullable().optional(),
   startedAt: z.number().int().positive().optional(),
   endedAt: z.number().int().positive().nullable().optional(),
 });
@@ -383,7 +389,7 @@ export const settingsBodySchema = z.object({ units: unitsSchema });
 export const hubSettingsSchema = z.object({
   name: z.string().trim().min(1).max(40),
   units: unitsSchema,
-  abvFormula: z.enum(['standard', 'alternative']),
+  abvFormula: abvFormulaSchema,
   updateCheck: z.boolean(),
   /** Optional, so a client from before it existed keeps what's saved rather than switching Bluetooth back on. */
   bluetooth: z.boolean().optional(),

@@ -177,6 +177,7 @@ const PATHS = {
     </>
   ),
   zap: <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />,
+  power: <path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.8 0" />,
   axes: <path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M22 12l-3-3M22 12l-3 3" />,
   list: <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />,
   leaf: (

@@ -881,6 +881,11 @@
       "pages/devices/AddDevice.tsx"
     ]
   },
+  "A brew can have its own: pick it when you start or edit the brew.": {
+    "files": [
+      "pages/settings/HubSection.tsx"
+    ]
+  },
   "A broker address like mqtt://homeassistant.local:1883": {
     "files": [
       "validation.tsx"
@@ -1052,6 +1057,9 @@
   },
   "ABV formula": {
     "files": [
+      "pages/brews/AbvFormulaField.tsx",
+      "pages/brews/EditBrewModal.tsx",
+      "pages/pill/StartBrewModal.tsx",
       "pages/settings/HubSection.tsx"
     ]
   },
@@ -3141,6 +3149,11 @@
   "Couldn't pause": {
     "files": [
       "pages/webhooks/PauseButton.tsx"
+    ]
+  },
+  "Couldn't power off": {
+    "files": [
+      "pages/settings/SystemSection.tsx"
     ]
   },
   "Couldn't put BrewHooker on the screen": {
@@ -7580,6 +7593,16 @@
       "pages/pill/KegPanel.tsx"
     ]
   },
+  "Nothing is recorded for a minute or two while it starts again. Your data and running brews are kept.": {
+    "files": [
+      "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "Nothing is recorded while it's off, and you can't switch it on from here: unplug it and plug it back in. Your data is kept and running brews carry on once it's back.": {
+    "files": [
+      "pages/settings/SystemSection.tsx"
+    ]
+  },
   "Nothing is sent until then; your pills are still recorded.": {
     "files": [
       "pages/webhooks/WebhookEditor.tsx"
@@ -8619,6 +8642,26 @@
       "pages/pill/KegPanel.tsx"
     ]
   },
+  "Power off": {
+    "files": [
+      "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "Power off the hub?": {
+    "files": [
+      "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "Powering off. Wait half a minute before you unplug it (on a Raspberry Pi, until the green light stops blinking). Plug it back in to start it again.": {
+    "files": [
+      "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "Powering off…": {
+    "files": [
+      "pages/settings/SystemSection.tsx"
+    ]
+  },
   "Predicted FG": {
     "files": [
       "pages/brews/Prediction.tsx",
@@ -9271,6 +9314,16 @@
       "pages/settings/BackupSection.tsx"
     ]
   },
+  "Restart the computer": {
+    "files": [
+      "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "Restart the computer?": {
+    "files": [
+      "pages/settings/SystemSection.tsx"
+    ]
+  },
   "Restart the hub": {
     "files": [
       "pages/settings/SystemSection.tsx"
@@ -9281,9 +9334,24 @@
       "pages/settings/SystemSection.tsx"
     ]
   },
+  "Restart the Pi": {
+    "files": [
+      "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "Restart the Pi?": {
+    "files": [
+      "pages/settings/SystemSection.tsx"
+    ]
+  },
   "Restarting the hub": {
     "files": [
       "pages/settings/BackupSection.tsx"
+    ]
+  },
+  "Restarting. This takes a minute or two, and this page reconnects by itself.": {
+    "files": [
+      "pages/settings/SystemSection.tsx"
     ]
   },
   "Restarting…": {
@@ -9292,6 +9360,11 @@
     ]
   },
   "Restarting… this page reconnects by itself.": {
+    "files": [
+      "pages/settings/SystemSection.tsx"
+    ]
+  },
+  "Restarts the whole computer, not just BrewHooker. Worth a try if its Bluetooth or Wi-Fi is stuck.": {
     "files": [
       "pages/settings/SystemSection.tsx"
     ]
@@ -9967,6 +10040,11 @@
   "Shown on {name} ({state})": {
     "files": [
       "pages/screens/ScreenCard.tsx"
+    ]
+  },
+  "Shuts down the computer BrewHooker runs on, so you can unplug or move it safely.": {
+    "files": [
+      "pages/settings/SystemSection.tsx"
     ]
   },
   "Sign in": {
@@ -11149,6 +11227,11 @@
       "components/UpdateBanner.tsx"
     ]
   },
+  "The hub is still running.": {
+    "files": [
+      "pages/settings/SystemSection.tsx"
+    ]
+  },
   "The hub isn't allowed to switch Wi-Fi networks. Run the Pi set-up again to allow it.": {
     "files": [
       "pages/screens/strings.ts"
@@ -11237,6 +11320,11 @@
   "The hub's Wi-Fi, name and time zone go too: it starts its set-up, as when it was new. The firmware stays.": {
     "files": [
       "pages/settings/DangerZoneSection.tsx"
+    ]
+  },
+  "The hub's: {formula}": {
+    "files": [
+      "pages/brews/AbvFormulaField.tsx"
     ]
   },
   "The iSpindel didn't take the settings. Put it in setup mode again and try again.": {

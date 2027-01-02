@@ -46,7 +46,7 @@ Everything BrewHooker does, in more detail than the [README](../README.md).
 
 - **Brews.** Start a brew on a pill (now, or back-dated to when you pitched), and end it when you're done. Each brew
   keeps its own chart, OG (typed in, or taken from the pill once it has settled), current/final gravity, ABV (standard
-  or strong-beer formula), attenuation, temperature range and notes. Brews can be edited, resumed and exported.
+  or strong-beer formula, for the hub or just that brew), attenuation, temperature range and notes. Brews can be edited, resumed and exported.
   See [docs/brewing.md](./brewing.md).
 - **Predictions.** A fermentation curve fitted to each running brew shows its stage (lag, fermenting, finishing, done),
   the expected final gravity and when it should get there. The final ABV is called once the gravity stops moving.
@@ -146,8 +146,8 @@ Everything BrewHooker does, in more detail than the [README](../README.md).
 - **Looks after itself.** A systemd watchdog restarts the hub if it ever hangs, and Bluetooth is switched off and on if
   it gets stuck. It warns about low storage, a stopped
   Bluetooth, an unsynced clock or a failed backup (with what to do), compacts its database now and then, and trims old
-  logs if the disk nearly fills up. A log viewer, a restart button and a diagnostics file (with addresses, names and
-  secrets taken out) to attach to an issue are under Settings. See
+  logs if the disk nearly fills up. A log viewer, buttons to restart the hub, or restart or power off the Pi, and a diagnostics file
+  (with addresses, names and secrets taken out) to attach to an issue are under Settings. See
   [docs/pi-setup.md](./pi-setup.md#troubleshooting).
 - **Backups.** A copy of everything every night, kept on the Pi and copied to a USB stick and/or S3-compatible storage
   (Amazon S3, Cloudflare R2, Backblaze B2, MinIO...), plus a weekly CSV export of your brews. Download a copy any time

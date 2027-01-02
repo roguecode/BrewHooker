@@ -18,6 +18,7 @@ const info = (patch: Partial<HardwareInfo> = {}): HardwareInfo => ({
   timeZone: 'Europe/Berlin',
   timeZoneEditable: false,
   factoryResettable: false,
+  canPowerOff: false,
   hotspot: null,
   features: HARDWARE_FEATURES.map((id) => ({ id, available: id !== 'ownScreen', note: id === 'ownScreen' ? 'hardware' : null })),
   ...patch,

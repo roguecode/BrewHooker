@@ -720,6 +720,7 @@ describe('reminders of planned events', () => {
       json: '{"name":"Hazy IPA"}',
       created_at: start,
       fg: null,
+      abv_formula: null,
     });
     t.store.saveBrewEvent(event({ at: start + HOUR, end_at: start + 49 * HOUR }));
     t.store.saveBrewEvent(event({ id: 'e2', at: start + HOUR, kind: 'note', text: 'Check the airlock', remind: 0 }));
@@ -753,6 +754,7 @@ describe('reminders of planned events', () => {
       json: '{"name":"Hazy IPA"}',
       created_at: start,
       fg: null,
+      abv_formula: null,
     });
     t.store.saveBrewEvent(event({ at: start - 7 * HOUR, kind: 'cold_crash', text: '' }));
     t.store.saveBrewEvent(event({ id: 'e2', at: start - 3 * HOUR, end_at: start - HOUR }));
@@ -776,6 +778,7 @@ describe('reminders of planned events', () => {
       json: '{"name":"Hazy IPA"}',
       created_at: start,
       fg: null,
+      abv_formula: null,
     });
     t.store.saveBrewEvent(event({ at: start - HOUR }));
     t.alerts.checkReminders();
@@ -855,7 +858,16 @@ describe('acknowledging alerts', () => {
   const keep = (t: ReturnType<typeof setup>, brewId?: string) => {
     t.store.savePill('p1', pill.address, { name: pill.name }, 0);
     if (brewId)
-      t.store.saveBrew({ id: brewId, pill_id: 'p1', started_at: 0, ended_at: null, json: '{"name":"Hazy"}', created_at: 0, fg: null });
+      t.store.saveBrew({
+        id: brewId,
+        pill_id: 'p1',
+        started_at: 0,
+        ended_at: null,
+        json: '{"name":"Hazy"}',
+        created_at: 0,
+        fg: null,
+        abv_formula: null,
+      });
   };
   const acksOf = (t: ReturnType<typeof setup>) => {
     const acks: number[][] = [];
@@ -909,7 +921,16 @@ describe('acknowledging alerts', () => {
     // Still running: it waits.
     expect(t.alerts.settle()).toEqual([]);
 
-    t.store.saveBrew({ id: 'b1', pill_id: 'p1', started_at: 0, ended_at: t.now(), json: '{"name":"Hazy"}', created_at: 0, fg: null });
+    t.store.saveBrew({
+      id: 'b1',
+      pill_id: 'p1',
+      started_at: 0,
+      ended_at: t.now(),
+      json: '{"name":"Hazy"}',
+      created_at: 0,
+      fg: null,
+      abv_formula: null,
+    });
     const again = t.make();
     again.load();
     expect(again.events(10, undefined, true)).toEqual([]);

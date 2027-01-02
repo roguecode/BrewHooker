@@ -33,6 +33,7 @@ const state = (patch: Partial<HardwareState> = {}): HardwareState => ({
   wifi: { canSetUp: true, reason: null },
   usb: true,
   selfUpdate: true,
+  powerOff: true,
   ...patch,
 });
 
@@ -108,6 +109,7 @@ describe('hardware', () => {
           scanner: { status: ble('scanning') },
           screens: { wifiStatus: async () => ({ canSetUp: false, reason: 'unsupported-os' }), usbAvailable: async () => false },
           updates: { info: () => ({ canSelfUpdate: false }) },
+          system: { canPowerOff: false },
         },
       } as unknown as RouteContext);
       await app.ready();

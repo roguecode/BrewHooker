@@ -39,7 +39,7 @@ export function BrewSummaryPage({ id }: { id: string }) {
   const [brew, setBrew] = useState<Brew | null | undefined>(undefined);
   const [curve, setCurve] = useState<BrewCurve | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const formula = formulaOf(hub.abvFormula);
+  const formula = formulaOf(brew?.abvFormula ?? hub.abvFormula);
 
   const load = useCallback(() => {
     api.brew(id).then(

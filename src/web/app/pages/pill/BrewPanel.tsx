@@ -21,9 +21,9 @@ export function BrewPanel({ pill }: { pill: Pill }) {
   const now = useNow(60_000);
   const [starting, setStarting] = useState(false);
   const [ending, setEnding] = useState<Brew | null>(null);
-  const formula = useAbvFormula();
   const [open, toggle] = usePanelOpen('pill.brew', true);
   const brew = pill.brew;
+  const formula = useAbvFormula(brew);
   const abv = brew ? abvOf(brew) : null;
   const alerts = useAlertEvents(brew && open ? pill.id : null);
 

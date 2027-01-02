@@ -113,7 +113,7 @@ which:
 - lets the service switch Wi-Fi networks through NetworkManager for a minute at a time, to set up
   [screens](rapthooker-screens.md) ([50-screens.sh](../deploy/pi/setup.d/50-screens.sh))
 - installs the `rapthooker` systemd service, which starts at boot and restarts itself if it ever stops, and lets the
-  app update itself ([docs/updating.md](updating.md))
+  app update itself ([docs/updating.md](updating.md)) and [restart or power off the Pi](#moving-or-unplugging-the-pi)
 
 Then it starts BrewHooker, waits until it answers and prints the addresses to open. Running the same command again
 reinstalls or upgrades: your data and settings stay, and any brew carries on.
@@ -285,6 +285,18 @@ and the hub stops trying, without the _Bluetooth isn't working_ warning. [Relays
 
 If Bluetooth is on but doesn't start, setup and updates carry on without it and say so; the hub shows _Bluetooth isn't
 working_ until it's switched off or fixed.
+
+## Moving or unplugging the Pi
+
+Pulling the plug on a running Pi can damage its SD card. Use **Settings → Restart and diagnostics → Power off** first,
+and wait until the green light stops blinking. Plug it back in to start it again: running brews carry on, with a gap in
+the chart for the time it was off.
+
+**Restart the Pi**, next to it, restarts the whole Pi rather than just BrewHooker (**Restart the hub**).
+
+Neither is there in Docker, or on a hub that hasn't been through the installer since they were added: use
+`sudo poweroff` or `sudo reboot` on the Pi. If nothing happens, `journalctl -u rapthooker-power` shows what the helper
+did ([power.sh](../deploy/pi/power.sh), started by `rapthooker-power.path`).
 
 ## Troubleshooting
 

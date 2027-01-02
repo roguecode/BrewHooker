@@ -176,6 +176,38 @@ describe('ABV', () => {
     t.setFormula('standard');
     expect(t.brews.get(brew.id)!.stats.finalAbv).toBeCloseTo(9.19, 2);
   });
+
+  it("uses a brew's own formula whatever the hub's is, until it goes back to the hub's", () => {
+    const t = setup();
+    const brew = t.brews.start(t.id, { name: 'Barley wine', og: 1.08, abvFormula: 'alternative' });
+    t.send(1.01);
+    expect(t.brews.activeFor(t.id)).toMatchObject({ abvFormula: 'alternative', stats: { abv: 9.75 } });
+    // Changing the hub's leaves it alone, and so does a change to the brew that doesn't mention it.
+    t.setFormula('alternative');
+    t.brews.refreshAbv();
+    t.setFormula('standard');
+    t.brews.refreshAbv();
+    expect(t.brews.update(brew.id, { name: 'Barley wine #2' })).toMatchObject({ abvFormula: 'alternative', stats: { abv: 9.75 } });
+    expect(t.brews.end(brew.id)).toMatchObject({ abvFormula: 'alternative', stats: { finalAbv: 9.75 } });
+
+    // A finished brew can change too.
+    expect(t.brews.update(brew.id, { abvFormula: null })).toMatchObject({ abvFormula: null, stats: { finalAbv: 9.19 } });
+    t.setFormula('alternative');
+    expect(t.brews.get(brew.id)!.stats.finalAbv).toBe(9.75);
+    expect(t.brews.update(brew.id, { abvFormula: 'standard' })).toMatchObject({ abvFormula: 'standard', stats: { finalAbv: 9.19 } });
+  });
+
+  it("uses the hub's for a formula only a newer version knows, and keeps it", () => {
+    const t = setup();
+    const brew = t.brews.start(t.id, { name: 'Mead', og: 1.08 });
+    t.store.saveBrew({ ...t.store.getBrewRow(brew.id)!, abv_formula: 'from-the-future' });
+    t.brews.refresh(t.id);
+    t.send(1.01);
+    expect(t.brews.activeFor(t.id)).toMatchObject({ abvFormula: null, stats: { abv: 9.19 } });
+    t.brews.update(brew.id, { name: 'Mead #2' });
+    t.brews.end(brew.id);
+    expect(t.store.getBrewRow(brew.id)!.abv_formula).toBe('from-the-future');
+  });
 });
 
 describe('stable gravity and predictions', () => {
@@ -544,6 +576,18 @@ async function api() {
 const owner = { 'tailscale-user-login': 'me@example.com' };
 
 describe('brew API', () => {
+  it("takes a brew's own ABV formula when it starts or changes", async () => {
+    const { app, pills } = await api();
+    const pill = pills.adopt(ADDR, { name: 'Red' });
+    const payload = { pillId: pill.id, name: 'Barley wine', abvFormula: 'alternative' };
+    const brew = (await app.inject({ method: 'POST', url: '/api/brews', headers: owner, payload })).json<Brew>();
+    expect(brew.abvFormula).toBe('alternative');
+    const patch = (body: object) => app.inject({ method: 'PATCH', url: `/api/brews/${brew.id}`, headers: owner, payload: body });
+    expect((await patch({ name: 'Barley wine #2' })).json<Brew>().abvFormula).toBe('alternative');
+    expect((await patch({ abvFormula: 'guess' })).statusCode).toBe(400);
+    expect((await patch({ abvFormula: null })).json<Brew>().abvFormula).toBeNull();
+  });
+
   it('manages events, owner only', async () => {
     const { app, pills } = await api();
     const pill = pills.adopt(ADDR, { name: 'Red' });

@@ -73,6 +73,7 @@ function brew(over: Partial<Brew> = {}): Brew {
     startedAt: NOW - 8.5 * DAY,
     endedAt: null,
     fg: null,
+    abvFormula: null,
     events: [],
     stats: {
       og: 1.0531,

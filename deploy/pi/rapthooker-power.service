@@ -1,0 +1,10 @@
+[Unit]
+Description=Power off or reboot (asked for in BrewHooker)
+Documentation=https://github.com/roguecode/BrewHooker/blob/main/docs/pi-setup.md
+
+[Service]
+Type=oneshot
+# Runs as root: both need it. power.sh deletes the request first, so it can't happen again at the next start.
+ExecStart=/bin/bash /opt/rapthooker/deploy/pi/power.sh
+TimeoutStartSec=1min
+SyslogIdentifier=rapthooker-power

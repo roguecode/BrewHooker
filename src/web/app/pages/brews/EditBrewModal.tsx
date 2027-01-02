@@ -7,6 +7,7 @@ import { fromLocalInput, toLocalInput } from '../../format';
 import { Modal } from '../../components/ui';
 import { FieldError, gravityError, useFormCheck } from '../../validation';
 import { t, tk } from '../../i18n';
+import { AbvFormulaField } from './AbvFormulaField';
 
 const EDIT_LABELS = {
   name: tk('Name'),
@@ -15,6 +16,7 @@ const EDIT_LABELS = {
   og: tk('Original gravity'),
   targetFg: tk('Target FG'),
   fg: tk('Final gravity'),
+  abvFormula: tk('ABV formula'),
   startedAt: tk('Started'),
   endedAt: tk('Ended'),
 };
@@ -39,6 +41,7 @@ export function EditBrewModal({ brew, onClose, onSaved }: { brew: Brew; onClose:
   const [og, setOg] = useState(initial.og);
   const [target, setTarget] = useState(initial.target);
   const [fg, setFg] = useState(initial.fg);
+  const [abvFormula, setAbvFormula] = useState(brew.abvFormula ?? null);
   const [notes, setNotes] = useState(brew.notes);
   const [start, setStart] = useState(initial.start);
   const [end, setEnd] = useState(initial.end);
@@ -52,6 +55,7 @@ export function EditBrewModal({ brew, onClose, onSaved }: { brew: Brew; onClose:
     ...(og !== initial.og ? { og: parseG(og) } : {}),
     ...(target !== initial.target ? { targetFg: parseG(target) } : {}),
     ...(fg !== initial.fg ? { fg: parseG(fg) } : {}),
+    ...(abvFormula !== (brew.abvFormula ?? null) ? { abvFormula } : {}),
     ...(start !== initial.start ? { startedAt: fromLocalInput(start) } : {}),
     ...(brew.endedAt !== null && end && end !== initial.end ? { endedAt: fromLocalInput(end) } : {}),
   };
@@ -124,6 +128,7 @@ export function EditBrewModal({ brew, onClose, onSaved }: { brew: Brew; onClose:
           )}{' '}
           {t('Leave the final gravity empty to take it from the pill: its reading just before the cold crash, or its last one.')}
         </p>
+        <AbvFormulaField value={abvFormula} onChange={setAbvFormula} />
         <div className="form-grid">
           <label className="field">
             <span>{t('Started')}</span>

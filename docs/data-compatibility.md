@@ -130,6 +130,9 @@ Outside the database: `rapthooker.config.json`, the push keys, and the backups (
 - **A brew event's own colour** (migration 15) is `brew_events.color` (`#rrggbb`), NULL for its kind's, as for every event
   before and for one an older version adds. Older versions show the kind's colour and leave the column alone. Profiles
   don't carry it: older versions save a profile's events with only the fields they know, so it would be lost there.
+- **A brew's own ABV formula** (migration 16) is `brews.abv_formula`, NULL for the hub's, as for every brew before and for
+  one an older version starts. A column for the same reason as `fg`. Older versions leave it alone and show the brew's
+  ABV by the hub's formula; one this version doesn't know counts as the hub's and is kept.
 
 ## Settings saved as JSON
 

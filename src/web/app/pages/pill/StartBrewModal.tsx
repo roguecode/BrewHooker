@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { startBrewSchema, type Pill } from '@rapthooker/shared';
+import { startBrewSchema, type AbvFormula, type Pill } from '@rapthooker/shared';
 import { api, errorText } from '../../api';
 import { useLive } from '../../live';
 import { useUnits } from '../../units';
@@ -8,6 +8,7 @@ import { Icon } from '../../components/Icon';
 import { Modal } from '../../components/ui';
 import { FieldError, gravityError, useFormCheck } from '../../validation';
 import { t, tk } from '../../i18n';
+import { AbvFormulaField } from '../brews/AbvFormulaField';
 import { ProfileContents, profileCounts, useProfiles } from '../brews/profiles';
 
 const LABELS = {
@@ -16,6 +17,7 @@ const LABELS = {
   notes: tk('Notes'),
   og: tk('Original gravity'),
   targetFg: tk('Target final gravity'),
+  abvFormula: tk('ABV formula'),
   startedAt: tk('Started at'),
 };
 
@@ -26,6 +28,7 @@ export function StartBrewModal({ pill, onClose }: { pill: Pill; onClose: () => v
   const [style, setStyle] = useState('');
   const [og, setOg] = useState('');
   const [fg, setFg] = useState('');
+  const [abvFormula, setAbvFormula] = useState<AbvFormula | null>(null);
   const [notes, setNotes] = useState('');
   const [backdate, setBackdate] = useState(false);
   const [startedAt, setStartedAt] = useState(toLocalInput(Date.now() - 3_600_000));
@@ -42,6 +45,7 @@ export function StartBrewModal({ pill, onClose }: { pill: Pill; onClose: () => v
     notes,
     og: parseG(og),
     targetFg: parseG(fg),
+    abvFormula: abvFormula ?? undefined,
     startedAt: backdate ? fromLocalInput(startedAt) : undefined,
     profileId: profile?.id,
   };
@@ -121,6 +125,7 @@ export function StartBrewModal({ pill, onClose }: { pill: Pill; onClose: () => v
             )}
           </p>
         )}
+        <AbvFormulaField value={abvFormula} onChange={setAbvFormula} />
         <label className="check">
           <input type="checkbox" checked={backdate} onChange={(e) => setBackdate(e.target.checked)} />
           <span>
